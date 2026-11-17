@@ -1,0 +1,6 @@
+{
+  "#a": { "color": "rgb(1, 2, 3)", "display": "flex", "font-size": "20px", "position": "relative" },
+  "#b": { "color": "rgb(1, 2, 3)", "font-size": "30px", "font-weight": "700", "text-align": "center" },
+  ".c": { "background-color": "rgb(4, 5, 6)", "display": "none", "color": "rgb(1, 2, 3)" },
+  "#d": { "color": "rgb(10, 20, 30)", "opacity": "0.5", "overflow-x": "hidden", "border-top-style": "solid", "z-index": "7" }
+}
