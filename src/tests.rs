@@ -54,17 +54,6 @@ impl Dom {
         self.nodes.get(&id.as_u64()).is_some_and(|n| n.element)
     }
 
-    fn element_parent(&self, id: NodeId) -> Option<NodeId> {
-        self.node(id).parent.filter(|p| self.is_element(*p))
-    }
-
-    fn element_siblings(&self, id: NodeId) -> (Option<NodeId>, Option<NodeId>) {
-        let Some(parent) = self.element_parent(id) else { return (None, None) };
-        let children: Vec<NodeId> = self.node(parent).children.iter().copied().filter(|c| self.is_element(*c)).collect();
-        let at = children.iter().position(|c| *c == id).unwrap();
-        (at.checked_sub(1).map(|i| children[i]), children.get(at + 1).copied())
-    }
-
     fn next_element_sibling_from(&self, parent: NodeId, index: usize) -> Option<NodeId> {
         self.node(parent).children[index..].iter().copied().find(|c| self.is_element(*c))
     }
@@ -91,14 +80,7 @@ impl Host for Dom {
 
     fn element(&self, node: NodeId) -> Option<ElementFacts<'_>> {
         let n = self.nodes.get(&node.as_u64()).filter(|n| n.element)?;
-        let (prev, next) = self.element_siblings(node);
-        let elements: Vec<NodeId> = n.children.iter().copied().filter(|c| self.is_element(*c)).collect();
         Some(ElementFacts {
-            parent: self.element_parent(node),
-            prev,
-            next,
-            first_child: elements.first().copied(),
-            last_child: elements.last().copied(),
             namespace: &n.namespace,
             local: &n.local,
             id: self.attr(node, "id"),
@@ -107,6 +89,10 @@ impl Host for Dom {
             state: n.state,
             text_children: self.text_children(node),
         })
+    }
+
+    fn children(&self, node: NodeId) -> Vec<NodeId> {
+        self.nodes.get(&node.as_u64()).map(|n| n.children.iter().copied().filter(|c| self.is_element(*c)).collect()).unwrap_or_default()
     }
 }
 
@@ -403,6 +389,22 @@ fn audit_reports_missed_notifications_and_rebuild_repairs() {
     page.engine.rebuild(&page.dom);
     page.assert_clean();
     assert!(!page.engine.is_in_document(b));
+}
+
+#[test]
+fn wide_trees_audit_in_linear_time() {
+    let mut page = Page::new();
+    let root = page.element("ul");
+    page.set_root(Some(root));
+    for _ in 0..30_000 {
+        let li = page.element("li");
+        page.append(root, li);
+    }
+    let started = std::time::Instant::now();
+    page.assert_clean();
+    page.engine.rebuild(&page.dom);
+    page.assert_clean();
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
 }
 
 #[test]

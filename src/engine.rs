@@ -17,11 +17,6 @@ pub enum Error {
 }
 
 pub struct ElementFacts<'a> {
-    pub parent: Option<NodeId>,
-    pub prev: Option<NodeId>,
-    pub next: Option<NodeId>,
-    pub first_child: Option<NodeId>,
-    pub last_child: Option<NodeId>,
     pub namespace: &'a str,
     pub local: &'a str,
     pub id: Option<&'a str>,
@@ -35,6 +30,64 @@ pub trait Host {
     fn document_element(&self) -> Option<NodeId>;
     fn elements(&self) -> Vec<NodeId>;
     fn element(&self, node: NodeId) -> Option<ElementFacts<'_>>;
+    fn children(&self, node: NodeId) -> Vec<NodeId>;
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+struct Links {
+    parent: Option<NodeId>,
+    prev: Option<NodeId>,
+    next: Option<NodeId>,
+    first_child: Option<NodeId>,
+    last_child: Option<NodeId>,
+}
+
+struct HostTree {
+    nodes: Vec<NodeId>,
+    links: HashMap<NodeId, Links>,
+    in_document: HashSet<NodeId>,
+    root: Option<NodeId>,
+}
+
+impl HostTree {
+    fn read(host: &impl Host) -> Self {
+        let nodes = host.elements();
+        let known: HashSet<NodeId> = nodes.iter().copied().collect();
+        let mut links: HashMap<NodeId, Links> = HashMap::with_capacity(nodes.len());
+        for &node in &nodes {
+            let kids: Vec<NodeId> = host.children(node).into_iter().filter(|k| known.contains(k)).collect();
+            let entry = links.entry(node).or_default();
+            entry.first_child = kids.first().copied();
+            entry.last_child = kids.last().copied();
+            let mut prev = None;
+            let mut iter = kids.iter().copied().peekable();
+            while let Some(kid) = iter.next() {
+                let link = links.entry(kid).or_default();
+                link.parent = Some(node);
+                link.prev = prev;
+                link.next = iter.peek().copied();
+                prev = Some(kid);
+            }
+        }
+        let root = host.document_element().filter(|r| known.contains(r));
+        let mut in_document = HashSet::new();
+        let mut stack: Vec<NodeId> = root.into_iter().collect();
+        while let Some(node) = stack.pop() {
+            if !in_document.insert(node) {
+                continue;
+            }
+            let mut child = links.get(&node).and_then(|l| l.first_child);
+            while let Some(c) = child {
+                stack.push(c);
+                child = links.get(&c).and_then(|l| l.next);
+            }
+        }
+        HostTree { nodes, links, in_document, root }
+    }
+
+    fn links(&self, node: NodeId) -> Links {
+        self.links.get(&node).copied().unwrap_or_default()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -299,21 +352,22 @@ impl Engine {
 
     pub fn audit(&self, host: &impl Host) -> Audit {
         let mut audit = Audit::default();
-        if host.document_element() != self.tree.document_element {
+        let tree = HostTree::read(host);
+        if tree.root != self.tree.document_element {
             audit.record(None, Field::DocumentElement);
         }
         let mut seen = HashSet::new();
-        for node in host.elements() {
+        for &node in &tree.nodes {
             seen.insert(node);
             audit.elements = audit.elements.saturating_add(1);
             let (Some(facts), Some(element)) = (host.element(node), self.tree.get(node)) else {
                 audit.record(Some(node), Field::Missing);
                 continue;
             };
-            for field in self.compare(element, &facts) {
+            for field in self.compare(element, &facts, tree.links(node)) {
                 audit.record(Some(node), field);
             }
-            if element.in_document != self.host_in_document(host, node) {
+            if element.in_document != tree.in_document.contains(&node) {
                 audit.record(Some(node), Field::InDocument);
             }
         }
@@ -327,9 +381,10 @@ impl Engine {
 
     pub fn rebuild(&mut self, host: &impl Host) {
         self.tree.clear();
-        let nodes = host.elements();
-        for &node in &nodes {
+        let tree = HostTree::read(host);
+        for &node in &tree.nodes {
             let Some(facts) = host.element(node) else { continue };
+            let links = tree.links(node);
             let html = facts.namespace == HTML_NAMESPACE;
             let namespace = self.atoms.intern(facts.namespace);
             let local = self.intern_name(html, facts.local);
@@ -338,11 +393,11 @@ impl Engine {
             let attributes = self.attribute_atoms(html, &facts.attributes);
             self.tree.put(Element {
                 id: node,
-                parent: facts.parent,
-                first_child: facts.first_child,
-                last_child: facts.last_child,
-                prev: facts.prev,
-                next: facts.next,
+                parent: links.parent,
+                first_child: links.first_child,
+                last_child: links.last_child,
+                prev: links.prev,
+                next: links.next,
                 namespace,
                 local,
                 html,
@@ -354,7 +409,7 @@ impl Engine {
                 in_document: false,
             });
         }
-        self.tree.document_element = host.document_element().filter(|n| self.tree.get(*n).is_some());
+        self.tree.document_element = tree.root.filter(|n| self.tree.get(*n).is_some());
         if let Some(root) = self.tree.document_element {
             self.mark_in_document(root, true);
         }
@@ -362,15 +417,15 @@ impl Engine {
         log::info!("acss: rebuilt the element table from the host ({} elements)", self.tree.len());
     }
 
-    fn compare(&self, element: &Element, facts: &ElementFacts<'_>) -> Vec<Field> {
+    fn compare(&self, element: &Element, facts: &ElementFacts<'_>, links: Links) -> Vec<Field> {
         let mut fields = Vec::new();
-        if element.parent != facts.parent {
+        if element.parent != links.parent {
             fields.push(Field::Parent);
         }
-        if element.prev != facts.prev || element.next != facts.next {
+        if element.prev != links.prev || element.next != links.next {
             fields.push(Field::Siblings);
         }
-        if element.first_child != facts.first_child || element.last_child != facts.last_child {
+        if element.first_child != links.first_child || element.last_child != links.last_child {
             fields.push(Field::Children);
         }
         let html = facts.namespace == HTML_NAMESPACE;
@@ -400,23 +455,6 @@ impl Engine {
             fields.push(Field::TextChildren);
         }
         fields
-    }
-
-    fn host_in_document(&self, host: &impl Host, node: NodeId) -> bool {
-        let Some(root) = host.document_element() else { return false };
-        let mut cursor = Some(node);
-        let mut steps = 0usize;
-        while let Some(current) = cursor {
-            if current == root {
-                return true;
-            }
-            steps = steps.saturating_add(1);
-            if steps > self.tree.len().saturating_add(1) {
-                return false;
-            }
-            cursor = host.element(current).and_then(|f| f.parent);
-        }
-        false
     }
 
     fn link(&mut self, node: NodeId, parent: NodeId, prev: Option<NodeId>, next: Option<NodeId>) {
