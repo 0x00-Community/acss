@@ -28,16 +28,33 @@
 
 ### 宿主
 
-阶段 2 在 acdev 的最新版本上做 (用户 2026-11-17 定). 查的是 acdev `47138168`: acde-dom 和页面胶水取回成了 `acdert/js`, 打进运行时
-(`8ddf5f29`、`47138168`), 能编也能跑 WPT. 在 `.234` 上 (`~/acde-test/acdev-head`, release; WPT 状态在 `~/acde-test/acdev-head-wpt`, wptserve
-18300) 抽 195 个只测样式的文件和 40 个 reftest 和阶段 1 的基线比: 195 个结果一样 (子测试都是 1218/3618 通过), reftest 39 个一样, 1 个由 FAIL
-变 PASS (`/css/css-text/overflow-wrap/overflow-wrap-anywhere-inline-003.tentative.html`).
+阶段 2 钉在 acdev `47138168` 上 (用户 2026-11-17 定在 acdev 的新版本上做; 这是能跑 WPT 的最后一版). acde-dom 和页面胶水在这一版取回成了
+`acdert/js` 打进运行时 (`8ddf5f29`、`47138168`); 之后的 `32ac183d` 用单应用启动器换掉了管理中枢, 提交里说在系统的管理器接手之前桌面、dev 通道和
+WPT 都暂时没有, 所以更新的版本跑不了 WPT. `.234` 上: `~/acde-test/acdev-head` (这一版, 不带 acss, 当参照, 不在里面重编)、`~/acde-test/acss-stage2`
+(同一版加 blitz 的改动, 带 acss), WPT 状态分别在 `~/acde-test/acdev-head-wpt` (wptserve 18300) 和 `~/acde-test/acss-stage2-wpt` (18400).
 
-还要三处只在测试机副本里的绕法, 都是 acdev 那边的事, 还没报给 Lang Tan:
+这一版要的绕法, 只在测试机的副本里:
 
 - acdev 的 `Cargo.lock` 没跟上 blitz 子模块 (锁里还是 acgpu, blitz `c9047cf` 要 detour-gpu), `--locked` 编不过; 测试机上不带 `--locked` 编.
-- 管理中枢 `broker.js` 没取回, 运行时起不来没有它; 用 `ACDE_APP` 借删之前的 acde-host `dist` (acdert `352c012` 就是删之前那一版, `acdert/js` 从同一份源码取回).
-- acdert 的 `scripts/wpt` 还依赖 `acde` (`acde/driver`), 测试机上把它的 `node_modules/acde` 链到 acdev 的 `npm/`.
+- 管理中枢 `broker.js` 用 `ACDE_APP` 借删 `web/` 之前的 acde-host `dist` (acdert `352c012` 就是删之前那一版, `acdert/js` 从同一份源码取回).
+- acss 还没发到 cargo 源 ac, `.234` 上也没有源的 token: `acss-stage2` 里 blitz 的 `acss` 依赖改成指向 `~/acde-test/acss-src` 的路径.
 
-阶段 2 的改动落在 blitz fork (`AC/blitz`, acdev 的 `acdert/vendor/blitz`) 和 acss 自己. 换了宿主版本, 「WPT 结果和阶段 1 一致」比的是同一个宿主版本上
-接 acss 前后两轮, 不是和 `352c012` 比; 那一轮新基线在接入的第一个改动之前跑.
+### 阶段 2 的进度
+
+接入的改动在 blitz `main` (`16ec32579`, 本地, 没推): blitz-dom 的特性 `acss` (默认关) 在每个 DOM 改动点通知 acss (建、插、摘、销毁、深拷贝、
+属性、文字、状态位、`repair_after_panic` 之后重建), 每次 `resolve` 先让 acss 做它的事; 环境变量 `ACSS_AUDIT=1` 时先对账, 差异和每个文档的总数写进日志,
+WPT 用 `--log-grep` 收 (acdev `ca73b8ce`). acdert 要加特性 `acss = ["blitz-dom/acss"]`, 等 blitz 推上去、子模块指过去再提交.
+
+不在阶段 2 里的通知: 内联样式 (`set_inline_style` …)、呈现提示、样式表和 CSSOM 的改动. 它们在阶段 3 才有接收的一方, 现在报了也没人用.
+
+验证 (`.234`, 432 个测试: 235 个只测样式的加 `dom/nodes`、`html/syntax`、`domparsing`、`html/semantics/forms` 的抽样):
+
+| 轮 | 对账 | 和不带 acss 的比 |
+| --- | --- | --- |
+| 第一轮 | 530 个文档 1825 次, 比了 28638 个元素, 2 处差异: 被摘出文档的聚焦按钮的状态位 (blitz 直接 `blur`, 没走 `snapshot_node_and`) | testharness 一样 (2266 个子测试通过), 1 个 reftest 变 |
+| 修了以后 | 559 个文档 2328 次, 比了 85815 个元素, 0 处差异, 0 次被拒的通知 | testharness 一样, 2 个 reftest 变 |
+
+四轮 (不带 acss、带 acss 对账两轮、带 acss 不对账) 之间来回变的 reftest 共 4 个, 两轮都带 acss 的之间也在变, 是跑测本身不稳. 用时都是 653 秒左右.
+
+还差的 (阶段 2 的「算完」): `css/` 整轮对账差异为 0、结果和同一版不带 acss 的一致. 排在 `.234` 上: 先跑这一版不带 acss 的两轮 (`head-css`、
+`head-css-2`), 再跑带 acss 对账的一轮 (`acss-css`).
