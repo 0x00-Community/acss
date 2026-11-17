@@ -149,4 +149,7 @@ style trait, taffy 是懒读的, 不存 `taffy::Style`), `stylo_to_parley`、`st
 
 迁移期间 blitz-dom 有一个开关: stylo 照常算样式、驱动排版, acss 在旁边收同样的通知、算同样的元素, 不被排版和绘制用. 每次重算后对每个元素、
 每个属性比两边 `getComputedStyle` 的字符串, 差异计数、列出来. 这是 [verification.md](verification.md) 里「stylo」那个裁判的做法: 不动使用方就能在
-真实页面上比两个引擎. 两边的值都一样之后再换使用方 (阶段 6), 那时出的差异只可能来自转换的那层.
+真实页面上比两个引擎. 两边的值都一样之后再换使用方 (阶段 6), 那时出的差异多半来自转换的那层.
+
+比字符串有比不到的地方, 换使用方时要另外留意: 序列化会抹掉细微的差别 (颜色按 8 位、小数按有限位数); stylo 没有的属性没得比
+(`accent-color`、`field-sizing`…), 它们只有 WPT 和 Chrome 两个裁判.
