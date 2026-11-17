@@ -87,7 +87,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 简写由长写拼回)、`property_priority`、`css_text`; 写是上面「元素表」里的 `set_inline_property` / `remove_inline_property` / `set_inline_style`, 非法的值
 不收, 返回「没改」. 规则的 `style` 是同一套接口. `getComputedStyle` 的对象要能列出全部属性名 (`computed_property_names()`), 每个名字都有值.
 
-宿主的 JS 绑定只做转发, 不解析 CSS、不存声明的文字. 2026-11-17 的基线说明了为什么: 同一个 stylo 在 Servo 里过 73.4%, 在 acdert 里只过 29.3%,
+宿主的 JS 绑定只做转发, 不解析 CSS、不存声明的文字. 2026-11-17 的基线说明了为什么: 同一个引擎 (stylo, servo 模式) 在 Servo 里过 73.4%, 在 acdert 里只过 29.3%,
 差的几乎全在原来用 JS 写的这一层 ([verification.md](verification.md)「裁判」).
 
 ## 重算和读样式
@@ -155,7 +155,7 @@ style trait, taffy 是懒读的, 不存 `taffy::Style`), `stylo_to_parley`、`st
 ## 影子模式
 
 迁移期间 blitz-dom 有一个开关: stylo 照常算样式、驱动排版, acss 在旁边收同样的通知、算同样的元素, 不被排版和绘制用. 每次重算后对每个元素、
-每个属性比两边 `getComputedStyle` 的字符串, 差异计数、列出来. 这是 [verification.md](verification.md) 里「stylo」那个裁判的做法: 不动使用方就能在
+每个属性比两边引擎给的计算值的字符串 (blitz-dom 的 `resolved_style_value` 对 acss 的 `computed_value`, 都不经过 JS 那层), 差异计数、列出来. 这是 [verification.md](verification.md) 里「stylo」那个裁判的做法: 不动使用方就能在
 真实页面上比两个引擎. 两边的值都一样之后再换使用方 (阶段 6), 那时出的差异多半来自转换的那层.
 
 比字符串有比不到的地方, 换使用方时要另外留意: 序列化会抹掉细微的差别 (颜色按 8 位、小数按有限位数); stylo 没有的属性没得比

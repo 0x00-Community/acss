@@ -32,7 +32,7 @@
 
   stylo 版 acdert 是删 `web/` 之前最后一个能编的版本 (acdert `352c012`、blitz `96e852f`、acdebin-dbg `0a0ac4c6`, release, .234, 依赖按当天解析),
   2338 个文件跑了 155 秒, 231 个文件没跑完 (ERROR 198、TIMEOUT 21、HANG 12). 结果在 .234 的 `~/acde-test/acss-base/wpt-state/results/stylo-style`.
-- **同一个 stylo, 在 Servo 里 73.4%, 在 acdert 里 29.3%. 差的 44 个百分点不在样式引擎, 在 JS 和样式引擎之间的那层** (acde-dom 的 CSSOM, 用 JS 写的,
+- **同一个引擎 (stylo, servo 模式; 两边的版本没有逐一核对), 在 Servo 里 73.4%, 在 acdert 里 29.3% (只跑了一遍). 差的 44 个百分点不在样式引擎, 在 JS 和样式引擎之间的那层** (acde-dom 的 CSSOM, 用 JS 写的,
   随 `web/` 删了). Servo 过、acdert 不过的 27340 个子测试里: 11803 个是 `getComputedStyle()` 返回的对象上没有属性名 (`'color' in style` 是假);
   6914 个是 `el.style.x = 非法值` 也收下; 3767 个是 `el.style.x` 读回来不是规范化的写法; 2014 个是整个文件出错或超时; 1081 个是选择器和
   `insertRule` 的校验; 只有 176 个是计算值本身不对; 其余 1585 个没归类. 所以这个裁判量的是
@@ -55,7 +55,8 @@
 
 草案, 等用户定. 全部满足才算能替换 stylo:
 
-- WPT `css/` 通过数不低于 stylo 版 acdert.
+- WPT `css/` 通过数不低于 stylo 版 acdert. 只测样式的那批例外: stylo 版 acdert 的 29.3% 是被已经删掉的 JS 那层拖低的, 当不了及格线,
+  这一批的线是不低于 Servo (38886 个子测试).
 - 固定页面集和用户挑的页面, 和 Chrome 的截图看不出差别 (差别逐条列出并说明).
 - 同一批页面上, 每帧样式计算的时间和内存都不比 stylo 版差.
 - 模糊测试连续跑 24 小时不崩; 用户的真实桌面跑在 acss 上连续一周不崩.
