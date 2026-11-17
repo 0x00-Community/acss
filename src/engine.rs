@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::atom::{Atom, Atoms};
 use crate::limits;
-use crate::selectors::{Ctx, ParseContext, SelectorList, matches_list, parse_list};
+use crate::selectors::{Ctx, ParseContext, SelectorList, matches_element, parse_list};
 use crate::tree::{Element, NodeId, State, Tree};
 
 pub const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
@@ -376,7 +376,7 @@ impl Engine {
     pub fn matches(&mut self, host: &impl Host, node: NodeId, selectors: &str) -> Result<bool, InvalidSelector> {
         let list = self.selector(selectors)?;
         let mut ctx = Ctx::new(&self.tree, &self.atoms, host, Some(node));
-        let result = matches_list(&mut ctx, &list, node);
+        let result = matches_element(&mut ctx, &list, node);
         warn_exhausted(&ctx, selectors);
         Ok(result)
     }
@@ -387,8 +387,7 @@ impl Engine {
         let mut cursor = self.tree.get(node).map(|_| node);
         let mut found = None;
         while let Some(current) = cursor {
-            ctx.reset_budget();
-            if matches_list(&mut ctx, &list, current) {
+            if matches_element(&mut ctx, &list, current) {
                 found = Some(current);
                 break;
             }
@@ -412,8 +411,7 @@ impl Engine {
         let mut found = Vec::new();
         'roots: for root in roots {
             for node in self.tree.subtree(*root) {
-                ctx.reset_budget();
-                if matches_list(&mut ctx, &list, node) {
+                if matches_element(&mut ctx, &list, node) {
                     found.push(node);
                     if found.len() >= limit {
                         break 'roots;

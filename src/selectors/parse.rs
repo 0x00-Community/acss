@@ -1,4 +1,6 @@
-use cssparser::{ParseError, Parser, Token, parse_nth};
+use cssparser::{ParseError, Parser, Token, parse_nth, serialize_identifier};
+
+use super::serialize::compound_to_string;
 
 use super::{
     Attr, AttrOp, CaseFlag, Combinator, Complex, Compound, LEGACY_PSEUDO_ELEMENTS, NEVER_PSEUDO_CLASSES, Name, NsMatch, Nth, NthKind, PSEUDO_ELEMENTS,
@@ -166,7 +168,11 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
     if simples.is_empty() {
         return Err(invalid(p));
     }
-    if simples.iter().any(|s| matches!(s, Simple::Id(Atom::OVERFLOW, _) | Simple::Class(Atom::OVERFLOW, _))) {
+    if simples.iter().any(|s| match s {
+        Simple::Id(atom, _) | Simple::Class(atom, _) => *atom == Atom::OVERFLOW,
+        Simple::Type(_, name) => name.lower == Atom::OVERFLOW || name.original == Atom::OVERFLOW,
+        _ => false,
+    }) {
         simples.push(Simple::Unmatchable);
     }
     Ok((Compound(simples), after_pseudo_element))
@@ -267,7 +273,7 @@ fn ident_now<'i>(p: &mut Parser<'i>) -> Result<cssparser::CowRcStr<'i>, Error> {
 fn pseudo<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, after_pseudo_element: bool) -> Result<Simple, Error> {
     let token = p.next_including_whitespace()?.clone();
     match token {
-        Token::Colon => pseudo_element(p),
+        Token::Colon => pseudo_element(ctx, p, flags),
         Token::Ident(name) => {
             let lower = name.to_ascii_lowercase();
             if let Some((name, bits)) = STATE_PSEUDO_CLASSES.iter().find(|(n, _)| *n == lower) {
@@ -342,9 +348,9 @@ fn functional<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, 
             Simple::Lang(ranges)
         }
         "host" => {
-            let start = p.position();
-            compound(ctx, p, flags.nested(false, false))?;
-            Simple::Never(format!(":host({})", p.slice_from(start).trim()).into())
+            let (inner, _) = compound(ctx, p, flags.nested(false, false))?;
+            p.skip_whitespace();
+            Simple::Never(format!(":host({})", compound_to_string(&inner)).into())
         }
         _ => return Err(invalid(p)),
     };
@@ -352,25 +358,49 @@ fn functional<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, 
     Ok(simple)
 }
 
-fn pseudo_element<'i>(p: &mut Parser<'i>) -> Result<Simple, Error> {
+fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> Result<Simple, Error> {
     match p.next_including_whitespace()?.clone() {
         Token::Ident(name) => {
             let lower = name.to_ascii_lowercase();
             if PSEUDO_ELEMENTS.contains(&lower.as_str()) || lower.starts_with("-webkit-") {
-                Ok(Simple::PseudoElement(format!("::{lower}").into()))
+                let mut text = String::from("::");
+                let _ = serialize_identifier(&lower, &mut text);
+                Ok(Simple::PseudoElement(text.into()))
             } else {
                 Err(invalid(p))
             }
         }
         Token::Function(name) => {
             let lower = name.to_ascii_lowercase();
-            if !matches!(lower.as_str(), "slotted" | "part" | "highlight") {
+            if flags.depth >= limits::SELECTOR_NESTING {
                 return Err(invalid(p));
             }
             let args = p.parse_nested_block(|p| {
-                let start = p.position();
-                while p.next().is_ok() {}
-                Ok::<_, Error>(p.slice_from(start).trim().to_owned())
+                p.skip_whitespace();
+                let mut out = String::new();
+                match lower.as_str() {
+                    "part" => {
+                        while !p.is_exhausted() {
+                            if !out.is_empty() {
+                                out.push(' ');
+                            }
+                            let ident = p.expect_ident()?.clone();
+                            let _ = serialize_identifier(&ident, &mut out);
+                        }
+                    }
+                    "highlight" => {
+                        let ident = p.expect_ident()?.clone();
+                        let _ = serialize_identifier(&ident, &mut out);
+                    }
+                    "slotted" => {
+                        let (compound, _) = compound(ctx, p, flags.nested(false, false))?;
+                        out = compound_to_string(&compound);
+                        p.skip_whitespace();
+                    }
+                    _ => return Err(invalid(p)),
+                }
+                p.expect_exhausted()?;
+                Ok::<_, Error>(out)
             })?;
             if args.is_empty() {
                 return Err(invalid(p));

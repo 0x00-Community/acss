@@ -49,6 +49,12 @@ fn ns(ns: &NsMatch, out: &mut String) {
     }
 }
 
+pub(super) fn compound_to_string(c: &Compound) -> String {
+    let mut out = String::new();
+    compound(c, &mut out);
+    out
+}
+
 fn compound(c: &Compound, out: &mut String) {
     let only = c.0.len() == 1;
     for simple in &c.0 {

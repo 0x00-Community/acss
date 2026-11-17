@@ -13,34 +13,35 @@ pub(crate) struct Ctx<'a, H: Host> {
     pub scope: Option<NodeId>,
     steps: u32,
     has_steps: u32,
+    over_budget: bool,
     pub exhausted: bool,
 }
 
 impl<'a, H: Host> Ctx<'a, H> {
     pub fn new(tree: &'a Tree, atoms: &'a Atoms, host: &'a H, scope: Option<NodeId>) -> Self {
-        Ctx { tree, atoms, host, scope, steps: 0, has_steps: 0, exhausted: false }
+        Ctx { tree, atoms, host, scope, steps: 0, has_steps: 0, over_budget: false, exhausted: false }
     }
 
-    pub fn reset_budget(&mut self) {
-        self.steps = 0;
+    fn give_up(&mut self) -> bool {
+        self.over_budget = true;
+        self.exhausted = true;
+        false
     }
 
     fn tick(&mut self) -> bool {
-        self.steps = self.steps.saturating_add(1);
-        if self.steps > limits::MATCH_STEPS {
-            self.exhausted = true;
+        if self.over_budget {
             return false;
         }
-        true
+        self.steps = self.steps.saturating_add(1);
+        if self.steps > limits::MATCH_STEPS { self.give_up() } else { true }
     }
 
     fn tick_has(&mut self) -> bool {
-        self.has_steps = self.has_steps.saturating_add(1);
-        if self.has_steps > limits::HAS_STEPS {
-            self.exhausted = true;
+        if self.over_budget {
             return false;
         }
-        true
+        self.has_steps = self.has_steps.saturating_add(1);
+        if self.has_steps > limits::HAS_STEPS { self.give_up() } else { true }
     }
 
     fn element(&self, node: NodeId) -> Option<&'a Element> {
@@ -48,7 +49,14 @@ impl<'a, H: Host> Ctx<'a, H> {
     }
 }
 
-pub(crate) fn matches_list<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, node: NodeId) -> bool {
+pub(crate) fn matches_element<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, node: NodeId) -> bool {
+    ctx.steps = 0;
+    ctx.over_budget = false;
+    let matched = matches_list(ctx, list, node);
+    matched && !ctx.over_budget
+}
+
+fn matches_list<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, node: NodeId) -> bool {
     list.0.iter().any(|c| !c.has_pseudo_element && matches_complex(ctx, c, node, None))
 }
 
@@ -136,6 +144,9 @@ fn namespace_ok(ctx: &Ctx<'_, impl Host>, ns: &NsMatch, e: &Element) -> bool {
 }
 
 fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) -> bool {
+    if ctx.over_budget {
+        return false;
+    }
     let Some(e) = ctx.element(node) else { return false };
     match simple {
         Simple::Universal(ns) => namespace_ok(ctx, ns, e),
@@ -166,7 +177,10 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
         Simple::Structural(s) => structural(ctx, *s, node, e),
         Simple::Nth(nth) => matches_nth(ctx, nth, node),
         Simple::Is(list) | Simple::Where(list) => matches_list(ctx, list, node),
-        Simple::Not(list) => !matches_list(ctx, list, node),
+        Simple::Not(list) => {
+            let inner = matches_list(ctx, list, node);
+            !inner && !ctx.over_budget
+        }
         Simple::Has(list) => matches_has(ctx, list, node),
         Simple::Lang(ranges) => matches_lang(ctx, ranges, node),
         Simple::Never(_) | Simple::Unmatchable | Simple::PseudoElement(_) => false,
@@ -276,42 +290,36 @@ fn matches_nth<H: Host>(ctx: &mut Ctx<'_, H>, nth: &Nth, node: NodeId) -> bool {
 }
 
 fn matches_has<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, anchor: NodeId) -> bool {
-    let Some(a) = ctx.element(anchor) else { return false };
+    let tree = ctx.tree;
+    let Some(a) = tree.get(anchor) else { return false };
     for complex in &list.0 {
         let relative = complex.relative.unwrap_or(Combinator::Descendant);
+        let siblings = matches!(relative, Combinator::NextSibling | Combinator::LaterSibling);
         let only_siblings = complex.combinators.iter().all(|c| matches!(c, Combinator::NextSibling | Combinator::LaterSibling));
-        let roots: Vec<NodeId> = match relative {
-            Combinator::Descendant | Combinator::Child => {
-                let mut kids = Vec::new();
-                let mut cursor = a.first_child;
-                while let Some(kid) = cursor {
-                    kids.push(kid);
-                    cursor = ctx.element(kid).and_then(|k| k.next);
-                }
-                kids
-            }
-            Combinator::NextSibling | Combinator::LaterSibling => {
-                let mut sibs = Vec::new();
-                let mut cursor = a.next;
-                while let Some(s) = cursor {
-                    sibs.push(s);
-                    cursor = ctx.element(s).and_then(|k| k.next);
-                }
-                sibs
-            }
-        };
-        let shallow = (relative == Combinator::Child && complex.combinators.is_empty())
-            || (matches!(relative, Combinator::NextSibling | Combinator::LaterSibling) && only_siblings);
-        for root in roots {
-            let candidates: Vec<NodeId> = if shallow { vec![root] } else { ctx.tree.collect_subtree(root) };
-            for candidate in candidates {
+        let shallow = (relative == Combinator::Child && complex.combinators.is_empty()) || (siblings && only_siblings);
+        let mut root = if siblings { a.next } else { a.first_child };
+        while let Some(current) = root {
+            if shallow {
                 if !ctx.tick_has() {
                     return false;
                 }
-                if matches_complex(ctx, complex, candidate, Some(anchor)) {
+                if matches_complex(ctx, complex, current, Some(anchor)) {
                     return true;
                 }
+            } else {
+                for candidate in tree.subtree(current) {
+                    if !ctx.tick_has() {
+                        return false;
+                    }
+                    if matches_complex(ctx, complex, candidate, Some(anchor)) {
+                        return true;
+                    }
+                }
             }
+            if ctx.over_budget {
+                return false;
+            }
+            root = tree.get(current).and_then(|e| e.next);
         }
     }
     false

@@ -580,6 +580,10 @@ mod selectors {
             ("& > .x", "& > .x"),
             (":visited", ":visited"),
             ("a, b ,c", "a, b, c"),
+            ("::part( a  b )", "::part(a b)"),
+            ("::slotted(  span.x )", "::slotted(span.x)"),
+            ("::highlight(spell)", "::highlight(spell)"),
+            (":host(.a)", ":host(.a)"),
         ] {
             assert_eq!(serialize(input).as_deref(), Some(expected), "{input}");
         }
@@ -613,6 +617,12 @@ mod selectors {
             ":bogus",
             ":bogus()",
             "a::before::after",
+            "::part()",
+            "::part(a;}) b{",
+            "::part(\"a\")",
+            "::slotted(a b)",
+            "::slotted()",
+            "::highlight(a b)",
             deep.as_str(),
         ] {
             assert_eq!(serialize(input), None, "{input:?}");
@@ -784,6 +794,23 @@ mod selectors {
         assert!(page.engine.matches(&page.dom, target, ".keep").unwrap());
         assert!(!page.engine.matches(&page.dom, target, ".churn-3").unwrap());
         assert!(page.engine.atom_count() < 10_000);
+    }
+
+    #[test]
+    fn running_out_of_budget_never_matches() {
+        let mut page = Page::new();
+        let root = page.element("ul");
+        page.set_root(Some(root));
+        let mut last = root;
+        for _ in 0..150 {
+            last = page.element("li");
+            page.append(root, last);
+        }
+        let costly = "x ~ li ~ li ~ li ~ li";
+        assert!(!page.engine.matches(&page.dom, last, costly).unwrap());
+        assert!(!page.engine.matches(&page.dom, last, &format!(":not({costly})")).unwrap());
+        assert!(!page.engine.matches(&page.dom, last, &format!(":is(:not({costly}))")).unwrap());
+        assert!(page.engine.matches(&page.dom, last, ":not(x ~ li)").unwrap());
     }
 
     #[test]
