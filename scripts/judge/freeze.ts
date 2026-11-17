@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { Acde } from 'acde/driver'
+import { Acde } from 'acdev/driver'
 import { hostEnv, poll } from './acdert.ts'
 import { SETTLE_START, SETTLED } from './page.ts'
 import { TYPES_FILE } from './serve.ts'

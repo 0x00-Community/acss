@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { Png, type Image } from 'acde/driver'
+import { Png, type Image } from 'acdev/driver'
 import { Acdert, poll } from './acdert.ts'
 import { Chrome } from './chrome.ts'
 import { dump, OUTLINE, probe, PROPERTIES, SETTLE_START, SETTLED, type Dump, type Outline, type Target } from './page.ts'

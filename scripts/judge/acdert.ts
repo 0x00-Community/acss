@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { Acde } from 'acde/driver'
+import { Acde } from 'acdev/driver'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -10,7 +10,7 @@ export function hostEnv(host: Host, name: string): Record<string, string> {
   const data = join(host.work, 'data', name)
   rmSync(data, { recursive: true, force: true })
   mkdirSync(data, { recursive: true })
-  return { ACDERT: host.acdert, ACDE_APP: host.app, XDG_DATA_HOME: data, XDG_CONFIG_HOME: join(data, 'config'), XDG_CACHE_HOME: join(data, 'cache'), XDG_STATE_HOME: join(data, 'state') }
+  return { ACDEV_RUNTIME: host.acdert, ACDE_APP: host.app, XDG_DATA_HOME: data, XDG_CONFIG_HOME: join(data, 'config'), XDG_CACHE_HOME: join(data, 'cache'), XDG_STATE_HOME: join(data, 'state') }
 }
 
 export async function poll<T>(read: () => Promise<T>, until: (value: T) => boolean, ms: number, what: string): Promise<T> {
