@@ -46,6 +46,10 @@ impl State {
     pub const AUTOFILL: State = State(1 << 22);
     pub const FULLSCREEN: State = State(1 << 23);
     pub const DEFINED: State = State(1 << 24);
+    pub const IN_RANGE: State = State(1 << 25);
+    pub const OUT_OF_RANGE: State = State(1 << 26);
+    pub const USER_VALID: State = State(1 << 27);
+    pub const USER_INVALID: State = State(1 << 28);
 
     pub const fn empty() -> Self {
         State(0)

@@ -183,7 +183,11 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
         }
         Simple::Has(list) => matches_has(ctx, list, node),
         Simple::Lang(ranges) => matches_lang(ctx, ranges, node),
-        Simple::Never(_) | Simple::Unmatchable | Simple::PseudoElement(_) => false,
+        Simple::Heading(levels) => {
+            let level = ctx.atoms.name(e.local).and_then(|n| n.strip_prefix('h')).and_then(|d| d.parse::<i32>().ok()).filter(|l| (1..=6).contains(l));
+            e.html && level.is_some_and(|l| levels.is_empty() || levels.contains(&l))
+        }
+        Simple::Never(_) | Simple::Unmatchable | Simple::Unparsed(_) | Simple::PseudoElement(_) => false,
     }
 }
 

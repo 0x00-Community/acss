@@ -1,4 +1,4 @@
-use cssparser::{ParseError, Parser, Token, parse_nth, serialize_identifier};
+use cssparser::{Delimiter, ParseError, Parser, Token, parse_nth, serialize_identifier};
 
 use super::serialize::compound_to_string;
 
@@ -26,6 +26,23 @@ impl<'a> ParseContext<'a> {
 
 type Error = ParseError<()>;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Context {
+    Normal,
+    UserAction,
+    Part,
+    Nothing,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PseudoKind {
+    BeforeAfter,
+    Part,
+    Slotted,
+    Picker,
+    Other,
+}
+
 #[derive(Clone, Copy)]
 struct Flags {
     depth: u8,
@@ -33,15 +50,74 @@ struct Flags {
     in_has: bool,
     forgiving: bool,
     pseudo_elements: bool,
+    compound_only: bool,
+    context: Context,
 }
 
 impl Flags {
     fn top() -> Self {
-        Flags { depth: 0, relative: false, in_has: false, forgiving: false, pseudo_elements: true }
+        Flags { depth: 0, relative: false, in_has: false, forgiving: false, pseudo_elements: true, compound_only: false, context: Context::Normal }
     }
 
     fn nested(self, relative: bool, forgiving: bool) -> Self {
-        Flags { depth: self.depth.saturating_add(1), relative, in_has: self.in_has || relative, forgiving, pseudo_elements: false }
+        Flags { depth: self.depth.saturating_add(1), relative, in_has: self.in_has || relative, forgiving, pseudo_elements: false, ..self }
+    }
+}
+
+const USER_ACTION: &[&str] = &["hover", "active", "focus", "focus-visible", "focus-within"];
+const AFTER_SLOTTED: &[&str] = &[
+    "::before",
+    "::after",
+    "::marker",
+    "::placeholder",
+    "::file-selector-button",
+    "::details-content",
+    "::picker-icon",
+    "::scroll-marker",
+    "::scroll-marker-group",
+];
+const AFTER_PICKER: &[&str] = &["::before", "::after", "::marker", "::placeholder"];
+
+fn pseudo_kind(text: &str) -> PseudoKind {
+    if text == "::before" || text == "::after" {
+        PseudoKind::BeforeAfter
+    } else if text.starts_with("::part(") {
+        PseudoKind::Part
+    } else if text.starts_with("::slotted(") {
+        PseudoKind::Slotted
+    } else if text.starts_with("::picker(") {
+        PseudoKind::Picker
+    } else {
+        PseudoKind::Other
+    }
+}
+
+fn pseudo_element_may_follow(last: Option<PseudoKind>, next: &str) -> bool {
+    let kind = pseudo_kind(next);
+    match last {
+        None => true,
+        Some(PseudoKind::Part) => !matches!(kind, PseudoKind::Part | PseudoKind::Slotted),
+        Some(PseudoKind::BeforeAfter) => next == "::marker",
+        Some(PseudoKind::Slotted) => AFTER_SLOTTED.contains(&next) || kind == PseudoKind::Picker || next.starts_with("::scroll-button("),
+        Some(PseudoKind::Picker) => AFTER_PICKER.contains(&next) || kind == PseudoKind::Picker,
+        Some(PseudoKind::Other) => false,
+    }
+}
+
+fn pseudo_class_allowed(context: Context, simple: &Simple) -> bool {
+    match context {
+        Context::Normal => true,
+        Context::Nothing => matches!(simple, Simple::Is(_) | Simple::Where(_)),
+        Context::UserAction => match simple {
+            Simple::State(name, _) => USER_ACTION.contains(name),
+            Simple::Is(_) | Simple::Where(_) | Simple::Not(_) => true,
+            _ => false,
+        },
+        Context::Part => match simple {
+            Simple::Structural(_) | Simple::Nth(_) | Simple::Has(_) => false,
+            Simple::Never(text) => !text.starts_with(":host"),
+            _ => true,
+        },
     }
 }
 
@@ -59,7 +135,34 @@ fn invalid(_: &Parser<'_>) -> Error {
 
 fn selector_list<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> Result<SelectorList, Error> {
     if flags.forgiving {
-        let list = p.parse_comma_separated_ignoring_errors(|p| complex(ctx, p, flags));
+        let mut list = Vec::new();
+        loop {
+            let start = p.position();
+            let parsed = p.parse_until_before(Delimiter::Comma, |p| {
+                let c = complex(ctx, p, flags)?;
+                p.expect_exhausted()?;
+                Ok::<_, Error>(c)
+            });
+            match parsed {
+                Ok(c) => list.push(c),
+                Err(_) => {
+                    let raw = p.slice_from(start).trim();
+                    if !raw.is_empty() {
+                        list.push(Complex {
+                            compounds: vec![Compound(vec![Simple::Unparsed(raw.into())])],
+                            combinators: vec![],
+                            relative: None,
+                            specificity: Specificity::default(),
+                            has_pseudo_element: false,
+                        });
+                    }
+                }
+            }
+            match p.next() {
+                Ok(Token::Comma) => {}
+                _ => break,
+            }
+        }
         Ok(SelectorList(list))
     } else {
         Ok(SelectorList(p.parse_comma_separated(|p| complex(ctx, p, flags))?))
@@ -108,7 +211,7 @@ fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> 
             }
         };
         let Some(combinator) = next else { break };
-        if ended_with_pseudo_element {
+        if ended_with_pseudo_element || flags.compound_only {
             return Err(invalid(p));
         }
         combinators.push(combinator);
@@ -129,31 +232,43 @@ fn count<'i>(ctx: &mut ParseContext<'_>, p: &Parser<'i>) -> Result<(), Error> {
 fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> Result<(Compound, bool), Error> {
     let mut simples = Vec::new();
     if let Some(simple) = type_selector(ctx, p)? {
+        if flags.context != Context::Normal {
+            return Err(invalid(p));
+        }
         count(ctx, p)?;
         simples.push(simple);
     }
-    let mut after_pseudo_element = false;
+    let mut last_pseudo: Option<PseudoKind> = None;
     loop {
         let state = p.state();
         let token = match p.next_including_whitespace() {
             Ok(t) => t.clone(),
             Err(_) => break,
         };
+        let plain = last_pseudo.is_none() && flags.context == Context::Normal;
         let simple = match token {
-            Token::Delim('&') if !after_pseudo_element => Simple::Structural(Structural::Nesting),
-            Token::IDHash(id) if !after_pseudo_element => Simple::Id(ctx.atoms.intern(&id), id.as_ref().into()),
-            Token::Delim('.') if !after_pseudo_element => match p.next_including_whitespace()?.clone() {
+            Token::Delim('&') if plain => Simple::Structural(Structural::Nesting),
+            Token::IDHash(id) if plain => Simple::Id(ctx.atoms.intern(&id), id.as_ref().into()),
+            Token::Delim('.') if plain => match p.next_including_whitespace()?.clone() {
                 Token::Ident(class) => Simple::Class(ctx.atoms.intern(&class), class.as_ref().into()),
                 _ => return Err(invalid(p)),
             },
-            Token::SquareBracketBlock if !after_pseudo_element => p.parse_nested_block(|p| attribute(ctx, p))?,
+            Token::SquareBracketBlock if plain => p.parse_nested_block(|p| attribute(ctx, p))?,
             Token::Colon => {
-                let simple = pseudo(ctx, p, flags, after_pseudo_element)?;
-                if matches!(simple, Simple::PseudoElement(_)) {
-                    if after_pseudo_element || !flags.pseudo_elements {
+                let context = match last_pseudo {
+                    None => flags.context,
+                    Some(PseudoKind::Part) => Context::Part,
+                    Some(PseudoKind::Slotted) => Context::Nothing,
+                    Some(_) => Context::UserAction,
+                };
+                let simple = pseudo(ctx, p, Flags { context, ..flags })?;
+                if let Simple::PseudoElement(text) = &simple {
+                    if !flags.pseudo_elements || !pseudo_element_may_follow(last_pseudo, text) {
                         return Err(invalid(p));
                     }
-                    after_pseudo_element = true;
+                    last_pseudo = Some(pseudo_kind(text));
+                } else if !pseudo_class_allowed(context, &simple) {
+                    return Err(invalid(p));
                 }
                 simple
             }
@@ -175,7 +290,7 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
     }) {
         simples.push(Simple::Unmatchable);
     }
-    Ok((Compound(simples), after_pseudo_element))
+    Ok((Compound(simples), last_pseudo.is_some()))
 }
 
 fn type_selector<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>) -> Result<Option<Simple>, Error> {
@@ -270,7 +385,7 @@ fn ident_now<'i>(p: &mut Parser<'i>) -> Result<cssparser::CowRcStr<'i>, Error> {
     }
 }
 
-fn pseudo<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, after_pseudo_element: bool) -> Result<Simple, Error> {
+fn pseudo<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> Result<Simple, Error> {
     let token = p.next_including_whitespace()?.clone();
     match token {
         Token::Colon => pseudo_element(ctx, p, flags),
@@ -279,8 +394,8 @@ fn pseudo<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, afte
             if let Some((name, bits)) = STATE_PSEUDO_CLASSES.iter().find(|(n, _)| *n == lower) {
                 return Ok(Simple::State(name, *bits));
             }
-            if after_pseudo_element {
-                return Err(invalid(p));
+            if lower == "heading" {
+                return Ok(Simple::Heading(Vec::new()));
             }
             let structural = match lower.as_str() {
                 "root" => Some(Structural::Root),
@@ -305,7 +420,7 @@ fn pseudo<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, afte
             }
             Err(invalid(p))
         }
-        Token::Function(name) if !after_pseudo_element => {
+        Token::Function(name) => {
             let lower = name.to_ascii_lowercase();
             if flags.depth >= limits::SELECTOR_NESTING {
                 return Err(invalid(p));
@@ -347,8 +462,22 @@ fn functional<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, 
             })?;
             Simple::Lang(ranges)
         }
+        "state" => {
+            let ident = p.expect_ident()?.clone();
+            let mut text = String::from(":state(");
+            let _ = serialize_identifier(&ident, &mut text);
+            text.push(')');
+            Simple::Never(text.into())
+        }
+        "heading" => {
+            let levels = p.parse_comma_separated(|p| match p.next()? {
+                Token::Number { int_value: Some(v), .. } => Ok::<_, Error>(*v),
+                _ => Err(ParseError::custom(())),
+            })?;
+            Simple::Heading(levels)
+        }
         "host" => {
-            let (inner, _) = compound(ctx, p, flags.nested(false, false))?;
+            let (inner, _) = compound(ctx, p, Flags { compound_only: true, ..flags.nested(false, false) })?;
             p.skip_whitespace();
             Simple::Never(format!(":host({})", compound_to_string(&inner)).into())
         }
@@ -388,10 +517,20 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
                             let _ = serialize_identifier(&ident, &mut out);
                         }
                     }
-                    "highlight" => {
-                        let ident = p.expect_ident()?.clone();
-                        let _ = serialize_identifier(&ident, &mut out);
-                    }
+                    "highlight"
+                    | "picker"
+                    | "scroll-button"
+                    | "view-transition-group"
+                    | "view-transition-image-pair"
+                    | "view-transition-new"
+                    | "view-transition-old" => match p.next()?.clone() {
+                        Token::Ident(ident) if lower != "picker" => {
+                            let _ = serialize_identifier(&ident, &mut out);
+                        }
+                        Token::Ident(ident) if ident.eq_ignore_ascii_case("select") => out.push_str("select"),
+                        Token::Delim('*') if lower != "picker" => out.push('*'),
+                        _ => return Err(invalid(p)),
+                    },
                     "slotted" => {
                         let (compound, _) = compound(ctx, p, flags.nested(false, false))?;
                         out = compound_to_string(&compound);
@@ -421,7 +560,8 @@ fn specificity(simple: &Simple) -> Specificity {
         Simple::Type(..) | Simple::PseudoElement(_) => TYPE,
         Simple::Id(..) => ID,
         Simple::Class(..) | Simple::Attr(_) | Simple::State(..) | Simple::Structural(_) | Simple::Lang(_) => CLASS,
-        Simple::Unmatchable => Specificity::default(),
+        Simple::Unmatchable | Simple::Unparsed(_) => Specificity::default(),
+        Simple::Heading(_) => CLASS,
         Simple::Never(_) => CLASS,
         Simple::Nth(nth) => CLASS.add(nth.of.as_ref().map(max).unwrap_or_default()),
         Simple::Is(list) | Simple::Not(list) | Simple::Has(list) => max(list),

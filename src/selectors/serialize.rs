@@ -42,10 +42,8 @@ fn ident(text: &str, out: &mut String) {
 }
 
 fn ns(ns: &NsMatch, out: &mut String) {
-    match ns {
-        NsMatch::Unspecified => {}
-        NsMatch::Any => out.push_str("*|"),
-        NsMatch::NoNamespace => out.push('|'),
+    if *ns == NsMatch::NoNamespace {
+        out.push('|');
     }
 }
 
@@ -60,7 +58,7 @@ fn compound(c: &Compound, out: &mut String) {
     for simple in &c.0 {
         match simple {
             Simple::Universal(n) => {
-                if only || *n != NsMatch::Unspecified {
+                if only || *n == NsMatch::NoNamespace {
                     ns(n, out);
                     out.push('*');
                 }
@@ -79,7 +77,9 @@ fn compound(c: &Compound, out: &mut String) {
             }
             Simple::Attr(attr) => {
                 out.push('[');
-                ns(&attr.ns, out);
+                if attr.ns == NsMatch::Any {
+                    out.push_str("*|");
+                }
                 ident(&attr.name.text, out);
                 let op = match attr.op {
                     AttrOp::Exists => None,
@@ -137,7 +137,16 @@ fn compound(c: &Compound, out: &mut String) {
                 }
                 out.push(')');
             }
-            Simple::Never(text) | Simple::PseudoElement(text) => out.push_str(text),
+            Simple::Heading(levels) => {
+                out.push_str(":heading");
+                if !levels.is_empty() {
+                    let list: Vec<String> = levels.iter().map(|l| l.to_string()).collect();
+                    out.push('(');
+                    out.push_str(&list.join(", "));
+                    out.push(')');
+                }
+            }
+            Simple::Never(text) | Simple::PseudoElement(text) | Simple::Unparsed(text) => out.push_str(text),
             Simple::Unmatchable => {}
         }
     }

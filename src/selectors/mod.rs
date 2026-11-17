@@ -135,6 +135,8 @@ pub(crate) enum Simple {
     Has(SelectorList),
     Lang(Vec<Box<str>>),
     Never(Box<str>),
+    Heading(Vec<i32>),
+    Unparsed(Box<str>),
     Unmatchable,
     PseudoElement(Box<str>),
 }
@@ -167,12 +169,37 @@ pub(crate) const STATE_PSEUDO_CLASSES: &[(&str, State)] = &[
     ("-webkit-autofill", State::AUTOFILL),
     ("fullscreen", State::FULLSCREEN),
     ("defined", State::DEFINED),
+    ("in-range", State::IN_RANGE),
+    ("out-of-range", State::OUT_OF_RANGE),
+    ("user-valid", State::USER_VALID),
+    ("user-invalid", State::USER_INVALID),
 ];
 
 pub(crate) const NEVER_PSEUDO_CLASSES: &[&str] = &["visited", "host"];
 
-pub(crate) const PSEUDO_ELEMENTS: &[&str] =
-    &["before", "after", "marker", "placeholder", "selection", "first-letter", "first-line", "backdrop", "file-selector-button"];
+pub(crate) const PSEUDO_ELEMENTS: &[&str] = &[
+    "before",
+    "after",
+    "marker",
+    "placeholder",
+    "selection",
+    "first-letter",
+    "first-line",
+    "backdrop",
+    "file-selector-button",
+    "details-content",
+    "search-text",
+    "target-text",
+    "spelling-error",
+    "grammar-error",
+    "cue",
+    "checkmark",
+    "picker-icon",
+    "scroll-marker",
+    "scroll-marker-group",
+    "column",
+    "view-transition",
+];
 
 pub(crate) const LEGACY_PSEUDO_ELEMENTS: &[&str] = &["before", "after", "first-letter", "first-line"];
 
