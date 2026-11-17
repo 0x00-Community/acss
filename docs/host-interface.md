@@ -1,0 +1,152 @@
+# 宿主接口
+
+宿主是 blitz-dom (acdert 的 `vendor/blitz`) 和它上面的 acdert `src/render`. 这一篇定两边各管什么. 接口是从宿主现在怎么用 stylo 推出来的
+(2026-11-17 读 blitz `c9047cf`、acdert `0f329f9`), 不是照 stylo 的 trait 列的. 函数名以代码为准, 这里的名字是示意.
+
+## 分工
+
+| | 宿主 | acss |
+| --- | --- | --- |
+| DOM | 存节点、属性值、文字; 是事实的来源 | 存一份样式要用的: 元素表 |
+| 改动 | 每次改动报一次 | 记快照, 算失效 |
+| 样式表 | 取文件 (`<link>`、`@import`、字体、图片), 把文字交过来 | 解析、索引、CSSOM 的读写 |
+| 样式 | 读计算值, 自己转成 taffy / parley / 绘制要的 | 算计算值, 给改动清单 |
+| 排版 | 全部 | 只在 `@container` 上问容器的尺寸 |
+| 动画 | 给时钟, 取事件发给 JS | 状态、采样、事件 |
+
+## 元素表
+
+acss 给每个元素存一条记录: 父、首子、末子、前后兄弟的编号, 命名空间和标签, id, class 列表, 属性名列表 (不存值), 状态位, 非空文字子节点的个数
+(`:empty` 用), 匹配时写下的标记, 重算提示, 样式数据 (计算值、伪元素的计算值、命中列表的编号、内联样式和呈现提示的声明块、动画). 只有元素,
+没有文字节点.
+
+为什么自己存而不是让宿主实现读的 trait: 见 [architecture.md](architecture.md)「和 stylo 的对应」第一行. 代价是多一份内存 (每个元素几十字节加
+class 列表) 和两边要保持一致, 所以有「对账和重建」.
+
+**编号.** `NodeId` 是宿主给的 `u64`: 低 32 位是槽位下标 (密, 会复用), 高 32 位是代数. blitz-dom 的 `NodeId` 就是这个布局 (slotmap 的键). acss 的
+表按下标取, 存着代数; 代数对不上的调用返回错误, 不动表.
+
+**生命周期.** 元素有四个状态, 宿主各报一次:
+
+| 宿主的事 | 调用 | acss 做什么 |
+| --- | --- | --- |
+| 建元素 (还没进树) | `create(node, 命名空间, 标签)` | 建记录, 没有父 |
+| 接到父下面 | `insert(node, parent, 后一个兄弟元素)` | 连链接; 子树若因此进了文档: 进倒排表, 标成要算; 按父上的标记给兄弟提示 |
+| 从父上摘下 (JS 可能还拿着) | `remove(node)` | 断链接; 子树若因此出了文档: 出倒排表, 丢掉计算值, 结束动画并记 cancel 事件; 按父上的标记给兄弟提示 |
+| 节点销毁 | `destroy(node)` | 删记录 |
+
+没进文档的子树也在表里 (有链接, 没有样式): `matches` / `closest` / `querySelector` 在游离的元素上要能用. 「在不在文档里」由 acss 从「是不是
+文档根的后代」得出, 宿主不用报.
+
+**其余的改动通知**:
+
+| 调用 | 说明 |
+| --- | --- |
+| `set_id(node, Option<&str>)`、`set_classes(node, &str)` | 文字进来, acss 分词、变成原子. 原子不出 acss |
+| `attribute_changed(node, 命名空间, 名字, 旧值, 新值)` | 改之后调, 带旧值. acss 只在这个属性名被某条选择器用到时才把旧值记进快照 |
+| `set_state(node, 状态位, 开关)` | 状态位的全集由 acss 定 (hover、active、focus、focus-visible、focus-within、checked、disabled、enabled、链接、target、modal、popover-open、open、placeholder-shown、required、valid、invalid…, `u64`); 宿主管得了哪些就设哪些 |
+| `set_text_children(node, 个数)` | 非空文字子节点的个数变了 |
+| `set_inline_style(node, Option<&str>)` | 整个 `style` 属性. 同样的文字不重复解析 (有界的缓存) |
+| `set_inline_property(node, 名字, 值, 是否 important)`、`remove_inline_property` | 只改一条声明, 不重新解析整个属性. 现在 JS 侧每次 `el.style.x = v` 都重写整个属性, 接上之后可以改走这个 |
+| `set_hints(node, 声明文字)` | 呈现提示 (`width="…"`、`bgcolor`、`hidden`、SVG 的呈现属性): 哪个属性映射成什么仍由宿主定, 结果按 CSS 声明的文字给, 在层叠里是单独的一层 |
+| `set_document_element(Option<node>)` | 文档的根元素 |
+
+通知只改表、记快照和提示, 不算样式, 代价是 O(改动); 算在 `restyle` 里.
+
+## 宿主要实现的
+
+一个 trait (`Host`), `restyle` 和查询时借给 acss 只读地用:
+
+| 方法 | 什么时候调 |
+| --- | --- |
+| `attr(node, 命名空间, 名字) -> Option<&str>` | 匹配属性选择器 (`[href^=…]`)、`:lang()`、`attr()` |
+| `font_metrics(字体的计算值, 字号) -> FontMetrics` | 算 `ex`、`ch`、`cap`、`ic` 这些单位: x 高、「0」的宽、大写高、「水」的宽、上升; 拿不到的项用规范的退路 |
+| `container_size(node) -> Option<(宽, 高)>` | `@container` 求值: 这个元素上一次排版的内容框. 还没排过是 `None` |
+| `element(node) -> 元素的全部事实`、`children(node)` | 只在对账和重建时调 |
+
+设备 (视口的 CSS 像素大小、设备像素比、配色方案、媒体类型、指针能力、`prefers-reduced-motion` 这类偏好) 和时钟 (秒, `f64`) 由宿主当参数给:
+`set_device(设备)`、`restyle(&host, now)`. 字体装好了调 `fonts_changed()` (用了字体度量单位的元素会重新层叠; 现在的 blitz-dom 不通知样式引擎).
+
+要从网络取的东西 acss 不取, 列出来由宿主取: `take_requests()` 给出新出现的 `@import` 地址、`@font-face` 的描述符和 `src`、计算值里的 `url()` 图片.
+取到 `@import` 的文字后 `import_loaded(句柄, 文字或失败)`.
+
+## 样式表和 CSSOM
+
+| 调用 | 说明 |
+| --- | --- |
+| `add_sheet(文字, 来源, media, 插在哪张之前) -> SheetId` | 来源是 UA 以外的 (用户、作者); UA 样式表在建 `Shared` 时给 |
+| `remove_sheet`、`set_sheet_media`、`set_sheet_disabled` | |
+| `set_sheet_text(sheet, 文字)` | `<style>` 的文字变了. 重新解析后按规则和旧的对比, 只把差量插删进索引 ([cascade.md](cascade.md)「整表换文字」) |
+| `insert_rule(父 (表或规则), 位置, 文字)`、`delete_rule(父, 位置)` | 单条, 代价不随表的大小涨 |
+| `rule_set_selector(rule, 文字)`、`rule_set_property(rule, 名字, 值, important)`、`rule_remove_property`、`rule_set_css_text` | 规则级的编辑 |
+| `rule_count`、`rule(父, 位置)`、`rule_css_text`、`rule_kind`、`rule_selector_text`、声明的枚举 | CSSOM 的读 |
+
+`SheetId` 和规则的句柄带代数, 过期的句柄返回错误.
+
+## 重算和读样式
+
+`restyle(&host, now) -> Changes` 做完 [architecture.md](architecture.md)「一次重算怎么走」的全部, 返回改动清单. 清单里每个样式变了的元素一项:
+元素、旧的计算值 (第一次是空)、新的计算值、影响范围、哪些伪元素的样式变了. 宿主按清单建盒、标排版和重画, 不用扫整棵树.
+
+- **影响范围** ([incremental.md](incremental.md)「影响范围」) 是 acss 按属性表给的通用的那部分 (重建盒 / 排版 / 溢出 / 层叠上下文 / 重画 / 无).
+  宿主自己的更细的判断 (blitz-dom 的 `compute_layout_damage`) 用清单里的新旧样式自己算; 宿主的标记存在宿主的节点上, 不在 acss 里.
+- **样式的身份**: 重算出的值和旧值相等时, 元素留着旧的那个 `Arc`. 所以 `Arc::ptr_eq` 为真一定没变, 绘制缓存可以拿它当键.
+- 读: `style(node)`、`pseudo_style(node, 伪元素)`. `display: none` 的子树不算也不存; `getComputedStyle` 要的时候 `style_of_undisplayed(&host, node)`
+  现算 (从最近的有样式的祖先往下), 不存.
+- 匿名盒: `anonymous_style(父样式, display)` 给一个只继承的样式.
+- 动画: `needs_tick()` (有没有在跑的动画, 宿主据此出帧)、`take_events()` (animationstart / iteration / end / cancel, transitionrun / start / end / cancel).
+
+### `@container`
+
+样式要排版的结果, 排版要样式, 所以分轮:
+
+1. `restyle` 里求 `@container` 的条件时问 `Host::container_size`, 拿上一次排版的尺寸 (`None` 时条件为假), 并记下「这个容器被问过、问的是哪些条件、
+   各是真是假、用的什么尺寸」.
+2. 宿主排版.
+3. 宿主调 `containers_changed(&host) -> bool`: acss 对每个被问过的容器重新问尺寸, 重新求记下的条件. 有条件翻转的容器, 它的子树标成重新匹配;
+   尺寸变了但没有条件翻转的, 只让用了容器单位 (`cqw`…) 的后代重新层叠. 返回有没有东西要重算.
+4. 返回真就回到 1, 最多 [stability.md](stability.md)「上限」里的轮数.
+
+收敛靠尺寸容器的包含 (`container-type` 不是 `normal` 的元素, 它的尺寸不取决于后代): 宿主的排版要守这一条. 之前的做法 (acdert `02c1bfa` 之前
+blitz-dom 的 `resolve_containers`, 最多 3 轮) 是容器尺寸一变就重算整个子树; 这里改成条件翻转才重算, 拖窗口大小的时候绝大多数帧不用多一轮.
+
+## 查询
+
+| 调用 | 用在 |
+| --- | --- |
+| `computed_value(node, 伪元素, 属性名) -> Option<String>`、`computed_values(node, 伪元素)` (一次全部)、`custom_property(node, 名字)` | `getComputedStyle`. 给的是计算值的序列化; 要排版结果的那些 (`width`、`height`、margin、padding、inset、`transform` 的矩阵…) 仍由宿主拿排版结果盖掉 |
+| `matched_rules(node, 伪元素)` | DevTools 的 `getMatchedStylesForNode` (现在返回空): 每条命中规则的表、位置、选择器文字、特异性、来源. 命中列表里本来就有 |
+| `supports(条件)`、`supports_declaration(名字, 值)` | `CSS.supports`、`@supports` |
+| `media_matches(文字)` | `matchMedia` |
+| `parse_color(文字) -> sRGB`、`parse_transform(文字) -> 矩阵` | canvas、DOMMatrix |
+| `matches(node, 选择器)`、`closest`、`query_first(根, 选择器)`、`query_all` | 选择器 API. 解析结果按文字缓存 (现在每次调用都重新解析) |
+
+## 计算值的类型归谁
+
+归 acss (`acss::values::computed`). 是普通的数据类型, 照使用方的用法设计:
+
+- 长度是 `f32` 的 CSS 像素. 「长度或百分比」只有一种用法: `resolve(基准)`; 绝大多数 `calc()` 化简成「像素 + 百分比」两个数, 化不掉的
+  (`min()` / `max()` / `clamp()` 里混着百分比) 才留一棵树.
+- 颜色给 `to_srgb(current_color)`; 使用方不用认颜色空间.
+- 变换给 `to_matrix(参考框)`.
+- 不会出现 NaN 和无穷 ([stability.md](stability.md)).
+- 名字类的 (网格线名、动画名、字体族、计数器名) 是共享的字符串, 不是原子.
+
+acss 不依赖 taffy、parley、peniko. 转换放在 blitz 那边: 现在的 stylo_taffy 换成对着 acss 类型的一个 crate (给 `&ComputedStyle` 实现 taffy 的那几个
+style trait, taffy 是懒读的, 不存 `taffy::Style`), `stylo_to_parley`、`stylo_to_kurbo` 和 blitz-paint 里的读法同样改. 化不掉的 `calc()` 交给 taffy 的
+办法 (不透明指针 + 回调) 是 blitz 那边的事.
+
+## 对账和重建
+
+元素表是一份拷贝, 漏报一次通知它就和宿主的 DOM 不一样了, 而且整页重算也救不回来 (重算用的就是错的数据). 所以:
+
+- `audit(&host) -> Vec<Mismatch>`: 走一遍宿主的树, 和元素表逐项比 (链接、标签、id、class、属性名、状态位、文字个数), 列出不一样的. 只读.
+- `rebuild(&host)`: 同一遍走法, 以宿主为准重建元素表和倒排表, 所有元素标成要算. acdert 的 `repair_after_panic` 之后调它 (panic 可能发生在改动的
+  半中间); acss 自己发现不变量坏了也走它 ([stability.md](stability.md)「出错怎么办」).
+- 调试构建和 WPT 运行时, 每次 `restyle` 之前先 `audit`, 有差异就记进结果. 「差异数为 0」是接入阶段的验收条件 ([roadmap.md](roadmap.md) 阶段 2).
+
+## 影子模式
+
+迁移期间 blitz-dom 有一个开关: stylo 照常算样式、驱动排版, acss 在旁边收同样的通知、算同样的元素, 不被排版和绘制用. 每次重算后对每个元素、
+每个属性比两边 `getComputedStyle` 的字符串, 差异计数、列出来. 这是 [verification.md](verification.md) 里「stylo」那个裁判的做法: 不动使用方就能在
+真实页面上比两个引擎. 两边的值都一样之后再换使用方 (阶段 6), 那时出的差异只可能来自转换的那层.

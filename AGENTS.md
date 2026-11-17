@@ -21,6 +21,10 @@ blitz-dom, 换掉现在的 stylo 0.22 (crates.io 原版, servo 模式).
 
 - 高性能和高稳定性冲突时先保稳定.
 - 选择器的解析和匹配也自己写, 不用 Servo 的 selectors crate (理由见 [docs/architecture.md](docs/architecture.md)「依赖」).
+- 和 stylo 不一样的几处设计: acss 自己存元素表、命中列表代替规则树、规则单条插删加倒排表、动画值直接盖、每个文档自己的原子表
+  (每条的理由和拿什么证明见 [docs/architecture.md](docs/architecture.md)「和 stylo 的对应」).
+- 功能范围: 不做 Shadow DOM、怪异模式、`:visited` (宿主现在也没有), 见 [docs/architecture.md](docs/architecture.md)「功能范围」.
+- 阶段 2 从「抽接口层」改成「接入加影子模式」, 见 [docs/roadmap.md](docs/roadmap.md).
 - [毕业标准](docs/verification.md#毕业标准) 的草案.
 
 背景: servo 模式的 stylo 没有 `@container`、`accent-color`、`field-sizing`、`prefers-reduced-motion`、SVG 的 `pointer-events` 取值,
@@ -30,13 +34,13 @@ blitz-dom, 换掉现在的 stylo 0.22 (crates.io 原版, servo 模式).
 
 - ⛔ **不拷 stylo 的代码和数据.** stylo 是 MPL-2.0, 拷进来的文件必须保持 MPL. 只读它学设计 (源码在
   `~/.cargo/registry/src/index.crates.io-*/stylo-0.22.0/`), `properties/longhands.toml` 这类属性表也不拷: 属性数据从规范来
-  (见 [docs/architecture.md](docs/architecture.md)「属性表」).
+  (见 [docs/data-model.md](docs/data-model.md)「属性表」).
 - ⛔ **非测试代码不写 `unsafe`, 不 panic.** `Cargo.toml` 的 `[lints]` 拦 `unsafe`、`unwrap`、`expect`、`panic!`、`todo!`、`unimplemented!`、
   `unreachable!` 和下标访问, 不许用 `#[allow]` 绕开. lints 拦不住的要自己防: 整数除零和溢出、`RefCell` 重复借用、栈溢出 (栈溢出是 abort,
   带掉整个运行时). 出错是返回值; 坏的 CSS 照规范丢掉那一条声明或规则, 不影响其余的.
 - ⛔ **会放大的输入都有上限**: `var()` 的循环和展开长度、`calc()` 嵌套、选择器嵌套、`@import` 深度、解析和遍历的递归深度 (规则嵌套、DOM 深度)、
   每个文档的规则数和样式内存. 上限的值写在
-  [docs/architecture.md](docs/architecture.md)「上限」, 超了按规范当无效值处理, 不崩、不卡.
+  [docs/stability.md](docs/stability.md)「上限」, 超了按规范当无效值处理, 不崩、不卡.
 - ⛔ **不为过测试改裁判.** WPT 钉住的提交、Chrome 的结果、期望文件都是裁判. 期望文件的每处改动在提交正文和汇报里逐条列出;
   「跳过 / 预期失败」的总数只降不升, 要升先问用户.
 - ⛔ **没跑过的不说做完.** 汇报里写清已验证 (带命令和输出、截图) 还是未验证. 性能的说法带数字: 负载、机器、改前改后.
@@ -58,6 +62,11 @@ blitz-dom, 换掉现在的 stylo 0.22 (crates.io 原版, servo 模式).
 
 | 什么时候读 | 文件 |
 | --- | --- |
-| 第一次接手, 要弄清模块划分、线程模型、和 stylo 的对应、属性表从哪来、上限 | [docs/architecture.md](docs/architecture.md) |
+| 第一次接手, 要弄清场景、一次重算怎么走、模块划分、线程、依赖、和 stylo 的对应、功能范围 | [docs/architecture.md](docs/architecture.md) |
+| 改 acss 对外的调用, 在 blitz-dom 里接 acss, 做对账或影子模式, 动计算值的类型 | [docs/host-interface.md](docs/host-interface.md) |
+| 写表、原子、属性表和它生成的代码、值类型、声明块、计算值的存放、自定义属性 | [docs/data-model.md](docs/data-model.md) |
+| 写解析、样式表的增删改、规则索引、选择器、命中列表、层叠、缓存 | [docs/cascade.md](docs/cascade.md) |
+| 写失效、遍历、`@container`、动画和过渡、影响范围 | [docs/incremental.md](docs/incremental.md) |
+| 加或改上限, 处理出错的路径, 写模糊测试, 写可能递归或可能涨内存的代码 | [docs/stability.md](docs/stability.md) |
 | 写测试、跑 WPT 或和 Chrome / stylo 对比、汇报结果、更新记分板 | [docs/verification.md](docs/verification.md) |
 | 决定下一步做什么、某个阶段算不算完 | [docs/roadmap.md](docs/roadmap.md) |
