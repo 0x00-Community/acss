@@ -19,8 +19,24 @@
 - 参照不用自己跑 (用户定 2026-11-17): WPT 钉在 wpt.fyi 四家都有结果的 `a17acfbc8a`, `wpt.sh fyi` 导入 Chrome、Firefox、Safari、Servo 的结果.
   Servo (stylo servo 模式) 是只测样式的那些测试的 stylo 基线, Firefox (stylo gecko 模式) 是 stylo 功能全开的水平. reftest 主要看排版, 用 acdert
   CI 的 `baseline` (stylo 0.22 版跑的全量, 生成期望文件时本来就跑) 当基线.
-- 2026-11-17 的数 (`css/` 里路径带 parsing / inheritance / computed / cascade / selectors / variables 的 testharness, 2198 个文件):
-  Chrome 90.8%, Safari 87.9%, Firefox 87.3%, Servo 73.6% (子测试通过率).
+- **只测样式的那批** (`scripts/judge/wpt-style.ts` 定的, 能重跑): `css/` 里路径带 parsing / inheritance / computed / cascade / selectors / variables 的
+  testharness, 2340 个文件. 分母是五家出现过的子测试的并集 (53009 个), 所以各家的百分比能直接比. 2026-11-17:
+
+  | 谁 | 过的子测试 | 占并集 |
+  | --- | --- | --- |
+  | Chrome | 48468 | 91.4% |
+  | Safari | 46833 | 88.3% |
+  | Firefox (stylo gecko 模式) | 46422 | 87.6% |
+  | Servo (stylo servo 模式) | 38886 | 73.4% |
+  | **stylo 版 acdert** | 15506 | **29.3%** |
+
+  stylo 版 acdert 是删 `web/` 之前最后一个能编的版本 (acdert `352c012`、blitz `96e852f`、acdebin-dbg `0a0ac4c6`, release, .234, 依赖按当天解析),
+  2338 个文件跑了 155 秒, 231 个文件没跑完 (ERROR 198、TIMEOUT 21、HANG 12). 结果在 .234 的 `~/acde-test/acss-base/wpt-state/results/stylo-style`.
+- **同一个 stylo, 在 Servo 里 73.4%, 在 acdert 里 29.3%. 差的 44 个百分点不在样式引擎, 在 JS 和样式引擎之间的那层** (acde-dom 的 CSSOM, 用 JS 写的,
+  随 `web/` 删了). Servo 过、acdert 不过的 27340 个子测试里: 约 9400 个是 `getComputedStyle()` 返回的对象上没有属性名 (`'color' in style` 是假);
+  约 7500 个是 `el.style.x = 值` 不校验、不规范化 (非法值也收下, 读回来是原样的文字); 约 2000 个是整个文件出错或超时. 所以这个裁判量的是
+  「acss 加上接它的那层」: `el.style`、`getComputedStyle`、CSSOM 的读写都要直接落到 acss 上 ([host-interface.md](host-interface.md)「样式表和 CSSOM」),
+  不能在 JS 里再实现一遍.
 - 页面集分两份: 固定的一份 (acde-dopame 桌面和上面的应用, acde-demo 的应用), 和**用户挑的一份**: 我们事先没见过, 没法提前针对它调.
 - 对比工具 (截图、逐属性 diff、计时) 在写引擎之前做好, 先拿 stylo 版跑出基线.
 

@@ -83,6 +83,13 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 
 `SheetId` 和规则的句柄带代数, 过期的句柄返回错误.
 
+**`el.style` 也是 acss 的.** 内联样式的声明块按 CSSOM 的 `CSSStyleDeclaration` 给读写: 条数、第几条的属性名、`property_value(名字)` (规范化后的序列化,
+简写由长写拼回)、`property_priority`、`css_text`; 写是上面「元素表」里的 `set_inline_property` / `remove_inline_property` / `set_inline_style`, 非法的值
+不收, 返回「没改」. 规则的 `style` 是同一套接口. `getComputedStyle` 的对象要能列出全部属性名 (`computed_property_names()`), 每个名字都有值.
+
+宿主的 JS 绑定只做转发, 不解析 CSS、不存声明的文字. 2026-11-17 的基线说明了为什么: 同一个 stylo 在 Servo 里过 73.4%, 在 acdert 里只过 29.3%,
+差的几乎全在原来用 JS 写的这一层 ([verification.md](verification.md)「裁判」).
+
 ## 重算和读样式
 
 `restyle(&host, now) -> Changes` 做完 [architecture.md](architecture.md)「一次重算怎么走」的全部, 返回改动清单. 清单里每个样式变了的元素一项:

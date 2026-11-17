@@ -19,3 +19,14 @@
 ## 现在
 
 阶段 1 (阶段 0 完成于 2026-11-17).
+
+| 阶段 1 的项 | 状态 (2026-11-17) |
+| --- | --- |
+| 只测样式的 WPT 基线 | 有了: stylo 版 acdert 29.3%, Servo 73.4%, Chrome 91.4% ([verification.md](verification.md)) |
+| `css/` 全量基线 (含 reftest) | 在 .234 上跑 (`~/acde-test/acss-base`, 标签 `stylo-css`) |
+| 和 Chrome 比的工具 (截图 + 逐属性) | 没做 |
+| 性能基线 | 没做. acdert 的 `perf::frame` 日志里 `resolve=` 是样式 + 建盒 + 排版的总和, 量样式要用 blitz-dom 的 `log-phase-times` 里 `style` 那一段 |
+| 记分板 | 没做 |
+
+宿主的现状会卡住后面的阶段: acdert 在 2026-11-17 并进了 `AC/acdev`, 它的 `web/` (acde-dom 等) 在 `91e7dd1` 删了, 取代方案未定, 所以 acdert 的最新
+版本编不过. 基线用的是删之前的版本. 阶段 2 (接进 blitz-dom) 和之后在 WPT 上验收都要一个能编、能跑 JS 的宿主.
