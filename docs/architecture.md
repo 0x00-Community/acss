@@ -35,20 +35,21 @@ taffy 排版、blitz-paint 绘制. acss 不依赖 blitz.
 | `sharing` | 规则和状态都一样的兄弟 / 表兄弟元素直接复用计算值 | `sharing/`、`rule_cache.rs` |
 | `invalidation` | 编译样式表时记下每个 class / id / 属性 / 状态被哪些选择器用到; DOM 变了按它算出要重算的范围 (只算自己、算子树、算后面的兄弟), `:has()` 往左找锚 | `invalidation/element/` |
 | `damage` | 新旧计算值比较, 得出影响的是排版、只是绘制, 还是都不影响 | `servo/restyle_damage.rs`、`matching.rs` |
-| `animation` | CSS 动画和过渡: 当前值、只更新动画值不重跑层叠、事件 (`animationstart` / `transitionend`…) | `servo/animation.rs`、`animation.rs` |
+| `animation` | CSS 动画和过渡: 当前值、只更新动画值不重跑层叠、事件 (`animationstart` / `transitionend`…) | `servo/animation.rs` |
 | `traversal` | 单线程遍历, 只走标脏的子树 | `traversal.rs`、`driver.rs` |
 | `computed_style` | 给 `getComputedStyle`、DevTools、`CSS.supports` 的查询接口 | `servo/` 和 blitz-dom 的 `resolved_style.rs` |
 
 依赖:
 
 - **cssparser** (crates.io, Servo 的分词器, MPL-2.0, 作为依赖用、不改): 照 CSS Syntax 规范分词. 分词之上全是我们的.
-- **selectors 自己写, 不用 Servo 的 selectors crate**: 匹配、bloom filter 和失效紧耦合, 要按我们的树接口和失效设计来.
+- **selectors**: 提议自己写, 不用 Servo 的 selectors crate (MPL-2.0), 等用户确认. 理由: 匹配、bloom filter 和失效紧耦合, 要按我们的
+  树接口和失效设计来; 用户定的是实现自己写. 用 crate 的好处是现成、久经考验, 坏处是失效要迁就它的内部结构.
 
 ## 属性表
 
 一张表是唯一来源, 写在仓库里, 构建时生成代码 (build.rs 或 proc-macro, 不用 Python). 每个属性一条: 名字、语法 (值的类型)、初始值、是否继承、
-动画类型、影响什么 (排版 / 绘制 / 都不)、所属组、规范链接. 初版的名字、语法、初始值、是否继承、动画类型从 W3C 的规范数据 (webref 的
-`@webref/css`) 生成; 影响什么和所属组是我们的设计, 手写.
+动画类型、影响什么 (排版 / 绘制 / 都不)、所属组、规范链接. 初版的名字、语法、初始值、是否继承、动画类型打算从 W3C 的规范数据 (webref 的
+`@webref/css`; 内容和许可证还没核实, 做属性表时先查) 生成; 影响什么和所属组是我们的设计, 手写.
 
 ## 上限
 

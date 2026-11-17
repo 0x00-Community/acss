@@ -13,10 +13,18 @@ blitz-dom, 换掉现在的 stylo 0.22 (crates.io 原版, servo 模式).
 用户定 (2026-11-17):
 
 - 名字 acss, 独立仓库 Gitea `AC/acss`, 发到内网 cargo 源 ac. blitz-dom 用 crate 依赖它, 别的仓库里不放它的拷贝.
-- **架构参考 stylo, 按我们的场景设计, 实现全部自己写.** 为什么不用 stylo: servo 模式的 stylo 没有 `@container`、`accent-color`、`field-sizing`、
-  `prefers-reduced-motion`、SVG 的 `pointer-events` 取值, `:has()` 默认关着; 补丁在 acdert `02c1bfa` 里去掉了 (见 acdert `docs/graphics/vendor.md`).
-- **目标两个: 高性能、高稳定性.** 两者冲突时先保稳定.
+- **架构参考 stylo, 按我们的场景设计, 实现全部自己写.**
+- **目标两个: 高性能、高稳定性.**
 - 用户不读代码, 靠结果验收: 裁判是我们改不了的东西 (WPT、Chrome、用户挑的页面), 见 [docs/verification.md](docs/verification.md).
+
+我们的提议, 等用户确认 (确认了就挪到上面):
+
+- 高性能和高稳定性冲突时先保稳定.
+- 选择器的解析和匹配也自己写, 不用 Servo 的 selectors crate (理由见 [docs/architecture.md](docs/architecture.md)「依赖」).
+- [毕业标准](docs/verification.md#毕业标准) 的草案.
+
+背景: servo 模式的 stylo 没有 `@container`、`accent-color`、`field-sizing`、`prefers-reduced-motion`、SVG 的 `pointer-events` 取值,
+`:has()` 默认关着; 补的那些在 acdert `02c1bfa` 里去掉了 (见 acdert `docs/graphics/vendor.md`).
 
 ## 硬规矩
 
@@ -24,8 +32,10 @@ blitz-dom, 换掉现在的 stylo 0.22 (crates.io 原版, servo 模式).
   `~/.cargo/registry/src/index.crates.io-*/stylo-0.22.0/`), `properties/longhands.toml` 这类属性表也不拷: 属性数据从规范来
   (见 [docs/architecture.md](docs/architecture.md)「属性表」).
 - ⛔ **非测试代码不写 `unsafe`, 不 panic.** `Cargo.toml` 的 `[lints]` 拦 `unsafe`、`unwrap`、`expect`、`panic!`、`todo!`、`unimplemented!`、
-  `unreachable!` 和下标越界, 不许用 `#[allow]` 绕开. 出错是返回值; 坏的 CSS 照规范丢掉那一条声明或规则, 不影响其余的.
-- ⛔ **会放大的输入都有上限**: `var()` 的循环和展开长度、`calc()` 嵌套、选择器嵌套、`@import` 深度、每个文档的规则数和样式内存. 上限的值写在
+  `unreachable!` 和下标访问, 不许用 `#[allow]` 绕开. lints 拦不住的要自己防: 整数除零和溢出、`RefCell` 重复借用、栈溢出 (栈溢出是 abort,
+  带掉整个运行时). 出错是返回值; 坏的 CSS 照规范丢掉那一条声明或规则, 不影响其余的.
+- ⛔ **会放大的输入都有上限**: `var()` 的循环和展开长度、`calc()` 嵌套、选择器嵌套、`@import` 深度、解析和遍历的递归深度 (规则嵌套、DOM 深度)、
+  每个文档的规则数和样式内存. 上限的值写在
   [docs/architecture.md](docs/architecture.md)「上限」, 超了按规范当无效值处理, 不崩、不卡.
 - ⛔ **不为过测试改裁判.** WPT 钉住的提交、Chrome 的结果、期望文件都是裁判. 期望文件的每处改动在提交正文和汇报里逐条列出;
   「跳过 / 预期失败」的总数只降不升, 要升先问用户.
