@@ -1,0 +1,53 @@
+# acss
+
+acss 是 acde (Dopame 的桌面基座) 自己的 CSS 样式引擎: 解析样式表、匹配选择器、层叠 (cascade)、算出每个元素的计算值、DOM 变了只重算该重算的
+(失效)、CSS 动画和过渡的值. 不管 DOM 的存储、排版和绘制. 用它的是 Blitz fork (acdert 的 `vendor/blitz` 子模块, Gitea `AC/blitz`) 里的
+blitz-dom, 换掉现在的 stylo 0.22 (crates.io 原版, servo 模式).
+
+```
+页面 JS (V8) → acdert src/render → blitz-dom (DOM 树) ⇄ acss (样式) → taffy (排版) → blitz-paint (绘制)
+```
+
+没有 README, 子目录不放 AGENTS.md. `CLAUDE.md` 是指向本文件的软链.
+
+用户定 (2026-11-17):
+
+- 名字 acss, 独立仓库 Gitea `AC/acss`, 发到内网 cargo 源 ac. blitz-dom 用 crate 依赖它, 别的仓库里不放它的拷贝.
+- **架构参考 stylo, 按我们的场景设计, 实现全部自己写.** 为什么不用 stylo: servo 模式的 stylo 没有 `@container`、`accent-color`、`field-sizing`、
+  `prefers-reduced-motion`、SVG 的 `pointer-events` 取值, `:has()` 默认关着; 补丁在 acdert `02c1bfa` 里去掉了 (见 acdert `docs/graphics/vendor.md`).
+- **目标两个: 高性能、高稳定性.** 两者冲突时先保稳定.
+- 用户不读代码, 靠结果验收: 裁判是我们改不了的东西 (WPT、Chrome、用户挑的页面), 见 [docs/verification.md](docs/verification.md).
+
+## 硬规矩
+
+- ⛔ **不拷 stylo 的代码和数据.** stylo 是 MPL-2.0, 拷进来的文件必须保持 MPL. 只读它学设计 (源码在
+  `~/.cargo/registry/src/index.crates.io-*/stylo-0.22.0/`), `properties/longhands.toml` 这类属性表也不拷: 属性数据从规范来
+  (见 [docs/architecture.md](docs/architecture.md)「属性表」).
+- ⛔ **非测试代码不写 `unsafe`, 不 panic.** `Cargo.toml` 的 `[lints]` 拦 `unsafe`、`unwrap`、`expect`、`panic!`、`todo!`、`unimplemented!`、
+  `unreachable!` 和下标越界, 不许用 `#[allow]` 绕开. 出错是返回值; 坏的 CSS 照规范丢掉那一条声明或规则, 不影响其余的.
+- ⛔ **会放大的输入都有上限**: `var()` 的循环和展开长度、`calc()` 嵌套、选择器嵌套、`@import` 深度、每个文档的规则数和样式内存. 上限的值写在
+  [docs/architecture.md](docs/architecture.md)「上限」, 超了按规范当无效值处理, 不崩、不卡.
+- ⛔ **不为过测试改裁判.** WPT 钉住的提交、Chrome 的结果、期望文件都是裁判. 期望文件的每处改动在提交正文和汇报里逐条列出;
+  「跳过 / 预期失败」的总数只降不升, 要升先问用户.
+- ⛔ **没跑过的不说做完.** 汇报里写清已验证 (带命令和输出、截图) 还是未验证. 性能的说法带数字: 负载、机器、改前改后.
+
+## 协作规则
+
+- 闭源: 自己的代码是专有的 (根目录 `LICENSE`), Cargo.toml 不写 `license`, 只发到 cargo 源 ac (`publish = ["ac"]`, 源的配置和发法照 acdert
+  `docs/dev/release.md`「cargo 源 ac」). 仓库不公开.
+- Rust 代码不写注释, 要说明的写进 `docs/` 里对应的文件. derive 要读的文字写成属性.
+- 提交在 `main` 上, 一个提交一件事. 提交信息英文, Conventional Commits, 每行不超过 72 字符, 正文写原因和验证情况, 不加 Co-Authored-By.
+  几个会话共用工作区: 提交一律 `git commit -- <自己的路径>`. 不 force push, 不 amend / rebase 已推送的提交.
+- 只推 `origin` (`ssh://git@gitea.dopamine:2333/AC/acss.git`, 网页 `http://gitea.dopamine/AC/acss`), 推之前用户同意.
+- 提交前 `cargo fmt --all` (`rustfmt.toml`: 宽 160, `use_small_heuristics = "Max"`) 和 `cargo clippy --all-targets`, 都要干净.
+- 依赖照 acdert 的写法: 1.0 及以上只写主版本号, 0.x 写到次版本, 用最新的. `Cargo.lock` 不进 git. 除 crates.io 外构建不从外网取东西 (照 acdert
+  `docs/dev/build-run.md`「构建不从外网取东西」). 加依赖要说理由, 能自己写好的不加.
+- 诊断用 `log` 的宏, 不用 `eprintln!` (测试除外).
+
+## 文件路由
+
+| 什么时候读 | 文件 |
+| --- | --- |
+| 第一次接手, 要弄清模块划分、线程模型、和 stylo 的对应、属性表从哪来、上限 | [docs/architecture.md](docs/architecture.md) |
+| 写测试、跑 WPT 或和 Chrome / stylo 对比、汇报结果、更新记分板 | [docs/verification.md](docs/verification.md) |
+| 决定下一步做什么、某个阶段算不算完 | [docs/roadmap.md](docs/roadmap.md) |

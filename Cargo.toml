@@ -1,0 +1,22 @@
+[package]
+name = "acss"
+description = "acss: the CSS style engine of acde (stylesheets, selector matching, cascade, computed values, invalidation, animations)"
+version = "0.0.1"
+edition = "2024"
+repository = "http://gitea.dopamine/AC/acss"
+publish = ["ac"]
+
+[dependencies]
+
+# stability: no unsafe, and no panic outside tests (clippy.toml lets tests unwrap, expect, panic and index)
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
