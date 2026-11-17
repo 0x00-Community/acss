@@ -2,7 +2,8 @@
 
 acss 是 acde (Dopame 的桌面基座) 自己的 CSS 样式引擎: 解析样式表、匹配选择器、层叠 (cascade)、算出每个元素的计算值、DOM 变了只重算该重算的
 (失效)、CSS 动画和过渡的值. 不管 DOM 的存储、排版和绘制. 用它的是 Blitz fork (acdert 的 `vendor/blitz` 子模块, Gitea `AC/blitz`) 里的
-blitz-dom, 换掉现在的 stylo 0.22 (crates.io 原版, servo 模式).
+blitz-dom, 换掉现在的 stylo 0.22 (crates.io 原版, servo 模式). acdert 在 2026-11-17 并进了 Gitea `AC/acdev` 的 `acdert/` 目录; 文档里写
+「acdert 的某路径」的, 现在在 acdev 的 `acdert/` 下面.
 
 ```
 页面 JS (V8) → acdert src/render → blitz-dom (DOM 树) ⇄ acss (样式) → taffy (排版) → blitz-paint (绘制)
@@ -17,14 +18,17 @@ blitz-dom, 换掉现在的 stylo 0.22 (crates.io 原版, servo 模式).
 - **目标两个: 高性能、高稳定性.**
 - 用户不读代码, 靠结果验收: 裁判是我们改不了的东西 (WPT、Chrome、用户挑的页面), 见 [docs/verification.md](docs/verification.md).
 
-我们的提议, 等用户确认 (确认了就挪到上面):
+用户 2026-11-17 听完架构的讲解后说「那我们开始做呗, 既然架构没问题的话」. 我们的理解 (用户没有逐条说): 下面这些照设计做.
 
-- 高性能和高稳定性冲突时先保稳定.
-- 选择器的解析和匹配也自己写, 不用 Servo 的 selectors crate (理由见 [docs/architecture.md](docs/architecture.md)「依赖」).
 - 和 stylo 不一样的几处设计: acss 自己存元素表、命中列表代替规则树、规则单条插删加倒排表、动画值直接盖、每个文档自己的原子表
   (每条的理由和拿什么证明见 [docs/architecture.md](docs/architecture.md)「和 stylo 的对应」).
+- 选择器的解析和匹配也自己写, 不用 Servo 的 selectors crate (理由见 [docs/architecture.md](docs/architecture.md)「依赖」).
 - 功能范围: 不做 Shadow DOM、怪异模式、`:visited` (宿主现在也没有), 见 [docs/architecture.md](docs/architecture.md)「功能范围」.
-- 阶段 2 从「抽接口层」改成「接入加影子模式」, 见 [docs/roadmap.md](docs/roadmap.md).
+- 阶段 2 是「接入加影子模式」, 见 [docs/roadmap.md](docs/roadmap.md).
+
+我们的提议, 没问过用户 (确认了就挪到上面):
+
+- 高性能和高稳定性冲突时先保稳定.
 - [毕业标准](docs/verification.md#毕业标准) 的草案.
 
 背景: servo 模式的 stylo 没有 `@container`、`accent-color`、`field-sizing`、`prefers-reduced-motion`、SVG 的 `pointer-events` 取值,
