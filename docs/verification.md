@@ -13,6 +13,11 @@
 | **稳定性** | 会不会崩、卡 | 模糊测试跑了多久、崩了几次 (`cargo-fuzz`: 样式表、声明、选择器); 真实桌面连续跑几天的崩溃数 |
 
 - WPT 用 acdert 现成的设施 (`scripts/wpt/`, 说明在 acdert `docs/dev/testing.md`): acdebin-dbg 编进 acss 的那一版, `wpt.sh run --dirs css`.
+- 参照不用自己跑 (用户定 2026-11-17): WPT 钉在 wpt.fyi 四家都有结果的 `a17acfbc8a`, `wpt.sh fyi` 导入 Chrome、Firefox、Safari、Servo 的结果.
+  Servo (stylo servo 模式) 是只测样式的那些测试的 stylo 基线, Firefox (stylo gecko 模式) 是 stylo 功能全开的水平. reftest 主要看排版, 用 acdert
+  CI 的 `baseline` (stylo 0.22 版跑的全量, 生成期望文件时本来就跑) 当基线.
+- 2026-11-17 的数 (`css/` 里路径带 parsing / inheritance / computed / cascade / selectors / variables 的 testharness, 2198 个文件):
+  Chrome 90.8%, Safari 87.9%, Firefox 87.3%, Servo 73.6% (子测试通过率).
 - 页面集分两份: 固定的一份 (acde-dopame 桌面和上面的应用, acde-demo 的应用), 和**用户挑的一份**: 我们事先没见过, 没法提前针对它调.
 - 对比工具 (截图、逐属性 diff、计时) 在写引擎之前做好, 先拿 stylo 版跑出基线.
 
