@@ -35,6 +35,10 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | 从父上摘下 (JS 可能还拿着) | `remove(node)` | 断链接; 子树若因此出了文档: 出倒排表, 丢掉计算值, 结束动画并记 cancel 事件; 按父上的标记给兄弟提示 |
 | 节点销毁 | `destroy(node)` | 删记录 |
 
+**父和兄弟只算元素.** 元素的父是非元素 (文档节点、`DocumentFragment`、`<template>` 的内容) 时, 在 acss 里它没有父, 也没有兄弟链接; 宿主对它不调
+`insert` / `remove`, 文档根元素经 `set_document_element` 报. 文字节点不进表, 只经 `set_text_children` 报个数. blitz-dom 排版时建的匿名块和伪元素节点
+(`NodeData::AnonymousBlock`) 不是元素, 不报.
+
 没进文档的子树也在表里 (有链接, 没有样式): `matches` / `closest` / `querySelector` 在游离的元素上要能用. 「在不在文档里」由 acss 从「是不是
 文档根的后代」得出, 宿主不用报.
 
@@ -147,7 +151,9 @@ style trait, taffy 是懒读的, 不存 `taffy::Style`), `stylo_to_parley`、`st
 
 元素表是一份拷贝, 漏报一次通知它就和宿主的 DOM 不一样了, 而且整页重算也救不回来 (重算用的就是错的数据). 所以:
 
-- `audit(&host) -> Vec<Mismatch>`: 走一遍宿主的树, 和元素表逐项比 (链接、标签、id、class、属性名、状态位、文字个数), 列出不一样的. 只读.
+- `audit(&host) -> Audit`: 宿主列出它全部活着的元素 (`Host::elements`, 含没进文档的), 对每个给出事实 (`Host::element`: 上面规则下的父、兄弟、首末子,
+  命名空间和标签、id、class、属性名、状态位、文字个数), 和元素表逐项比; 两边谁多出来的元素也算. 结果是比了几个元素、差异数、按项分的计数和前
+  64 个例子. 只读.
 - `rebuild(&host)`: 同一遍走法, 以宿主为准重建元素表和倒排表, 所有元素标成要算. acdert 的 `repair_after_panic` 之后调它 (panic 可能发生在改动的
   半中间); acss 自己发现不变量坏了也走它 ([stability.md](stability.md)「出错怎么办」).
 - 调试构建和 WPT 运行时, 每次 `restyle` 之前先 `audit`, 有差异就记进结果. 「差异数为 0」是接入阶段的验收条件 ([roadmap.md](roadmap.md) 阶段 2).

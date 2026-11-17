@@ -1,0 +1,524 @@
+use std::collections::{HashMap, HashSet};
+
+use crate::atom::{Atom, Atoms};
+use crate::limits;
+use crate::tree::{Element, NodeId, State, Tree};
+
+pub const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Error {
+    UnknownNode,
+    SlotTaken,
+    HasParent,
+    NoParent,
+    NotChild,
+    Cycle,
+}
+
+pub struct ElementFacts<'a> {
+    pub parent: Option<NodeId>,
+    pub prev: Option<NodeId>,
+    pub next: Option<NodeId>,
+    pub first_child: Option<NodeId>,
+    pub last_child: Option<NodeId>,
+    pub namespace: &'a str,
+    pub local: &'a str,
+    pub id: Option<&'a str>,
+    pub class: Option<&'a str>,
+    pub attributes: Vec<(&'a str, &'a str)>,
+    pub state: State,
+    pub text_children: u32,
+}
+
+pub trait Host {
+    fn document_element(&self) -> Option<NodeId>;
+    fn elements(&self) -> Vec<NodeId>;
+    fn element(&self, node: NodeId) -> Option<ElementFacts<'_>>;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Field {
+    Missing,
+    Extra,
+    Parent,
+    Siblings,
+    Children,
+    Name,
+    Id,
+    Classes,
+    Attributes,
+    State,
+    TextChildren,
+    InDocument,
+    DocumentElement,
+}
+
+impl Field {
+    pub fn name(self) -> &'static str {
+        match self {
+            Field::Missing => "missing",
+            Field::Extra => "extra",
+            Field::Parent => "parent",
+            Field::Siblings => "siblings",
+            Field::Children => "children",
+            Field::Name => "name",
+            Field::Id => "id",
+            Field::Classes => "classes",
+            Field::Attributes => "attributes",
+            Field::State => "state",
+            Field::TextChildren => "text-children",
+            Field::InDocument => "in-document",
+            Field::DocumentElement => "document-element",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Mismatch {
+    pub node: Option<NodeId>,
+    pub field: Field,
+}
+
+#[derive(Default, Debug)]
+pub struct Audit {
+    pub elements: usize,
+    pub mismatches: usize,
+    pub by_field: HashMap<Field, usize>,
+    pub examples: Vec<Mismatch>,
+}
+
+impl Audit {
+    fn record(&mut self, node: Option<NodeId>, field: Field) {
+        self.mismatches = self.mismatches.saturating_add(1);
+        let count = self.by_field.entry(field).or_insert(0);
+        *count = count.saturating_add(1);
+        if self.examples.len() < limits::AUDIT_EXAMPLES {
+            self.examples.push(Mismatch { node, field });
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Engine {
+    atoms: Atoms,
+    tree: Tree,
+    broken: bool,
+}
+
+impl Engine {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn len(&self) -> usize {
+        self.tree.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tree.len() == 0
+    }
+
+    pub fn atom_count(&self) -> usize {
+        self.atoms.len()
+    }
+
+    pub fn contains(&self, node: NodeId) -> bool {
+        self.tree.get(node).is_some()
+    }
+
+    pub fn is_in_document(&self, node: NodeId) -> bool {
+        self.tree.get(node).is_some_and(|e| e.in_document)
+    }
+
+    pub fn needs_rebuild(&self) -> bool {
+        self.broken
+    }
+
+    pub fn create(&mut self, node: NodeId, namespace: &str, local: &str) -> Result<(), Error> {
+        if self.tree.slot_taken(node) {
+            return Err(Error::SlotTaken);
+        }
+        let html = namespace == HTML_NAMESPACE;
+        let namespace = self.atoms.intern(namespace);
+        let local = self.intern_name(html, local);
+        self.tree.put(Element {
+            id: node,
+            parent: None,
+            first_child: None,
+            last_child: None,
+            prev: None,
+            next: None,
+            namespace,
+            local,
+            html,
+            dom_id: None,
+            classes: Vec::new(),
+            attributes: Vec::new(),
+            state: State::empty(),
+            text_children: 0,
+            in_document: false,
+        });
+        Ok(())
+    }
+
+    pub fn insert(&mut self, node: NodeId, parent: NodeId, before: Option<NodeId>) -> Result<(), Error> {
+        let child = self.tree.get(node).ok_or(Error::UnknownNode)?;
+        if child.parent.is_some() || self.tree.document_element == Some(node) {
+            return Err(Error::HasParent);
+        }
+        let parent_element = self.tree.get(parent).ok_or(Error::UnknownNode)?;
+        let parent_in_document = parent_element.in_document;
+        if self.tree.is_inclusive_ancestor(node, parent) {
+            return Err(Error::Cycle);
+        }
+        let prev = match before {
+            Some(anchor) => {
+                let anchor_element = self.tree.get(anchor).ok_or(Error::UnknownNode)?;
+                if anchor_element.parent != Some(parent) {
+                    return Err(Error::NotChild);
+                }
+                anchor_element.prev
+            }
+            None => parent_element.last_child,
+        };
+        self.link(node, parent, prev, before);
+        if parent_in_document {
+            self.mark_in_document(node, true);
+        }
+        Ok(())
+    }
+
+    pub fn remove(&mut self, node: NodeId) -> Result<(), Error> {
+        let element = self.tree.get(node).ok_or(Error::UnknownNode)?;
+        if element.parent.is_none() {
+            return Err(Error::NoParent);
+        }
+        let was_in_document = element.in_document;
+        self.unlink(node);
+        if was_in_document {
+            self.mark_in_document(node, false);
+        }
+        Ok(())
+    }
+
+    pub fn destroy(&mut self, node: NodeId) -> Result<(), Error> {
+        let element = self.tree.get(node).ok_or(Error::UnknownNode)?;
+        if element.parent.is_some() {
+            self.remove(node)?;
+        }
+        if self.tree.document_element == Some(node) {
+            self.set_document_element(None)?;
+        }
+        let mut child = self.tree.get(node).and_then(|e| e.first_child);
+        while let Some(current) = child {
+            child = self.tree.get(current).and_then(|e| e.next);
+            self.unlink(current);
+            self.mark_in_document(current, false);
+        }
+        self.tree.take(node);
+        Ok(())
+    }
+
+    pub fn set_document_element(&mut self, node: Option<NodeId>) -> Result<(), Error> {
+        if let Some(root) = node {
+            let element = self.tree.get(root).ok_or(Error::UnknownNode)?;
+            if element.parent.is_some() {
+                return Err(Error::HasParent);
+            }
+        }
+        if let Some(old) = self.tree.document_element.take() {
+            self.mark_in_document(old, false);
+        }
+        self.tree.document_element = node;
+        if let Some(root) = node {
+            self.mark_in_document(root, true);
+        }
+        Ok(())
+    }
+
+    pub fn set_id(&mut self, node: NodeId, id: Option<&str>) -> Result<(), Error> {
+        self.tree.get(node).ok_or(Error::UnknownNode)?;
+        let atom = id.filter(|s| !s.is_empty()).map(|s| self.atoms.intern(s));
+        if let Some(element) = self.tree.get_mut(node) {
+            element.dom_id = atom;
+        }
+        Ok(())
+    }
+
+    pub fn set_classes(&mut self, node: NodeId, class: Option<&str>) -> Result<(), Error> {
+        self.tree.get(node).ok_or(Error::UnknownNode)?;
+        let classes = class_atoms(&mut self.atoms, class);
+        if let Some(element) = self.tree.get_mut(node) {
+            element.classes = classes;
+        }
+        Ok(())
+    }
+
+    pub fn attribute_changed(&mut self, node: NodeId, namespace: &str, local: &str, _old: Option<&str>, new: Option<&str>) -> Result<(), Error> {
+        let html = self.tree.get(node).ok_or(Error::UnknownNode)?.html;
+        let name = (self.atoms.intern(namespace), self.intern_name(html && namespace.is_empty(), local));
+        if let Some(element) = self.tree.get_mut(node) {
+            match (element.attributes.binary_search(&name), new.is_some()) {
+                (Err(at), true) => element.attributes.insert(at, name),
+                (Ok(at), false) => {
+                    element.attributes.remove(at);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    pub fn set_state(&mut self, node: NodeId, state: State, on: bool) -> Result<(), Error> {
+        let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
+        element.state.set(state, on);
+        Ok(())
+    }
+
+    pub fn replace_state(&mut self, node: NodeId, state: State) -> Result<(), Error> {
+        let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
+        element.state = state;
+        Ok(())
+    }
+
+    pub fn set_text_children(&mut self, node: NodeId, count: u32) -> Result<(), Error> {
+        let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
+        element.text_children = count;
+        Ok(())
+    }
+
+    pub fn restyle(&mut self, host: &impl Host) {
+        if self.broken {
+            self.rebuild(host);
+        }
+        if self.atoms.needs_sweep() {
+            self.sweep_atoms();
+        }
+    }
+
+    pub fn audit(&self, host: &impl Host) -> Audit {
+        let mut audit = Audit::default();
+        if host.document_element() != self.tree.document_element {
+            audit.record(None, Field::DocumentElement);
+        }
+        let mut seen = HashSet::new();
+        for node in host.elements() {
+            seen.insert(node);
+            audit.elements = audit.elements.saturating_add(1);
+            let (Some(facts), Some(element)) = (host.element(node), self.tree.get(node)) else {
+                audit.record(Some(node), Field::Missing);
+                continue;
+            };
+            for field in self.compare(element, &facts) {
+                audit.record(Some(node), field);
+            }
+            if element.in_document != self.host_in_document(host, node) {
+                audit.record(Some(node), Field::InDocument);
+            }
+        }
+        for element in self.tree.iter() {
+            if !seen.contains(&element.id) {
+                audit.record(Some(element.id), Field::Extra);
+            }
+        }
+        audit
+    }
+
+    pub fn rebuild(&mut self, host: &impl Host) {
+        self.tree.clear();
+        let nodes = host.elements();
+        for &node in &nodes {
+            let Some(facts) = host.element(node) else { continue };
+            let html = facts.namespace == HTML_NAMESPACE;
+            let namespace = self.atoms.intern(facts.namespace);
+            let local = self.intern_name(html, facts.local);
+            let dom_id = facts.id.filter(|s| !s.is_empty()).map(|s| self.atoms.intern(s));
+            let classes = class_atoms(&mut self.atoms, facts.class);
+            let attributes = self.attribute_atoms(html, &facts.attributes);
+            self.tree.put(Element {
+                id: node,
+                parent: facts.parent,
+                first_child: facts.first_child,
+                last_child: facts.last_child,
+                prev: facts.prev,
+                next: facts.next,
+                namespace,
+                local,
+                html,
+                dom_id,
+                classes,
+                attributes,
+                state: facts.state,
+                text_children: facts.text_children,
+                in_document: false,
+            });
+        }
+        self.tree.document_element = host.document_element().filter(|n| self.tree.get(*n).is_some());
+        if let Some(root) = self.tree.document_element {
+            self.mark_in_document(root, true);
+        }
+        self.broken = false;
+        log::info!("acss: rebuilt the element table from the host ({} elements)", self.tree.len());
+    }
+
+    fn compare(&self, element: &Element, facts: &ElementFacts<'_>) -> Vec<Field> {
+        let mut fields = Vec::new();
+        if element.parent != facts.parent {
+            fields.push(Field::Parent);
+        }
+        if element.prev != facts.prev || element.next != facts.next {
+            fields.push(Field::Siblings);
+        }
+        if element.first_child != facts.first_child || element.last_child != facts.last_child {
+            fields.push(Field::Children);
+        }
+        let html = facts.namespace == HTML_NAMESPACE;
+        if Some(element.namespace) != self.atoms.get(facts.namespace) || element.html != html || Some(element.local) != self.lookup_name(html, facts.local) {
+            fields.push(Field::Name);
+        }
+        let id = facts.id.filter(|s| !s.is_empty());
+        if element.dom_id.and_then(|a| self.atoms.name(a)) != id {
+            fields.push(Field::Id);
+        }
+        let classes: Vec<&str> = element.classes.iter().filter_map(|a| self.atoms.name(*a)).collect();
+        if classes != split_classes(facts.class) {
+            fields.push(Field::Classes);
+        }
+        let mut host_attributes: Vec<(Option<Atom>, Option<Atom>)> =
+            facts.attributes.iter().map(|(ns, local)| (self.atoms.get(ns), self.lookup_name(html && ns.is_empty(), local))).collect();
+        host_attributes.sort();
+        host_attributes.dedup();
+        let own: Vec<(Option<Atom>, Option<Atom>)> = element.attributes.iter().map(|(ns, local)| (Some(*ns), Some(*local))).collect();
+        if own != host_attributes {
+            fields.push(Field::Attributes);
+        }
+        if element.state != facts.state {
+            fields.push(Field::State);
+        }
+        if element.text_children != facts.text_children {
+            fields.push(Field::TextChildren);
+        }
+        fields
+    }
+
+    fn host_in_document(&self, host: &impl Host, node: NodeId) -> bool {
+        let Some(root) = host.document_element() else { return false };
+        let mut cursor = Some(node);
+        let mut steps = 0usize;
+        while let Some(current) = cursor {
+            if current == root {
+                return true;
+            }
+            steps = steps.saturating_add(1);
+            if steps > self.tree.len().saturating_add(1) {
+                return false;
+            }
+            cursor = host.element(current).and_then(|f| f.parent);
+        }
+        false
+    }
+
+    fn link(&mut self, node: NodeId, parent: NodeId, prev: Option<NodeId>, next: Option<NodeId>) {
+        if let Some(element) = self.tree.get_mut(node) {
+            element.parent = Some(parent);
+            element.prev = prev;
+            element.next = next;
+        }
+        self.set_next_of(parent, prev, Some(node));
+        self.set_prev_of(parent, next, Some(node));
+    }
+
+    fn unlink(&mut self, node: NodeId) {
+        let Some(element) = self.tree.get_mut(node) else { return };
+        let (parent, prev, next) = (element.parent.take(), element.prev.take(), element.next.take());
+        let Some(parent) = parent else { return };
+        self.set_next_of(parent, prev, next);
+        self.set_prev_of(parent, next, prev);
+    }
+
+    fn set_next_of(&mut self, parent: NodeId, sibling: Option<NodeId>, next: Option<NodeId>) {
+        let target = match sibling {
+            Some(s) => self.tree.get_mut(s).map(|e| &mut e.next),
+            None => self.tree.get_mut(parent).map(|e| &mut e.first_child),
+        };
+        match target {
+            Some(slot) => *slot = next,
+            None => self.mark_broken("a sibling or parent link points at no element"),
+        }
+    }
+
+    fn set_prev_of(&mut self, parent: NodeId, sibling: Option<NodeId>, prev: Option<NodeId>) {
+        let target = match sibling {
+            Some(s) => self.tree.get_mut(s).map(|e| &mut e.prev),
+            None => self.tree.get_mut(parent).map(|e| &mut e.last_child),
+        };
+        match target {
+            Some(slot) => *slot = prev,
+            None => self.mark_broken("a sibling or parent link points at no element"),
+        }
+    }
+
+    fn mark_broken(&mut self, what: &str) {
+        log::error!("acss: element table invariant broken: {what}; rebuilding before the next restyle");
+        self.broken = true;
+        #[cfg(test)]
+        crate::tests::invariant_broken(what);
+    }
+
+    fn mark_in_document(&mut self, root: NodeId, in_document: bool) {
+        for node in self.tree.collect_subtree(root) {
+            if let Some(element) = self.tree.get_mut(node) {
+                element.in_document = in_document;
+            }
+        }
+    }
+
+    fn intern_name(&mut self, html: bool, name: &str) -> Atom {
+        if html && name.bytes().any(|b| b.is_ascii_uppercase()) { self.atoms.intern(&name.to_ascii_lowercase()) } else { self.atoms.intern(name) }
+    }
+
+    fn lookup_name(&self, html: bool, name: &str) -> Option<Atom> {
+        if html && name.bytes().any(|b| b.is_ascii_uppercase()) { self.atoms.get(&name.to_ascii_lowercase()) } else { self.atoms.get(name) }
+    }
+
+    fn attribute_atoms(&mut self, html: bool, attributes: &[(&str, &str)]) -> Vec<(Atom, Atom)> {
+        let mut names: Vec<(Atom, Atom)> =
+            attributes.iter().map(|(ns, local)| (self.atoms.intern(ns), self.intern_name(html && ns.is_empty(), local))).collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    fn sweep_atoms(&mut self) {
+        let mut live = HashSet::new();
+        for element in self.tree.iter() {
+            live.insert(element.namespace);
+            live.insert(element.local);
+            live.extend(element.dom_id);
+            live.extend(element.classes.iter().copied());
+            for (ns, local) in &element.attributes {
+                live.insert(*ns);
+                live.insert(*local);
+            }
+        }
+        let before = self.atoms.len();
+        self.atoms.sweep(&live);
+        log::debug!("acss: swept atoms {before} -> {}", self.atoms.len());
+    }
+}
+
+fn split_classes(class: Option<&str>) -> Vec<&str> {
+    let mut out: Vec<&str> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for name in class.unwrap_or("").split(|c: char| c.is_ascii_whitespace()).filter(|s| !s.is_empty()) {
+        if seen.insert(name) {
+            out.push(name);
+        }
+    }
+    out
+}
+
+fn class_atoms(atoms: &mut Atoms, class: Option<&str>) -> Vec<Atom> {
+    split_classes(class).into_iter().map(|name| atoms.intern(name)).collect()
+}

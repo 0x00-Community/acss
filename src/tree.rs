@@ -1,0 +1,206 @@
+use crate::atom::Atom;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct NodeId(u64);
+
+impl NodeId {
+    pub const fn from_u64(value: u64) -> Self {
+        NodeId(value)
+    }
+
+    pub const fn as_u64(self) -> u64 {
+        self.0
+    }
+
+    fn slot(self) -> usize {
+        (self.0 & 0xffff_ffff) as usize
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]
+pub struct State(u64);
+
+impl State {
+    pub const HOVER: State = State(1);
+    pub const ACTIVE: State = State(1 << 1);
+    pub const FOCUS: State = State(1 << 2);
+    pub const FOCUS_VISIBLE: State = State(1 << 3);
+    pub const FOCUS_WITHIN: State = State(1 << 4);
+    pub const CHECKED: State = State(1 << 5);
+    pub const INDETERMINATE: State = State(1 << 6);
+    pub const DISABLED: State = State(1 << 7);
+    pub const ENABLED: State = State(1 << 8);
+    pub const LINK: State = State(1 << 9);
+    pub const TARGET: State = State(1 << 10);
+    pub const MODAL: State = State(1 << 11);
+    pub const POPOVER_OPEN: State = State(1 << 12);
+    pub const OPEN: State = State(1 << 13);
+    pub const PLACEHOLDER_SHOWN: State = State(1 << 14);
+    pub const REQUIRED: State = State(1 << 15);
+    pub const OPTIONAL: State = State(1 << 16);
+    pub const VALID: State = State(1 << 17);
+    pub const INVALID: State = State(1 << 18);
+    pub const READ_ONLY: State = State(1 << 19);
+    pub const READ_WRITE: State = State(1 << 20);
+    pub const DEFAULT: State = State(1 << 21);
+    pub const AUTOFILL: State = State(1 << 22);
+    pub const FULLSCREEN: State = State(1 << 23);
+    pub const DEFINED: State = State(1 << 24);
+
+    pub const fn empty() -> Self {
+        State(0)
+    }
+
+    pub const fn bits(self) -> u64 {
+        self.0
+    }
+
+    pub const fn from_bits(bits: u64) -> Self {
+        State(bits)
+    }
+
+    pub const fn contains(self, other: State) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    pub const fn union(self, other: State) -> State {
+        State(self.0 | other.0)
+    }
+
+    pub fn set(&mut self, other: State, on: bool) {
+        if on {
+            self.0 |= other.0;
+        } else {
+            self.0 &= !other.0;
+        }
+    }
+}
+
+pub struct Element {
+    pub id: NodeId,
+    pub parent: Option<NodeId>,
+    pub first_child: Option<NodeId>,
+    pub last_child: Option<NodeId>,
+    pub prev: Option<NodeId>,
+    pub next: Option<NodeId>,
+    pub namespace: Atom,
+    pub local: Atom,
+    pub html: bool,
+    pub dom_id: Option<Atom>,
+    pub classes: Vec<Atom>,
+    pub attributes: Vec<(Atom, Atom)>,
+    pub state: State,
+    pub text_children: u32,
+    pub in_document: bool,
+}
+
+#[derive(Default)]
+pub struct Tree {
+    slots: Vec<Option<Element>>,
+    len: usize,
+    pub document_element: Option<NodeId>,
+}
+
+impl Tree {
+    pub fn get(&self, node: NodeId) -> Option<&Element> {
+        self.slots.get(node.slot()).and_then(|s| s.as_ref()).filter(|e| e.id == node)
+    }
+
+    pub fn get_mut(&mut self, node: NodeId) -> Option<&mut Element> {
+        self.slots.get_mut(node.slot()).and_then(|s| s.as_mut()).filter(|e| e.id == node)
+    }
+
+    pub fn slot_taken(&self, node: NodeId) -> bool {
+        self.slots.get(node.slot()).is_some_and(|s| s.is_some())
+    }
+
+    pub fn put(&mut self, element: Element) {
+        let slot = element.id.slot();
+        if self.slots.len() <= slot {
+            self.slots.resize_with(slot.saturating_add(1), || None);
+        }
+        if let Some(cell) = self.slots.get_mut(slot) {
+            if cell.is_none() {
+                self.len = self.len.saturating_add(1);
+            }
+            *cell = Some(element);
+        }
+    }
+
+    pub fn take(&mut self, node: NodeId) -> Option<Element> {
+        let cell = self.slots.get_mut(node.slot())?;
+        if cell.as_ref().is_some_and(|e| e.id == node) {
+            self.len = self.len.saturating_sub(1);
+            cell.take()
+        } else {
+            None
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.slots.clear();
+        self.len = 0;
+        self.document_element = None;
+    }
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Element> {
+        self.slots.iter().filter_map(|s| s.as_ref())
+    }
+
+    pub fn is_inclusive_ancestor(&self, ancestor: NodeId, node: NodeId) -> bool {
+        let mut cursor = Some(node);
+        while let Some(current) = cursor {
+            if current == ancestor {
+                return true;
+            }
+            cursor = self.get(current).and_then(|e| e.parent);
+        }
+        false
+    }
+
+    pub fn subtree(&self, root: NodeId) -> Subtree<'_> {
+        Subtree { tree: self, root, next: self.get(root).map(|_| root) }
+    }
+
+    pub fn collect_subtree(&self, root: NodeId) -> Vec<NodeId> {
+        self.subtree(root).collect()
+    }
+}
+
+pub struct Subtree<'a> {
+    tree: &'a Tree,
+    root: NodeId,
+    next: Option<NodeId>,
+}
+
+impl Iterator for Subtree<'_> {
+    type Item = NodeId;
+
+    fn next(&mut self) -> Option<NodeId> {
+        let current = self.next?;
+        let element = self.tree.get(current)?;
+        self.next = if let Some(child) = element.first_child {
+            Some(child)
+        } else {
+            let mut cursor = Some(current);
+            let mut found = None;
+            while let Some(node) = cursor {
+                if node == self.root {
+                    break;
+                }
+                let Some(e) = self.tree.get(node) else { break };
+                if let Some(next) = e.next {
+                    found = Some(next);
+                    break;
+                }
+                cursor = e.parent;
+            }
+            found
+        };
+        Some(current)
+    }
+}
