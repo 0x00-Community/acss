@@ -1,0 +1,19 @@
+{
+  "stage": "阶段 1: 裁判先行. 下面都是换引擎之前 (stylo 版 acdert) 的基线, acss 以后和它比.",
+  "build": "acdert 352c012 + blitz 96e852f + acdebin-dbg 0a0ac4c6 (删 web/ 之前最后一个能编的版本), release",
+  "machine": "都在 192.168.10.234 上跑.",
+  "names": {
+    "fyi-chrome": "Chrome",
+    "fyi-safari": "Safari",
+    "fyi-firefox": "Firefox",
+    "fyi-servo": "Servo (stylo 自己的浏览器)",
+    "stylo-style": "acdert (现在, stylo)",
+    "stylo-css": "acdert (现在, stylo) 第一轮",
+    "stylo-css-2": "acdert (现在, stylo) 第二轮"
+  },
+  "pending": [
+    "用户挑的页面集 (我们事先没见过的那一份) 还没有.",
+    "acde-dopame 桌面和它上面的应用还没冻结进页面集, 现在只有 acde-demo 的 10 个应用.",
+    "性能只有 stylo 版一家的数字; 机器上有别人的任务, 以后每次对比都要两边同时重跑."
+  ]
+}
