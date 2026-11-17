@@ -9,7 +9,7 @@
 | **WPT** 的 `css/` (浏览器厂商写的几千个测试, 钉住提交) | 规范行为 | 通过数, 和 stylo 版 acdert、Chrome 并排 |
 | **Chrome** | 真实页面看起来对不对 | 同一页面左右两张截图和差异图; 每个元素逐属性比 `getComputedStyle` 的差异数 |
 | **stylo** (迁移期间) | 换引擎有没有变坏 | 影子模式 ([host-interface.md](host-interface.md)「影子模式」): 同一个 blitz-dom 上两个引擎逐元素逐属性比, 差异数 |
-| **性能** | 快不快 | 每帧样式计算的毫秒数 (acdert 的 `perf::frame` 日志 `resolve=`)、内存, 和 stylo 版在同一批页面、同一台机器上比 |
+| **性能** | 快不快 | 样式计算的毫秒数 (blitz-dom `log-phase-times` 里 `style` 那一段; acdert 的 `perf::frame` 日志 `resolve=` 是样式、建盒、排版的总和, 不用它)、内存, 和 stylo 版在同一批页面、同一台机器上比 |
 | **增量 = 整页重算** | 改动之后只重算一部分, 结果对不对 | 模糊测试: 随机的改动序列, 每步比增量的结果和从头算的结果, 跑了多久、差异几次 ([stability.md](stability.md)「模糊测试」) |
 | **对账** | acss 的元素表和 blitz-dom 的 DOM 是不是一致 | WPT 整轮跑下来的差异数 ([host-interface.md](host-interface.md)「对账和重建」) |
 | **webref** (W3C 的规范数据) | 属性表对不对、全不全 | 和它不一致的条数; 它的 822 个属性里我们做了多少 ([data-model.md](data-model.md)「属性表」) |
@@ -40,6 +40,43 @@
   不能在 JS 里再实现一遍.
 - 页面集分两份: 固定的一份 (acde-dopame 桌面和上面的应用, acde-demo 的应用), 和**用户挑的一份**: 我们事先没见过, 没法提前针对它调.
 - 对比工具 (截图、逐属性 diff、计时) 在写引擎之前做好, 先拿 stylo 版跑出基线.
+
+## 工具
+
+都在 `scripts/judge/` (bun; `bun install` 一次, `acdev` 用 `bun link` 出来的那份, 即 acdev 检出的 `npm/`). 被测的运行时用 `--acdert` (acdev 的运行时,
+`target/release/acdev`) 和 `--app` (含 `broker.js` 的目录) 两个参数给, 不写死宿主的目录. 结果的摘要 (JSON) 放 `results/<阶段>/`, 进 git; 截图和逐元素的原始数据留在跑的那台机器上.
+
+| 脚本 | 做什么 |
+| --- | --- |
+| `wpt-style.ts` | 只测样式的那批: 从几份 WPT 结果里挑出那 2340 个文件, 按并集算各家的通过数 |
+| `wpt-css.ts` | `css/` 全量: 每种测试的文件数、各状态的个数、通过的子测试; 给两个以上的标签时算哪些测试几轮结果不一样 |
+| `freeze.ts` | 把在 acdert 里跑起来的 acde 应用「冻结」成静态页: 序列化 DOM (去掉脚本, 表单的值写回属性), 在页面里把样式表、图片、字体取下来按原路径存盘 |
+| `chrome-diff.ts` | 和 Chrome 比. `chrome`: 用钉住的 Chrome 读每个元素的计算值、截图; `acdert`: 对同一批元素在 acdert 里读、截图; `compare`: 逐元素逐属性比, 出差异图 |
+| `perf.ts` | 性能基线: 第一次加载的样式时间、改动之后的样式时间、动画页每帧的样式时间、进程内存 |
+| `scoreboard.ts` | 从 `results/<阶段>/` 生成记分板页面 |
+
+**和 Chrome 比** 的规则:
+
+- 页面是一个目录 (冻结出来的, 或者手写的 `index.html`). 同一份文件由同一个静态服务器 (`serve.ts`) 发给两边: Chrome 直接连, acdert 里是一个应用的后端
+  (和 WPT 的跑法一样). 冻结的页面没有脚本, 两边拿到的 DOM 和 CSS 相同, 差异只来自引擎.
+- Chrome 钉在 Chrome for Testing `157.0.8103.78`, 和 acdert 在同一台机器上跑 (字体一样), 用原始的 CDP 驱动 (`chrome.ts`), 视口和设备像素比两边相同.
+  启动参数里的 `--password-store=basic` 不能去掉: Linux 上 Chrome 读 cookie 之前要问系统密钥环, 在没有桌面会话的机器上一直等不到回答, 每个请求都卡住
+  (`Page.navigate` 不返回). CDP 的每次调用都有时限, 卡住会报是哪一个调用.
+- 属性表从 Chrome 来 (`chrome-properties.json`, 它的 `getComputedStyle` 枚举出的 480 个, 不含自定义属性), 两边都用 `getPropertyValue(名字)` 读: 不枚举
+  acdert 的对象, 它上面没有属性名. `::before` / `::after` 以 Chrome 说有内容的为准.
+- 字符串原样比, 不做归一化. 不一样的再分两种: acdert 读不出值 (`null` 或空串, 多半是它根本没有这个属性) 和两边都有值但不一样. 只按属性名分三类分开报: 样式 (headline)、受排版影响的 (`width`、`margin-*`、`top`、`transform` 这些读出来是排版后的实际值,
+  差异多半来自 taffy 和字体, 名单在 `chrome-diff.ts` 的 `LAYOUT`)、带厂商前缀的.
+- 元素按文档顺序配对. 两边的元素个数或者某个位置的标签、id、class 不一样, 这一页记「结构不一样」, 不比属性.
+- 每次先跑探针页 (`probe/`, 答案已知的 16 项): Chrome 不全过说明工具坏了, 直接停; acdert 的通过数写进结果, 用来证明读回来的是真值.
+- 截图用 driver 的 `Png.diff` 比, 输出「Chrome、acdert、差异」三联图.
+- `compare` 写两份: `summary.json` (总数、每页的数、每个属性的次数; 进 `results/<阶段>/chrome-diff.json`) 和 `pages.json` (每页每个属性的例子, 留在跑的那台机器上).
+
+冻结丢掉的东西 (`freeze.json` 里记着每页的情况): 脚本插进去的规则 (`insertRule`、`adoptedStyleSheets`, CSS-in-JS 的生产模式), `<canvas>` 和 `<iframe>` 的内容,
+别的源上的资源, hover / focus 这类状态.
+
+**性能** 的规则: 要用带 `phase-times` 特性的运行时 (acdev 里 `cargo build --release -p acdev --features acdert/phase-times`), 它每次重算往 stdout 打一行
+`Resolve(文档): … (style: …, …)`. `perf.ts` 在一次操作前后各记一下日志的位置, 把中间那些行的 `style` 加起来除以操作数. 这个计时器 10 以上只打两位有效数字, 所以单个数
+最多有 5% 的取整误差. 合成页 (5000 个元素 1500 条规则、300 个动画元素) 由脚本用固定的种子生成, 每次一样. 汇报写中位数、最小和最大, 加机器和当时的负载. 中途失败时脚本报是哪次启动的哪一项, 带运行时日志的最后 40 行.
 
 ## 防糊弄
 
