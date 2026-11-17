@@ -67,6 +67,12 @@
 WPT 读, 最终的判决仍然是真的 WPT 在宿主上的结果 (阶段 3 接进 blitz 之后). 2026-11-18: 34 条无效的全拒, 793 个有效用例全对. 同一个文件在 stylo 版
 acdert 的 WPT 基线里整体超时 (没有逐条的数字).
 
+| `wpt_selector_parsing.rs` | `css/` 下所有调 `test_valid_selector` / `test_valid_forgiving_selector` / `test_invalid_selector` 的文件 (76 个) | 参数是字面量的那些 (618 处; 76 处是变量或拼出来的, 跳过并报数): 无效的要被拒; 有效的要能解析、`selectorText` 等于期望 (或在期望的几个里)、再解析一遍不变. 这个辅助函数还查 `CSS.supports(selector(…))`, 我们还没有 `CSS.supports`, 这一项不判 |
+
+跑法同上 (`--test wpt_selector_parsing`). 2026-11-18: 541 / 618 (第一次 397). 剩下的 77 处: 试验中的 (`*.tentative.html`: `:has-slotted` 19、
+`.foo-*` 23) 42 处; 滚动按钮、分栏、`::checkmark` 这几个新伪元素后面能跟什么 22 处; `::part()` 后的媒体 / WebVTT / XR 状态类 8 处; `:dir()` 3 处;
+`:host-context()` 2 处.
+
 **和 Chrome 比** 的规则:
 
 - 页面是一个目录 (冻结出来的, 或者手写的 `index.html`). 同一份文件由同一个静态服务器 (`serve.ts`) 发给两边: Chrome 直接连, acdert 里是一个应用的后端

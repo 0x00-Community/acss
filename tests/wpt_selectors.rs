@@ -1,8 +1,11 @@
 #![cfg(test)]
 
+mod common;
+
+use common::{Value, array, field, string, strings};
+
 use std::borrow::Cow;
 use std::cell::{Ref, RefCell};
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use acss::{ElementFacts, Engine, HTML_NAMESPACE, Host, NodeId, State};
@@ -403,172 +406,6 @@ impl Host for Dom {
     }
     fn attr(&self, node: NodeId, namespace: Option<&str>, local: &str) -> Option<&str> {
         self.nodes.get(index(node))?.attrs.iter().find(|(n, l, _)| l == local && namespace.is_none_or(|w| w == n)).map(|(_, _, v)| v.as_str())
-    }
-}
-
-#[derive(Debug, Clone)]
-enum Value {
-    Str(String),
-    Num(i64),
-    Arr(Vec<Value>),
-    Obj(BTreeMap<String, Value>),
-}
-
-struct Js<'a> {
-    s: &'a [u8],
-    i: usize,
-}
-
-impl Js<'_> {
-    fn skip(&mut self) {
-        loop {
-            while self.i < self.s.len() && (self.s[self.i] as char).is_whitespace() {
-                self.i += 1;
-            }
-            if self.s[self.i..].starts_with(b"//") {
-                while self.i < self.s.len() && self.s[self.i] != b'\n' {
-                    self.i += 1;
-                }
-            } else if self.s[self.i..].starts_with(b"/*") {
-                self.i += 2;
-                while !self.s[self.i..].starts_with(b"*/") {
-                    self.i += 1;
-                }
-                self.i += 2;
-            } else {
-                return;
-            }
-        }
-    }
-
-    fn value(&mut self) -> Value {
-        self.skip();
-        match self.s[self.i] {
-            b'[' => {
-                self.i += 1;
-                let mut items = vec![];
-                loop {
-                    self.skip();
-                    if self.s[self.i] == b']' {
-                        self.i += 1;
-                        return Value::Arr(items);
-                    }
-                    items.push(self.value());
-                    self.skip();
-                    if self.s[self.i] == b',' {
-                        self.i += 1;
-                    }
-                }
-            }
-            b'{' => {
-                self.i += 1;
-                let mut map = BTreeMap::new();
-                loop {
-                    self.skip();
-                    if self.s[self.i] == b'}' {
-                        self.i += 1;
-                        return Value::Obj(map);
-                    }
-                    let start = self.i;
-                    while self.s[self.i] != b':' {
-                        self.i += 1;
-                    }
-                    let key = std::str::from_utf8(&self.s[start..self.i]).unwrap().trim().to_owned();
-                    self.i += 1;
-                    let v = self.value();
-                    map.insert(key, v);
-                    self.skip();
-                    if self.s[self.i] == b',' {
-                        self.i += 1;
-                    }
-                }
-            }
-            b'"' | b'\'' => {
-                let quote = self.s[self.i];
-                self.i += 1;
-                let mut out = Vec::new();
-                while self.s[self.i] != quote {
-                    if self.s[self.i] == b'\\' {
-                        self.i += 1;
-                        match self.s[self.i] {
-                            b'n' => out.push(b'\n'),
-                            b't' => out.push(b'\t'),
-                            b'r' => out.push(b'\r'),
-                            b'f' => out.push(0x0c),
-                            b'v' => out.push(0x0b),
-                            b'b' => out.push(0x08),
-                            b'0' => out.push(0),
-                            b'u' => {
-                                let hex = std::str::from_utf8(&self.s[self.i + 1..self.i + 5]).unwrap();
-                                let c = char::from_u32(u32::from_str_radix(hex, 16).unwrap()).unwrap();
-                                out.extend(c.to_string().as_bytes());
-                                self.i += 4;
-                            }
-                            other => out.push(other),
-                        }
-                    } else {
-                        out.push(self.s[self.i]);
-                    }
-                    self.i += 1;
-                }
-                self.i += 1;
-                Value::Str(String::from_utf8(out).unwrap())
-            }
-            _ => {
-                let mut total = 0;
-                loop {
-                    self.skip();
-                    let start = self.i;
-                    while self.i < self.s.len() && (self.s[self.i].is_ascii_alphanumeric() || self.s[self.i] == b'_') {
-                        self.i += 1;
-                    }
-                    let word = std::str::from_utf8(&self.s[start..self.i]).unwrap();
-                    total |= match word {
-                        "TEST_QSA" => 0x01,
-                        "TEST_FIND" => 0x04,
-                        "TEST_MATCH" => 0x10,
-                        n => n.parse::<i64>().unwrap_or_else(|_| panic!("unexpected `{n}`")),
-                    };
-                    self.skip();
-                    if self.s[self.i] == b'|' {
-                        self.i += 1;
-                    } else {
-                        return Value::Num(total);
-                    }
-                }
-            }
-        }
-    }
-}
-
-fn array(source: &str, name: &str) -> Vec<Value> {
-    let start = source.find(&format!("var {name} = [")).unwrap() + format!("var {name} = ").len();
-    let mut js = Js { s: source.as_bytes(), i: start };
-    match js.value() {
-        Value::Arr(items) => items,
-        _ => panic!(),
-    }
-}
-
-fn field<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
-    match v {
-        Value::Obj(m) => m.get(key),
-        _ => None,
-    }
-}
-
-fn string(v: &Value, key: &str) -> String {
-    match field(v, key) {
-        Some(Value::Str(s)) => s.clone(),
-        other => panic!("{key}: {other:?}"),
-    }
-}
-
-fn strings(v: &Value, key: &str) -> Vec<String> {
-    match field(v, key) {
-        Some(Value::Arr(items)) => items.iter().map(|i| if let Value::Str(s) = i { s.clone() } else { panic!() }).collect(),
-        None => vec![],
-        other => panic!("{key}: {other:?}"),
     }
 }
 
