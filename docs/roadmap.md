@@ -18,15 +18,26 @@
 
 ## 现在
 
-阶段 1 (阶段 0 完成于 2026-11-17).
+阶段 2 (阶段 1 完成于 2026-11-17, 用户同日说「我们先开始做吧」).
 
-| 阶段 1 的项 | 状态 (2026-11-17) |
-| --- | --- |
-| 只测样式的 WPT 基线 | 有了: stylo 版 acdert 29.3%, Servo 73.4%, Chrome 91.4% ([verification.md](verification.md)) |
-| `css/` 全量基线 (含 reftest) | 在 .234 上跑 (`~/acde-test/acss-base`, 标签 `stylo-css`) |
-| 和 Chrome 比的工具 (截图 + 逐属性) | 没做 |
-| 性能基线 | 没做. acdert 的 `perf::frame` 日志里 `resolve=` 是样式 + 建盒 + 排版的总和, 量样式要用 blitz-dom 的 `log-phase-times` 里 `style` 那一段 |
-| 记分板 | 没做 |
+阶段 1 的数字都在 `results/stage1/` 和记分板上: 只测样式的 WPT (stylo 版 acdert 29.3%, Servo 73.4%, Chrome 91.4%)、`css/` 全量两轮、
+和 Chrome 逐属性比 (acde-demo 的 10 个应用)、性能. 还欠的 (`results/stage1/scoreboard.json` 的 `pending`): 用户挑的页面集、acde-dopame 桌面进页面集.
+这些不挡阶段 2, 有了就补进记分板.
 
-宿主的现状会卡住后面的阶段: acdert 在 2026-11-17 并进了 `AC/acdev`, 它的 `web/` (acde-dom 等) 在 `91e7dd1` 删了, 取代方案未定, 所以 acdert 的最新
-版本编不过. 基线用的是删之前的版本. 阶段 2 (接进 blitz-dom) 和之后在 WPT 上验收都要一个能编、能跑 JS 的宿主.
+阶段 1 的基线是在删 `web/` 之前的版本上跑的 (`.234` 上 `~/acde-test/acss-base`: acdert `352c012`、blitz `96e852f`、acdebin-dbg `0a0ac4c6`).
+
+### 宿主
+
+阶段 2 在 acdev 的最新版本上做 (用户 2026-11-17 定). 查的是 acdev `47138168`: acde-dom 和页面胶水取回成了 `acdert/js`, 打进运行时
+(`8ddf5f29`、`47138168`), 能编也能跑 WPT. 在 `.234` 上 (`~/acde-test/acdev-head`, release; WPT 状态在 `~/acde-test/acdev-head-wpt`, wptserve
+18300) 抽 195 个只测样式的文件和 40 个 reftest 和阶段 1 的基线比: 195 个结果一样 (子测试都是 1218/3618 通过), reftest 39 个一样, 1 个由 FAIL
+变 PASS (`/css/css-text/overflow-wrap/overflow-wrap-anywhere-inline-003.tentative.html`).
+
+还要三处只在测试机副本里的绕法, 都是 acdev 那边的事, 还没报给 Lang Tan:
+
+- acdev 的 `Cargo.lock` 没跟上 blitz 子模块 (锁里还是 acgpu, blitz `c9047cf` 要 detour-gpu), `--locked` 编不过; 测试机上不带 `--locked` 编.
+- 管理中枢 `broker.js` 没取回, 运行时起不来没有它; 用 `ACDE_APP` 借删之前的 acde-host `dist` (acdert `352c012` 就是删之前那一版, `acdert/js` 从同一份源码取回).
+- acdert 的 `scripts/wpt` 还依赖 `acde` (`acde/driver`), 测试机上把它的 `node_modules/acde` 链到 acdev 的 `npm/`.
+
+阶段 2 的改动落在 blitz fork (`AC/blitz`, acdev 的 `acdert/vendor/blitz`) 和 acss 自己. 换了宿主版本, 「WPT 结果和阶段 1 一致」比的是同一个宿主版本上
+接 acss 前后两轮, 不是和 `352c012` 比; 那一轮新基线在接入的第一个改动之前跑.
