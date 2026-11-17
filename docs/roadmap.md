@@ -18,13 +18,32 @@
 
 ## 现在
 
-阶段 2 (阶段 1 完成于 2026-11-17, 用户同日说「我们先开始做吧」).
+阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). 阶段 3 里不靠宿主的部分已经开始: 选择器 (`src/selectors/`) 做完了,
+用两个从 WPT 抽出来的裁判在开发机上验 ([verification.md](verification.md)「不用宿主就能跑的 WPT 裁判」); 下一步是属性表.
 
-阶段 1 的数字都在 `results/stage1/` 和记分板上: 只测样式的 WPT (stylo 版 acdert 29.3%, Servo 73.4%, Chrome 91.4%)、`css/` 全量两轮、
-和 Chrome 逐属性比 (acde-demo 的 10 个应用)、性能. 还欠的 (`results/stage1/scoreboard.json` 的 `pending`): 用户挑的页面集、acde-dopame 桌面进页面集.
-这些不挡阶段 2, 有了就补进记分板.
-
+阶段 1 的数字都在 `results/stage1/` 和记分板上. 还欠的 (`results/stage1/scoreboard.json` 的 `pending`): 用户挑的页面集、acde-dopame 桌面进页面集.
 阶段 1 的基线是在删 `web/` 之前的版本上跑的 (`.234` 上 `~/acde-test/acss-base`: acdert `352c012`、blitz `96e852f`、acdebin-dbg `0a0ac4c6`).
+
+### 阶段 2 的验收 (2026-11-18)
+
+`.234` 上 WPT `css/` 整轮 (35222 个文件) 跑了四遍, 同一个宿主 (acdev `47138168`), 8 个 worker:
+
+| 轮 | 通过的子测试 |
+| --- | --- |
+| 不带 acss (`head-css`) | 81580 |
+| 不带 acss, 第二遍 (`head-css-2`) | 81366 |
+| 带 acss, 不对账 (`acss-css-hooked`) | 81532 |
+| 带 acss, 每次重算前对账 (`acss-css`) | 80950 |
+
+- **对账差异为 0**: 77.4 万次对账、比了 8093 万个元素, 差异 0, 被拒的通知 0; 日志里没有一行 `acss audit:` 警告, 没有丢行, 35222 个测试的窗口里都收到了总数行.
+  对账那轮有 41 个测试崩了或卡住 (不带 acss 的两遍各 34、39 个, 大多不是同一批), 那些页面写不出总数, 但差异的警告是当场写的, 一行也没有.
+- **结果一致**: 不带 acss 的两遍之间就有 998 个文件结果不同 (多是 reftest 的截图). 不对账那轮和两遍基线都不同、又不在这 998 个里的有 478 个; 如果只是噪声,
+  预期是 998 的一半左右 (每个不稳的测试各轮随机翻), 对得上. 这 478 个里 462 个是 reftest, 变好 206、变坏 231; 16 个 testharness 是零散的卡住和动画插值
+  子测试数的浮动, 基线两遍之间也有. 所以看不出系统性的变化; 反过来说, 比噪声小的变化这个办法看不出来.
+- 对账那轮少了 730 个子测试, 全在 71 个动画插值的测试里 (用时差不多翻倍), 是对账拖慢了对时间敏感的测试, 所以结果一致看不对账那轮 (事先定的规则).
+
+接入的改动在 blitz `main` (本地, 没推): `16ec32579`、`11eee89a8` (这一轮验的), 之后 `ed43b5600`、`d3f448241` 跟着 acss 的接口加了属性值和状态位.
+acdert 要加特性 `acss = ["blitz-dom/acss"]`, 等 blitz 推上去、子模块指过去再提交. 推和发布要用户同意 (2026-11-18 用户说暂时不发布、不推).
 
 ### 宿主
 
@@ -38,26 +57,3 @@ WPT 都暂时没有, 所以更新的版本跑不了 WPT. `.234` 上: `~/acde-tes
 - acdev 的 `Cargo.lock` 没跟上 blitz 子模块 (锁里还是 acgpu, blitz `c9047cf` 要 detour-gpu), `--locked` 编不过; 测试机上不带 `--locked` 编.
 - 管理中枢 `broker.js` 用 `ACDE_APP` 借删 `web/` 之前的 acde-host `dist` (acdert `352c012` 就是删之前那一版, `acdert/js` 从同一份源码取回).
 - acss 还没发到 cargo 源 ac, `.234` 上也没有源的 token: `acss-stage2` 里 blitz 的 `acss` 依赖改成指向 `~/acde-test/acss-src` 的路径.
-
-### 阶段 2 的进度
-
-接入的改动在 blitz `main` (`16ec32579`, 本地, 没推): blitz-dom 的特性 `acss` (默认关) 在每个 DOM 改动点通知 acss (建、插、摘、销毁、深拷贝、
-属性、文字、状态位、`repair_after_panic` 之后重建), 每次 `resolve` 先让 acss 做它的事; 环境变量 `ACSS_AUDIT=1` 时先对账, 差异和每个文档的总数写进日志,
-WPT 用 `--log-grep` 收 (acdev `ca73b8ce`). acdert 要加特性 `acss = ["blitz-dom/acss"]`, 等 blitz 推上去、子模块指过去再提交.
-
-不在阶段 2 里的通知: 内联样式 (`set_inline_style` …)、呈现提示、样式表和 CSSOM 的改动. 它们在阶段 3 才有接收的一方, 现在报了也没人用.
-
-验证 (`.234`, 432 个测试: 235 个只测样式的加 `dom/nodes`、`html/syntax`、`domparsing`、`html/semantics/forms` 的抽样):
-
-| 轮 | 对账 | 和不带 acss 的比 |
-| --- | --- | --- |
-| 第一轮 | 530 个文档 1825 次, 比了 28638 个元素, 2 处差异: 被摘出文档的聚焦按钮的状态位 (blitz 直接 `blur`, 没走 `snapshot_node_and`) | testharness 一样 (2266 个子测试通过), 1 个 reftest 变 |
-| 修了以后 | 559 个文档 2328 次, 比了 85815 个元素, 0 处差异, 0 次被拒的通知 | testharness 一样, 2 个 reftest 变 |
-
-四轮 (不带 acss、带 acss 对账两轮、带 acss 不对账) 之间来回变的 reftest 共 4 个, 两轮都带 acss 的之间也在变, 是跑测本身不稳. 用时都是 653 秒左右.
-
-还差的 (阶段 2 的「算完」): `css/` 整轮对账差异为 0、结果和同一版不带 acss 的一致. 排在 `.234` 上: 先跑这一版不带 acss 的两轮 (`head-css`、
-`head-css-2`, 两轮之间来回变的就是噪声的范围), 再重编带 acss 的版本, 跑对账的一轮 (`acss-css`) 和接着 acss 但不对账的一轮 (`acss-css-hooked`).
-这几轮用的是 acss `c522f59`、blitz `11eee89a8` (`~/acde-test/acss-src`、`acss-stage2` 里的副本); 跑完之前不往 `.234` 同步新的代码.
-对账每帧走一遍整棵树, 会让大页面变慢甚至超时, 所以「结果一致」看 `acss-css-hooked`, 差异数看 `acss-css`. 差异数为 0 要同时满足: 日志里没有
-`acss audit:` 警告行; 每个跑过的页面都有一行总数 (运行时崩了、卡住或被杀的页面不会写总数, 要单独列出来); `log.jsonl` 里没有丢行的记录.

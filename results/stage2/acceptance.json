@@ -1,0 +1,22 @@
+{
+  "stage": "阶段 2: 接入. acss 跟着 DOM 记一份元素表, 样式仍由 stylo 算.",
+  "host": "acdev 47138168 (+ 借删 web/ 之前的 broker.js), blitz 11eee89a8, acss c522f59, release, 192.168.10.234, 8 workers, WPT a17acfbc8a css/ 35222 files",
+  "runs": {
+    "head-css": {"acss": false, "passing_subtests": 81580, "seconds": "~2300"},
+    "head-css-2": {"acss": false, "passing_subtests": 81366},
+    "acss-css-hooked": {"acss": "hooks, no audit", "passing_subtests": 81532, "seconds": 2330},
+    "acss-css": {"acss": "hooks + audit before every restyle", "passing_subtests": 80950, "seconds": 2325}
+  },
+  "audit": {"warning_lines": 0, "dropped_log_lines": 0, "documents_with_totals": 51188, "audits": 774281, "elements_compared": 80925698, "mismatches": 0, "rejected_notifications": 0, "test_windows_with_a_totals_line": "35222 of 35222", "crash_or_hang_in_audit_run": 41},
+  "parity": {
+    "noise_between_two_runs_without_acss": 998,
+    "hooked_differs_from_both_baselines_outside_noise": 478,
+    "expected_from_noise_alone": "~499 (half the pairwise noise when flaky tests flip at random)",
+    "hooked_outside_noise_by_kind": {"reftest": 462, "testharness": 16},
+    "hooked_reftest_directions": {"PASS->FAIL": 231, "FAIL->PASS": 206}
+  },
+  "notes": [
+    "The audit run loses 730 subtests in 71 files, all animation interpolation tests that ran about twice as long; parity is therefore judged on the hooked run, as docs/roadmap.md decided beforehand.",
+    "Parity can only show a systematic shift larger than the noise: 998 of 35222 files differ between two identical runs without acss, mostly reftests."
+  ]
+}
