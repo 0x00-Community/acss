@@ -1,3 +1,9 @@
 pub const DOCUMENT_ATOMS: usize = 16_777_216;
 pub const ATOM_SWEEP_FLOOR: usize = 4096;
 pub const AUDIT_EXAMPLES: usize = 64;
+pub const PARSE_NESTING: u8 = 64;
+pub const SELECTOR_COMPONENTS: usize = 1024;
+pub const SELECTOR_NESTING: u8 = 16;
+pub const MATCH_STEPS: u32 = 100_000;
+pub const HAS_STEPS: u32 = 10_000_000;
+pub const SELECTOR_CACHE: usize = 256;

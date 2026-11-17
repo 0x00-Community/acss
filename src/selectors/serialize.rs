@@ -1,0 +1,173 @@
+use cssparser::{serialize_identifier, serialize_string};
+
+use super::{AttrOp, CaseFlag, Combinator, Complex, Compound, NsMatch, Nth, NthKind, SelectorList, Simple, Structural};
+
+pub(super) fn list(list: &SelectorList, out: &mut String) {
+    for (i, complex) in list.0.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        self::complex(complex, out);
+    }
+}
+
+fn combinator(c: Combinator, out: &mut String) {
+    out.push_str(match c {
+        Combinator::Descendant => " ",
+        Combinator::Child => " > ",
+        Combinator::NextSibling => " + ",
+        Combinator::LaterSibling => " ~ ",
+    });
+}
+
+fn complex(c: &Complex, out: &mut String) {
+    match c.relative {
+        Some(Combinator::Child) => out.push_str("> "),
+        Some(Combinator::NextSibling) => out.push_str("+ "),
+        Some(Combinator::LaterSibling) => out.push_str("~ "),
+        Some(Combinator::Descendant) | None => {}
+    }
+    for (i, compound) in c.compounds.iter().enumerate().rev() {
+        self::compound(compound, out);
+        if i > 0
+            && let Some(comb) = c.combinators.get(i - 1)
+        {
+            combinator(*comb, out);
+        }
+    }
+}
+
+fn ident(text: &str, out: &mut String) {
+    let _ = serialize_identifier(text, out);
+}
+
+fn ns(ns: &NsMatch, out: &mut String) {
+    match ns {
+        NsMatch::Unspecified => {}
+        NsMatch::Any => out.push_str("*|"),
+        NsMatch::NoNamespace => out.push('|'),
+    }
+}
+
+fn compound(c: &Compound, out: &mut String) {
+    let only = c.0.len() == 1;
+    for simple in &c.0 {
+        match simple {
+            Simple::Universal(n) => {
+                if only || *n != NsMatch::Unspecified {
+                    ns(n, out);
+                    out.push('*');
+                }
+            }
+            Simple::Type(n, name) => {
+                ns(n, out);
+                ident(&name.text, out);
+            }
+            Simple::Id(_, text) => {
+                out.push('#');
+                ident(text, out);
+            }
+            Simple::Class(_, text) => {
+                out.push('.');
+                ident(text, out);
+            }
+            Simple::Attr(attr) => {
+                out.push('[');
+                ns(&attr.ns, out);
+                ident(&attr.name.text, out);
+                let op = match attr.op {
+                    AttrOp::Exists => None,
+                    AttrOp::Equals => Some("="),
+                    AttrOp::Includes => Some("~="),
+                    AttrOp::DashMatch => Some("|="),
+                    AttrOp::Prefix => Some("^="),
+                    AttrOp::Suffix => Some("$="),
+                    AttrOp::Substring => Some("*="),
+                };
+                if let Some(op) = op {
+                    out.push_str(op);
+                    let _ = serialize_string(&attr.value, out);
+                    match attr.case {
+                        CaseFlag::Default => {}
+                        CaseFlag::Insensitive => out.push_str(" i"),
+                        CaseFlag::Sensitive => out.push_str(" s"),
+                    }
+                }
+                out.push(']');
+            }
+            Simple::State(name, _) => {
+                out.push(':');
+                out.push_str(name);
+            }
+            Simple::Structural(s) => out.push_str(match s {
+                Structural::Root => ":root",
+                Structural::Empty => ":empty",
+                Structural::Scope => ":scope",
+                Structural::Nesting => "&",
+                Structural::FirstChild => ":first-child",
+                Structural::LastChild => ":last-child",
+                Structural::OnlyChild => ":only-child",
+                Structural::FirstOfType => ":first-of-type",
+                Structural::LastOfType => ":last-of-type",
+                Structural::OnlyOfType => ":only-of-type",
+            }),
+            Simple::Nth(n) => nth(n, out),
+            Simple::Is(l) => function(":is(", l, out),
+            Simple::Where(l) => function(":where(", l, out),
+            Simple::Not(l) => function(":not(", l, out),
+            Simple::Has(l) => function(":has(", l, out),
+            Simple::Lang(ranges) => {
+                out.push_str(":lang(");
+                for (i, r) in ranges.iter().enumerate() {
+                    if i > 0 {
+                        out.push_str(", ");
+                    }
+                    let mut probe = String::new();
+                    if serialize_identifier(r, &mut probe).is_ok() && probe.as_str() == &**r {
+                        out.push_str(r);
+                    } else {
+                        let _ = serialize_string(r, out);
+                    }
+                }
+                out.push(')');
+            }
+            Simple::Never(text) | Simple::PseudoElement(text) => out.push_str(text),
+            Simple::Unmatchable => {}
+        }
+    }
+}
+
+fn function(name: &str, l: &SelectorList, out: &mut String) {
+    out.push_str(name);
+    list(l, out);
+    out.push(')');
+}
+
+fn nth(n: &Nth, out: &mut String) {
+    out.push_str(match n.kind {
+        NthKind::Child => ":nth-child(",
+        NthKind::LastChild => ":nth-last-child(",
+        NthKind::OfType => ":nth-of-type(",
+        NthKind::LastOfType => ":nth-last-of-type(",
+    });
+    match (n.a, n.b) {
+        (0, b) => out.push_str(&b.to_string()),
+        (a, b) => {
+            match a {
+                1 => out.push('n'),
+                -1 => out.push_str("-n"),
+                a => out.push_str(&format!("{a}n")),
+            }
+            if b > 0 {
+                out.push_str(&format!("+{b}"));
+            } else if b < 0 {
+                out.push_str(&b.to_string());
+            }
+        }
+    }
+    if let Some(of) = &n.of {
+        out.push_str(" of ");
+        list(of, out);
+    }
+    out.push(')');
+}

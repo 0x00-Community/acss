@@ -7,7 +7,9 @@ repository = "http://gitea.dopamine/AC/acss"
 publish = ["ac"]
 
 [dependencies]
+cssparser = "0.38"
 log = "0.4"
+
 
 # stability: no unsafe, and no panic outside tests (clippy.toml lets tests unwrap, expect, panic and index)
 [lints.rust]

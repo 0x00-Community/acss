@@ -1,0 +1,367 @@
+use super::{AttrOp, CASE_INSENSITIVE_ATTRIBUTES, CaseFlag, Combinator, Complex, Compound, NsMatch, Nth, NthKind, SelectorList, Simple, Structural};
+use crate::atom::Atoms;
+use crate::engine::Host;
+use crate::limits;
+use crate::tree::{Element, NodeId, Tree};
+
+const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
+
+pub(crate) struct Ctx<'a, H: Host> {
+    pub tree: &'a Tree,
+    pub atoms: &'a Atoms,
+    pub host: &'a H,
+    pub scope: Option<NodeId>,
+    steps: u32,
+    has_steps: u32,
+    pub exhausted: bool,
+}
+
+impl<'a, H: Host> Ctx<'a, H> {
+    pub fn new(tree: &'a Tree, atoms: &'a Atoms, host: &'a H, scope: Option<NodeId>) -> Self {
+        Ctx { tree, atoms, host, scope, steps: 0, has_steps: 0, exhausted: false }
+    }
+
+    pub fn reset_budget(&mut self) {
+        self.steps = 0;
+    }
+
+    fn tick(&mut self) -> bool {
+        self.steps = self.steps.saturating_add(1);
+        if self.steps > limits::MATCH_STEPS {
+            self.exhausted = true;
+            return false;
+        }
+        true
+    }
+
+    fn tick_has(&mut self) -> bool {
+        self.has_steps = self.has_steps.saturating_add(1);
+        if self.has_steps > limits::HAS_STEPS {
+            self.exhausted = true;
+            return false;
+        }
+        true
+    }
+
+    fn element(&self, node: NodeId) -> Option<&'a Element> {
+        self.tree.get(node)
+    }
+}
+
+pub(crate) fn matches_list<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, node: NodeId) -> bool {
+    list.0.iter().any(|c| !c.has_pseudo_element && matches_complex(ctx, c, node, None))
+}
+
+fn step(ctx: &Ctx<'_, impl Host>, comb: Combinator, node: NodeId) -> Option<NodeId> {
+    let e = ctx.element(node)?;
+    match comb {
+        Combinator::Descendant | Combinator::Child => e.parent,
+        Combinator::NextSibling | Combinator::LaterSibling => e.prev,
+    }
+}
+
+fn matches_complex<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, anchor: Option<NodeId>) -> bool {
+    let Some(first) = c.compounds.first() else { return false };
+    if !matches_compound(ctx, first, node) {
+        return false;
+    }
+    let n = c.compounds.len();
+    let last = if anchor.is_some() { n } else { n.saturating_sub(1) };
+    if last == 0 {
+        return true;
+    }
+    let comb_at = |k: usize| -> Option<Combinator> { if k + 1 < n { c.combinators.get(k).copied() } else { c.relative } };
+    let Some(comb) = comb_at(0) else { return false };
+    let mut stack: Vec<(usize, NodeId)> = Vec::new();
+    match step(ctx, comb, node) {
+        Some(next) => stack.push((0, next)),
+        None => return false,
+    }
+    while let Some((k, candidate)) = stack.pop() {
+        if !ctx.tick() {
+            return false;
+        }
+        let Some(comb) = comb_at(k) else { return false };
+        let level = k + 1;
+        let matched = if level < n {
+            match c.compounds.get(level) {
+                Some(compound) => matches_compound(ctx, compound, candidate),
+                None => false,
+            }
+        } else {
+            Some(candidate) == anchor
+        };
+        if matched {
+            if matches!(comb, Combinator::Descendant | Combinator::LaterSibling)
+                && let Some(alternative) = step(ctx, comb, candidate)
+            {
+                stack.push((k, alternative));
+            }
+            if level == last {
+                return true;
+            }
+            let Some(next_comb) = comb_at(level) else { return false };
+            match step(ctx, next_comb, candidate) {
+                Some(next) => stack.push((level, next)),
+                None if matches!(next_comb, Combinator::Descendant | Combinator::Child) => return false,
+                None => {}
+            }
+        } else {
+            match comb {
+                Combinator::Descendant => match step(ctx, comb, candidate) {
+                    Some(parent) => stack.push((k, parent)),
+                    None => return false,
+                },
+                Combinator::LaterSibling => {
+                    if let Some(prev) = step(ctx, comb, candidate) {
+                        stack.push((k, prev));
+                    }
+                }
+                Combinator::Child | Combinator::NextSibling => {}
+            }
+        }
+    }
+    false
+}
+
+fn matches_compound<H: Host>(ctx: &mut Ctx<'_, H>, compound: &Compound, node: NodeId) -> bool {
+    compound.0.iter().all(|s| matches_simple(ctx, s, node))
+}
+
+fn namespace_ok(ctx: &Ctx<'_, impl Host>, ns: &NsMatch, e: &Element) -> bool {
+    match ns {
+        NsMatch::Unspecified | NsMatch::Any => true,
+        NsMatch::NoNamespace => ctx.atoms.get("") == Some(e.namespace),
+    }
+}
+
+fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) -> bool {
+    let Some(e) = ctx.element(node) else { return false };
+    match simple {
+        Simple::Universal(ns) => namespace_ok(ctx, ns, e),
+        Simple::Type(ns, name) => namespace_ok(ctx, ns, e) && e.local == if e.html { name.lower } else { name.original },
+        Simple::Id(atom, _) => e.dom_id == Some(*atom),
+        Simple::Class(atom, _) => e.classes.contains(atom),
+        Simple::Attr(attr) => {
+            let ns = match attr.ns {
+                NsMatch::Unspecified | NsMatch::NoNamespace => Some(""),
+                NsMatch::Any => None,
+            };
+            let lower;
+            let name: &str = if e.html {
+                lower = attr.name.text.to_ascii_lowercase();
+                &lower
+            } else {
+                &attr.name.text
+            };
+            let Some(value) = ctx.host.attr(node, ns, name) else { return false };
+            let insensitive = match attr.case {
+                CaseFlag::Insensitive => true,
+                CaseFlag::Sensitive => false,
+                CaseFlag::Default => e.html && ns == Some("") && CASE_INSENSITIVE_ATTRIBUTES.contains(&name),
+            };
+            attribute_value(attr.op, value, &attr.value, insensitive)
+        }
+        Simple::State(_, bits) => e.state.contains(*bits),
+        Simple::Structural(s) => structural(ctx, *s, node, e),
+        Simple::Nth(nth) => matches_nth(ctx, nth, node),
+        Simple::Is(list) | Simple::Where(list) => matches_list(ctx, list, node),
+        Simple::Not(list) => !matches_list(ctx, list, node),
+        Simple::Has(list) => matches_has(ctx, list, node),
+        Simple::Lang(ranges) => matches_lang(ctx, ranges, node),
+        Simple::Never(_) | Simple::Unmatchable | Simple::PseudoElement(_) => false,
+    }
+}
+
+fn eq(a: &str, b: &str, insensitive: bool) -> bool {
+    if insensitive { a.eq_ignore_ascii_case(b) } else { a == b }
+}
+
+fn starts(haystack: &str, needle: &str, insensitive: bool) -> bool {
+    haystack.get(..needle.len()).is_some_and(|h| eq(h, needle, insensitive))
+}
+
+fn ends(haystack: &str, needle: &str, insensitive: bool) -> bool {
+    haystack.len() >= needle.len() && haystack.get(haystack.len() - needle.len()..).is_some_and(|h| eq(h, needle, insensitive))
+}
+
+fn attribute_value(op: AttrOp, value: &str, wanted: &str, insensitive: bool) -> bool {
+    match op {
+        AttrOp::Exists => true,
+        AttrOp::Equals => eq(value, wanted, insensitive),
+        AttrOp::Includes => {
+            !wanted.is_empty()
+                && !wanted.contains(|c: char| c.is_ascii_whitespace())
+                && value.split(|c: char| c.is_ascii_whitespace()).any(|w| eq(w, wanted, insensitive))
+        }
+        AttrOp::DashMatch => eq(value, wanted, insensitive) || (starts(value, wanted, insensitive) && value.as_bytes().get(wanted.len()) == Some(&b'-')),
+        AttrOp::Prefix => !wanted.is_empty() && starts(value, wanted, insensitive),
+        AttrOp::Suffix => !wanted.is_empty() && ends(value, wanted, insensitive),
+        AttrOp::Substring => {
+            !wanted.is_empty() && if insensitive { value.to_ascii_lowercase().contains(&wanted.to_ascii_lowercase()) } else { value.contains(wanted) }
+        }
+    }
+}
+
+fn same_type(a: &Element, b: &Element) -> bool {
+    a.local == b.local && a.namespace == b.namespace
+}
+
+fn structural<H: Host>(ctx: &mut Ctx<'_, H>, s: Structural, node: NodeId, e: &Element) -> bool {
+    match s {
+        Structural::Root => ctx.tree.document_element == Some(node),
+        Structural::Empty => e.first_child.is_none() && e.text_children == 0,
+        Structural::Scope | Structural::Nesting => match ctx.scope {
+            Some(scope) => scope == node,
+            None => ctx.tree.document_element == Some(node),
+        },
+        Structural::FirstChild => e.prev.is_none(),
+        Structural::LastChild => e.next.is_none(),
+        Structural::OnlyChild => e.prev.is_none() && e.next.is_none(),
+        Structural::FirstOfType => no_sibling_of_type(ctx, e, true),
+        Structural::LastOfType => no_sibling_of_type(ctx, e, false),
+        Structural::OnlyOfType => no_sibling_of_type(ctx, e, true) && no_sibling_of_type(ctx, e, false),
+    }
+}
+
+fn no_sibling_of_type<H: Host>(ctx: &mut Ctx<'_, H>, e: &Element, before: bool) -> bool {
+    let mut cursor = if before { e.prev } else { e.next };
+    while let Some(node) = cursor {
+        if !ctx.tick() {
+            return false;
+        }
+        let Some(sibling) = ctx.element(node) else { return false };
+        if same_type(sibling, e) {
+            return false;
+        }
+        cursor = if before { sibling.prev } else { sibling.next };
+    }
+    true
+}
+
+fn matches_nth<H: Host>(ctx: &mut Ctx<'_, H>, nth: &Nth, node: NodeId) -> bool {
+    let Some(e) = ctx.element(node) else { return false };
+    if let Some(of) = &nth.of
+        && !matches_list(ctx, of, node)
+    {
+        return false;
+    }
+    let backwards = matches!(nth.kind, NthKind::LastChild | NthKind::LastOfType);
+    let of_type = matches!(nth.kind, NthKind::OfType | NthKind::LastOfType);
+    let mut index: i64 = 1;
+    let mut cursor = if backwards { e.next } else { e.prev };
+    while let Some(sibling_id) = cursor {
+        if !ctx.tick() {
+            return false;
+        }
+        let Some(sibling) = ctx.element(sibling_id) else { return false };
+        let counts = if of_type {
+            same_type(sibling, e)
+        } else if let Some(of) = &nth.of {
+            matches_list(ctx, of, sibling_id)
+        } else {
+            true
+        };
+        if counts {
+            index = index.saturating_add(1);
+        }
+        cursor = if backwards { sibling.next } else { sibling.prev };
+    }
+    let (a, b) = (i64::from(nth.a), i64::from(nth.b));
+    if a == 0 {
+        return index == b;
+    }
+    let diff = index - b;
+    diff % a == 0 && diff / a >= 0
+}
+
+fn matches_has<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, anchor: NodeId) -> bool {
+    let Some(a) = ctx.element(anchor) else { return false };
+    for complex in &list.0 {
+        let relative = complex.relative.unwrap_or(Combinator::Descendant);
+        let only_siblings = complex.combinators.iter().all(|c| matches!(c, Combinator::NextSibling | Combinator::LaterSibling));
+        let roots: Vec<NodeId> = match relative {
+            Combinator::Descendant | Combinator::Child => {
+                let mut kids = Vec::new();
+                let mut cursor = a.first_child;
+                while let Some(kid) = cursor {
+                    kids.push(kid);
+                    cursor = ctx.element(kid).and_then(|k| k.next);
+                }
+                kids
+            }
+            Combinator::NextSibling | Combinator::LaterSibling => {
+                let mut sibs = Vec::new();
+                let mut cursor = a.next;
+                while let Some(s) = cursor {
+                    sibs.push(s);
+                    cursor = ctx.element(s).and_then(|k| k.next);
+                }
+                sibs
+            }
+        };
+        let shallow = (relative == Combinator::Child && complex.combinators.is_empty())
+            || (matches!(relative, Combinator::NextSibling | Combinator::LaterSibling) && only_siblings);
+        for root in roots {
+            let candidates: Vec<NodeId> = if shallow { vec![root] } else { ctx.tree.collect_subtree(root) };
+            for candidate in candidates {
+                if !ctx.tick_has() {
+                    return false;
+                }
+                if matches_complex(ctx, complex, candidate, Some(anchor)) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn lang_of<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId) -> Option<String> {
+    let mut cursor = Some(node);
+    while let Some(current) = cursor {
+        if !ctx.tick() {
+            return None;
+        }
+        if let Some(lang) = ctx.host.attr(current, Some(XML_NAMESPACE), "lang").or_else(|| ctx.host.attr(current, Some(""), "lang")) {
+            return Some(lang.to_owned());
+        }
+        cursor = ctx.element(current).and_then(|e| e.parent);
+    }
+    None
+}
+
+fn matches_lang<H: Host>(ctx: &mut Ctx<'_, H>, ranges: &[Box<str>], node: NodeId) -> bool {
+    let Some(lang) = lang_of(ctx, node) else { return false };
+    ranges.iter().any(|range| extended_filter(range, &lang))
+}
+
+fn extended_filter(range: &str, lang: &str) -> bool {
+    if lang.is_empty() {
+        return false;
+    }
+    let range: Vec<&str> = range.split('-').collect();
+    let tags: Vec<&str> = lang.split('-').collect();
+    match (range.first(), tags.first()) {
+        (Some(&"*"), Some(_)) => {}
+        (Some(r), Some(t)) if r.eq_ignore_ascii_case(t) => {}
+        _ => return false,
+    }
+    let (mut i, mut j) = (1, 1);
+    while let Some(r) = range.get(i) {
+        if *r == "*" {
+            i += 1;
+            continue;
+        }
+        let Some(t) = tags.get(j) else { return false };
+        if r.eq_ignore_ascii_case(t) {
+            i += 1;
+            j += 1;
+        } else if t.len() == 1 {
+            return false;
+        } else {
+            j += 1;
+        }
+    }
+    true
+}

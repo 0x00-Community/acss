@@ -1,7 +1,9 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 
 use crate::atom::{Atom, Atoms};
 use crate::limits;
+use crate::selectors::{Ctx, ParseContext, SelectorList, matches_list, parse_list};
 use crate::tree::{Element, NodeId, State, Tree};
 
 pub const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
@@ -31,6 +33,16 @@ pub trait Host {
     fn elements(&self) -> Vec<NodeId>;
     fn element(&self, node: NodeId) -> Option<ElementFacts<'_>>;
     fn children(&self, node: NodeId) -> Vec<NodeId>;
+    fn attr(&self, node: NodeId, namespace: Option<&str>, local: &str) -> Option<&str>;
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct InvalidSelector;
+
+#[derive(Default)]
+struct SelectorCache {
+    parsed: HashMap<Box<str>, Arc<SelectorList>>,
+    order: VecDeque<Box<str>>,
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -156,6 +168,7 @@ impl Audit {
 pub struct Engine {
     atoms: Atoms,
     tree: Tree,
+    selectors: SelectorCache,
     broken: bool,
 }
 
@@ -339,6 +352,77 @@ impl Engine {
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         element.text_children = count;
         Ok(())
+    }
+
+    fn selector(&mut self, text: &str) -> Result<Arc<SelectorList>, InvalidSelector> {
+        if let Some(list) = self.selectors.parsed.get(text) {
+            return Ok(list.clone());
+        }
+        let list = Arc::new(parse_list(&mut ParseContext::new(&mut self.atoms), text).ok_or(InvalidSelector)?);
+        if self.selectors.order.len() >= limits::SELECTOR_CACHE
+            && let Some(oldest) = self.selectors.order.pop_front()
+        {
+            self.selectors.parsed.remove(&oldest);
+        }
+        self.selectors.order.push_back(text.into());
+        self.selectors.parsed.insert(text.into(), list.clone());
+        Ok(list)
+    }
+
+    pub fn selector_text(&mut self, text: &str) -> Result<String, InvalidSelector> {
+        Ok(self.selector(text)?.to_css())
+    }
+
+    pub fn matches(&mut self, host: &impl Host, node: NodeId, selectors: &str) -> Result<bool, InvalidSelector> {
+        let list = self.selector(selectors)?;
+        let mut ctx = Ctx::new(&self.tree, &self.atoms, host, Some(node));
+        let result = matches_list(&mut ctx, &list, node);
+        warn_exhausted(&ctx, selectors);
+        Ok(result)
+    }
+
+    pub fn closest(&mut self, host: &impl Host, node: NodeId, selectors: &str) -> Result<Option<NodeId>, InvalidSelector> {
+        let list = self.selector(selectors)?;
+        let mut ctx = Ctx::new(&self.tree, &self.atoms, host, Some(node));
+        let mut cursor = self.tree.get(node).map(|_| node);
+        let mut found = None;
+        while let Some(current) = cursor {
+            ctx.reset_budget();
+            if matches_list(&mut ctx, &list, current) {
+                found = Some(current);
+                break;
+            }
+            cursor = self.tree.get(current).and_then(|e| e.parent);
+        }
+        warn_exhausted(&ctx, selectors);
+        Ok(found)
+    }
+
+    pub fn query_all(&mut self, host: &impl Host, roots: &[NodeId], scope: Option<NodeId>, selectors: &str) -> Result<Vec<NodeId>, InvalidSelector> {
+        self.query(host, roots, scope, selectors, usize::MAX)
+    }
+
+    pub fn query_first(&mut self, host: &impl Host, roots: &[NodeId], scope: Option<NodeId>, selectors: &str) -> Result<Option<NodeId>, InvalidSelector> {
+        Ok(self.query(host, roots, scope, selectors, 1)?.into_iter().next())
+    }
+
+    fn query(&mut self, host: &impl Host, roots: &[NodeId], scope: Option<NodeId>, selectors: &str, limit: usize) -> Result<Vec<NodeId>, InvalidSelector> {
+        let list = self.selector(selectors)?;
+        let mut ctx = Ctx::new(&self.tree, &self.atoms, host, scope);
+        let mut found = Vec::new();
+        'roots: for root in roots {
+            for node in self.tree.subtree(*root) {
+                ctx.reset_budget();
+                if matches_list(&mut ctx, &list, node) {
+                    found.push(node);
+                    if found.len() >= limit {
+                        break 'roots;
+                    }
+                }
+            }
+        }
+        warn_exhausted(&ctx, selectors);
+        Ok(found)
     }
 
     pub fn restyle(&mut self, host: &impl Host) {
@@ -540,9 +624,20 @@ impl Engine {
                 live.insert(*local);
             }
         }
+        let mut held = Vec::new();
+        for list in self.selectors.parsed.values() {
+            list.atoms(&mut held);
+        }
+        live.extend(held);
         let before = self.atoms.len();
         self.atoms.sweep(&live);
         log::debug!("acss: swept atoms {before} -> {}", self.atoms.len());
+    }
+}
+
+fn warn_exhausted<H: Host>(ctx: &Ctx<'_, H>, selectors: &str) {
+    if ctx.exhausted {
+        log::warn!("acss: matching `{selectors}` ran out of its step budget; the rest counts as not matching");
     }
 }
 

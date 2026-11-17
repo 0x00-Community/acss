@@ -1,0 +1,261 @@
+mod matching;
+mod parse;
+mod serialize;
+
+pub(crate) use matching::{Ctx, matches_list};
+pub(crate) use parse::{ParseContext, parse_list};
+
+use crate::atom::Atom;
+use crate::tree::State;
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SelectorList(pub Vec<Complex>);
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Complex {
+    pub compounds: Vec<Compound>,
+    pub combinators: Vec<Combinator>,
+    pub relative: Option<Combinator>,
+    pub specificity: Specificity,
+    pub has_pseudo_element: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub(crate) struct Compound(pub Vec<Simple>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Combinator {
+    Descendant,
+    Child,
+    NextSibling,
+    LaterSibling,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub(crate) struct Specificity {
+    pub ids: u16,
+    pub classes: u16,
+    pub types: u16,
+}
+
+impl Specificity {
+    pub fn add(self, other: Specificity) -> Specificity {
+        Specificity {
+            ids: self.ids.saturating_add(other.ids),
+            classes: self.classes.saturating_add(other.classes),
+            types: self.types.saturating_add(other.types),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Name {
+    pub lower: Atom,
+    pub original: Atom,
+    pub text: Box<str>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum NsMatch {
+    Unspecified,
+    Any,
+    NoNamespace,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AttrOp {
+    Exists,
+    Equals,
+    Includes,
+    DashMatch,
+    Prefix,
+    Suffix,
+    Substring,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CaseFlag {
+    Default,
+    Insensitive,
+    Sensitive,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Attr {
+    pub ns: NsMatch,
+    pub name: Name,
+    pub op: AttrOp,
+    pub value: Box<str>,
+    pub case: CaseFlag,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NthKind {
+    Child,
+    LastChild,
+    OfType,
+    LastOfType,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Nth {
+    pub kind: NthKind,
+    pub a: i32,
+    pub b: i32,
+    pub of: Option<SelectorList>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Structural {
+    Root,
+    Empty,
+    Scope,
+    Nesting,
+    FirstChild,
+    LastChild,
+    OnlyChild,
+    FirstOfType,
+    LastOfType,
+    OnlyOfType,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Simple {
+    Universal(NsMatch),
+    Type(NsMatch, Name),
+    Id(Atom, Box<str>),
+    Class(Atom, Box<str>),
+    Attr(Box<Attr>),
+    State(&'static str, State),
+    Structural(Structural),
+    Nth(Box<Nth>),
+    Is(SelectorList),
+    Where(SelectorList),
+    Not(SelectorList),
+    Has(SelectorList),
+    Lang(Vec<Box<str>>),
+    Never(Box<str>),
+    Unmatchable,
+    PseudoElement(Box<str>),
+}
+
+pub(crate) const STATE_PSEUDO_CLASSES: &[(&str, State)] = &[
+    ("hover", State::HOVER),
+    ("active", State::ACTIVE),
+    ("focus", State::FOCUS),
+    ("focus-visible", State::FOCUS_VISIBLE),
+    ("focus-within", State::FOCUS_WITHIN),
+    ("checked", State::CHECKED),
+    ("indeterminate", State::INDETERMINATE),
+    ("disabled", State::DISABLED),
+    ("enabled", State::ENABLED),
+    ("link", State::LINK),
+    ("any-link", State::LINK),
+    ("target", State::TARGET),
+    ("modal", State::MODAL),
+    ("popover-open", State::POPOVER_OPEN),
+    ("open", State::OPEN),
+    ("placeholder-shown", State::PLACEHOLDER_SHOWN),
+    ("required", State::REQUIRED),
+    ("optional", State::OPTIONAL),
+    ("valid", State::VALID),
+    ("invalid", State::INVALID),
+    ("read-only", State::READ_ONLY),
+    ("read-write", State::READ_WRITE),
+    ("default", State::DEFAULT),
+    ("autofill", State::AUTOFILL),
+    ("-webkit-autofill", State::AUTOFILL),
+    ("fullscreen", State::FULLSCREEN),
+    ("defined", State::DEFINED),
+];
+
+pub(crate) const NEVER_PSEUDO_CLASSES: &[&str] = &["visited", "host"];
+
+pub(crate) const PSEUDO_ELEMENTS: &[&str] =
+    &["before", "after", "marker", "placeholder", "selection", "first-letter", "first-line", "backdrop", "file-selector-button"];
+
+pub(crate) const LEGACY_PSEUDO_ELEMENTS: &[&str] = &["before", "after", "first-letter", "first-line"];
+
+pub(crate) const CASE_INSENSITIVE_ATTRIBUTES: &[&str] = &[
+    "accept",
+    "accept-charset",
+    "align",
+    "alink",
+    "axis",
+    "bgcolor",
+    "charset",
+    "checked",
+    "clear",
+    "codetype",
+    "color",
+    "compact",
+    "declare",
+    "defer",
+    "dir",
+    "direction",
+    "disabled",
+    "enctype",
+    "face",
+    "frame",
+    "hreflang",
+    "http-equiv",
+    "lang",
+    "language",
+    "link",
+    "media",
+    "method",
+    "multiple",
+    "nohref",
+    "noresize",
+    "noshade",
+    "nowrap",
+    "readonly",
+    "rel",
+    "rev",
+    "rules",
+    "scope",
+    "scrolling",
+    "selected",
+    "shape",
+    "target",
+    "text",
+    "type",
+    "valign",
+    "valuetype",
+    "vlink",
+];
+
+impl SelectorList {
+    pub fn atoms(&self, out: &mut Vec<Atom>) {
+        for complex in &self.0 {
+            for compound in &complex.compounds {
+                for simple in &compound.0 {
+                    simple.atoms(out);
+                }
+            }
+        }
+    }
+
+    pub fn to_css(&self) -> String {
+        let mut out = String::new();
+        serialize::list(self, &mut out);
+        out
+    }
+}
+
+impl Simple {
+    fn atoms(&self, out: &mut Vec<Atom>) {
+        match self {
+            Simple::Type(_, name) => out.extend([name.lower, name.original]),
+            Simple::Id(atom, _) | Simple::Class(atom, _) => out.push(*atom),
+            Simple::Attr(attr) => out.extend([attr.name.lower, attr.name.original]),
+            Simple::Nth(nth) => {
+                if let Some(of) = &nth.of {
+                    of.atoms(out);
+                }
+            }
+            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) | Simple::Has(list) => list.atoms(out),
+            _ => {}
+        }
+    }
+}

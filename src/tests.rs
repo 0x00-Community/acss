@@ -91,6 +91,11 @@ impl Host for Dom {
         })
     }
 
+    fn attr(&self, node: NodeId, namespace: Option<&str>, local: &str) -> Option<&str> {
+        let n = self.nodes.get(&node.as_u64())?;
+        n.attributes.iter().find(|(ns, l, _)| l == local && namespace.is_none_or(|want| want == ns)).map(|(_, _, v)| v.as_str())
+    }
+
     fn children(&self, node: NodeId) -> Vec<NodeId> {
         self.nodes.get(&node.as_u64()).map(|n| n.children.iter().copied().filter(|c| self.is_element(*c)).collect()).unwrap_or_default()
     }
@@ -519,5 +524,284 @@ fn random_mutations_keep_the_table_in_sync() {
             let audit = page.engine.audit(&page.dom);
             assert_eq!(audit.mismatches, 0, "seed {seed} step {step}: {audit:?}");
         }
+    }
+}
+
+mod selectors {
+    use super::*;
+    use crate::InvalidSelector;
+    use crate::atom::Atoms;
+    use crate::selectors::{ParseContext, Specificity, parse_list};
+
+    fn serialize(text: &str) -> Option<String> {
+        let mut atoms = Atoms::default();
+        parse_list(&mut ParseContext::new(&mut atoms), text).map(|l| l.to_css())
+    }
+
+    fn specificity(text: &str) -> (u16, u16, u16) {
+        let mut atoms = Atoms::default();
+        let list = parse_list(&mut ParseContext::new(&mut atoms), text).unwrap();
+        let Specificity { ids, classes, types } = list.0[0].specificity;
+        (ids, classes, types)
+    }
+
+    #[test]
+    fn serialization_round_trips() {
+        for (input, expected) in [
+            ("div", "div"),
+            ("*", "*"),
+            ("*.a", ".a"),
+            ("*|*.a", "*|*.a"),
+            ("DIV.Foo#Bar", "DIV.Foo#Bar"),
+            ("a>b+c~d   e", "a > b + c ~ d e"),
+            ("[href]", "[href]"),
+            ("[a=b]", "[a=\"b\"]"),
+            ("[a='b' I]", "[a=\"b\" i]"),
+            ("[a|=\"x\" s]", "[a|=\"x\" s]"),
+            ("[*|a^=b]", "[*|a^=\"b\"]"),
+            ("[|a$=b]", "[|a$=\"b\"]"),
+            (":nth-child(odd)", ":nth-child(2n+1)"),
+            (":nth-child(even)", ":nth-child(2n)"),
+            (":nth-child( -n + 3 )", ":nth-child(-n+3)"),
+            (":nth-child(0n+5)", ":nth-child(5)"),
+            (":nth-last-of-type(3n-1)", ":nth-last-of-type(3n-1)"),
+            (":nth-child(2n of .a, p)", ":nth-child(2n of .a, p)"),
+            (":is(.a,.b)", ":is(.a, .b)"),
+            (":is(:bogus, .a)", ":is(.a)"),
+            (":where(:HOVER)", ":where(:hover)"),
+            (":not(p, .x)", ":not(p, .x)"),
+            (":has(> img)", ":has(> img)"),
+            (":has(+ .a .b, ~ i)", ":has(+ .a .b, ~ i)"),
+            ("p:before", "p::before"),
+            ("p::AFTER:hover", "p::after:hover"),
+            ("::-webkit-scrollbar", "::-webkit-scrollbar"),
+            (".a\\.b", ".a\\.b"),
+            ("#\\31 x", "#\\31 x"),
+            ("& > .x", "& > .x"),
+            (":visited", ":visited"),
+            ("a, b ,c", "a, b, c"),
+        ] {
+            assert_eq!(serialize(input).as_deref(), Some(expected), "{input}");
+        }
+    }
+
+    #[test]
+    fn invalid_selectors_are_rejected() {
+        let deep = format!("{}a{}", ":not(".repeat(20), ")".repeat(20));
+        for input in [
+            "",
+            " ",
+            "div,",
+            ",div",
+            "a >",
+            "> a",
+            "a > > b",
+            "::before p",
+            "::before.a",
+            ":nth-child(of .a)",
+            ":nth-of-type(2n of .a)",
+            ":not()",
+            ":not(::before)",
+            ":has()",
+            ":has(:has(a))",
+            "[a=]",
+            "[a=b c]",
+            "[ns|a]",
+            "ns|a",
+            "#1a",
+            "::bogus",
+            ":bogus",
+            ":bogus()",
+            "a::before::after",
+            deep.as_str(),
+        ] {
+            assert_eq!(serialize(input), None, "{input:?}");
+        }
+    }
+
+    #[test]
+    fn specificity_follows_selectors_4() {
+        assert_eq!(specificity("div"), (0, 0, 1));
+        assert_eq!(specificity("#a.b[c]:hover"), (1, 3, 0));
+        assert_eq!(specificity("ul li::before"), (0, 0, 3));
+        assert_eq!(specificity(":is(#a, .b) p"), (1, 0, 1));
+        assert_eq!(specificity(":where(#a) p"), (0, 0, 1));
+        assert_eq!(specificity(":not(.a, #b)"), (1, 0, 0));
+        assert_eq!(specificity(":nth-child(2n of #a, p)"), (1, 1, 0));
+        assert_eq!(specificity(":has(> .a)"), (0, 1, 0));
+        assert_eq!(specificity("*"), (0, 0, 0));
+    }
+
+    struct Doc {
+        page: Page,
+        ids: HashMap<&'static str, NodeId>,
+    }
+
+    impl Doc {
+        fn new() -> Self {
+            let mut page = Page::new();
+            let mut ids = HashMap::new();
+            let html = page.element("html");
+            page.set_root(Some(html));
+            page.set_attr(html, "lang", Some("en-US"));
+            let body = page.element("body");
+            page.append(html, body);
+            let main = page.element("div");
+            page.set_attr(main, "id", Some("main"));
+            page.set_attr(main, "class", Some("box wide"));
+            page.append(body, main);
+            let mut add = |page: &mut Page, parent: NodeId, tag: &str, key: &'static str, attrs: &[(&str, &str)]| {
+                let n = page.element(tag);
+                for (k, v) in attrs {
+                    page.set_attr(n, k, Some(v));
+                }
+                page.append(parent, n);
+                ids.insert(key, n);
+                n
+            };
+            add(&mut page, main, "p", "p1", &[("class", "x")]);
+            let t = page.text("text");
+            page.append(main, t);
+            add(&mut page, main, "span", "s1", &[("data-k", "a-b c"), ("lang", "fr")]);
+            add(&mut page, main, "p", "p2", &[("class", "y"), ("type", "TEXT")]);
+            let list = add(&mut page, main, "ul", "ul", &[]);
+            for key in ["li1", "li2", "li3", "li4", "li5"] {
+                add(&mut page, list, "li", key, &[]);
+            }
+            add(&mut page, body, "img", "img", &[("alt", "")]);
+            let empty = add(&mut page, body, "section", "empty", &[]);
+            let blank = page.text("");
+            page.append(empty, blank);
+            ids.insert("html", html);
+            ids.insert("body", body);
+            ids.insert("main", main);
+            Doc { page, ids }
+        }
+
+        fn all(&mut self, selector: &str) -> Vec<&'static str> {
+            let root = self.ids["html"];
+            let found = self.page.engine.query_all(&self.page.dom, &[root], None, selector).unwrap();
+            found.iter().map(|n| *self.ids.iter().find(|(_, v)| *v == n).map(|(k, _)| k).unwrap()).collect()
+        }
+    }
+
+    #[test]
+    fn matching_follows_the_tree() {
+        let mut doc = Doc::new();
+        let cases: &[(&str, &[&str])] = &[
+            ("p", &["p1", "p2"]),
+            ("P", &["p1", "p2"]),
+            ("#main > p", &["p1", "p2"]),
+            ("body p", &["p1", "p2"]),
+            ("html > p", &[]),
+            (".box.wide", &["main"]),
+            (".box.narrow", &[]),
+            ("p + span", &["s1"]),
+            ("p ~ ul", &["ul"]),
+            ("span ~ p", &["p2"]),
+            ("li:first-child", &["li1"]),
+            ("li:last-child", &["li5"]),
+            ("li:nth-child(2n+1)", &["li1", "li3", "li5"]),
+            ("li:nth-last-child(-n+2)", &["li4", "li5"]),
+            ("li:nth-child(3)", &["li3"]),
+            ("p:first-of-type", &["p1"]),
+            ("p:last-of-type", &["p2"]),
+            ("span:only-of-type", &["s1"]),
+            ("#main > :nth-child(2 of p)", &["p2"]),
+            ("section:empty", &["empty"]),
+            ("img:empty", &["img"]),
+            ("li:empty", &["li1", "li2", "li3", "li4", "li5"]),
+            ("p:empty", &["p1", "p2"]),
+            (":root", &["html"]),
+            ("[data-k]", &["s1"]),
+            ("[data-k~=c]", &["s1"]),
+            ("[data-k|=a]", &["s1"]),
+            ("[data-k^=a-]", &["s1"]),
+            ("[data-k$=\" c\"]", &["s1"]),
+            ("[data-k*=\"-b\"]", &["s1"]),
+            ("[data-k=\"A-B C\"]", &[]),
+            ("[data-k=\"A-B C\" i]", &["s1"]),
+            ("[type=text]", &["p2"]),
+            ("[type=text s]", &[]),
+            ("[alt=\"\"]", &["img"]),
+            ("[alt^=\"\"]", &[]),
+            (":is(.x, .y)", &["p1", "p2"]),
+            ("div :where(span)", &["s1"]),
+            ("#main > :not(p, ul)", &["s1"]),
+            ("div:has(> ul)", &["main"]),
+            ("body:has(li:nth-child(5))", &["body"]),
+            ("p:has(+ span)", &["p1"]),
+            ("p:has(~ ul > li)", &["p1", "p2"]),
+            (":has(> img)", &["body"]),
+            ("ul:has(+ p)", &[]),
+            ("span:lang(fr)", &["s1"]),
+            ("p:lang(en)", &["p1", "p2"]),
+            ("p:lang(\"*-US\")", &["p1", "p2"]),
+            ("p:lang(de)", &[]),
+            ("p::before", &[]),
+            ("a:visited, :hover", &[]),
+            ("li:nth-child(n+2):nth-child(-n+4)", &["li2", "li3", "li4"]),
+        ];
+        for (selector, expected) in cases {
+            assert_eq!(&doc.all(selector), expected, "{selector}");
+        }
+    }
+
+    #[test]
+    fn scope_matches_and_closest() {
+        let mut doc = Doc::new();
+        let main = doc.ids["main"];
+        let li3 = doc.ids["li3"];
+        let ul = doc.ids["ul"];
+        let engine = &mut doc.page.engine;
+        let dom = &doc.page.dom;
+        assert_eq!(engine.query_all(dom, &[ul], Some(main), ":scope > ul > li").unwrap().len(), 5);
+        assert_eq!(engine.query_all(dom, &[ul], Some(main), ":scope > li").unwrap().len(), 0);
+        assert_eq!(engine.query_first(dom, &[ul], Some(main), "& li:nth-child(3)").unwrap(), Some(li3));
+        assert!(engine.matches(dom, li3, "ul > li").unwrap());
+        assert!(engine.matches(dom, li3, ":scope").unwrap());
+        assert!(!engine.matches(dom, li3, "p").unwrap());
+        assert_eq!(engine.closest(dom, li3, "div").unwrap(), Some(main));
+        assert_eq!(engine.closest(dom, li3, "li").unwrap(), Some(li3));
+        assert_eq!(engine.closest(dom, li3, "table").unwrap(), None);
+        assert_eq!(engine.matches(dom, li3, "li >"), Err(InvalidSelector));
+        assert_eq!(engine.selector_text("A>B").unwrap(), "A > B");
+    }
+
+    #[test]
+    fn selectors_survive_atom_sweeps() {
+        let mut page = Page::new();
+        let root = page.element("div");
+        page.set_root(Some(root));
+        let target = page.element("p");
+        page.append(root, target);
+        assert!(!page.engine.matches(&page.dom, target, ".keep").unwrap());
+        for i in 0..20_000 {
+            page.set_attr(root, "class", Some(&format!("churn-{i}")));
+            page.engine.restyle(&page.dom);
+        }
+        page.set_attr(target, "class", Some("keep"));
+        assert!(page.engine.matches(&page.dom, target, ".keep").unwrap());
+        assert!(!page.engine.matches(&page.dom, target, ".churn-3").unwrap());
+        assert!(page.engine.atom_count() < 10_000);
+    }
+
+    #[test]
+    fn long_descendant_chains_stay_linear() {
+        let mut page = Page::new();
+        let root = page.element("a");
+        page.set_root(Some(root));
+        let mut parent = root;
+        for _ in 0..2000 {
+            let n = page.element("a");
+            page.append(parent, n);
+            parent = n;
+        }
+        let selector = format!("{} b", "a ".repeat(40));
+        let started = std::time::Instant::now();
+        assert!(page.engine.query_all(&page.dom, &[root], None, &selector).unwrap().is_empty());
+        let deep = format!("{}a", "a ".repeat(40));
+        assert_eq!(page.engine.query_all(&page.dom, &[root], None, &deep).unwrap().len(), 2001 - 40);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
     }
 }
