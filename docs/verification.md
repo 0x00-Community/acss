@@ -8,9 +8,12 @@
 | --- | --- | --- |
 | **WPT** 的 `css/` (浏览器厂商写的几千个测试, 钉住提交) | 规范行为 | 通过数, 和 stylo 版 acdert、Chrome 并排 |
 | **Chrome** | 真实页面看起来对不对 | 同一页面左右两张截图和差异图; 每个元素逐属性比 `getComputedStyle` 的差异数 |
-| **stylo** (迁移期间) | 换引擎有没有变坏 | 同一个 blitz-dom 上两个引擎逐属性比, 差异数 |
+| **stylo** (迁移期间) | 换引擎有没有变坏 | 影子模式 ([host-interface.md](host-interface.md)「影子模式」): 同一个 blitz-dom 上两个引擎逐元素逐属性比, 差异数 |
 | **性能** | 快不快 | 每帧样式计算的毫秒数 (acdert 的 `perf::frame` 日志 `resolve=`)、内存, 和 stylo 版在同一批页面、同一台机器上比 |
-| **稳定性** | 会不会崩、卡 | 模糊测试跑了多久、崩了几次 (`cargo-fuzz`: 样式表、声明、选择器); 真实桌面连续跑几天的崩溃数 |
+| **增量 = 整页重算** | 改动之后只重算一部分, 结果对不对 | 模糊测试: 随机的改动序列, 每步比增量的结果和从头算的结果, 跑了多久、差异几次 ([stability.md](stability.md)「模糊测试」) |
+| **对账** | acss 的元素表和 blitz-dom 的 DOM 是不是一致 | WPT 整轮跑下来的差异数 ([host-interface.md](host-interface.md)「对账和重建」) |
+| **webref** (W3C 的规范数据) | 属性表对不对、全不全 | 和它不一致的条数; 它的 822 个属性里我们做了多少 ([data-model.md](data-model.md)「属性表」) |
+| **稳定性** | 会不会崩、卡、内存涨 | 模糊测试跑了多久、崩了几次 (目标见 [stability.md](stability.md)); 同一组操作重复几万轮后的内存; 真实桌面连续跑几天的崩溃数 |
 
 - WPT 用 acdert 现成的设施 (`scripts/wpt/`, 说明在 acdert `docs/dev/testing.md`): acdebin-dbg 编进 acss 的那一版, `wpt.sh run --dirs css`.
 - 参照不用自己跑 (用户定 2026-11-17): WPT 钉在 wpt.fyi 四家都有结果的 `a17acfbc8a`, `wpt.sh fyi` 导入 Chrome、Firefox、Safari、Servo 的结果.
