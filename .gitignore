@@ -3,3 +3,4 @@ target
 
 # resolved fresh by every build
 Cargo.lock
+node_modules
