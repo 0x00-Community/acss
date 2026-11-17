@@ -10,6 +10,9 @@ publish = ["ac"]
 cssparser = "0.38"
 log = "0.4"
 
+[dev-dependencies]
+# tests/wpt_selectors.rs: loads WPT's HTML fixtures into the test DOM (the parser acdert uses)
+html5ever = "0.40"
 
 # stability: no unsafe, and no panic outside tests (clippy.toml lets tests unwrap, expect, panic and index)
 [lints.rust]

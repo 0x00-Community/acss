@@ -55,6 +55,18 @@
 | `perf.ts` | 性能基线: 第一次加载的样式时间、改动之后的样式时间、动画页每帧的样式时间、进程内存 |
 | `scoreboard.ts` | 从 `results/<阶段>/` 生成记分板页面 |
 
+**不用宿主就能跑的 WPT 裁判** (`tests/`, 在开发机上几秒跑完, 不等测试机):
+
+| 测试 | 读 WPT 的什么 | 怎么判 |
+| --- | --- | --- |
+| `wpt_selectors.rs` | `dom/nodes/ParentNode-querySelector-All-content.html` 和 `selectors.js` 的 `invalidSelectors`、`validSelectors` | 照 `ParentNode-querySelector-All.html` 的 JS 原样搭四种上下文 (文档、文档里的元素、游离的元素、片段; 特殊元素、克隆、`data-clone`、`#target`), 每条无效的选择器要被拒, 每条有效的在每种上下文里结果要和 `expect` 的 id 一样、顺序一样, 且不含克隆 |
+
+跑法: `WPT_DIR=<钉住的 WPT 检出> cargo test --test wpt_selectors -- --ignored --nocapture` (开发机上是 `~/Code/dopame/_local/wpt`, 和 acdev 钉的是同一个提交
+`a17acfbc8a`). WPT 的 HTML 用 html5ever (只在测试里依赖, acdert 用的也是它) 读成测试用的 DOM. 宿主要给的状态位 (`:link` 只给有 `href` 的 `a` / `area`,
+`:checked`、`:disabled` / `:enabled` 照 HTML 的规则) 由测试里的宿主算, 这一层是我们写的, 出错时先查它. 这是 WPT 那个测试的移植, 不是它本身: 期望值原样从
+WPT 读, 最终的判决仍然是真的 WPT 在宿主上的结果 (阶段 3 接进 blitz 之后). 2026-11-18: 34 条无效的全拒, 793 个有效用例全对. 同一个文件在 stylo 版
+acdert 的 WPT 基线里整体超时 (没有逐条的数字).
+
 **和 Chrome 比** 的规则:
 
 - 页面是一个目录 (冻结出来的, 或者手写的 `index.html`). 同一份文件由同一个静态服务器 (`serve.ts`) 发给两边: Chrome 直接连, acdert 里是一个应用的后端
