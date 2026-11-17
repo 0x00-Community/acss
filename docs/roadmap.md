@@ -57,4 +57,6 @@ WPT 用 `--log-grep` 收 (acdev `ca73b8ce`). acdert 要加特性 `acss = ["blitz
 四轮 (不带 acss、带 acss 对账两轮、带 acss 不对账) 之间来回变的 reftest 共 4 个, 两轮都带 acss 的之间也在变, 是跑测本身不稳. 用时都是 653 秒左右.
 
 还差的 (阶段 2 的「算完」): `css/` 整轮对账差异为 0、结果和同一版不带 acss 的一致. 排在 `.234` 上: 先跑这一版不带 acss 的两轮 (`head-css`、
-`head-css-2`), 再跑带 acss 对账的一轮 (`acss-css`).
+`head-css-2`, 两轮之间来回变的就是噪声的范围), 再重编带 acss 的版本, 跑对账的一轮 (`acss-css`) 和接着 acss 但不对账的一轮 (`acss-css-hooked`).
+对账每帧走一遍整棵树, 会让大页面变慢甚至超时, 所以「结果一致」看 `acss-css-hooked`, 差异数看 `acss-css`. 差异数为 0 要同时满足: 日志里没有
+`acss audit:` 警告行; 每个跑过的页面都有一行总数 (运行时崩了、卡住或被杀的页面不会写总数, 要单独列出来); `log.jsonl` 里没有丢行的记录.
