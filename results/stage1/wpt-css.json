@@ -1,0 +1,46 @@
+{
+  "date": "2026-11-17T08:34:31.032Z",
+  "runs": [
+    {
+      "label": "stylo-css",
+      "files": 35222,
+      "kinds": {
+        "testharness": {
+          "files": 8193,
+          "statuses": {
+            "OK": 7120,
+            "HANG": 36,
+            "ERROR": 746,
+            "TIMEOUT": 288,
+            "CRASH": 3
+          },
+          "subtests": 170445,
+          "subtestsPassing": 81049
+        },
+        "reftest": {
+          "files": 25829,
+          "statuses": {
+            "PASS": 8095,
+            "HANG": 1038,
+            "FAIL": 16386,
+            "TIMEOUT": 309,
+            "NOLOAD": 1
+          },
+          "subtests": 0,
+          "subtestsPassing": 0
+        },
+        "crashtest": {
+          "files": 1200,
+          "statuses": {
+            "PASS": 1159,
+            "HANG": 3,
+            "TIMEOUT": 38
+          },
+          "subtests": 0,
+          "subtestsPassing": 0
+        }
+      }
+    }
+  ],
+  "stability": null
+}

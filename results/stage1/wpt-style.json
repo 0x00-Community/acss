@@ -1,0 +1,37 @@
+{
+  "date": "2026-11-17T07:59:21.080Z",
+  "files": 2340,
+  "union": 53009,
+  "runs": [
+    {
+      "label": "fyi-chrome",
+      "files": 2340,
+      "filesNotOk": 0,
+      "passing": 48468
+    },
+    {
+      "label": "fyi-safari",
+      "files": 2340,
+      "filesNotOk": 11,
+      "passing": 46833
+    },
+    {
+      "label": "fyi-firefox",
+      "files": 2340,
+      "filesNotOk": 10,
+      "passing": 46422
+    },
+    {
+      "label": "fyi-servo",
+      "files": 2340,
+      "filesNotOk": 28,
+      "passing": 38886
+    },
+    {
+      "label": "stylo-style",
+      "files": 2338,
+      "filesNotOk": 231,
+      "passing": 15506
+    }
+  ]
+}
