@@ -1,6 +1,6 @@
 use cssparser::{Parser, Token};
 
-use super::background::List;
+use super::background::{List, keyword_item};
 use super::calc::{Accept, Base, Calc, Node, Unit, is_math_function, parse_math_function};
 use super::number::{IntegerOrCalc, NumberOrCalc};
 use super::{Context, PResult, Parse, ToComputed, ToCss, finite, invalid, resolved_as_computed, write_ident, write_number, write_string};
@@ -146,52 +146,13 @@ impl ToComputed for AnimationDuration {
     }
 }
 
-macro_rules! keyword_item {
-    ($name:ident { $($variant:ident = $css:literal),* $(,)? }) => {
-        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-        pub enum $name {
-            $($variant),*
-        }
+keyword_item!(TransitionBehavior { "normal" => Normal, "allow-discrete" => AllowDiscrete });
+keyword_item!(Direction { "normal" => Normal, "reverse" => Reverse, "alternate" => Alternate, "alternate-reverse" => AlternateReverse });
+keyword_item!(FillMode { "none" => None, "forwards" => Forwards, "backwards" => Backwards, "both" => Both });
+keyword_item!(PlayState { "running" => Running, "paused" => Paused });
+keyword_item!(Composition { "replace" => Replace, "add" => Add, "accumulate" => Accumulate });
 
-        impl Parse for $name {
-            fn parse(input: &mut Parser) -> PResult<Self> {
-                let ident = input.expect_ident()?.clone();
-                $(if ident.eq_ignore_ascii_case($css) { return Ok($name::$variant); })*
-                invalid()
-            }
-        }
-
-        impl ToCss for $name {
-            fn to_css(&self, dest: &mut String) {
-                dest.push_str(match self {
-                    $($name::$variant => $css),*
-                });
-            }
-        }
-
-        impl ToComputed for $name {
-            type Computed = $name;
-            fn to_computed(&self, _cx: &Context) -> $name {
-                *self
-            }
-        }
-    };
-}
-
-keyword_item!(TransitionBehavior { Normal = "normal", AllowDiscrete = "allow-discrete" });
-keyword_item!(Direction { Normal = "normal", Reverse = "reverse", Alternate = "alternate", AlternateReverse = "alternate-reverse" });
-keyword_item!(FillMode { None = "none", Forwards = "forwards", Backwards = "backwards", Both = "both" });
-keyword_item!(PlayState { Running = "running", Paused = "paused" });
-keyword_item!(Composition { Replace = "replace", Add = "add", Accumulate = "accumulate" });
-
-keyword_item!(StepPosition {
-    JumpStart = "jump-start",
-    JumpEnd = "jump-end",
-    JumpNone = "jump-none",
-    JumpBoth = "jump-both",
-    Start = "start",
-    End = "end",
-});
+keyword_item!(StepPosition { "jump-start" => JumpStart, "jump-end" => JumpEnd, "jump-none" => JumpNone, "jump-both" => JumpBoth, "start" => Start, "end" => End });
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Percent {

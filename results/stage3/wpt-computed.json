@@ -5,12 +5,12 @@
       57
     ],
     "assert_initial": [
-      175,
-      175
+      183,
+      183
     ],
     "assert_not_inherited": [
-      119,
-      119
+      127,
+      127
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      3071,
-      3267
+      3192,
+      3388
     ]
   },
   "by_property": {
@@ -546,6 +546,42 @@
       4,
       4
     ],
+    "mask": [
+      32,
+      32
+    ],
+    "mask-clip": [
+      2,
+      2
+    ],
+    "mask-composite": [
+      6,
+      6
+    ],
+    "mask-image": [
+      49,
+      49
+    ],
+    "mask-mode": [
+      2,
+      2
+    ],
+    "mask-origin": [
+      2,
+      2
+    ],
+    "mask-position": [
+      2,
+      2
+    ],
+    "mask-repeat": [
+      24,
+      24
+    ],
+    "mask-size": [
+      18,
+      18
+    ],
     "mask-type": [
       4,
       4
@@ -901,15 +937,15 @@
     "judged": 964,
     "passed": 963
   },
-  "judged": 10940,
+  "judged": 11077,
   "not_judged": {
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 3922,
+    "property not in our table": 3793,
     "pseudo-element styles (not built yet)": 43,
     "resolved value needs layout (not judged)": 423,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 9009,
+  "passed": 9146,
   "recorded": 16452
 }

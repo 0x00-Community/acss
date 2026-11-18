@@ -119,6 +119,11 @@ SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `
 计算值没写颜色的是 `currentcolor`, `box-shadow` 总是四个长度、`text-shadow` 三个), `contain` (按 `size`、`layout`、`style`、`paint` 的顺序写; 计算值里 `layout style paint` 并成 `content`,
 再加 `size` 并成 `strict`), `clip` (`rect()` 四条边用逗号或全用空格), `scrollbar-width`、`scrollbar-gutter`、`scrollbar-color`.
 
+遮罩 (2026-11-18): `mask-image`、`mask-mode`、`mask-repeat`、`mask-position`、`mask-clip`、`mask-origin`、`mask-size`、`mask-composite` 和简写 `mask`, 都是按层的列表, 图、平铺、尺寸用背景的类型.
+`mask-position` 照规范和 Chrome 是一个长写 (一串 `<position>`); stylo 把它拆成 `mask-position-x` / `-y`, 影子模式里这一项按名字对不上 (acss 的记在 `stylo_lacks`, stylo 的两个不是初始值时记在「没比到的」).
+简写每层的顺序是「图 位置 / 尺寸 平铺 origin clip 合成 模式」, 省掉初始值, 全是初始值写 `none`; origin 和 clip 相同时只写一个, origin 是 `border-box` 而 clip 是 `no-clip` 时只写 `no-clip`.
+没做的: `mask-border-*` (简写该重置它们, WPT 的简写测试里 10 条因此不过)、`image()`.
+
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
 影响什么、标记是我们的设计, 手写. 不看 stylo 的属性表 (AGENTS.md 硬规矩).

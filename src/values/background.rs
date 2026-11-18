@@ -91,6 +91,8 @@ macro_rules! keyword_item {
     };
 }
 
+pub(crate) use keyword_item;
+
 keyword_item!(Attachment { "scroll" => Scroll, "fixed" => Fixed, "local" => Local });
 keyword_item!(VisualBox { "border-box" => BorderBox, "padding-box" => PaddingBox, "content-box" => ContentBox });
 keyword_item!(RepeatKeyword { "repeat" => Repeat, "space" => Space, "round" => Round, "no-repeat" => NoRepeat });

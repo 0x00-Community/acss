@@ -106,6 +106,7 @@ const FORMS: &[(&str, &str)] = &[
     ("white-space", "WhiteSpace"),
     ("bg-position", "BgPosition"),
     ("background", "Background"),
+    ("mask", "Mask"),
     ("list-style", "ListStyle"),
     ("text-decoration", "TextDecoration"),
     ("border-radius", "BorderRadius"),

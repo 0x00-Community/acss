@@ -14,6 +14,7 @@ pub mod gradient;
 pub mod image;
 pub mod length;
 pub mod list;
+pub mod mask;
 pub mod number;
 pub mod outline;
 pub mod svg;
@@ -41,6 +42,7 @@ pub use font::{FontFamily, FontSize, FontStyle, FontWeight, FontWidth, LineHeigh
 pub use image::{Image, Images};
 pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};
 pub use list::ListStyleType;
+pub use mask::{Composites, MaskClips, MaskModes, MaskOrigins, MaskPositions};
 pub use number::{Opacity, ZIndex};
 pub use outline::{AutoColor, CaretColor, OutlineOffset};
 pub use svg::{BaselineShift, Coordinate, DashArray, Paint, PaintOrder, PathData, Radius, StrokeDashoffset, StrokeWidth, UrlOrNone};

@@ -4,6 +4,7 @@ pub mod block;
 pub mod custom;
 pub(crate) mod decoration;
 pub(crate) mod list;
+pub(crate) mod mask;
 pub mod registry;
 pub(crate) mod shorthand;
 pub mod substitute;
@@ -173,6 +174,7 @@ pub enum Form {
     WhiteSpace,
     BgPosition,
     Background,
+    Mask,
     ListStyle,
     TextDecoration,
     BorderRadius,

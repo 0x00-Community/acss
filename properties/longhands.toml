@@ -2301,3 +2301,83 @@ group = "inherited_ui"
 animation = "interpolate"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-scrollbars-1/#propdef-scrollbar-color"
+
+[[longhand]]
+name = "mask-image"
+value = "Images"
+initial = "none"
+inherited = false
+group = "mask"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-image"
+
+[[longhand]]
+name = "mask-mode"
+value = "MaskModes"
+initial = "match-source"
+inherited = false
+group = "mask"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-mode"
+
+[[longhand]]
+name = "mask-repeat"
+value = "Repeats"
+initial = "repeat"
+inherited = false
+group = "mask"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-repeat"
+
+[[longhand]]
+name = "mask-position"
+value = "MaskPositions"
+initial = "0% 0%"
+inherited = false
+group = "mask"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-position"
+
+[[longhand]]
+name = "mask-clip"
+value = "MaskClips"
+initial = "border-box"
+inherited = false
+group = "mask"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-clip"
+
+[[longhand]]
+name = "mask-origin"
+value = "MaskOrigins"
+initial = "border-box"
+inherited = false
+group = "mask"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-origin"
+
+[[longhand]]
+name = "mask-size"
+value = "Sizes"
+initial = "auto"
+inherited = false
+group = "mask"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-size"
+
+[[longhand]]
+name = "mask-composite"
+value = "Composites"
+initial = "add"
+inherited = false
+group = "mask"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-composite"
