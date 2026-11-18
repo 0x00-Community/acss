@@ -5,12 +5,12 @@
       55
     ],
     "assert_initial": [
-      149,
-      149
+      156,
+      156
     ],
     "assert_not_inherited": [
-      95,
-      95
+      102,
+      102
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      2796,
-      2987
+      2883,
+      3074
     ]
   },
   "by_property": {
@@ -49,6 +49,10 @@
     "aspect-ratio": [
       16,
       16
+    ],
+    "backface-visibility": [
+      4,
+      4
     ],
     "background-attachment": [
       11,
@@ -550,6 +554,10 @@
       18,
       18
     ],
+    "perspective": [
+      2,
+      2
+    ],
     "place-content": [
       25,
       25
@@ -574,6 +582,10 @@
       8,
       8
     ],
+    "rotate": [
+      25,
+      25
+    ],
     "row-gap": [
       8,
       8
@@ -585,6 +597,10 @@
     "ry": [
       9,
       9
+    ],
+    "scale": [
+      40,
+      40
     ],
     "shape-rendering": [
       6,
@@ -690,6 +706,18 @@
       4,
       4
     ],
+    "transform-box": [
+      7,
+      7
+    ],
+    "transform-style": [
+      2,
+      2
+    ],
+    "translate": [
+      21,
+      21
+    ],
     "unicode-bidi": [
       8,
       8
@@ -781,15 +809,15 @@
     "judged": 964,
     "passed": 963
   },
-  "judged": 10608,
+  "judged": 10709,
   "not_judged": {
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
-    "other helper": 1,
-    "property not in our table": 4360,
+    "other helper": 15,
+    "property not in our table": 4160,
     "pseudo-element styles (not built yet)": 26,
-    "resolved value needs layout (not judged)": 331,
+    "resolved value needs layout (not judged)": 423,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 8682,
+  "passed": 8783,
   "recorded": 16452
 }

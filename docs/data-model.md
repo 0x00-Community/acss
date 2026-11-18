@@ -99,6 +99,12 @@ SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `
 计算值全换成绝对命令; 路径数据不合语法时整条声明无效). `vertical-align` 照 css-inline-3 是简写 (`baseline-source`、`alignment-baseline`、`baseline-shift`, 任意顺序各一次; 序列化省掉初始值, 全是初始值写 `baseline`):
 页面上的 `vertical-align: middle` 在 stylo 里就是 `alignment-baseline: middle`. `pointer-events` 补上了 SVG 的取值 (序列化成小写). 关键字里带大写的 (`optimizeSpeed`) 表里写小写, 解析不分大小写.
 
+变换这一批 (2026-11-18): `transform` (全部 2D / 3D 函数; `none` 是空列表; 函数名照浏览器写成 `scaleX`、`skewX` 这种驼峰), `transform-origin` (一到两个关键字或长度,
+可再跟一个 z 的长度; 序列化成「水平 垂直」, z 是 0 时不写; 计算值里关键字变百分比), `transform-box`、`transform-style`、`backface-visibility`,
+单独的 `translate` (y 是 0 且没有 z 时只写 x, z 是 0 时不写)、`rotate` (`x` / `y` / `z` 或三个数加角度; 只沿一个轴的向量规整成轴名, 分量为负时角度取反; 绕 z 轴时只写角度)、
+`scale` (百分比算成数; 能省的分量省掉), `perspective`、`perspective-origin` (一个 `<position>`). `transform`、`transform-origin`、`perspective-origin` 的解析值要排版 (`resolved = "layout"`):
+`getComputedStyle` 给的是矩阵和 px, 本地裁判不判, 影子模式比的是计算值. WPT `transform-valid.html` 有 10 条期望函数名是小写的 `scalex` / `skewx`, Chrome、Firefox、Safari 都不这样 (wpt.fyi 上三家这 10 条都是 FAIL), 我们照浏览器, 这 10 条算失败.
+
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
 影响什么、标记是我们的设计, 手写. 不看 stylo 的属性表 (AGENTS.md 硬规矩).

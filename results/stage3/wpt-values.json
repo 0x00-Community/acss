@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      2658,
-      2660
+      2734,
+      2736
     ],
     "test_shorthand_value": [
       404,
       422
     ],
     "test_valid_value": [
-      5338,
-      12449
+      5486,
+      12613
     ]
   },
   "by_property": {
@@ -41,6 +41,10 @@
     "aspect-ratio": [
       25,
       25
+    ],
+    "backface-visibility": [
+      4,
+      4
     ],
     "background": [
       50,
@@ -766,6 +770,14 @@
       19,
       19
     ],
+    "perspective": [
+      3,
+      3
+    ],
+    "perspective-origin": [
+      30,
+      30
+    ],
     "place-content": [
       51,
       51
@@ -794,6 +806,10 @@
       7,
       427
     ],
+    "rotate": [
+      34,
+      38
+    ],
     "row-gap": [
       11,
       11
@@ -805,6 +821,10 @@
     "ry": [
       10,
       10
+    ],
+    "scale": [
+      40,
+      42
     ],
     "shape-rendering": [
       6,
@@ -914,6 +934,22 @@
       97,
       524
     ],
+    "transform": [
+      53,
+      63
+    ],
+    "transform-box": [
+      8,
+      8
+    ],
+    "transform-origin": [
+      26,
+      26
+    ],
+    "translate": [
+      26,
+      26
+    ],
     "unicode-bidi": [
       8,
       8
@@ -977,16 +1013,16 @@
     "color-layers()": 153,
     "contrast-color()": 16,
     "display: grid-lanes (tentative)": 6,
-    "other": 191,
+    "other": 201,
     "relative color syntax": 1207,
-    "sibling-index() / sibling-count()": 29
+    "sibling-index() / sibling-count()": 35
   },
-  "judged": 17530,
+  "judged": 17770,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16452,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 9738
+    "property not in our table": 9498
   },
-  "passed": 9264,
+  "passed": 9488,
   "recorded": 43398
 }

@@ -23,6 +23,7 @@ pub const LIST_SYMBOLS: usize = 1024;
 pub const COLOR_SCHEMES: usize = 1024;
 pub const CURSOR_IMAGES: usize = 1024;
 pub const DASHES: usize = 1024;
+pub const TRANSFORM_FUNCTIONS: usize = 1024;
 pub const PATH_COMMANDS: usize = 65_536;
 pub const SHEETS: usize = 65_535;
 pub const RULES: usize = 1_048_576;

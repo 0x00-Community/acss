@@ -119,6 +119,10 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
   解析类裁判 (`wpt_values.rs`) 的输出也没变. 原来的不判桶「期望值是页面运行时读出来的」17 次里 15 次现在判了、2 次进了「元素找不到」, 不判的总数从 5099 降到 5084.
   普通调用的数从 8314 / 11174 变成 8306 / 10233: 少的 941 次判的是挪到单独计数里的 (932 次原来算失败的渐变, 1 次 `border-width`, 8 次原来就过的继承类).
 
+**WPT 和浏览器对不上时** 先查三家浏览器在钉住的那个 WPT 提交上这条子测试的结果: `https://wpt.fyi/api/runs?sha=a17acfbc8a&products=chrome,firefox,safari` 给每家的 `results_url`,
+把结尾的 `-summary_v2.json.gz` 换成 `/<测试路径>` 就是那个测试逐条子测试的 JSON (状态和失败信息). 三家都不过的期望是测试自己的问题: 我们照浏览器做, 这几条在裁判里留作失败,
+在 [data-model.md](data-model.md) 对应那一批里写明 (现在有: `transform-valid.html` 的 10 条小写函数名).
+
 **每一批的关** (`scripts/judge/gate.sh check`, 加属性、改解析或层叠的每个提交之前跑): `cargo fmt --all --check`、`cargo clippy --all-targets`、`cargo test`, 再把两个 WPT 裁判
 逐个调用的结果 (`WPT_VALUES_CALLS`、`WPT_COMPUTED_CALLS` 写出来的文件, 一行一个调用) 和上次认可的基线 (`target/judge/*-calls.base`) 比: 有调用从过变成不过、
 或者原来过的调用不见了, 就退出 1 并列出来. 总数涨了但有回退的也不放行. 提交之后 `gate.sh accept` 把这次的结果记成基线. 基线在 `target/` 里, 不进 git;

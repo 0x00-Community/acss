@@ -16,6 +16,7 @@ pub mod number;
 pub mod outline;
 pub mod svg;
 pub mod text;
+pub mod transform;
 pub mod ui;
 
 use std::cell::Cell;
@@ -37,6 +38,7 @@ pub use number::{Opacity, ZIndex};
 pub use outline::{AutoColor, CaretColor, OutlineOffset};
 pub use svg::{BaselineShift, Coordinate, DashArray, Paint, PaintOrder, PathData, Radius, StrokeDashoffset, StrokeWidth, UrlOrNone};
 pub use text::{LetterSpacing, TextIndent, TextOverflow, TextTransform, WordSpacing};
+pub use transform::{Perspective, PositionPair, Rotate, Scale, Transform, TransformOrigin, Translate};
 pub use ui::{BorderSpacing, ColorScheme, Cursor, FontVariantNumeric, TabSize, TouchAction};
 
 pub type PResult<T> = Result<T, ParseError<()>>;

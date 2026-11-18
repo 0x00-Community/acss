@@ -1978,3 +1978,106 @@ group = "svg"
 animation = "interpolate"
 affects = "layout"
 spec = "https://w3c.github.io/svgwg/svg2-draft/paths.html#DProperty"
+
+[[longhand]]
+name = "transform"
+value = "Transform"
+initial = "none"
+inherited = false
+group = "transform"
+animation = "interpolate"
+affects = "stacking"
+resolved = "layout"
+spec = "https://drafts.csswg.org/css-transforms-1/#propdef-transform"
+
+[[longhand]]
+name = "transform-origin"
+value = "TransformOrigin"
+initial = "50% 50%"
+inherited = false
+group = "transform"
+animation = "interpolate"
+affects = "overflow"
+resolved = "layout"
+spec = "https://drafts.csswg.org/css-transforms-1/#propdef-transform-origin"
+
+[[longhand]]
+name = "transform-box"
+keywords = ["content-box", "border-box", "fill-box", "stroke-box", "view-box"]
+initial = "view-box"
+inherited = false
+group = "transform"
+animation = "discrete"
+affects = "overflow"
+spec = "https://drafts.csswg.org/css-transforms-1/#propdef-transform-box"
+
+[[longhand]]
+name = "transform-style"
+keywords = ["flat", "preserve-3d"]
+initial = "flat"
+inherited = false
+group = "transform"
+animation = "discrete"
+affects = "stacking"
+spec = "https://drafts.csswg.org/css-transforms-2/#propdef-transform-style"
+
+[[longhand]]
+name = "translate"
+value = "Translate"
+initial = "none"
+inherited = false
+group = "transform"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/css-transforms-2/#propdef-translate"
+
+[[longhand]]
+name = "rotate"
+value = "Rotate"
+initial = "none"
+inherited = false
+group = "transform"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/css-transforms-2/#propdef-rotate"
+
+[[longhand]]
+name = "scale"
+value = "Scale"
+initial = "none"
+inherited = false
+group = "transform"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/css-transforms-2/#propdef-scale"
+
+[[longhand]]
+name = "perspective"
+value = "Perspective"
+initial = "none"
+inherited = false
+group = "transform"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/css-transforms-2/#propdef-perspective"
+
+[[longhand]]
+name = "perspective-origin"
+value = "PositionPair"
+initial = "50% 50%"
+inherited = false
+group = "transform"
+animation = "interpolate"
+affects = "overflow"
+resolved = "layout"
+spec = "https://drafts.csswg.org/css-transforms-2/#propdef-perspective-origin"
+
+[[longhand]]
+name = "backface-visibility"
+keywords = ["visible", "hidden"]
+initial = "visible"
+inherited = false
+group = "transform"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-transforms-2/#propdef-backface-visibility"
