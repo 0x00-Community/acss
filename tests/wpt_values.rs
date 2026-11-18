@@ -28,7 +28,6 @@ const FEATURES: &[(&str, &str)] = &[
     ("color-layers(", "color-layers()"),
     ("sibling-", "sibling-index() / sibling-count()"),
     ("grid-lanes", "display: grid-lanes (tentative)"),
-    ("random-item(", "random-item()"),
 ];
 
 #[derive(Default)]
