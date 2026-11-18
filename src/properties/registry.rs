@@ -1,0 +1,344 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use cssparser::{Parser, Token};
+
+use super::CssWide;
+use super::custom::Name;
+use crate::limits;
+use crate::values::calc::{Accept, Base, Unit, is_math_function, parse_math_function};
+use crate::values::length::{LengthPercentage, Range};
+use crate::values::number::{IntegerOrCalc, NumberOrCalc};
+use crate::values::{Color, PResult, Parse, invalid};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Length,
+    Number,
+    Percentage,
+    LengthPercentage,
+    Color,
+    Image,
+    Url,
+    Integer,
+    Angle,
+    Time,
+    Resolution,
+    TransformFunction,
+    TransformList,
+    CustomIdent,
+    String,
+}
+
+const KINDS: &[(&str, Kind)] = &[
+    ("length", Kind::Length),
+    ("number", Kind::Number),
+    ("percentage", Kind::Percentage),
+    ("length-percentage", Kind::LengthPercentage),
+    ("color", Kind::Color),
+    ("image", Kind::Image),
+    ("url", Kind::Url),
+    ("integer", Kind::Integer),
+    ("angle", Kind::Angle),
+    ("time", Kind::Time),
+    ("resolution", Kind::Resolution),
+    ("transform-function", Kind::TransformFunction),
+    ("transform-list", Kind::TransformList),
+    ("custom-ident", Kind::CustomIdent),
+    ("string", Kind::String),
+];
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Term {
+    Type(Kind),
+    Ident(Box<str>),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Multiplier {
+    One,
+    Space,
+    Comma,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Component {
+    pub term: Term,
+    pub multiplier: Multiplier,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Syntax {
+    Universal,
+    Components(Vec<Component>),
+}
+
+const CSS_WHITESPACE: &[char] = &[' ', '\t', '\n', '\r', '\u{c}'];
+
+fn is_reserved_ident(ident: &str) -> bool {
+    CssWide::from_ident(ident).is_some() || ident.eq_ignore_ascii_case("default")
+}
+
+fn component(text: &str) -> Option<Component> {
+    let (body, multiplier) = match text.strip_suffix('+') {
+        Some(body) => (body, Multiplier::Space),
+        None => match text.strip_suffix('#') {
+            Some(body) => (body, Multiplier::Comma),
+            None => (text, Multiplier::One),
+        },
+    };
+    if let Some(inner) = body.strip_prefix('<') {
+        let name = inner.strip_suffix('>')?;
+        let kind = KINDS.iter().find(|(n, _)| *n == name).map(|(_, k)| *k)?;
+        if kind == Kind::TransformList && multiplier != Multiplier::One {
+            return None;
+        }
+        return Some(Component { term: Term::Type(kind), multiplier });
+    }
+    let mut parser = Parser::new(body);
+    let ident = parser.expect_ident().ok()?.as_ref().to_owned();
+    parser.expect_exhausted().ok()?;
+    if body.starts_with(CSS_WHITESPACE) || is_reserved_ident(&ident) {
+        return None;
+    }
+    Some(Component { term: Term::Ident(ident.into()), multiplier })
+}
+
+impl Syntax {
+    pub fn parse(text: &str) -> Option<Syntax> {
+        let text = text.trim_matches(CSS_WHITESPACE);
+        if text.is_empty() || text.len() > limits::SYNTAX_BYTES {
+            return None;
+        }
+        if text == "*" {
+            return Some(Syntax::Universal);
+        }
+        let mut components = Vec::new();
+        for part in text.split('|') {
+            if components.len() == limits::SYNTAX_COMPONENTS {
+                return None;
+            }
+            components.push(component(part.trim_matches(CSS_WHITESPACE))?);
+        }
+        Some(Syntax::Components(components))
+    }
+
+    pub fn is_universal(&self) -> bool {
+        matches!(self, Syntax::Universal)
+    }
+
+    pub fn matches(&self, value: &str) -> bool {
+        let Syntax::Components(components) = self else { return true };
+        components.iter().any(|c| {
+            let mut parser = Parser::new(value);
+            parser.set_nested_block_limit(limits::PARSE_NESTING);
+            parser.parse_entirely(|i| component_value(i, c)).is_ok()
+        })
+    }
+}
+
+fn component_value(input: &mut Parser, component: &Component) -> PResult<()> {
+    match component.multiplier {
+        Multiplier::One => term(input, &component.term),
+        Multiplier::Space => {
+            term(input, &component.term)?;
+            while !input.is_exhausted() {
+                term(input, &component.term)?;
+            }
+            Ok(())
+        }
+        Multiplier::Comma => input.parse_comma_separated(|i| term(i, &component.term)).map(|_| ()),
+    }
+}
+
+fn dimension(input: &mut Parser, base: Base, accept: Accept) -> PResult<()> {
+    let token = input.next()?.clone();
+    match token {
+        Token::Dimension { value, ref unit, .. } if Unit::from_name(unit).and_then(Unit::base) == Some(base) => {
+            if base == Base::Resolution && value < 0.0 {
+                invalid()
+            } else {
+                Ok(())
+            }
+        }
+        Token::Function(ref name) if is_math_function(name) => {
+            let name = name.to_string();
+            parse_math_function(input, &name, accept).map(|_| ())
+        }
+        _ => invalid(),
+    }
+}
+
+fn term(input: &mut Parser, term: &Term) -> PResult<()> {
+    let kind = match term {
+        Term::Ident(wanted) => {
+            let ident = input.expect_ident()?;
+            return if ident.as_ref() == wanted.as_ref() { Ok(()) } else { invalid() };
+        }
+        Term::Type(kind) => *kind,
+    };
+    match kind {
+        Kind::Length => LengthPercentage::parse_with(input, Range::All, false).map(|_| ()),
+        Kind::LengthPercentage => LengthPercentage::parse_with(input, Range::All, true).map(|_| ()),
+        Kind::Number => NumberOrCalc::parse_with(input, Accept::Number).map(|_| ()),
+        Kind::Integer => IntegerOrCalc::parse(input).map(|_| ()),
+        Kind::Percentage => {
+            let token = input.next()?.clone();
+            match token {
+                Token::Percentage { .. } => Ok(()),
+                Token::Function(ref name) if is_math_function(name) => {
+                    let name = name.to_string();
+                    parse_math_function(input, &name, Accept::Percentage).map(|_| ())
+                }
+                _ => invalid(),
+            }
+        }
+        Kind::Angle => dimension(input, Base::Angle, Accept::Angle),
+        Kind::Time => dimension(input, Base::Time, Accept::Time),
+        Kind::Resolution => dimension(input, Base::Resolution, Accept::Resolution),
+        Kind::Color => Color::parse(input).map(|_| ()),
+        Kind::Url | Kind::Image => url(input),
+        Kind::CustomIdent => {
+            let ident = input.expect_ident()?;
+            if is_reserved_ident(ident) { invalid() } else { Ok(()) }
+        }
+        Kind::String => input.expect_string().map(|_| ()).map_err(Into::into),
+        Kind::TransformFunction | Kind::TransformList => invalid(),
+    }
+}
+
+fn url(input: &mut Parser) -> PResult<()> {
+    let token = input.next()?.clone();
+    match token {
+        Token::UnquotedUrl(_) => Ok(()),
+        Token::Function(ref name) if name.eq_ignore_ascii_case("url") || name.eq_ignore_ascii_case("src") => {
+            input.parse_nested_block(|i| i.expect_string().map(|_| ()).map_err(Into::into))
+        }
+        _ => invalid(),
+    }
+}
+
+fn computationally_independent(input: &mut Parser, depth: u8) -> bool {
+    if depth > limits::PARSE_NESTING {
+        return false;
+    }
+    while let Ok(token) = input.next() {
+        let token = token.clone();
+        match token {
+            Token::Dimension { ref unit, .. } => {
+                let relative = match Unit::from_name(unit) {
+                    Some(u) => {
+                        matches!(
+                            u,
+                            Unit::Em
+                                | Unit::Rem
+                                | Unit::Ex
+                                | Unit::Rex
+                                | Unit::Cap
+                                | Unit::Rcap
+                                | Unit::Ch
+                                | Unit::Rch
+                                | Unit::Ic
+                                | Unit::Ric
+                                | Unit::Lh
+                                | Unit::Rlh
+                        ) || u.name().starts_with("cq")
+                    }
+                    None => false,
+                };
+                if relative {
+                    return false;
+                }
+            }
+            Token::Function(ref name) => {
+                let lower = name.to_ascii_lowercase();
+                if matches!(lower.as_str(), "var" | "env" | "attr" | "inherit" | "if") || lower.starts_with("--") {
+                    return false;
+                }
+                if input.parse_nested_block(|i| Ok::<bool, cssparser::ParseError<()>>(computationally_independent(i, depth + 1))) != Ok(true) {
+                    return false;
+                }
+            }
+            Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock
+                if input.parse_nested_block(|i| Ok::<bool, cssparser::ParseError<()>>(computationally_independent(i, depth + 1))) != Ok(true) =>
+            {
+                return false;
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Registration {
+    pub syntax: Syntax,
+    pub syntax_text: Arc<str>,
+    pub inherits: bool,
+    pub initial: Option<Arc<str>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RegisterError {
+    Syntax,
+    AlreadyRegistered,
+    TooMany,
+}
+
+impl Registration {
+    pub fn new(syntax_text: &str, inherits: bool, initial: Option<&str>) -> Result<Registration, RegisterError> {
+        let syntax = Syntax::parse(syntax_text).ok_or(RegisterError::Syntax)?;
+        let initial = match initial {
+            Some(text) => {
+                let mut parser = Parser::new(text);
+                parser.set_nested_block_limit(limits::PARSE_NESTING);
+                if !matches!(super::custom::parse_custom(&mut parser), Ok(super::custom::CustomDeclaration::Value(_))) {
+                    return Err(RegisterError::Syntax);
+                }
+                let mut check = Parser::new(text);
+                check.set_nested_block_limit(limits::PARSE_NESTING);
+                if !computationally_independent(&mut check, 0) || !syntax.matches(text) {
+                    return Err(RegisterError::Syntax);
+                }
+                Some(Arc::from(text.trim_matches(CSS_WHITESPACE)))
+            }
+            None if syntax.is_universal() => None,
+            None => return Err(RegisterError::Syntax),
+        };
+        Ok(Registration { syntax, syntax_text: Arc::from(syntax_text), inherits, initial })
+    }
+}
+
+pub type Registry = HashMap<Name, Arc<Registration>>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn syntax_strings() {
+        assert_eq!(Syntax::parse(" * "), Some(Syntax::Universal));
+        assert!(Syntax::parse("<length>+ | <color>#").is_some());
+        assert!(Syntax::parse("--foo | <color>").is_some());
+        assert!(Syntax::parse("<transform-list>+").is_none());
+        assert!(Syntax::parse("< length>").is_none());
+        assert!(Syntax::parse("<length> +").is_none());
+        assert!(Syntax::parse("a||b").is_none());
+        assert!(Syntax::parse("initial").is_none());
+        assert!(Syntax::parse("<Length>").is_none());
+        assert!(Syntax::parse(&"a|".repeat(1000)).is_none());
+    }
+
+    #[test]
+    fn registrations() {
+        assert!(Registration::new("<length>", false, Some("2px")).is_ok());
+        assert!(Registration::new("<length>", false, Some("2em")).is_err());
+        assert!(Registration::new("<length>", false, None).is_err());
+        assert!(Registration::new("*", true, None).is_ok());
+        assert!(Registration::new("<color>+", false, Some("red blue")).is_ok());
+        assert!(Registration::new("<length>#", false, Some("1px, 2px")).is_ok());
+        assert!(Registration::new("<length>", false, Some("var(--x)")).is_err());
+        assert!(Registration::new("foo | <integer>", false, Some("foo")).is_ok());
+        assert!(Registration::new("foo | <integer>", false, Some("bar")).is_err());
+    }
+}

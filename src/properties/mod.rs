@@ -1,5 +1,6 @@
 pub mod block;
 pub mod custom;
+pub mod registry;
 pub(crate) mod shorthand;
 pub mod substitute;
 
