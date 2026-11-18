@@ -8,3 +8,4 @@ pub const MATCH_STEPS: u32 = 100_000;
 pub const HAS_STEPS: u32 = 10_000_000;
 pub const SELECTOR_CACHE: usize = 256;
 pub const CALC_NODES: usize = 4096;
+pub const BLOCK_CUSTOM_PROPERTIES: usize = 65_535;

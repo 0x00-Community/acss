@@ -1,10 +1,11 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use cssparser::{CowRcStr, DeclarationParser, Delimiter, Parser, ParserState, RuleBodyItemParser, RuleBodyParser, parse_important};
 
 use super::custom::{self, CustomDeclaration, Scan, trim_css};
 use super::shorthand;
-use super::{CssWide, Declaration, LonghandId, PropertyId, ShorthandId, Unparsed, parse_longhand_value};
+use super::{CssWide, Declaration, LonghandId, LonghandSet, PropertyId, ShorthandId, Unparsed, parse_longhand_value};
 use crate::limits;
 use crate::values::{PResult, invalid};
 
@@ -14,14 +15,32 @@ pub struct Entry {
     pub important: bool,
 }
 
-impl Entry {
-    fn id(&self) -> PropertyId {
-        match &self.decl {
-            Declaration::Custom(name, _) => PropertyId::Custom(name.clone()),
-            other => match other.longhand() {
-                Some(id) => PropertyId::Longhand(id),
-                None => PropertyId::Custom(custom::Name::new("--")),
-            },
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+enum Key {
+    Long(LonghandId),
+    Custom(custom::Name),
+}
+
+impl Key {
+    fn of(decl: &Declaration) -> Option<Key> {
+        match decl {
+            Declaration::Custom(name, _) => Some(Key::Custom(name.clone())),
+            other => other.longhand().map(Key::Long),
+        }
+    }
+
+    fn from_id(id: &PropertyId) -> Option<Key> {
+        match id {
+            PropertyId::Longhand(l) => Some(Key::Long(*l)),
+            PropertyId::Custom(n) => Some(Key::Custom(n.clone())),
+            PropertyId::Shorthand(_) => None,
+        }
+    }
+
+    fn name(&self) -> &str {
+        match self {
+            Key::Long(l) => l.name(),
+            Key::Custom(n) => n.as_str(),
         }
     }
 }
@@ -29,6 +48,10 @@ impl Entry {
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct DeclarationBlock {
     entries: Vec<Entry>,
+    index: HashMap<Key, usize>,
+    longhands: LonghandSet,
+    important: bool,
+    customs: usize,
 }
 
 fn wide_alone(input: &mut Parser) -> Option<CssWide> {
@@ -150,34 +173,86 @@ impl DeclarationBlock {
         self.entries.is_empty()
     }
 
-    fn position(&self, id: &PropertyId) -> Option<usize> {
-        self.entries.iter().position(|e| e.id() == *id)
+    pub fn longhands(&self) -> &LonghandSet {
+        &self.longhands
     }
 
-    fn push_parsed(&mut self, decl: Declaration, important: bool) {
-        let entry = Entry { decl, important };
-        let id = entry.id();
-        if let Some(i) = self.position(&id) {
-            if self.entries.get(i).is_some_and(|e| e.important) && !important {
-                return;
+    pub fn has_important(&self) -> bool {
+        self.important
+    }
+
+    pub fn has_custom(&self) -> bool {
+        self.customs > 0
+    }
+
+    fn position(&self, key: &Key) -> Option<usize> {
+        self.index.get(key).copied()
+    }
+
+    fn reindex(&mut self) {
+        self.index.clear();
+        self.longhands = LonghandSet::EMPTY;
+        self.important = false;
+        self.customs = 0;
+        for (i, e) in self.entries.iter().enumerate() {
+            if let Some(key) = Key::of(&e.decl) {
+                match &key {
+                    Key::Long(l) => self.longhands.insert(*l),
+                    Key::Custom(_) => self.customs += 1,
+                }
+                self.index.insert(key, i);
             }
-            self.entries.remove(i);
+            self.important |= e.important;
         }
+    }
+
+    fn remove_at(&mut self, i: usize) {
+        if i < self.entries.len() {
+            self.entries.remove(i);
+            self.reindex();
+        }
+    }
+
+    fn append(&mut self, entry: Entry) {
+        let Some(key) = Key::of(&entry.decl) else { return };
+        match &key {
+            Key::Custom(_) if self.customs >= limits::BLOCK_CUSTOM_PROPERTIES => return,
+            Key::Custom(_) => self.customs += 1,
+            Key::Long(l) => self.longhands.insert(*l),
+        }
+        self.important |= entry.important;
+        self.index.insert(key, self.entries.len());
         self.entries.push(entry);
     }
 
-    fn set_in_place(&mut self, decl: Declaration, important: bool) -> bool {
-        let entry = Entry { decl, important };
-        let id = entry.id();
-        match self.position(&id).and_then(|i| self.entries.get_mut(i)) {
-            Some(existing) if *existing == entry => false,
-            Some(existing) => {
-                *existing = entry;
-                true
+    fn push_parsed(&mut self, decl: Declaration, important: bool) {
+        let Some(key) = Key::of(&decl) else { return };
+        if let Some(i) = self.position(&key) {
+            if self.entries.get(i).is_some_and(|e| e.important) && !important {
+                return;
             }
+            self.remove_at(i);
+        }
+        self.append(Entry { decl, important });
+    }
+
+    fn set_in_place(&mut self, decl: Declaration, important: bool) -> bool {
+        let Some(key) = Key::of(&decl) else { return false };
+        let entry = Entry { decl, important };
+        match self.position(&key) {
+            Some(i) => match self.entries.get_mut(i) {
+                Some(existing) if *existing == entry => false,
+                Some(existing) => {
+                    *existing = entry;
+                    self.important = self.entries.iter().any(|e| e.important);
+                    true
+                }
+                None => false,
+            },
             None => {
-                self.entries.push(entry);
-                true
+                let before = self.entries.len();
+                self.append(entry);
+                self.entries.len() != before
             }
         }
     }
@@ -205,13 +280,17 @@ impl DeclarationBlock {
     }
 
     fn remove(&mut self, id: &PropertyId) -> bool {
-        let ids: Vec<PropertyId> = match id {
-            PropertyId::Shorthand(s) => s.longhands().iter().map(|l| PropertyId::Longhand(*l)).collect(),
-            other => vec![other.clone()],
+        let keys: Vec<Key> = match id {
+            PropertyId::Shorthand(s) => s.longhands().iter().map(|l| Key::Long(*l)).collect(),
+            other => Key::from_id(other).into_iter().collect(),
         };
         let before = self.entries.len();
-        self.entries.retain(|e| !ids.contains(&e.id()));
-        before != self.entries.len()
+        self.entries.retain(|e| Key::of(&e.decl).is_none_or(|k| !keys.contains(&k)));
+        if before == self.entries.len() {
+            return false;
+        }
+        self.reindex();
+        true
     }
 
     pub fn remove_property(&mut self, name: &str) -> String {
@@ -222,7 +301,7 @@ impl DeclarationBlock {
     }
 
     fn longhand_entry(&self, id: LonghandId) -> Option<&Entry> {
-        self.entries.iter().find(|e| e.decl.longhand() == Some(id))
+        self.position(&Key::Long(id)).and_then(|i| self.entries.get(i))
     }
 
     pub fn property_value(&self, name: &str) -> String {
@@ -237,7 +316,7 @@ impl DeclarationBlock {
                     _ => String::new(),
                 }
             }
-            other => match self.position(&other).and_then(|i| self.entries.get(i)) {
+            other => match Key::from_id(&other).and_then(|k| self.position(&k)).and_then(|i| self.entries.get(i)) {
                 Some(Entry { decl: Declaration::Unparsed(_, u), .. }) if u.shorthand.is_some() => String::new(),
                 Some(e) => {
                     let mut s = String::new();
@@ -256,13 +335,13 @@ impl DeclarationBlock {
                 let all: Option<Vec<&Entry>> = s.longhands().iter().map(|l| self.longhand_entry(*l)).collect();
                 all.is_some_and(|all| !all.is_empty() && all.iter().all(|e| e.important))
             }
-            other => self.position(&other).and_then(|i| self.entries.get(i)).is_some_and(|e| e.important),
+            other => Key::from_id(&other).and_then(|k| self.position(&k)).and_then(|i| self.entries.get(i)).is_some_and(|e| e.important),
         };
         if important { "important" } else { "" }
     }
 
     pub fn item(&self, index: usize) -> Option<String> {
-        self.entries.get(index).map(|e| e.id().name().to_owned())
+        self.entries.get(index).and_then(|e| Key::of(&e.decl)).map(|k| k.name().to_owned())
     }
 
     pub fn set_css_text(&mut self, text: &str) {
@@ -281,7 +360,7 @@ impl DeclarationBlock {
             let mut emitted = false;
             if let Some(long) = entry.decl.longhand() {
                 for s in shorthands.iter().filter(|s| s.longhands().contains(&long)) {
-                    let idx: Option<Vec<usize>> = s.longhands().iter().map(|l| self.entries.iter().position(|e| e.decl.longhand() == Some(*l))).collect();
+                    let idx: Option<Vec<usize>> = s.longhands().iter().map(|l| self.position(&Key::Long(*l))).collect();
                     let Some(idx) = idx else { continue };
                     if idx.iter().any(|j| done.get(*j).copied().unwrap_or(true)) {
                         continue;
@@ -315,17 +394,17 @@ impl DeclarationBlock {
             if matches!(&entry.decl, Declaration::Unparsed(_, u) if u.shorthand.is_some()) {
                 continue;
             }
-            let name = entry.id();
-            out.push(format!("{}: {}{};", name.name(), value, if entry.important { " !important" } else { "" }));
+            let Some(key) = Key::of(&entry.decl) else { continue };
+            out.push(format!("{}: {}{};", key.name(), value, if entry.important { " !important" } else { "" }));
         }
         out.join(" ")
     }
 
     pub fn custom(&self, name: &custom::Name) -> Option<&CustomDeclaration> {
-        self.entries.iter().find_map(|e| match &e.decl {
-            Declaration::Custom(n, v) if n == name => Some(v),
+        match self.position(&Key::Custom(name.clone())).and_then(|i| self.entries.get(i)).map(|e| &e.decl) {
+            Some(Declaration::Custom(_, v)) => Some(v),
             _ => None,
-        })
+        }
     }
 }
 
@@ -363,6 +442,16 @@ mod tests {
         let b = DeclarationBlock::parse("color: red; margin: 1px; color: bogus; z-index: 3 !important; z-index: 4; --a:  foo  bar ; width: inherit");
         assert_eq!(b.css_text(), "color: red; margin: 1px; z-index: 3 !important; --a: foo  bar; width: inherit;");
         assert_eq!(b.property_value("--a"), "foo  bar");
+    }
+
+    #[test]
+    fn many_custom_properties_stay_linear() {
+        let text: String = (0..20_000).map(|i| format!("--v{i}: {i};")).collect();
+        let started = std::time::Instant::now();
+        let b = DeclarationBlock::parse(&text);
+        assert_eq!(b.len(), 20_000);
+        assert_eq!(b.property_value("--v19999"), "19999");
+        assert!(started.elapsed().as_secs() < 5, "took {:?}", started.elapsed());
     }
 
     #[test]

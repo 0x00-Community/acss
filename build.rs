@@ -220,6 +220,26 @@ fn main() -> Result<(), Box<dyn Error>> {
     writeln!(s, "            #[allow(unreachable_patterns)]\n            _ => None,\n        }}\n    }}")?;
     writeln!(s, "}}\n")?;
 
+    let words = n.div_ceil(64).max(1);
+    let set_of = |pred: &dyn Fn(&Prop) -> bool| -> String {
+        let mut bits = vec![0u64; words];
+        for (i, p) in props.iter().enumerate() {
+            if pred(p)
+                && let Some(w) = bits.get_mut(i / 64)
+            {
+                *w |= 1u64 << (i % 64);
+            }
+        }
+        format!("LonghandSet([{}])", bits.iter().map(|b| format!("{b:#x}")).collect::<Vec<_>>().join(", "))
+    };
+    writeln!(s, "pub const LONGHAND_WORDS: usize = {words};\n")?;
+    writeln!(s, "impl LonghandSet {{")?;
+    writeln!(s, "    pub const EARLY: LonghandSet = {};", set_of(&|p| p.l.early))?;
+    writeln!(s, "    pub const INHERITED: LonghandSet = {};", set_of(&|p| p.l.inherited))?;
+    writeln!(s, "    pub const LOGICAL: LonghandSet = {};", set_of(&|p| p.l.logical.is_some()))?;
+    writeln!(s, "    pub const ALL: LonghandSet = {};", set_of(&|_| true))?;
+    writeln!(s, "}}\n")?;
+
     let mut logical_groups: Vec<String> = props.iter().filter_map(|p| p.l.physical.as_ref().map(|s| camel(&s.group))).collect();
     logical_groups.dedup();
     writeln!(s, "#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]\npub enum LogicalGroup {{ {} }}\n", logical_groups.join(", "))?;

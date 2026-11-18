@@ -11,6 +11,56 @@ include!(concat!(env!("OUT_DIR"), "/properties.rs"));
 pub use block::DeclarationBlock;
 use custom::CustomDeclaration;
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]
+pub struct LonghandSet([u64; LONGHAND_WORDS]);
+
+impl LonghandSet {
+    pub const EMPTY: LonghandSet = LonghandSet([0; LONGHAND_WORDS]);
+
+    fn word(id: LonghandId) -> (usize, u64) {
+        (id.index() / 64, 1u64 << (id.index() % 64))
+    }
+
+    pub fn insert(&mut self, id: LonghandId) {
+        let (w, bit) = Self::word(id);
+        if let Some(word) = self.0.get_mut(w) {
+            *word |= bit;
+        }
+    }
+
+    pub fn remove(&mut self, id: LonghandId) {
+        let (w, bit) = Self::word(id);
+        if let Some(word) = self.0.get_mut(w) {
+            *word &= !bit;
+        }
+    }
+
+    pub fn contains(&self, id: LonghandId) -> bool {
+        let (w, bit) = Self::word(id);
+        self.0.get(w).is_some_and(|word| word & bit != 0)
+    }
+
+    pub fn intersects(&self, other: &LonghandSet) -> bool {
+        self.0.iter().zip(other.0.iter()).any(|(a, b)| a & b != 0)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.iter().all(|w| *w == 0)
+    }
+
+    pub fn union(&self, other: &LonghandSet) -> LonghandSet {
+        let mut out = *self;
+        for (a, b) in out.0.iter_mut().zip(other.0.iter()) {
+            *a |= b;
+        }
+        out
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = LonghandId> + '_ {
+        LonghandId::ALL.into_iter().filter(|id| self.contains(*id))
+    }
+}
+
 fn duplicate<T: Clone>(value: &T) -> T {
     value.clone()
 }
@@ -188,6 +238,21 @@ mod tests {
             let parsed = parser.parse_entirely(|p| parse_longhand_value(id, p));
             assert!(parsed.is_ok(), "{}: initial value {text:?} does not parse", id.name());
         }
+    }
+
+    #[test]
+    fn fixed_sets() {
+        assert!(LonghandSet::EARLY.contains(LonghandId::FontSize));
+        assert!(!LonghandSet::EARLY.contains(LonghandId::Width));
+        assert!(LonghandSet::INHERITED.contains(LonghandId::Color));
+        assert!(LonghandSet::LOGICAL.contains(LonghandId::MarginInlineStart));
+        assert!(!LonghandSet::LOGICAL.contains(LonghandId::MarginLeft));
+        let mut set = LonghandSet::EMPTY;
+        set.insert(LonghandId::Opacity);
+        assert!(set.contains(LonghandId::Opacity) && !set.is_empty());
+        set.remove(LonghandId::Opacity);
+        assert!(set.is_empty());
+        assert_eq!(LonghandSet::ALL.iter().count(), LonghandId::COUNT);
     }
 
     #[test]
