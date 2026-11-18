@@ -300,6 +300,15 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
     if simples.is_empty() {
         return Err(invalid(p));
     }
+    let typed = matches!(simples.first(), Some(Simple::Type(..) | Simple::Universal(_)));
+    let nesting = simples.iter().any(|s| matches!(s, Simple::Structural(Structural::Nesting)));
+    if flags.depth == 0
+        && !typed
+        && !nesting
+        && let ns @ NsMatch::Url { .. } = ctx.default_namespace()
+    {
+        simples.insert(0, Simple::Universal(ns));
+    }
     if simples.iter().any(|s| match s {
         Simple::Id(atom, _) | Simple::Class(atom, _) => *atom == Atom::OVERFLOW,
         Simple::Type(ns, name) => name.lower == Atom::OVERFLOW || name.original == Atom::OVERFLOW || ns.atom() == Some(Atom::OVERFLOW),

@@ -1308,6 +1308,7 @@ mod cascade {
             "@namespace url(http://www.w3.org/1999/xhtml); @namespace svg url(http://www.w3.org/2000/svg);
              div { margin-top: 1px } svg|rect { margin-top: 2px } svg|*:not(svg|svg) { margin-left: 3px }
              *|div { margin-right: 4px } nope|div { margin-bottom: 9px } svg|svg > svg|div { padding-top: 5px }
+             .x { padding-left: 7px } svg|svg:is(.x) { padding-right: 8px } :not(.y) { padding-bottom: 6px }
              @namespace late url(http://example.test/); late|div { margin-bottom: 9px }",
         );
         let root = p.element("html");
@@ -1320,6 +1321,8 @@ mod cascade {
         p.append(root, svg);
         p.append(svg, rect);
         p.append(svg, svg_div);
+        p.set_attr(html_div, "class", Some("x"));
+        p.set_attr(svg, "class", Some("x"));
         assert_eq!(p.value(html_div, "margin-top"), "1px");
         assert_eq!(p.value(html_div, "margin-left"), "0px");
         assert_eq!(p.value(html_div, "margin-right"), "4px");
@@ -1329,6 +1332,11 @@ mod cascade {
         assert_eq!(p.value(rect, "margin-top"), "2px");
         assert_eq!(p.value(rect, "margin-left"), "3px");
         assert_eq!(p.value(svg, "margin-left"), "0px");
+        assert_eq!(p.value(html_div, "padding-left"), "7px");
+        assert_eq!(p.value(svg, "padding-left"), "0px");
+        assert_eq!(p.value(svg, "padding-right"), "8px");
+        assert_eq!(p.value(html_div, "padding-bottom"), "6px");
+        assert_eq!(p.value(rect, "padding-bottom"), "0px");
         for node in [html_div, svg_div, rect] {
             assert_eq!(p.value(node, "margin-bottom"), "0px");
         }
