@@ -630,16 +630,16 @@ pub fn parse_path(text: &str) -> Option<Vec<PathCommand>> {
             let mut repeated = letter;
             loop {
                 commands.push(PathCommand { relative, segment: scanner.segment(repeated)? });
-                if commands.len() > limits::PATH_COMMANDS {
-                    return None;
-                }
-                if !scanner.more()? {
+                if commands.len() > limits::PATH_COMMANDS || !scanner.more()? {
                     break;
                 }
                 if repeated.eq_ignore_ascii_case(&'m') {
                     repeated = 'l';
                 }
             }
+        }
+        if commands.len() > limits::PATH_COMMANDS {
+            return None;
         }
         scanner.skip_spaces();
     }
@@ -783,6 +783,16 @@ mod tests {
         for bad in ["L 1 2", "M 1", "M 1 2 Z 3 4", "M 1 2 X", "M 1 2 a 1 1 0 2 0 3 3", "M 1e400 0", "M 1 2,"] {
             assert_eq!(path(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn long_paths_are_refused_whatever_the_commands() {
+        let closes = format!("M 0 0 {}", "Z".repeat(limits::PATH_COMMANDS));
+        assert_eq!(parse_path(&closes), None);
+        let lines = format!("M 0 0 {}", "1 1 ".repeat(limits::PATH_COMMANDS));
+        assert_eq!(parse_path(&lines), None);
+        let fits = format!("M 0 0 {}", "Z".repeat(limits::PATH_COMMANDS - 1));
+        assert_eq!(parse_path(&fits).map(|c| c.len()), Some(limits::PATH_COMMANDS));
     }
 
     #[test]
