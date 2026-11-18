@@ -1,0 +1,221 @@
+# The longhand properties. build.rs reads this file and generates the property ids, the declaration enum,
+# the computed style groups and the dispatch code; tests/properties.rs checks it against W3C webref.
+# Fields are described in docs/data-model.md ("属性表").
+
+[[longhand]]
+name = "writing-mode"
+keywords = ["horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"]
+initial = "horizontal-tb"
+inherited = true
+group = "inherited_box"
+animation = "none"
+affects = "rebuild"
+early = true
+spec = "https://drafts.csswg.org/css-writing-modes-4/#propdef-writing-mode"
+
+[[longhand]]
+name = "direction"
+keywords = ["ltr", "rtl"]
+initial = "ltr"
+inherited = true
+group = "inherited_box"
+animation = "none"
+affects = "layout"
+early = true
+spec = "https://drafts.csswg.org/css-writing-modes-4/#propdef-direction"
+
+[[longhand]]
+name = "font-size"
+value = "FontSize"
+initial = "medium"
+inherited = true
+group = "font"
+animation = "interpolate"
+affects = "layout"
+early = true
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-size"
+
+[[longhand]]
+name = "line-height"
+value = "LineHeight"
+initial = "normal"
+inherited = true
+group = "font"
+animation = "interpolate"
+affects = "layout"
+early = true
+spec = "https://drafts.csswg.org/css-inline-3/#propdef-line-height"
+
+[[longhand]]
+name = "color"
+value = "Color"
+initial = "canvastext"
+inherited = true
+group = "inherited_text"
+animation = "interpolate"
+affects = "repaint"
+early = true
+spec = "https://drafts.csswg.org/css-color-4/#propdef-color"
+
+[[longhand]]
+name = "display"
+value = "Display"
+initial = "inline"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "rebuild"
+spec = "https://drafts.csswg.org/css-display-4/#propdef-display"
+
+[[longhand]]
+name = "position"
+keywords = ["static", "relative", "absolute", "sticky", "fixed"]
+initial = "static"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "rebuild"
+spec = "https://drafts.csswg.org/css-position-3/#propdef-position"
+
+[[longhand]]
+name = "float"
+keywords = ["none", "left", "right", "inline-start", "inline-end"]
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "rebuild"
+spec = "https://drafts.csswg.org/css-page-floats-3/#propdef-float"
+
+[[longhand]]
+name = "z-index"
+value = "ZIndex"
+initial = "auto"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/css2/#propdef-z-index"
+
+[[longhand]]
+name = "opacity"
+value = "Opacity"
+initial = "1"
+inherited = false
+group = "effects"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/css-color-4/#propdef-opacity"
+
+[[longhand]]
+name = "background-color"
+value = "Color"
+initial = "transparent"
+inherited = false
+group = "background"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-color"
+
+[[longhand]]
+name = "width"
+value = "Size"
+initial = "auto"
+inherited = false
+group = "size"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+spec = "https://drafts.csswg.org/css-sizing-3/#propdef-width"
+
+[[longhand]]
+name = "margin-top"
+value = "Margin"
+initial = "0"
+inherited = false
+group = "margin"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "margin", side = "top" }
+spec = "https://drafts.csswg.org/css-box-4/#propdef-margin-top"
+
+[[longhand]]
+name = "margin-right"
+value = "Margin"
+initial = "0"
+inherited = false
+group = "margin"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "margin", side = "right" }
+spec = "https://drafts.csswg.org/css-box-4/#propdef-margin-right"
+
+[[longhand]]
+name = "margin-bottom"
+value = "Margin"
+initial = "0"
+inherited = false
+group = "margin"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "margin", side = "bottom" }
+spec = "https://drafts.csswg.org/css-box-4/#propdef-margin-bottom"
+
+[[longhand]]
+name = "margin-left"
+value = "Margin"
+initial = "0"
+inherited = false
+group = "margin"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "margin", side = "left" }
+spec = "https://drafts.csswg.org/css-box-4/#propdef-margin-left"
+
+[[longhand]]
+name = "margin-block-start"
+value = "Margin"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "margin", side = "block-start" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-margin-block-start"
+
+[[longhand]]
+name = "margin-block-end"
+value = "Margin"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "margin", side = "block-end" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-margin-block-end"
+
+[[longhand]]
+name = "margin-inline-start"
+value = "Margin"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "margin", side = "inline-start" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-margin-inline-start"
+
+[[longhand]]
+name = "margin-inline-end"
+value = "Margin"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "margin", side = "inline-end" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-margin-inline-end"

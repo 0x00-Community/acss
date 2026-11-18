@@ -1,0 +1,218 @@
+pub mod block;
+pub mod custom;
+mod shorthand;
+
+pub mod keywords {
+    include!(concat!(env!("OUT_DIR"), "/keywords.rs"));
+}
+
+include!(concat!(env!("OUT_DIR"), "/properties.rs"));
+
+pub use block::DeclarationBlock;
+use custom::CustomDeclaration;
+
+fn duplicate<T: Clone>(value: &T) -> T {
+    value.clone()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum CssWide {
+    Initial,
+    Inherit,
+    Unset,
+    Revert,
+    RevertLayer,
+}
+
+impl CssWide {
+    pub fn from_ident(ident: &str) -> Option<CssWide> {
+        Some(match ident.to_ascii_lowercase().as_str() {
+            "initial" => CssWide::Initial,
+            "inherit" => CssWide::Inherit,
+            "unset" => CssWide::Unset,
+            "revert" => CssWide::Revert,
+            "revert-layer" => CssWide::RevertLayer,
+            _ => return None,
+        })
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            CssWide::Initial => "initial",
+            CssWide::Inherit => "inherit",
+            CssWide::Unset => "unset",
+            CssWide::Revert => "revert",
+            CssWide::RevertLayer => "revert-layer",
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Unparsed {
+    pub css: String,
+    pub shorthand: Option<ShorthandId>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Animation {
+    None,
+    Discrete,
+    Interpolate,
+    Special,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Affects {
+    Nothing,
+    Repaint,
+    Stacking,
+    Overflow,
+    Layout,
+    Rebuild,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum LogicalSide {
+    BlockStart,
+    BlockEnd,
+    InlineStart,
+    InlineEnd,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum PhysicalSide {
+    Top,
+    Right,
+    Bottom,
+    Left,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Form {
+    FourSides,
+    Pair,
+}
+
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub enum PropertyId {
+    Longhand(LonghandId),
+    Shorthand(ShorthandId),
+    Custom(custom::Name),
+}
+
+impl PropertyId {
+    pub fn parse(name: &str) -> Option<PropertyId> {
+        if name.starts_with("--") {
+            return Some(PropertyId::Custom(custom::Name::new(name)));
+        }
+        let lower = name.to_ascii_lowercase();
+        if let Some(id) = LonghandId::from_name(&lower) {
+            return Some(PropertyId::Longhand(id));
+        }
+        ShorthandId::from_name(&lower).map(PropertyId::Shorthand)
+    }
+
+    pub fn name(&self) -> &str {
+        match self {
+            PropertyId::Longhand(id) => id.name(),
+            PropertyId::Shorthand(id) => id.name(),
+            PropertyId::Custom(n) => n.as_str(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct WritingAxes {
+    pub vertical: bool,
+    pub vertical_lr: bool,
+    pub sideways_lr: bool,
+    pub rtl: bool,
+}
+
+impl WritingAxes {
+    pub fn new(mode: keywords::WritingMode, direction: keywords::Direction) -> WritingAxes {
+        use keywords::WritingMode as W;
+        WritingAxes {
+            vertical: !matches!(mode, W::HorizontalTb),
+            vertical_lr: matches!(mode, W::VerticalLr | W::SidewaysLr),
+            sideways_lr: matches!(mode, W::SidewaysLr),
+            rtl: direction == keywords::Direction::Rtl,
+        }
+    }
+
+    pub fn physical(self, side: LogicalSide) -> PhysicalSide {
+        use PhysicalSide::*;
+        match side {
+            LogicalSide::BlockStart => match (self.vertical, self.vertical_lr) {
+                (false, _) => Top,
+                (true, false) => Right,
+                (true, true) => Left,
+            },
+            LogicalSide::BlockEnd => match (self.vertical, self.vertical_lr) {
+                (false, _) => Bottom,
+                (true, false) => Left,
+                (true, true) => Right,
+            },
+            LogicalSide::InlineStart => match (self.vertical, self.rtl != self.sideways_lr) {
+                (false, false) => Left,
+                (false, true) => Right,
+                (true, false) => Top,
+                (true, true) => Bottom,
+            },
+            LogicalSide::InlineEnd => match (self.vertical, self.rtl != self.sideways_lr) {
+                (false, false) => Right,
+                (false, true) => Left,
+                (true, false) => Bottom,
+                (true, true) => Top,
+            },
+        }
+    }
+
+    pub fn to_physical(self, id: LonghandId) -> LonghandId {
+        match id.logical() {
+            Some((group, side)) => LonghandId::by_logical(group, self.physical(side)).unwrap_or(id),
+            None => id,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_initial_value_parses() {
+        for id in LonghandId::ALL {
+            let text = id.initial_css();
+            let mut parser = cssparser::Parser::new(text);
+            let parsed = parser.parse_entirely(|p| parse_longhand_value(id, p));
+            assert!(parsed.is_ok(), "{}: initial value {text:?} does not parse", id.name());
+        }
+    }
+
+    #[test]
+    fn names_round_trip() {
+        for id in LonghandId::ALL {
+            assert_eq!(LonghandId::from_name(id.name()), Some(id));
+        }
+        for id in ShorthandId::ALL {
+            assert_eq!(ShorthandId::from_name(id.name()), Some(id));
+        }
+        assert_eq!(PropertyId::parse("MARGIN-TOP"), Some(PropertyId::Longhand(LonghandId::MarginTop)));
+    }
+
+    #[test]
+    fn logical_sides_map_by_writing_mode() {
+        use keywords::{Direction, WritingMode};
+        let h = WritingAxes::new(WritingMode::HorizontalTb, Direction::Ltr);
+        assert_eq!(h.to_physical(LonghandId::MarginInlineStart), LonghandId::MarginLeft);
+        assert_eq!(h.to_physical(LonghandId::MarginBlockEnd), LonghandId::MarginBottom);
+        let rtl = WritingAxes::new(WritingMode::HorizontalTb, Direction::Rtl);
+        assert_eq!(rtl.to_physical(LonghandId::MarginInlineStart), LonghandId::MarginRight);
+        let vrl = WritingAxes::new(WritingMode::VerticalRl, Direction::Ltr);
+        assert_eq!(vrl.to_physical(LonghandId::MarginBlockStart), LonghandId::MarginRight);
+        assert_eq!(vrl.to_physical(LonghandId::MarginInlineStart), LonghandId::MarginTop);
+        let slr = WritingAxes::new(WritingMode::SidewaysLr, Direction::Ltr);
+        assert_eq!(slr.to_physical(LonghandId::MarginInlineStart), LonghandId::MarginBottom);
+    }
+}

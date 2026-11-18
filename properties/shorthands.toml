@@ -1,0 +1,20 @@
+# The shorthand properties: which longhands each one sets and which grammar ("form") expands and serializes it.
+# Forms are described in docs/data-model.md ("属性表").
+
+[[shorthand]]
+name = "margin"
+longhands = ["margin-top", "margin-right", "margin-bottom", "margin-left"]
+form = "four-sides"
+spec = "https://drafts.csswg.org/css-box-4/#propdef-margin"
+
+[[shorthand]]
+name = "margin-block"
+longhands = ["margin-block-start", "margin-block-end"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-margin-block"
+
+[[shorthand]]
+name = "margin-inline"
+longhands = ["margin-inline-start", "margin-inline-end"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-margin-inline"

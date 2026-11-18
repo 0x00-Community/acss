@@ -1,0 +1,377 @@
+use std::sync::Arc;
+
+use cssparser::{CowRcStr, DeclarationParser, Delimiter, Parser, ParserState, RuleBodyItemParser, RuleBodyParser, parse_important};
+
+use super::custom::{self, CustomDeclaration, Scan, scan, trim_css};
+use super::shorthand;
+use super::{CssWide, Declaration, LonghandId, PropertyId, ShorthandId, Unparsed, parse_longhand_value};
+use crate::limits;
+use crate::values::{PResult, invalid};
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Entry {
+    pub decl: Declaration,
+    pub important: bool,
+}
+
+impl Entry {
+    fn id(&self) -> PropertyId {
+        match &self.decl {
+            Declaration::Custom(name, _) => PropertyId::Custom(name.clone()),
+            other => match other.longhand() {
+                Some(id) => PropertyId::Longhand(id),
+                None => PropertyId::Custom(custom::Name::new("--")),
+            },
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct DeclarationBlock {
+    entries: Vec<Entry>,
+}
+
+fn wide_alone(input: &mut Parser) -> Option<CssWide> {
+    input
+        .try_parse(|i| {
+            let ident = i.expect_ident()?.clone();
+            i.expect_exhausted()?;
+            CssWide::from_ident(&ident).ok_or_else(|| cssparser::ParseError::<()>::custom(()))
+        })
+        .ok()
+}
+
+pub fn parse_property_value(id: &PropertyId, input: &mut Parser) -> PResult<Vec<Declaration>> {
+    if let PropertyId::Custom(name) = id {
+        let value = custom::parse_custom(input)?;
+        return Ok(vec![Declaration::Custom(name.clone(), value)]);
+    }
+    let longhands: Vec<LonghandId> = match id {
+        PropertyId::Longhand(l) => vec![*l],
+        PropertyId::Shorthand(s) => s.longhands().to_vec(),
+        PropertyId::Custom(_) => vec![],
+    };
+    if let Some(wide) = wide_alone(input) {
+        return Ok(longhands.into_iter().map(|l| Declaration::Wide(l, wide)).collect());
+    }
+    let start = input.position();
+    let state = input.state();
+    let mut found = Scan::default();
+    scan(input, 0, &mut found)?;
+    if found.references {
+        let css = trim_css(input.slice_from(start)).to_owned();
+        if css.is_empty() {
+            return invalid();
+        }
+        let shorthand = match id {
+            PropertyId::Shorthand(s) => Some(*s),
+            _ => None,
+        };
+        let unparsed = Arc::new(Unparsed { css, shorthand });
+        return Ok(longhands.into_iter().map(|l| Declaration::Unparsed(l, unparsed.clone())).collect());
+    }
+    input.reset(&state);
+    match id {
+        PropertyId::Longhand(l) => {
+            let decl = parse_longhand_value(*l, input)?;
+            input.expect_exhausted()?;
+            Ok(vec![decl])
+        }
+        PropertyId::Shorthand(s) => shorthand::parse(*s, input),
+        PropertyId::Custom(_) => invalid(),
+    }
+}
+
+struct BlockParser;
+
+impl<'i> DeclarationParser<'i> for BlockParser {
+    type Declaration = (Vec<Declaration>, bool);
+    type Error = ();
+
+    fn parse_value(&mut self, name: CowRcStr<'i>, input: &mut Parser<'i>, _start: &ParserState) -> PResult<(Vec<Declaration>, bool)> {
+        let Some(id) = PropertyId::parse(&name) else { return invalid() };
+        let decls = input.parse_until_before(Delimiter::Bang, |i| parse_property_value(&id, i))?;
+        let important = input.try_parse(parse_important).is_ok();
+        input.expect_exhausted()?;
+        Ok((decls, important))
+    }
+}
+
+impl<'i> cssparser::AtRuleParser<'i> for BlockParser {
+    type Prelude = ();
+    type AtRule = (Vec<Declaration>, bool);
+    type Error = ();
+}
+
+impl<'i> cssparser::QualifiedRuleParser<'i> for BlockParser {
+    type Prelude = ();
+    type QualifiedRule = (Vec<Declaration>, bool);
+    type Error = ();
+}
+
+impl<'i> RuleBodyItemParser<'i, (Vec<Declaration>, bool), ()> for BlockParser {
+    fn parse_declarations(&self) -> bool {
+        true
+    }
+
+    fn parse_qualified(&self) -> bool {
+        false
+    }
+}
+
+pub fn parse_declarations(input: &mut Parser, block: &mut DeclarationBlock) {
+    input.set_nested_block_limit(limits::PARSE_NESTING);
+    let mut parser = BlockParser;
+    let body = RuleBodyParser::new(input, &mut parser);
+    for (decls, important) in body.flatten() {
+        for decl in decls {
+            block.push_parsed(decl, important);
+        }
+    }
+}
+
+impl DeclarationBlock {
+    pub fn parse(text: &str) -> DeclarationBlock {
+        let mut block = DeclarationBlock::default();
+        let mut parser = Parser::new(text);
+        parse_declarations(&mut parser, &mut block);
+        block
+    }
+
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    fn position(&self, id: &PropertyId) -> Option<usize> {
+        self.entries.iter().position(|e| e.id() == *id)
+    }
+
+    fn push_parsed(&mut self, decl: Declaration, important: bool) {
+        let entry = Entry { decl, important };
+        let id = entry.id();
+        if let Some(i) = self.position(&id) {
+            if self.entries.get(i).is_some_and(|e| e.important) && !important {
+                return;
+            }
+            self.entries.remove(i);
+        }
+        self.entries.push(entry);
+    }
+
+    fn set_in_place(&mut self, decl: Declaration, important: bool) -> bool {
+        let entry = Entry { decl, important };
+        let id = entry.id();
+        match self.position(&id).and_then(|i| self.entries.get_mut(i)) {
+            Some(existing) if *existing == entry => false,
+            Some(existing) => {
+                *existing = entry;
+                true
+            }
+            None => {
+                self.entries.push(entry);
+                true
+            }
+        }
+    }
+
+    pub fn set_property(&mut self, name: &str, value: &str, priority: &str) -> bool {
+        let Some(id) = PropertyId::parse(name) else { return false };
+        if trim_css(value).is_empty() {
+            return self.remove(&id);
+        }
+        let important = if priority.is_empty() {
+            false
+        } else if priority.eq_ignore_ascii_case("important") {
+            true
+        } else {
+            return false;
+        };
+        let mut parser = Parser::new(value);
+        parser.set_nested_block_limit(limits::PARSE_NESTING);
+        let Ok(decls) = parser.parse_entirely(|p| parse_property_value(&id, p)) else { return false };
+        let mut changed = false;
+        for decl in decls {
+            changed |= self.set_in_place(decl, important);
+        }
+        changed
+    }
+
+    fn remove(&mut self, id: &PropertyId) -> bool {
+        let ids: Vec<PropertyId> = match id {
+            PropertyId::Shorthand(s) => s.longhands().iter().map(|l| PropertyId::Longhand(*l)).collect(),
+            other => vec![other.clone()],
+        };
+        let before = self.entries.len();
+        self.entries.retain(|e| !ids.contains(&e.id()));
+        before != self.entries.len()
+    }
+
+    pub fn remove_property(&mut self, name: &str) -> String {
+        let Some(id) = PropertyId::parse(name) else { return String::new() };
+        let old = self.property_value(name);
+        self.remove(&id);
+        old
+    }
+
+    fn longhand_entry(&self, id: LonghandId) -> Option<&Entry> {
+        self.entries.iter().find(|e| e.decl.longhand() == Some(id))
+    }
+
+    pub fn property_value(&self, name: &str) -> String {
+        let Some(id) = PropertyId::parse(name) else { return String::new() };
+        match id {
+            PropertyId::Shorthand(s) => {
+                let entries: Option<Vec<&Entry>> = s.longhands().iter().map(|l| self.longhand_entry(*l)).collect();
+                match entries {
+                    Some(entries) if entries.windows(2).all(|w| matches!(w, [a, b] if a.important == b.important)) => {
+                        shorthand::serialize(s, &entries.iter().map(|e| &e.decl).collect::<Vec<_>>())
+                    }
+                    _ => String::new(),
+                }
+            }
+            other => match self.position(&other).and_then(|i| self.entries.get(i)) {
+                Some(Entry { decl: Declaration::Unparsed(_, u), .. }) if u.shorthand.is_some() => String::new(),
+                Some(e) => {
+                    let mut s = String::new();
+                    e.decl.value_css(&mut s);
+                    s
+                }
+                None => String::new(),
+            },
+        }
+    }
+
+    pub fn property_priority(&self, name: &str) -> &'static str {
+        let Some(id) = PropertyId::parse(name) else { return "" };
+        let important = match id {
+            PropertyId::Shorthand(s) => {
+                let all: Option<Vec<&Entry>> = s.longhands().iter().map(|l| self.longhand_entry(*l)).collect();
+                all.is_some_and(|all| !all.is_empty() && all.iter().all(|e| e.important))
+            }
+            other => self.position(&other).and_then(|i| self.entries.get(i)).is_some_and(|e| e.important),
+        };
+        if important { "important" } else { "" }
+    }
+
+    pub fn item(&self, index: usize) -> Option<String> {
+        self.entries.get(index).map(|e| e.id().name().to_owned())
+    }
+
+    pub fn set_css_text(&mut self, text: &str) {
+        *self = DeclarationBlock::parse(text);
+    }
+
+    pub fn css_text(&self) -> String {
+        let mut out: Vec<String> = Vec::new();
+        let mut done = vec![false; self.entries.len()];
+        let mut shorthands: Vec<ShorthandId> = ShorthandId::ALL.to_vec();
+        shorthands.sort_by_key(|s| std::cmp::Reverse(s.longhands().len()));
+        for (i, entry) in self.entries.iter().enumerate() {
+            if done.get(i).copied().unwrap_or(true) {
+                continue;
+            }
+            let mut emitted = false;
+            if let Some(long) = entry.decl.longhand() {
+                for s in shorthands.iter().filter(|s| s.longhands().contains(&long)) {
+                    let idx: Option<Vec<usize>> = s.longhands().iter().map(|l| self.entries.iter().position(|e| e.decl.longhand() == Some(*l))).collect();
+                    let Some(idx) = idx else { continue };
+                    if idx.iter().any(|j| done.get(*j).copied().unwrap_or(true)) {
+                        continue;
+                    }
+                    let members: Vec<&Entry> = idx.iter().filter_map(|j| self.entries.get(*j)).collect();
+                    if !members.iter().all(|e| e.important == entry.important) {
+                        continue;
+                    }
+                    let value = shorthand::serialize(*s, &members.iter().map(|e| &e.decl).collect::<Vec<_>>());
+                    if value.is_empty() {
+                        continue;
+                    }
+                    out.push(format!("{}: {}{};", s.name(), value, if entry.important { " !important" } else { "" }));
+                    for j in idx {
+                        if let Some(d) = done.get_mut(j) {
+                            *d = true;
+                        }
+                    }
+                    emitted = true;
+                    break;
+                }
+            }
+            if emitted {
+                continue;
+            }
+            if let Some(d) = done.get_mut(i) {
+                *d = true;
+            }
+            let mut value = String::new();
+            entry.decl.value_css(&mut value);
+            if matches!(&entry.decl, Declaration::Unparsed(_, u) if u.shorthand.is_some()) {
+                continue;
+            }
+            let name = entry.id();
+            out.push(format!("{}: {}{};", name.name(), value, if entry.important { " !important" } else { "" }));
+        }
+        out.join(" ")
+    }
+
+    pub fn custom(&self, name: &custom::Name) -> Option<&CustomDeclaration> {
+        self.entries.iter().find_map(|e| match &e.decl {
+            Declaration::Custom(n, v) if n == name => Some(v),
+            _ => None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cssom_round_trip() {
+        let mut b = DeclarationBlock::default();
+        assert!(b.set_property("margin", "10px 20% calc(2em + 3ex) auto", ""));
+        assert_eq!(b.property_value("margin"), "10px 20% calc(2em + 3ex) auto");
+        assert_eq!(b.property_value("margin-left"), "auto");
+        assert_eq!(b.len(), 4);
+        b.set_property("margin-left", "20%", "");
+        assert_eq!(b.property_value("margin"), "10px 20% calc(2em + 3ex)");
+        assert_eq!(b.css_text(), "margin: 10px 20% calc(2em + 3ex);");
+        assert!(!b.set_property("opacity", "red", ""));
+        assert!(b.set_property("opacity", "50%", "important"));
+        assert_eq!(b.property_value("opacity"), "0.5");
+        assert_eq!(b.property_priority("opacity"), "important");
+        assert_eq!(b.css_text(), "margin: 10px 20% calc(2em + 3ex); opacity: 0.5 !important;");
+        b.set_property("margin-top", "var(--x)", "");
+        assert_eq!(b.property_value("margin-top"), "var(--x)");
+        assert_eq!(b.property_value("margin"), "");
+        b.set_property("margin", "var(--y) 1px", "");
+        assert_eq!(b.property_value("margin"), "var(--y) 1px");
+        assert_eq!(b.property_value("margin-top"), "");
+        assert_eq!(b.remove_property("margin"), "var(--y) 1px");
+        assert_eq!(b.css_text(), "opacity: 0.5 !important;");
+    }
+
+    #[test]
+    fn parsing_a_block() {
+        let b = DeclarationBlock::parse("color: red; margin: 1px; color: bogus; z-index: 3 !important; z-index: 4; --a:  foo  bar ; width: inherit");
+        assert_eq!(b.css_text(), "color: red; margin: 1px; z-index: 3 !important; --a: foo  bar; width: inherit;");
+        assert_eq!(b.property_value("--a"), "foo  bar");
+    }
+
+    #[test]
+    fn wide_keywords_on_shorthands() {
+        let mut b = DeclarationBlock::default();
+        b.set_property("margin", "inherit", "");
+        assert_eq!(b.property_value("margin"), "inherit");
+        assert_eq!(b.property_value("margin-top"), "inherit");
+        b.set_property("margin-top", "initial", "");
+        assert_eq!(b.property_value("margin"), "");
+    }
+}

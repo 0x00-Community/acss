@@ -1,0 +1,7 @@
+# Where our property table knowingly differs from W3C webref (tests/data/webref/css.json).
+# tests/webref.rs fails on any difference not listed here, and on any entry here that no longer differs.
+
+[[exception]]
+property = "width"
+field = "logical-group"
+reason = "webref puts width in the logical group size; our table has no block-size / inline-size yet, so width has no logical partner"

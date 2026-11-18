@@ -1,6 +1,7 @@
 mod atom;
 mod engine;
 mod limits;
+pub mod properties;
 mod selectors;
 mod tree;
 pub mod values;
