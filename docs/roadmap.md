@@ -73,8 +73,13 @@ acdert 要加特性 `acss = ["blitz-dom/acss"]`, 等 blitz 推上去、子模块
 | 字体族名带不带引号 (`"PingFang SC"` 对 `PingFang SC`) | 没有 | WPT `font-family-computed.html` 期望能写成标识符的不加引号, stylo 留着原来的引号 |
 | 动画、过渡中的值 | 没有 | 阶段 5 才做 (`revert-val-009.html`、`continue-css-transition-transform.html` 这类) |
 
-还没归因、要修的 (2026-11-18 页面集 `pages1`): `background` 简写 (还没有背景的那一族)、`@property` 注册的初始值 (Tailwind v4 的 `--tw-border-style`
-这类, 没有它 `.border` 的边框整个丢了)、`.clock` 的字号 (原因未查)、SVG 元素 (UA 表的 `@namespace` / `svg|` 规则 acss 还没有)、`oklab()` 分量第 6 位有效数字.
+还没归因、要修的 (2026-11-18 页面集 `pages1`, 10 页加探针页): `background` 简写 (还没有背景的那一族)、`@property` 注册的初始值 (Tailwind v4 的
+`--tw-border-style` 这类, 没有它 `.border` 的边框整个丢了)、SVG 元素 (UA 表的 `@namespace` / `svg|` 规则 acss 还没有)、`oklab()` 分量第 6 位有效数字、
+`ch` / `ex` 这类按字体量度的单位 (acss 现在按 0.5em 估, 要宿主给字体量度; WPT `overflow-wrap-anywhere-inline-003` 的 `2ch`)、几页上 `color` 的差异 (没查).
+`.clock` 丢了字体是 stylo 序列化带 `var()` 的简写时写成空值 (见 [host-interface.md](host-interface.md)「影子模式」), 已经绕开.
+
+WPT 抽样 (432 个测试, 2026-11-18 `shadow-sample4`, acss `8dda107`): 558 个文档、199.4 万个值、3783 个不同, 其中 stylo 的字号量化 3529、SVG 元素 78、
+其余 176 全在上表的几类里 (`:has()` 失效、`:lang()`、`scripting`、动画、`-moz-` 写法) 加 `ch` 单位 1 处.
 
 ### 宿主
 

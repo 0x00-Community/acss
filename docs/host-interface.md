@@ -168,7 +168,9 @@ style trait, taffy 是懒读的, 不存 `taffy::Style`), `stylo_to_parley`、`st
 **现在的做法** (blitz `main` 本地 `5d393ffbf` 起, 特性 `acss`, 环境变量 `ACSS_SHADOW=1`): 每次 stylo 重算之后 (`ACSS_SHADOW_INTERVAL_MS` 可以限成每个文档最多多久一次, 默认每次都比),
 把文档的 UA 和作者样式表 (按 stylo 序列化出来的文字, 按树序, 带 media 和 disabled)、每个元素的 `style` 属性 (stylo 序列化的声明块)、呈现提示 (blitz 给 stylo 合成的那些声明, 序列化后经 `set_hints` 给) 和设备 (视口、设备像素比、
 配色方案、print) 交给 acss, acss 整页重算, 然后对两边都有样式的元素, 逐个比 acss 属性表里的属性: acss 的 `ComputedStyle::longhand_css` 对 stylo 的
-`computed_value_to_string` (解析后的计算值, 不用排版结果). 用 stylo 序列化的文字而不是原始文字, 是为了让 CSSOM 改过的表和 `<link>` 取来的表走同一条路;
+`computed_value_to_string` (解析后的计算值, 不用排版结果). 用 stylo 序列化的文字而不是原始文字, 是为了让 CSSOM 改过的表和 `<link>` 取来的表走同一条路. 有一处例外: 一个声明块里某个带 `var()` 的简写的长写被后面的声明盖掉一个时,
+stylo 把这个简写的其余长写都写成空值 (`font-size: ;`), 所以样式规则 (含 `@media`、`@supports`、`@container`、`@layer`、`@starting-style` 和嵌套里的) 和内联样式由 blitz
+自己按块写: 在这种简写处切开, 切开的几段仍由 stylo 写 (简写照样写回简写, acss 的简写解析也在比的范围里), 这种简写写回它的原文;
 代价是 stylo 解析时丢掉的东西 acss 也看不到, 所以影子模式只说明「同样的输入, 两个引擎算得一样不一样」. 差异按属性计数, 按可能的原因分桶: 不是 HTML 元素
 (UA 样式表开头是 `@namespace`, acss 还没有, 带前缀的规则丢了)、怪异模式、stylo 的字号量化、`-moz-` 和 `-webkit-` 的写法 (见 [roadmap.md](roadmap.md)
 「阶段 3: 影子模式里列出的差异」)、有 acss 没加载的 `@import`、其余算「说不清」. stylo 问不到的属性 (servo 模式没有 `writing-mode`) 单独计数.
