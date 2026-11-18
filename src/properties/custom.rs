@@ -21,7 +21,7 @@ impl Name {
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct CustomValue {
-    pub css: String,
+    pub css: Arc<str>,
     pub references: bool,
 }
 
@@ -141,6 +141,6 @@ pub fn parse_custom(input: &mut Parser) -> PResult<CustomDeclaration> {
     input.reset(&state);
     let mut found = Scan::default();
     scan(input, 0, &mut found)?;
-    let css = trim_css(input.slice_from(start)).to_owned();
+    let css: Arc<str> = Arc::from(trim_css(input.slice_from(start)));
     Ok(CustomDeclaration::Value(Arc::new(CustomValue { css, references: found.references })))
 }

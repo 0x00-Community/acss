@@ -13,13 +13,14 @@ pub(crate) struct Ctx<'a, H: Host> {
     pub scope: Option<NodeId>,
     steps: u32,
     has_steps: u32,
+    element_steps: u32,
     over_budget: bool,
     pub exhausted: bool,
 }
 
 impl<'a, H: Host> Ctx<'a, H> {
     pub fn new(tree: &'a Tree, atoms: &'a Atoms, host: &'a H, scope: Option<NodeId>) -> Self {
-        Ctx { tree, atoms, host, scope, steps: 0, has_steps: 0, over_budget: false, exhausted: false }
+        Ctx { tree, atoms, host, scope, steps: 0, has_steps: 0, element_steps: 0, over_budget: false, exhausted: false }
     }
 
     fn give_up(&mut self) -> bool {
@@ -33,7 +34,8 @@ impl<'a, H: Host> Ctx<'a, H> {
             return false;
         }
         self.steps = self.steps.saturating_add(1);
-        if self.steps > limits::MATCH_STEPS { self.give_up() } else { true }
+        self.element_steps = self.element_steps.saturating_add(1);
+        if self.steps > limits::MATCH_STEPS || self.element_steps > limits::ELEMENT_MATCH_STEPS { self.give_up() } else { true }
     }
 
     fn tick_has(&mut self) -> bool {
@@ -56,7 +58,15 @@ pub(crate) fn matches_element<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList
     matched && !ctx.over_budget
 }
 
+pub(crate) fn start_element<H: Host>(ctx: &mut Ctx<'_, H>) {
+    ctx.element_steps = 0;
+}
+
 pub(crate) fn matches_one<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node: NodeId) -> bool {
+    if ctx.element_steps > limits::ELEMENT_MATCH_STEPS {
+        ctx.exhausted = true;
+        return false;
+    }
     ctx.steps = 0;
     ctx.over_budget = false;
     let matched = !complex.has_pseudo_element && matches_complex(ctx, complex, node, None);

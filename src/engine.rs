@@ -254,6 +254,10 @@ impl Engine {
     }
 
     pub fn add_sheet(&mut self, text: &str, origin: Origin, media: &str, before: Option<SheetId>) -> Option<SheetId> {
+        if !self.stylist.fits(text.len(), None) {
+            log::warn!("acss: a style sheet was refused: the document is at its sheet count or source size limit");
+            return None;
+        }
         let sheet = Stylesheet::parse(text, &mut self.atoms);
         self.dirty = true;
         self.stylist.add(sheet, origin, MediaList::parse_text(media), text.len(), before)
@@ -265,6 +269,10 @@ impl Engine {
     }
 
     pub fn set_sheet_text(&mut self, id: SheetId, text: &str) -> bool {
+        if !self.stylist.fits(text.len(), Some(id)) {
+            log::warn!("acss: new style sheet text was refused: the document is at its source size limit");
+            return false;
+        }
         let sheet = Stylesheet::parse(text, &mut self.atoms);
         self.dirty = true;
         self.stylist.replace(id, sheet, text.len())

@@ -192,9 +192,9 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Arc<CustomMap
         match pick.get() {
             Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => {
                 if v.references {
-                    pending.push((name.clone(), Arc::from(v.css.as_str())));
+                    pending.push((name.clone(), v.css.clone()));
                 } else {
-                    map.insert(name.clone(), Arc::from(v.css.as_str()));
+                    map.insert(name.clone(), v.css.clone());
                 }
             }
             Some(Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Initial))) => {

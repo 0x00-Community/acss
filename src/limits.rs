@@ -15,3 +15,4 @@ pub const SHEETS: usize = 65_535;
 pub const RULES: usize = 1_048_576;
 pub const SHEET_BYTES: usize = 256 * 1024 * 1024;
 pub const LAYERS: usize = 65_535;
+pub const ELEMENT_MATCH_STEPS: u32 = 10_000_000;

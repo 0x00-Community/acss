@@ -5,7 +5,7 @@ use crate::atom::{Atom, Atoms};
 use crate::engine::Host;
 use crate::limits;
 use crate::properties::DeclarationBlock;
-use crate::selectors::{Complex, Ctx, SelectorList, Simple, matches_one};
+use crate::selectors::{Complex, Ctx, SelectorList, Simple, matches_one, start_element};
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, Stylesheet};
 use crate::tree::{NodeId, Tree};
 use crate::values::Device;
@@ -177,12 +177,16 @@ struct Walk<'a> {
 }
 
 impl Stylist {
-    pub fn add(&mut self, sheet: Stylesheet, origin: Origin, media: MediaList, bytes: usize, before: Option<SheetId>) -> Option<SheetId> {
-        if self.sheets.len() >= limits::SHEETS {
-            return None;
+    pub fn fits(&self, bytes: usize, replacing: Option<SheetId>) -> bool {
+        if replacing.is_none() && self.sheets.len() >= limits::SHEETS {
+            return false;
         }
-        let total: usize = self.sheets.iter().map(|s| s.bytes).sum();
-        if total.saturating_add(bytes) > limits::SHEET_BYTES {
+        let others: usize = self.sheets.iter().filter(|s| Some(s.id) != replacing).map(|s| s.bytes).sum();
+        others.saturating_add(bytes) <= limits::SHEET_BYTES
+    }
+
+    pub fn add(&mut self, sheet: Stylesheet, origin: Origin, media: MediaList, bytes: usize, before: Option<SheetId>) -> Option<SheetId> {
+        if !self.fits(bytes, None) {
             return None;
         }
         let id = SheetId(self.next_id);
@@ -204,6 +208,9 @@ impl Stylist {
     }
 
     pub fn replace(&mut self, id: SheetId, sheet: Stylesheet, bytes: usize) -> bool {
+        if !self.fits(bytes, Some(id)) {
+            return false;
+        }
         match self.sheets.iter_mut().find(|s| s.id == id) {
             Some(s) => {
                 s.sheet = Arc::new(sheet);
@@ -337,6 +344,7 @@ impl Stylist {
         candidates.sort_unstable();
         candidates.dedup();
         let mut ctx = Ctx::new(tree, atoms, host, None);
+        start_element(&mut ctx);
         let mut out = Vec::new();
         for id in candidates {
             let Some(entry) = index.entries.get(id as usize) else { continue };

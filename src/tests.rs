@@ -1054,6 +1054,41 @@ mod cascade {
     }
 
     #[test]
+    fn custom_values_are_shared_not_copied() {
+        let big = "x".repeat(100_000);
+        let (mut p, ids) = page(&format!("p {{ --big: {big} }}"), &[("div", None, &[]), ("p", Some(0), &[]), ("p", Some(0), &[])]);
+        p.engine.restyle(&p.dom);
+        let a = p.engine.style(ids[1]).unwrap();
+        let b = p.engine.style(ids[2]).unwrap();
+        let name = crate::properties::custom::Name::new("--big");
+        let (va, vb) = (a.custom.get(&name).unwrap(), b.custom.get(&name).unwrap());
+        assert!(std::sync::Arc::ptr_eq(va, vb));
+    }
+
+    #[test]
+    fn many_expensive_selectors_stay_within_the_element_budget() {
+        let mut css = String::new();
+        for i in 0..300 {
+            css.push_str(&format!(":is(div div div div div div div div div div div div div div div div) p.k{i} {{ color: red }}\n"));
+        }
+        let mut p = Page::new();
+        p.sheet(&css);
+        let mut spec: Vec<Spec> = vec![("div", None, &[])];
+        for i in 0..60 {
+            spec.push(("div", Some(i), &[]));
+        }
+        let ids = p.tree(&spec);
+        let leaf = p.element("p");
+        let classes: Vec<String> = (0..300).map(|i| format!("k{i}")).collect();
+        p.set_attr(leaf, "class", Some(&classes.join(" ")));
+        p.append(ids[60], leaf);
+        let started = std::time::Instant::now();
+        p.engine.restyle(&p.dom);
+        assert!(started.elapsed().as_secs() < 30, "took {:?}", started.elapsed());
+        assert_eq!(p.value(leaf, "color"), "rgb(255, 0, 0)");
+    }
+
+    #[test]
     fn user_agent_sheet_is_lowest() {
         let shared = Shared::new("div { display: block; margin-top: 8px !important } p { color: green }");
         let mut p = Page::new();
