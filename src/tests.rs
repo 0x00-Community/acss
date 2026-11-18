@@ -2179,6 +2179,24 @@ mod cascade {
     }
 
     #[test]
+    fn outline_offset_snaps_like_a_line_width() {
+        let (mut p, ids) = page(
+            ".a { outline-offset: 0.1px } .b { outline-offset: -2.75px } .c { outline-offset: 0 } .d { outline-offset: 1.5px; outline: solid 1.5px }",
+            &[
+                ("div", None, &[]),
+                ("p", Some(0), &[("class", "a")]),
+                ("p", Some(0), &[("class", "b")]),
+                ("p", Some(0), &[("class", "c")]),
+                ("p", Some(0), &[("class", "d")]),
+            ],
+        );
+        assert_eq!(p.value(ids[1], "outline-offset"), "1px");
+        assert_eq!(p.value(ids[2], "outline-offset"), "-2px");
+        assert_eq!(p.value(ids[3], "outline-offset"), "0px");
+        assert_eq!(p.value(ids[4], "outline-offset"), p.value(ids[4], "outline-width"));
+    }
+
+    #[test]
     fn match_parent_on_the_root_is_start() {
         let (mut p, ids) = page(
             "html { text-align: match-parent; direction: rtl } p { text-align: match-parent } q { text-align: start }",
@@ -2188,7 +2206,6 @@ mod cascade {
         assert_eq!(p.value(ids[1], "text-align"), "right");
         assert_eq!(p.value(ids[3], "text-align"), "right");
     }
-
 
     #[test]
     fn math_depth_and_math_font_size() {

@@ -138,7 +138,10 @@ impl ToComputed for OutlineOffset {
     fn to_computed(&self, cx: &Context) -> ComputedOutlineOffset {
         match self {
             OutlineOffset::Inset => ComputedOutlineOffset::Inset,
-            OutlineOffset::Length(l) => ComputedOutlineOffset::Px(l.compute(cx, Range::All).resolve(0.0)),
+            OutlineOffset::Length(l) => {
+                let px = super::finite(l.compute(cx, Range::All).resolve(0.0));
+                ComputedOutlineOffset::Px(px.signum() * super::border::snap(px.abs(), cx.device.dppx))
+            }
         }
     }
 }
