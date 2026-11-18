@@ -88,7 +88,7 @@ fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<Shape> 
             Token::BadUrl(_) | Token::BadString(_) | Token::CloseParenthesis | Token::CloseSquareBracket | Token::CloseCurlyBracket => {
                 return invalid();
             }
-            Token::Semicolon if depth == 0 => return invalid(),
+            Token::Semicolon | Token::Delim('!') if depth == 0 => return invalid(),
             Token::Function(ref name) => {
                 shape.other += 1;
                 if has_reference_arguments(name) {

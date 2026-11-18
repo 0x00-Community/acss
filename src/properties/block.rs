@@ -526,6 +526,12 @@ mod tests {
     }
 
     #[test]
+    fn top_level_bang_is_not_a_declaration_value() {
+        let b = DeclarationBlock::parse("--a: whee!; --b: f(!); --c: x !important; --d: y ! ie; margin: var(--m) !; --e: [!]");
+        assert_eq!(b.css_text(), "--b: f(!); --c: x !important; --e: [!];");
+    }
+
+    #[test]
     fn many_custom_properties_stay_linear() {
         let text: String = (0..20_000).map(|i| format!("--v{i}: {i};")).collect();
         let started = std::time::Instant::now();
