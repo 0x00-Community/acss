@@ -463,7 +463,12 @@ impl DeclarationBlock {
                 continue;
             }
             let Some(key) = Key::of(&entry.decl) else { continue };
-            out.push(format!("{}: {}{};", key.name(), value, if entry.important { " !important" } else { "" }));
+            let mut name = String::new();
+            match &key {
+                Key::Custom(_) => crate::values::write_ident(&mut name, key.name()),
+                Key::Long(_) => name.push_str(key.name()),
+            }
+            out.push(format!("{name}: {}{};", value, if entry.important { " !important" } else { "" }));
         }
         out.join(" ")
     }
@@ -520,6 +525,15 @@ mod tests {
         assert_eq!(b.len(), 20_000);
         assert_eq!(b.property_value("--v19999"), "19999");
         assert!(started.elapsed().as_secs() < 5, "took {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn custom_names_are_escaped_in_css_text() {
+        let mut b = DeclarationBlock::default();
+        assert!(b.set_property("--\u{1c}", ":", ""));
+        let css = b.css_text();
+        assert_eq!(css, "--\\1c : :;");
+        assert_eq!(DeclarationBlock::parse(&css).css_text(), css);
     }
 
     #[test]
