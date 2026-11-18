@@ -42,10 +42,12 @@ struct Report {
     by_helper: BTreeMap<String, Tally>,
     failures: BTreeMap<String, Vec<String>>,
     buckets: BTreeMap<&'static str, usize>,
+    calls: Vec<String>,
 }
 
 impl Report {
-    fn verdict(&mut self, helper: &str, property: &str, file: &str, outcome: Result<(), String>) {
+    fn verdict(&mut self, helper: &str, property: &str, value: &str, file: &str, outcome: Result<(), String>) {
+        self.calls.push(format!("{file}\t{helper}\t{property}\t{value:?}\t{}", if outcome.is_ok() { "pass" } else { "fail" }));
         let p = self.by_property.entry(property.to_owned()).or_default();
         let h = self.by_helper.entry(helper.to_owned()).or_default();
         match outcome {
@@ -171,7 +173,7 @@ fn shorthand_value(property: &str, value: &str, longhands: &serde_json::Map<Stri
             let again = block.property_value(longhand);
             if again == read { Ok(()) } else { Err(format!("{longhand} {read:?} did not round-trip (got {again:?})")) }
         };
-        report.verdict("test_shorthand_value", property, file, outcome);
+        report.verdict("test_shorthand_value", property, &format!("{value} -> {longhand}"), file, outcome);
     }
     let mut block = DeclarationBlock::default();
     block.set_property(property, value, "");
@@ -186,7 +188,7 @@ fn shorthand_value(property: &str, value: &str, longhands: &serde_json::Map<Stri
     } else {
         Err(format!("{value:?} set longhands other than {names:?}"))
     };
-    report.verdict("test_shorthand_value", property, file, outcome);
+    report.verdict("test_shorthand_value", property, value, file, outcome);
 }
 
 fn known(property: &str) -> bool {
@@ -245,11 +247,11 @@ fn wpt_values() {
                 "test_valid_value" | "fuzzy_test_valid_color" | "fuzzy_test_valid_color_property" => {
                     let expected = strings(arg(value_at + 1)).unwrap_or_else(|| vec![value.clone()]);
                     let outcome = valid_value(&property, &value, expected, call.epsilon);
-                    report.verdict(&call.helper, &property, &f.file, outcome);
+                    report.verdict(&call.helper, &property, &value, &f.file, outcome);
                 }
                 "test_invalid_value" => {
                     let outcome = invalid_value(&property, &value);
-                    report.verdict(&call.helper, &property, &f.file, outcome);
+                    report.verdict(&call.helper, &property, &value, &f.file, outcome);
                 }
                 "test_shorthand_value" => match arg(2) {
                     Some(Value::Object(map)) => shorthand_value(&property, &value, map, &mut report, &f.file),
@@ -291,6 +293,9 @@ fn wpt_values() {
             "failures_by_feature": features,
         });
         std::fs::write(path, serde_json::to_string_pretty(&summary).unwrap() + "\n").unwrap();
+    }
+    if let Ok(path) = std::env::var("WPT_VALUES_CALLS") {
+        std::fs::write(path, report.calls.join("\n") + "\n").unwrap();
     }
     let limit: usize = std::env::var("WPT_VALUES_FAILURES").ok().and_then(|v| v.parse().ok()).unwrap_or(20);
     for (p, list) in &report.failures {

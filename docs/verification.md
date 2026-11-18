@@ -119,6 +119,11 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
   解析类裁判 (`wpt_values.rs`) 的输出也没变. 原来的不判桶「期望值是页面运行时读出来的」17 次里 15 次现在判了、2 次进了「元素找不到」, 不判的总数从 5099 降到 5084.
   普通调用的数从 8314 / 11174 变成 8306 / 10233: 少的 941 次判的是挪到单独计数里的 (932 次原来算失败的渐变, 1 次 `border-width`, 8 次原来就过的继承类).
 
+**每一批的关** (`scripts/judge/gate.sh check`, 加属性、改解析或层叠的每个提交之前跑): `cargo fmt --all --check`、`cargo clippy --all-targets`、`cargo test`, 再把两个 WPT 裁判
+逐个调用的结果 (`WPT_VALUES_CALLS`、`WPT_COMPUTED_CALLS` 写出来的文件, 一行一个调用) 和上次认可的基线 (`target/judge/*-calls.base`) 比: 有调用从过变成不过、
+或者原来过的调用不见了, 就退出 1 并列出来. 总数涨了但有回退的也不放行. 提交之后 `gate.sh accept` 把这次的结果记成基线. 基线在 `target/` 里, 不进 git;
+换机器或删了 `target/` 就在上一个提交上先跑一遍 `check` 再 `accept`.
+
 **和 Chrome 比** 的规则:
 
 - 页面是一个目录 (冻结出来的, 或者手写的 `index.html`). 同一份文件由同一个静态服务器 (`serve.ts`) 发给两边: Chrome 直接连, acdert 里是一个应用的后端
