@@ -279,6 +279,10 @@ pub enum Accept {
 }
 
 impl Accept {
+    fn percent_comparable(self) -> bool {
+        matches!(self, Accept::Percentage | Accept::NumberOrPercentage)
+    }
+
     fn percent_basis(self) -> Option<Base> {
         match self {
             Accept::LengthPercentage => Some(Base::Length),
@@ -518,7 +522,7 @@ pub fn parse_math_function_with_channels(input: &mut Parser, name: &str, accept:
     if !accept.matches(&ty) {
         return invalid();
     }
-    Ok(Calc { node: simplify(node, &|l| l.canonical()), accept })
+    Ok(Calc { node: simplify_with(node, &|l| l.canonical(), accept.percent_comparable()), accept })
 }
 
 fn parse_function_body(input: &mut Parser, name: &str, state: &mut ParseState) -> PResult<Node> {
@@ -831,11 +835,11 @@ fn round(strategy: RoundingStrategy, a: f32, b: f32) -> f32 {
     }
 }
 
-fn evaluate(func: Func, args: &[Node]) -> Option<Leaf> {
+fn evaluate(func: Func, args: &[Node], percent_comparable: bool) -> Option<Leaf> {
     let present: Vec<&Node> = args.iter().filter(|a| **a != Node::NoneArg).collect();
     let owned: Vec<Node> = present.iter().map(|n| (*n).clone()).collect();
     let (values, unit) = same_unit_leaves(&owned)?;
-    if unit == Unit::Percent && matches!(func, Func::Sign | Func::Abs) {
+    if unit == Unit::Percent && !percent_comparable && !(matches!(func, Func::Min | Func::Max) && values.len() == 1) {
         return None;
     }
     let first = *values.first()?;
@@ -921,6 +925,11 @@ fn unit_order(unit: Unit) -> (u8, &'static str) {
 }
 
 pub fn simplify(node: Node, resolve: &dyn Fn(Leaf) -> Leaf) -> Node {
+    simplify_with(node, resolve, false)
+}
+
+pub fn simplify_with(node: Node, resolve: &dyn Fn(Leaf) -> Leaf, percent_comparable: bool) -> Node {
+    let simplify = |n: Node, resolve: &dyn Fn(Leaf) -> Leaf| simplify_with(n, resolve, percent_comparable);
     match node {
         Node::Leaf(l) => Node::Leaf(resolve(l)),
         Node::NoneArg => Node::NoneArg,
@@ -999,7 +1008,7 @@ pub fn simplify(node: Node, resolve: &dyn Fn(Leaf) -> Leaf) -> Node {
         }
         Node::Func(func, args) => {
             let args: Vec<Node> = args.into_iter().map(|a| simplify(a, resolve)).collect();
-            match evaluate(func, &args) {
+            match evaluate(func, &args, percent_comparable) {
                 Some(l) => Node::Leaf(l),
                 None => Node::Func(func, args),
             }
@@ -1211,12 +1220,12 @@ impl Calc {
     pub fn compute(&self, cx: &Context) -> Node {
         let resolver = LengthResolver { cx };
         let percent_as_number = self.accept == Accept::NumberOrPercentage;
-        simplify(with_tree_counts(&self.node, cx), &|l| resolver.resolve_leaf(l, percent_as_number))
+        simplify_with(with_tree_counts(&self.node, cx), &|l| resolver.resolve_leaf(l, percent_as_number), self.accept.percent_comparable())
     }
 
     pub fn compute_keeping_percentages(&self, cx: &Context) -> Node {
         let resolver = LengthResolver { cx };
-        simplify(with_tree_counts(&self.node, cx), &|l| resolver.resolve_leaf(l, false))
+        simplify_with(with_tree_counts(&self.node, cx), &|l| resolver.resolve_leaf(l, false), self.accept.percent_comparable())
     }
 
     pub fn compute_number(&self, cx: &Context) -> f32 {

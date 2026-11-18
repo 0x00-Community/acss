@@ -2179,6 +2179,23 @@ mod cascade {
     }
 
     #[test]
+    fn percentages_in_comparisons_stay_unfolded() {
+        let (mut p, ids) = page(
+            "p { text-indent: min(3%, 2%, 1%); background-position: min(0%, 100%) max(0%, 100%); margin-left: min(1%) } q { opacity: clamp(50%, 0%, 70%) }",
+            &[("div", None, &[]), ("p", Some(0), &[]), ("q", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[1], "text-indent"), "min(3%, 2%, 1%)");
+        assert_eq!(p.value(ids[1], "background-position-x"), "min(0%, 100%)");
+        assert_eq!(p.value(ids[1], "background-position-y"), "max(0%, 100%)");
+        assert_eq!(p.value(ids[2], "opacity"), "0.5");
+        let mut block = crate::properties::DeclarationBlock::default();
+        assert!(block.set_property("text-indent", "min(1%)", ""));
+        assert_eq!(block.property_value("text-indent"), "calc(1%)");
+        assert!(block.set_property("text-indent", "min(-1%, 1%)", ""));
+        assert_eq!(block.property_value("text-indent"), "min(-1%, 1%)");
+    }
+
+    #[test]
     fn registered_initial_values_are_computed() {
         let mut p = Page::new();
         for (name, syntax, initial) in [
