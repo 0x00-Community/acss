@@ -107,6 +107,25 @@ fn columns(texts: &[String]) -> Option<Vec<Vec<String>>> {
     if split.iter().all(|l| l.len() == n) { Some(split) } else { None }
 }
 
+pub fn join_animation_range(starts: &str, ends: &str) -> String {
+    let texts = [starts.to_owned(), ends.to_owned()];
+    let Some(split) = columns(&texts) else { return String::new() };
+    let [starts, ends] = split.as_slice() else { return String::new() };
+    let items: Vec<String> = starts
+        .iter()
+        .zip(ends)
+        .map(|(start, end)| {
+            let name = start.split(' ').next().filter(|w| crate::values::animation::RANGE_NAMES.contains(w));
+            let implied = match name {
+                Some(n) => end == n,
+                None => end == "normal" || end == "100%",
+            };
+            if implied { start.clone() } else { format!("{start} {end}") }
+        })
+        .collect();
+    items.join(", ")
+}
+
 pub fn join_transition(texts: &[String]) -> String {
     let Some(split) = columns(texts) else { return String::new() };
     let [property, duration, easing, delay, behavior] = split.as_slice() else { return String::new() };

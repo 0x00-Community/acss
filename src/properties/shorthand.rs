@@ -948,7 +948,7 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
         }
         (Form::FontSynthesis, [weight, style, small_caps, position]) => join_font_synthesis(weight, style, small_caps, position),
         (Form::LegacyBreak, [value]) => legacy_break_text(id, value).to_owned(),
-        (Form::AnimationRange, [start, end]) => join_animation_range(start, end),
+        (Form::AnimationRange, [start, end]) => super::animation::join_animation_range(start, end),
         (Form::Font, [style, caps, weight, width, size, line_height, family]) => {
             if !matches!(caps.as_str(), "normal" | "small-caps") {
                 return String::new();
@@ -1048,27 +1048,6 @@ fn parse_animation_range(input: &mut Parser) -> PResult<Vec<Declaration>> {
     }
     input.expect_exhausted()?;
     Ok(vec![Declaration::AnimationRangeStart(List(starts)), Declaration::AnimationRangeEnd(List(ends))])
-}
-
-fn join_animation_range(starts: &str, ends: &str) -> String {
-    let starts: Vec<&str> = starts.split(", ").collect();
-    let ends: Vec<&str> = ends.split(", ").collect();
-    if starts.len() != ends.len() {
-        return String::new();
-    }
-    let items: Vec<String> = starts
-        .iter()
-        .zip(&ends)
-        .map(|(start, end)| {
-            let name = start.split(' ').next().filter(|w| crate::values::animation::RANGE_NAMES.contains(w));
-            let implied = match name {
-                Some(n) => *end == n,
-                None => *end == "normal" || *end == "100%",
-            };
-            if implied { (*start).to_owned() } else { format!("{start} {end}") }
-        })
-        .collect();
-    items.join(", ")
 }
 
 fn legacy_break_words(id: ShorthandId) -> &'static [(&'static str, &'static str)] {

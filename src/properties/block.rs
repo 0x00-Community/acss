@@ -688,6 +688,13 @@ mod tests {
             ("contain 100% contain 0%", "contain 100%", "contain 0%", "contain 100% contain 0%"),
             ("exit calc(10% + 50px)", "exit calc(10% + 50px)", "exit", "exit calc(10% + 50px)"),
             ("entry 0%, exit", "entry, exit", "entry, exit", "entry, exit"),
+            ("entry min(10%, 20px) exit max(1px, 2%)", "entry min(10%, 20px)", "exit max(1px, 2%)", "entry min(10%, 20px) exit max(1px, 2%)"),
+            (
+                "cover clamp(1px, 5%, 9px), contain 10% exit 90%",
+                "cover clamp(1px, 5%, 9px), contain 10%",
+                "cover, exit 90%",
+                "cover clamp(1px, 5%, 9px), contain 10% exit 90%",
+            ),
         ] {
             let mut b = DeclarationBlock::default();
             assert!(b.set_property("animation-range", value, ""), "{value}");
