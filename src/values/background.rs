@@ -503,6 +503,14 @@ fn vertical(word: &str) -> Option<Side> {
 }
 
 pub fn parse_bg_position(input: &mut Parser) -> PResult<(PositionX, PositionY)> {
+    parse_position_with(input, true)
+}
+
+pub fn parse_position(input: &mut Parser) -> PResult<(PositionX, PositionY)> {
+    parse_position_with(input, false)
+}
+
+fn parse_position_with(input: &mut Parser, three: bool) -> PResult<(PositionX, PositionY)> {
     let mut items = Vec::new();
     while items.len() < 4 {
         match input.try_parse(item) {
@@ -541,6 +549,7 @@ pub fn parse_bg_position(input: &mut Parser) -> PResult<(PositionX, PositionY)> 
             }
             invalid()
         }
+        [_, _, _] if !three => invalid(),
         [_, _, _] | [_, _, _, _] => {
             let mut groups: Vec<(String, Option<LengthPercentage>)> = Vec::new();
             let mut iter = items.into_iter().peekable();

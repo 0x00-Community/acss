@@ -77,8 +77,10 @@
 能放在 `normal` 前, `flex-start` / `flex-end` 算成 `flow-start` / `flow-end`; `justify-items: legacy` 的计算值看父元素 (父元素是 `legacy 某方向` 就用它, 不然是 `normal`).
 第七批是文字: `text-align` (`match-parent` 照父元素的 `text-align` 和方向算成 `left` / `right`; 这里当长写, 和 Chrome 一样, 没拆 `text-align-all`)、`text-align-last`、
 `text-indent` (含 `hanging`、`each-line`)、`text-transform`、`letter-spacing` (0 算成 `normal`)、`word-spacing` (`normal` 算成 `0px`)、`pointer-events` (只有 `auto` / `none`,
-SVG 的那些值还没有)、`text-overflow`, 简写 `white-space` (还没有 `white-space-trim`). 第八批是背景 (页面集里差异最多的一类): `background-image` (现在只有 `none` 和
-`url()`, 网址按原文, 还没按样式表的地址解析; 渐变在下一批)、`background-position-x` / `-y` (关键字算成百分比, `right 10px` 算成 `calc(100% - 10px)`,
+SVG 的那些值还没有)、`text-overflow`, 简写 `white-space` (还没有 `white-space-trim`). 第八批是背景 (页面集里差异最多的一类): `background-image` (`none`、`url()` (网址按原文, 还没按样式表的地址解析) 和渐变:
+`linear-` / `radial-` / `conic-gradient` 及 `repeating-` 版, 含 `in <颜色空间> [<色相方法> hue]`; 序列化时省掉默认的部分: `to bottom`、`farthest-corner`、
+`ellipse`、计算值里的 `at 50% 50%` 和 `from 0deg`, 插值方法等于这组色标的默认值 (全是旧式写法的颜色时是 `srgb`, 不然是 `oklab`) 时也省掉.
+还没有: `image-set()`、`image()`、`cross-fade()`、图片位置上的 `light-dark()`、`-webkit-` 旧式渐变)、`background-position-x` / `-y` (关键字算成百分比, `right 10px` 算成 `calc(100% - 10px)`,
 `x-start` 这类逻辑关键字原样留着)、`background-size`、`background-repeat`、`background-attachment`、`background-origin`、`background-clip` (含 `border-area`、
 `text`)、`background-blend-mode`, 简写 `background-position` 和 `background`. 这些是按层的列表, 计算值保持写的个数 (WPT 的期望), 层数上限见
 [stability.md](stability.md). 简写 `background` 序列化时每层只写不是初始值的部分 (顺序: 图、位置 / 尺寸、平铺、附着、origin、clip, 最后一层再加颜色),

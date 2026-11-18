@@ -12,6 +12,40 @@ pub enum HueMethod {
     Decreasing,
 }
 
+pub fn parse_interpolation(input: &mut Parser) -> PResult<(Space, HueMethod)> {
+    input.expect_ident_matching("in")?;
+    let ident = input.expect_ident()?.clone();
+    let space = Space::from_interpolation(&ident).ok_or_else(|| cssparser::ParseError::<()>::custom(()))?;
+    let hue = input.try_parse(|i| -> PResult<HueMethod> {
+        let ident = i.expect_ident()?.clone();
+        let m = match ident.to_ascii_lowercase().as_str() {
+            "shorter" => HueMethod::Shorter,
+            "longer" => HueMethod::Longer,
+            "increasing" => HueMethod::Increasing,
+            "decreasing" => HueMethod::Decreasing,
+            _ => return invalid(),
+        };
+        i.expect_ident_matching("hue")?;
+        Ok(m)
+    });
+    match hue {
+        Ok(_) if space.hue_index().is_none() => invalid(),
+        Ok(m) => Ok((space, m)),
+        Err(_) => Ok((space, HueMethod::Shorter)),
+    }
+}
+
+pub fn write_interpolation(dest: &mut String, space: Space, hue: HueMethod) {
+    dest.push_str("in ");
+    dest.push_str(space.name());
+    dest.push_str(match hue {
+        HueMethod::Shorter => "",
+        HueMethod::Longer => " longer hue",
+        HueMethod::Increasing => " increasing hue",
+        HueMethod::Decreasing => " decreasing hue",
+    });
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum Pct {
     Value(f32),
@@ -88,26 +122,9 @@ impl Mix<Color, Pct> {
     pub fn parse(input: &mut Parser) -> PResult<Self> {
         let mut space = Space::Oklab;
         let mut hue = HueMethod::Shorter;
-        if input.try_parse(|i| i.expect_ident_matching("in")).is_ok() {
-            let ident = input.expect_ident()?.clone();
-            space = Space::from_interpolation(&ident).ok_or_else(|| cssparser::ParseError::<()>::custom(()))?;
-            if let Ok(m) = input.try_parse(|i| -> PResult<HueMethod> {
-                let ident = i.expect_ident()?.clone();
-                let m = match ident.to_ascii_lowercase().as_str() {
-                    "shorter" => HueMethod::Shorter,
-                    "longer" => HueMethod::Longer,
-                    "increasing" => HueMethod::Increasing,
-                    "decreasing" => HueMethod::Decreasing,
-                    _ => return invalid(),
-                };
-                i.expect_ident_matching("hue")?;
-                Ok(m)
-            }) {
-                if space.hue_index().is_none() {
-                    return invalid();
-                }
-                hue = m;
-            }
+        if let Ok((s, h)) = input.try_parse(parse_interpolation) {
+            space = s;
+            hue = h;
             input.expect_comma()?;
         }
         let mut items = Vec::new();
@@ -154,14 +171,7 @@ impl<C: ToCss, P: Percent> Mix<C, P> {
     pub fn to_css(&self, dest: &mut String) {
         dest.push_str("color-mix(");
         if self.space != Space::Oklab || self.hue != HueMethod::Shorter {
-            dest.push_str("in ");
-            dest.push_str(self.space.name());
-            dest.push_str(match self.hue {
-                HueMethod::Shorter => "",
-                HueMethod::Longer => " longer hue",
-                HueMethod::Increasing => " increasing hue",
-                HueMethod::Decreasing => " decreasing hue",
-            });
+            write_interpolation(dest, self.space, self.hue);
             dest.push_str(", ");
         }
         let n = self.items.len();

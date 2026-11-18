@@ -1,4 +1,5 @@
 pub mod align;
+pub mod angle;
 pub mod background;
 pub mod border;
 pub mod calc;
@@ -6,6 +7,7 @@ pub mod color;
 pub mod display;
 pub mod flex;
 pub mod font;
+pub mod gradient;
 pub mod image;
 pub mod length;
 pub mod number;

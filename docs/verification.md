@@ -95,6 +95,10 @@ acdert 的 WPT 基线里整体超时 (没有逐条的数字).
 2026-11-18 (`results/stage3/wpt-computed.json`): 16165 次里表中属性的 8769 次判了, 过 6954. 没过的 1815 次: 相对颜色 1697、`color-mix()` 的边角 (近灰色的色相算不算「无力」、
 hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (还没有 `@container`, `cq*` 现在退回视口) 11、`random-item()` 14、`grid-lanes` 6、颜色分量是无穷的 2.
 
+计算值类里有一类录制造成的假失败: 测试在运行时用 `getComputedStyle` 拿浏览器自己的结果拼出期望值 (比如 `gradient-interpolation-method-computed.html`
+把色标先设到一个元素上再读回来), 录制用的桩对象读出空串, 期望值就成了 `linear-gradient(30deg, , )` 这种. 2026-11-18 有 932 次; 照「跳过的只降不升」
+的规矩先按失败算, 要改成「不判」得先问用户.
+
 **和 Chrome 比** 的规则:
 
 - 页面是一个目录 (冻结出来的, 或者手写的 `index.html`). 同一份文件由同一个静态服务器 (`serve.ts`) 发给两边: Chrome 直接连, acdert 里是一个应用的后端

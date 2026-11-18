@@ -13,7 +13,7 @@
       401
     ],
     "test_valid_value": [
-      3035,
+      4457,
       11561
     ]
   },
@@ -59,7 +59,7 @@
       189
     ],
     "background-image": [
-      408,
+      1830,
       1956
     ],
     "background-origin": [
@@ -693,8 +693,8 @@
     "color-layers()": 153,
     "contrast-color()": 16,
     "display: grid-lanes (tentative)": 6,
-    "other": 1441,
-    "relative color syntax": 1372,
+    "other": 184,
+    "relative color syntax": 1207,
     "sibling-index() / sibling-count()": 29
   },
   "judged": 16285,
@@ -703,6 +703,6 @@
     "files with a script error (calls before it still count)": 1,
     "property not in our table": 10579
   },
-  "passed": 6604,
+  "passed": 8026,
   "recorded": 42723
 }

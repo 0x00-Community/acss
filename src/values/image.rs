@@ -1,12 +1,17 @@
 use cssparser::{Parser, Token};
 
+use super::gradient::{ComputedGradient, Gradient};
 use super::{Context, PResult, Parse, ToComputed, ToCss, invalid, resolved_as_computed, write_string};
 
 #[derive(Clone, PartialEq, Debug)]
-pub enum Image {
+pub enum ImageOf<G> {
     None,
     Url(String),
+    Gradient(Box<G>),
 }
+
+pub type Image = ImageOf<Gradient>;
+pub type ComputedImage = ImageOf<ComputedGradient>;
 
 pub fn parse_url(input: &mut Parser) -> PResult<String> {
     let token = input.next()?.clone();
@@ -28,28 +33,36 @@ pub fn write_url(dest: &mut String, url: &str) {
 impl Parse for Image {
     fn parse(input: &mut Parser) -> PResult<Self> {
         if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
-            return Ok(Image::None);
+            return Ok(ImageOf::None);
         }
-        Ok(Image::Url(parse_url(input)?))
+        if let Ok(url) = input.try_parse(parse_url) {
+            return Ok(ImageOf::Url(url));
+        }
+        Ok(ImageOf::Gradient(Box::new(Gradient::parse(input)?)))
     }
 }
 
-impl ToCss for Image {
+impl<G: ToCss> ToCss for ImageOf<G> {
     fn to_css(&self, dest: &mut String) {
         match self {
-            Image::None => dest.push_str("none"),
-            Image::Url(url) => write_url(dest, url),
+            ImageOf::None => dest.push_str("none"),
+            ImageOf::Url(url) => write_url(dest, url),
+            ImageOf::Gradient(g) => g.to_css(dest),
         }
     }
 }
 
 impl ToComputed for Image {
-    type Computed = Image;
-    fn to_computed(&self, _cx: &Context) -> Image {
-        self.clone()
+    type Computed = ComputedImage;
+    fn to_computed(&self, cx: &Context) -> ComputedImage {
+        match self {
+            ImageOf::None => ImageOf::None,
+            ImageOf::Url(url) => ImageOf::Url(url.clone()),
+            ImageOf::Gradient(g) => ImageOf::Gradient(Box::new(g.to_computed(cx))),
+        }
     }
 }
 
-resolved_as_computed!(Image);
+resolved_as_computed!(ComputedImage);
 
 pub type Images = super::background::List<Image>;
