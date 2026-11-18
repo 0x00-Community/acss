@@ -829,7 +829,7 @@ spec = "https://drafts.csswg.org/css-lists-3/#propdef-list-style-type"
 
 [[longhand]]
 name = "object-fit"
-keywords = ["fill", "contain", "cover", "none", "scale-down"]
+value = "ObjectFit"
 initial = "fill"
 inherited = false
 group = "flow"

@@ -9,6 +9,7 @@ pub const THICK: f32 = 5.0;
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum LineWidth {
+    Hairline,
     Thin,
     Medium,
     Thick,
@@ -19,6 +20,7 @@ impl Parse for LineWidth {
     fn parse(input: &mut Parser) -> PResult<Self> {
         if let Ok(ident) = input.try_parse(|i| i.expect_ident().map(|s| s.to_ascii_lowercase())) {
             return Ok(match ident.as_str() {
+                "hairline" => LineWidth::Hairline,
                 "thin" => LineWidth::Thin,
                 "medium" => LineWidth::Medium,
                 "thick" => LineWidth::Thick,
@@ -32,6 +34,7 @@ impl Parse for LineWidth {
 impl ToCss for LineWidth {
     fn to_css(&self, dest: &mut String) {
         match self {
+            LineWidth::Hairline => dest.push_str("hairline"),
             LineWidth::Thin => dest.push_str("thin"),
             LineWidth::Medium => dest.push_str("medium"),
             LineWidth::Thick => dest.push_str("thick"),
@@ -59,6 +62,7 @@ impl ToComputed for LineWidth {
     type Computed = ComputedLineWidth;
     fn to_computed(&self, cx: &Context) -> ComputedLineWidth {
         let px = match self {
+            LineWidth::Hairline => 1.0 / if cx.device.dppx > 0.0 { cx.device.dppx } else { 1.0 },
             LineWidth::Thin => THIN,
             LineWidth::Medium => MEDIUM,
             LineWidth::Thick => THICK,

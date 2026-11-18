@@ -13,7 +13,7 @@
       1028
     ],
     "test_valid_value": [
-      8176,
+      8184,
       15187
     ]
   },
@@ -183,7 +183,7 @@
       143
     ],
     "border": [
-      26,
+      27,
       27
     ],
     "border-block": [
@@ -351,7 +351,7 @@
       1
     ],
     "border-left-width": [
-      1,
+      2,
       2
     ],
     "border-radius": [
@@ -407,7 +407,7 @@
       1
     ],
     "border-width": [
-      25,
+      27,
       27
     ],
     "bottom": [
@@ -1163,7 +1163,7 @@
       19
     ],
     "object-fit": [
-      10,
+      14,
       14
     ],
     "object-position": [
@@ -1812,7 +1812,7 @@
     "anchor-size() (anchor positioning)": 4305,
     "color-layers()": 153,
     "display: grid-lanes (tentative)": 6,
-    "other": 246,
+    "other": 238,
     "relative color syntax": 17
   },
   "judged": 23129,
@@ -1821,6 +1821,6 @@
     "files with a script error (calls before it still count)": 1,
     "property not in our table": 4601
   },
-  "passed": 16043,
+  "passed": 16051,
   "recorded": 43398
 }

@@ -73,7 +73,7 @@ pub use ui::{
     BorderSpacing, ColorScheme, ContainIntrinsic, ContainerName, ContainerType, Cursor, FontVariantNumeric, OverflowClipMargin, TabSize, TouchAction,
     WillChange, Zoom,
 };
-pub use ui::{ViewTransitionClass, ViewTransitionName};
+pub use ui::{ObjectFit, ViewTransitionClass, ViewTransitionName};
 
 pub type PResult<T> = Result<T, ParseError<()>>;
 

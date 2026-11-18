@@ -787,3 +787,55 @@ impl ToComputed for ViewTransitionClass {
 }
 
 resolved_as_computed!(ViewTransitionName, ViewTransitionClass);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ObjectFit {
+    Fill,
+    None,
+    Contain,
+    Cover,
+    ScaleDown { cover: bool },
+}
+
+impl Parse for ObjectFit {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let first = input.expect_ident()?.to_ascii_lowercase();
+        let single = match first.as_str() {
+            "fill" => return Ok(ObjectFit::Fill),
+            "none" => return Ok(ObjectFit::None),
+            "contain" => ObjectFit::Contain,
+            "cover" => ObjectFit::Cover,
+            "scale-down" => ObjectFit::ScaleDown { cover: false },
+            _ => return invalid(),
+        };
+        let second = input.try_parse(|i| i.expect_ident().map(|w| w.to_ascii_lowercase()));
+        Ok(match (single, second.as_deref()) {
+            (value, Err(_)) => value,
+            (ObjectFit::Contain, Ok("scale-down")) | (ObjectFit::ScaleDown { .. }, Ok("contain")) => ObjectFit::ScaleDown { cover: false },
+            (ObjectFit::Cover, Ok("scale-down")) | (ObjectFit::ScaleDown { .. }, Ok("cover")) => ObjectFit::ScaleDown { cover: true },
+            _ => return invalid(),
+        })
+    }
+}
+
+impl ToCss for ObjectFit {
+    fn to_css(&self, dest: &mut String) {
+        dest.push_str(match self {
+            ObjectFit::Fill => "fill",
+            ObjectFit::None => "none",
+            ObjectFit::Contain => "contain",
+            ObjectFit::Cover => "cover",
+            ObjectFit::ScaleDown { cover: false } => "scale-down",
+            ObjectFit::ScaleDown { cover: true } => "cover scale-down",
+        });
+    }
+}
+
+impl ToComputed for ObjectFit {
+    type Computed = ObjectFit;
+    fn to_computed(&self, _cx: &Context) -> ObjectFit {
+        *self
+    }
+}
+
+super::resolved_as_computed!(ObjectFit);

@@ -633,6 +633,23 @@ mod tests {
     }
 
     #[test]
+    fn object_fit_and_hairline() {
+        let mut b = DeclarationBlock::default();
+        for (value, css) in [("contain scale-down", "scale-down"), ("scale-down cover", "cover scale-down"), ("scale-down", "scale-down"), ("fill", "fill")] {
+            let mut b = DeclarationBlock::default();
+            assert!(b.set_property("object-fit", value, ""), "{value}");
+            assert_eq!(b.property_value("object-fit"), css);
+        }
+        for bad in ["fill scale-down", "contain cover", "scale-down scale-down"] {
+            assert!(!b.set_property("object-fit", bad, ""), "{bad}");
+        }
+        assert!(b.set_property("border-width", "5px hairline", ""));
+        assert_eq!(b.property_value("border-width"), "5px hairline");
+        assert!(b.set_property("border", "hairline dotted green", ""));
+        assert_eq!(b.property_value("border"), "hairline dotted green");
+    }
+
+    #[test]
     fn white_space_trim() {
         let mut b = DeclarationBlock::default();
         assert!(b.set_property("white-space-trim", "discard-inner discard-after discard-before", ""));
