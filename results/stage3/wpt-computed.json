@@ -5,12 +5,12 @@
       15
     ],
     "assert_initial": [
-      53,
-      53
+      70,
+      70
     ],
     "assert_not_inherited": [
-      44,
-      44
+      61,
+      61
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,11 +21,27 @@
       26
     ],
     "test_computed_value": [
-      1603,
-      1698
+      1898,
+      1995
     ]
   },
   "by_property": {
+    "align-content": [
+      22,
+      22
+    ],
+    "align-items": [
+      23,
+      23
+    ],
+    "align-self": [
+      25,
+      25
+    ],
+    "aspect-ratio": [
+      16,
+      16
+    ],
     "background-color": [
       10,
       56
@@ -178,6 +194,10 @@
       6742,
       8502
     ],
+    "column-gap": [
+      7,
+      7
+    ],
     "direction": [
       4,
       4
@@ -186,7 +206,27 @@
       110,
       116
     ],
+    "flex": [
+      12,
+      14
+    ],
+    "flex-basis": [
+      14,
+      14
+    ],
     "flex-direction": [
+      6,
+      6
+    ],
+    "flex-flow": [
+      2,
+      2
+    ],
+    "flex-grow": [
+      6,
+      6
+    ],
+    "flex-shrink": [
       6,
       6
     ],
@@ -226,9 +266,37 @@
       15,
       16
     ],
+    "gap": [
+      11,
+      11
+    ],
+    "grid-column-gap": [
+      5,
+      5
+    ],
+    "grid-gap": [
+      11,
+      11
+    ],
+    "grid-row-gap": [
+      6,
+      6
+    ],
     "isolation": [
       4,
       4
+    ],
+    "justify-content": [
+      22,
+      22
+    ],
+    "justify-items": [
+      27,
+      27
+    ],
+    "justify-self": [
+      25,
+      25
     ],
     "line-height": [
       18,
@@ -245,6 +313,10 @@
     "opacity": [
       32,
       32
+    ],
+    "order": [
+      9,
+      9
     ],
     "overflow": [
       23,
@@ -266,9 +338,25 @@
       5,
       5
     ],
+    "place-content": [
+      25,
+      25
+    ],
+    "place-items": [
+      24,
+      24
+    ],
+    "place-self": [
+      23,
+      23
+    ],
     "position": [
       7,
       7
+    ],
+    "row-gap": [
+      8,
+      8
     ],
     "table-layout": [
       4,
@@ -299,15 +387,15 @@
       8
     ]
   },
-  "judged": 9132,
+  "judged": 9463,
   "not_judged": {
     "expected value read from the page at run time (not judged)": 14,
     "other helper": 1,
-    "property not in our table": 6429,
+    "property not in our table": 6115,
     "pseudo-element styles (not built yet)": 15,
     "resolved value needs layout (not judged)": 318,
     "script changed the DOM outside a test (not replayable)": 309
   },
-  "passed": 7302,
+  "passed": 7631,
   "recorded": 16165
 }
