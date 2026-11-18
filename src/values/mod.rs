@@ -1,7 +1,9 @@
+pub mod align;
 pub mod border;
 pub mod calc;
 pub mod color;
 pub mod display;
+pub mod flex;
 pub mod font;
 pub mod length;
 pub mod number;
@@ -10,9 +12,11 @@ use std::cell::Cell;
 
 use cssparser::{ParseError, Parser};
 
+pub use align::{AlignContent, AlignItems, AlignSelf, JustifyContent, JustifyItems, JustifySelf};
 pub use border::LineWidth;
 pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};
 pub use display::Display;
+pub use flex::{AspectRatio, FlexBasis, Gap, Integer, NonNegativeNumber};
 pub use font::{FontFamily, FontSize, FontStyle, FontWeight, FontWidth, LineHeight};
 pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};
 pub use number::{Opacity, ZIndex};

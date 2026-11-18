@@ -374,8 +374,18 @@ fn fixup_borders(groups: &mut Groups) {
     }
 }
 
+fn fixup_justify_items(groups: &mut Groups, inputs: &Inputs) {
+    if groups.justify_items().value != "legacy" {
+        return;
+    }
+    let inherited = inputs.parent.map(|p| *p.groups.justify_items()).filter(|v| v.value.starts_with("legacy "));
+    let value = inherited.unwrap_or(crate::values::align::AlignValue { overflow: None, value: "normal" });
+    Arc::make_mut(&mut groups.flex).justify_items = value;
+}
+
 fn fixup(groups: &mut Groups, inputs: &Inputs) {
     fixup_overflow(groups);
+    fixup_justify_items(groups, inputs);
     fixup_borders(groups);
     let display = *groups.display();
     let position = *groups.position();

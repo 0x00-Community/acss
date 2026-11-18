@@ -150,6 +150,9 @@ pub enum Form {
     Font,
     Line,
     LineRepeat,
+    Flex,
+    FlexFlow,
+    Place,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]

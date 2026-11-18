@@ -85,8 +85,17 @@ const AFFECTS: &[(&str, &str)] =
     &[("rebuild", "Rebuild"), ("layout", "Layout"), ("overflow", "Overflow"), ("stacking", "Stacking"), ("repaint", "Repaint"), ("none", "Nothing")];
 const LOGICAL_SIDES: &[&str] = &["block-start", "block-end", "inline-start", "inline-end", "inline", "block"];
 const PHYSICAL_SIDES: &[&str] = &["top", "right", "bottom", "left", "horizontal", "vertical"];
-const FORMS: &[(&str, &str)] =
-    &[("four-sides", "FourSides"), ("pair", "Pair"), ("all", "All"), ("font", "Font"), ("line", "Line"), ("line-repeat", "LineRepeat")];
+const FORMS: &[(&str, &str)] = &[
+    ("four-sides", "FourSides"),
+    ("pair", "Pair"),
+    ("all", "All"),
+    ("font", "Font"),
+    ("line", "Line"),
+    ("line-repeat", "LineRepeat"),
+    ("flex", "Flex"),
+    ("flex-flow", "FlexFlow"),
+    ("place", "Place"),
+];
 const NOT_IN_ALL: &[&str] = &["direction", "unicode-bidi"];
 
 fn lookup<'a>(table: &'a [(&str, &str)], key: &str, what: &str, prop: &str) -> Result<&'a str, Box<dyn Error>> {

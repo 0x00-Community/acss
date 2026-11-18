@@ -1213,6 +1213,7 @@ impl ComputedLp {
                 let px = items.iter().filter_map(leaf_of).find(|l| l.unit == Unit::Px);
                 let pct = items.iter().filter_map(leaf_of).find(|l| l.unit == Unit::Percent);
                 match (px, pct) {
+                    (Some(px), Some(pct)) if px.value == 0.0 => ComputedLp::Percent(super::finite(pct.value)),
                     (Some(px), Some(pct)) => ComputedLp::Mixed { px: super::finite(px.value), percent: super::finite(pct.value) },
                     _ => ComputedLp::Tree(Box::new(Node::Sum(items))),
                 }

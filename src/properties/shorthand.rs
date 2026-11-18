@@ -138,8 +138,109 @@ fn parse_line(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Decla
     ])
 }
 
+fn parse_flex(input: &mut Parser) -> PResult<Vec<Declaration>> {
+    use LonghandId as L;
+    if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+        input.expect_exhausted()?;
+        return Ok(vec![value(L::FlexGrow, "0")?, value(L::FlexShrink, "0")?, value(L::FlexBasis, "auto")?]);
+    }
+    let mut grow = None;
+    let mut shrink = None;
+    let mut basis = None;
+    for _ in 0..2 {
+        if grow.is_none()
+            && let Ok(g) = input.try_parse(|i| parse_longhand_value(L::FlexGrow, i))
+        {
+            grow = Some(g);
+            shrink = input.try_parse(|i| parse_longhand_value(L::FlexShrink, i)).ok();
+            continue;
+        }
+        if basis.is_none()
+            && let Ok(b) = input.try_parse(|i| parse_longhand_value(L::FlexBasis, i))
+        {
+            basis = Some(b);
+            continue;
+        }
+        break;
+    }
+    input.expect_exhausted()?;
+    if grow.is_none() && basis.is_none() {
+        return invalid();
+    }
+    let basis_default = if grow.is_some() { "0%" } else { "auto" };
+    Ok(vec![
+        match grow {
+            Some(g) => g,
+            None => value(L::FlexGrow, "1")?,
+        },
+        match shrink {
+            Some(s) => s,
+            None => value(L::FlexShrink, "1")?,
+        },
+        match basis {
+            Some(b) => b,
+            None => value(L::FlexBasis, basis_default)?,
+        },
+    ])
+}
+
+fn parse_flex_flow(input: &mut Parser) -> PResult<Vec<Declaration>> {
+    use LonghandId as L;
+    let (mut direction, mut wrap) = (None, None);
+    for _ in 0..2 {
+        if direction.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(L::FlexDirection, i))
+        {
+            direction = Some(d);
+            continue;
+        }
+        if wrap.is_none()
+            && let Ok(w) = input.try_parse(|i| parse_longhand_value(L::FlexWrap, i))
+        {
+            wrap = Some(w);
+            continue;
+        }
+        break;
+    }
+    input.expect_exhausted()?;
+    if direction.is_none() && wrap.is_none() {
+        return invalid();
+    }
+    Ok(vec![
+        match direction {
+            Some(d) => d,
+            None => value(L::FlexDirection, "row")?,
+        },
+        match wrap {
+            Some(w) => w,
+            None => value(L::FlexWrap, "nowrap")?,
+        },
+    ])
+}
+
+fn parse_place(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    let [align, justify] = longhands else { return invalid() };
+    let start = input.position();
+    let first = parse_longhand_value(*align, input)?;
+    let first_text = input.slice_from(start).trim().to_owned();
+    if !input.is_exhausted() {
+        let second = parse_longhand_value(*justify, input)?;
+        input.expect_exhausted()?;
+        return Ok(vec![first, second]);
+    }
+    let second = match value(*justify, &first_text) {
+        Ok(d) => d,
+        Err(_) if *justify == LonghandId::JustifyContent => value(*justify, "start")?,
+        Err(e) => return Err(e),
+    };
+    Ok(vec![first, second])
+}
+
 pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
     match id.form() {
+        Form::Flex => return parse_flex(input),
+        Form::FlexFlow => return parse_flex_flow(input),
+        Form::Place => return parse_place(input, id.longhands()),
         Form::Font => return parse_font(input),
         Form::Line => return parse_line(input, id.longhands()),
         Form::LineRepeat => {
@@ -162,7 +263,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
     let max = match id.form() {
         Form::FourSides => 4,
         Form::Pair => 2,
-        Form::All | Form::Font | Form::Line | Form::LineRepeat => return invalid(),
+        Form::All | Form::Font | Form::Line | Form::LineRepeat | Form::Flex | Form::FlexFlow | Form::Place => return invalid(),
     };
     let mut values = Vec::with_capacity(max);
     while values.len() < max {
@@ -232,6 +333,18 @@ pub fn join(form: Form, texts: &[String]) -> String {
             }
         }
         (Form::Line, [width, style, color]) => line_text(width, style, color),
+        (Form::Flex, [grow, shrink, basis]) => format!("{grow} {shrink} {basis}"),
+        (Form::FlexFlow, [direction, wrap]) => {
+            let parts: Vec<&str> = [(direction.as_str(), "row"), (wrap.as_str(), "nowrap")].iter().filter(|(t, i)| t != i).map(|(t, _)| *t).collect();
+            if parts.is_empty() { "row".to_owned() } else { parts.join(" ") }
+        }
+        (Form::Place, [align, justify]) => {
+            if align == justify {
+                align.clone()
+            } else {
+                format!("{align} {justify}")
+            }
+        }
         (Form::LineRepeat, texts) if !texts.is_empty() && texts.len() % 3 == 0 => {
             let first = texts.get(0..3).unwrap_or_default();
             if texts.chunks(3).any(|c| c != first) {

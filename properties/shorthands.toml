@@ -192,3 +192,40 @@ name = "border"
 longhands = ["border-top-width", "border-top-style", "border-top-color", "border-right-width", "border-right-style", "border-right-color", "border-bottom-width", "border-bottom-style", "border-bottom-color", "border-left-width", "border-left-style", "border-left-color"]
 form = "line-repeat"
 spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border"
+
+[[shorthand]]
+name = "flex"
+longhands = ["flex-grow", "flex-shrink", "flex-basis"]
+form = "flex"
+spec = "https://drafts.csswg.org/css-flexbox-1/#propdef-flex"
+
+[[shorthand]]
+name = "flex-flow"
+longhands = ["flex-direction", "flex-wrap"]
+form = "flex-flow"
+spec = "https://drafts.csswg.org/css-flexbox-1/#propdef-flex-flow"
+
+[[shorthand]]
+name = "gap"
+aliases = ["grid-gap"]
+longhands = ["row-gap", "column-gap"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-align-3/#propdef-gap"
+
+[[shorthand]]
+name = "place-content"
+longhands = ["align-content", "justify-content"]
+form = "place"
+spec = "https://drafts.csswg.org/css-align-3/#propdef-place-content"
+
+[[shorthand]]
+name = "place-items"
+longhands = ["align-items", "justify-items"]
+form = "place"
+spec = "https://drafts.csswg.org/css-align-3/#propdef-place-items"
+
+[[shorthand]]
+name = "place-self"
+longhands = ["align-self", "justify-self"]
+form = "place"
+spec = "https://drafts.csswg.org/css-align-3/#propdef-place-self"

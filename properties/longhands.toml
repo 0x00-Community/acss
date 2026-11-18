@@ -1018,3 +1018,135 @@ animation = "interpolate"
 affects = "repaint"
 logical = { group = "border-color", side = "inline-end" }
 spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline-end-color"
+
+[[longhand]]
+name = "flex-grow"
+value = "NonNegativeNumber"
+initial = "0"
+inherited = false
+group = "flex"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-flexbox-1/#propdef-flex-grow"
+
+[[longhand]]
+name = "flex-shrink"
+value = "NonNegativeNumber"
+initial = "1"
+inherited = false
+group = "flex"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-flexbox-1/#propdef-flex-shrink"
+
+[[longhand]]
+name = "flex-basis"
+value = "FlexBasis"
+initial = "auto"
+inherited = false
+group = "flex"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-flexbox-1/#propdef-flex-basis"
+
+[[longhand]]
+name = "order"
+value = "Integer"
+initial = "0"
+inherited = false
+group = "flex"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-display-4/#propdef-order"
+
+[[longhand]]
+name = "align-content"
+value = "AlignContent"
+initial = "normal"
+inherited = false
+group = "flex"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-align-3/#propdef-align-content"
+
+[[longhand]]
+name = "justify-content"
+value = "JustifyContent"
+initial = "normal"
+inherited = false
+group = "flex"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-align-3/#propdef-justify-content"
+
+[[longhand]]
+name = "align-items"
+value = "AlignItems"
+initial = "normal"
+inherited = false
+group = "flex"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-align-3/#propdef-align-items"
+
+[[longhand]]
+name = "align-self"
+value = "AlignSelf"
+initial = "auto"
+inherited = false
+group = "flex"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-align-3/#propdef-align-self"
+
+[[longhand]]
+name = "justify-items"
+value = "JustifyItems"
+initial = "legacy"
+inherited = false
+group = "flex"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-align-3/#propdef-justify-items"
+
+[[longhand]]
+name = "justify-self"
+value = "JustifySelf"
+initial = "auto"
+inherited = false
+group = "flex"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-align-3/#propdef-justify-self"
+
+[[longhand]]
+name = "row-gap"
+aliases = ["grid-row-gap"]
+value = "Gap"
+initial = "normal"
+inherited = false
+group = "flex"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-align-3/#propdef-row-gap"
+
+[[longhand]]
+name = "column-gap"
+aliases = ["grid-column-gap"]
+value = "Gap"
+initial = "normal"
+inherited = false
+group = "flex"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-align-3/#propdef-column-gap"
+
+[[longhand]]
+name = "aspect-ratio"
+value = "AspectRatio"
+initial = "auto"
+inherited = false
+group = "size"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-sizing-4/#propdef-aspect-ratio"
