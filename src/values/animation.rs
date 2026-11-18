@@ -209,8 +209,9 @@ impl Percent {
         let token = input.next()?.clone();
         match token {
             Token::Percentage { unit_value, .. } => {
-                let written = input.slice_from(start).trim().strip_suffix('%').and_then(|n| n.parse::<f64>().ok()).filter(|v| v.is_finite());
-                Ok(Percent::Value(written.unwrap_or_else(|| decimal(unit_value) * 100.0)))
+                let fits = |v: &f64| v.abs() <= f64::from(f32::MAX);
+                let written = input.slice_from(start).trim().strip_suffix('%').and_then(|n| n.parse::<f64>().ok()).filter(fits);
+                Ok(Percent::Value(written.unwrap_or_else(|| decimal(finite(unit_value * 100.0)))))
             }
             Token::Function(ref name) if is_math_function(name) => {
                 let name = name.to_string();
@@ -460,6 +461,11 @@ fn expand_stops(stops: &[LinearStop], cx: &Context) -> Vec<(f32, f64)> {
 }
 
 fn write_percent(dest: &mut String, v: f64) {
+    if v.abs() >= 1e15 {
+        write_number(dest, v as f32);
+        dest.push('%');
+        return;
+    }
     let text = format!("{v:.6}");
     let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.') } else { text.as_str() };
     dest.push_str(if text == "-0" { "0" } else { text });
@@ -766,5 +772,8 @@ mod tests {
         assert_eq!(easing("linear(0% 0 50%, 1)"), None);
         assert_eq!(easing("linear(0)"), None);
         assert_eq!(easing(&format!("linear(0{})", ", 1".repeat(limits::LINEAR_STOPS))), None);
+        let huge = easing("linear(0 1e300%, 1 -1e300%, 1 3e38%)").unwrap();
+        assert!(huge.len() < 200, "{huge}");
+        assert_eq!(easing(&huge).as_deref(), Some(huge.as_str()));
     }
 }
