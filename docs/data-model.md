@@ -47,6 +47,7 @@
 | --- | --- |
 | 名字、别名 (`name`、`aliases`) | 别名含 `-webkit-` 前缀的那些 |
 | 值的类型 (`value` 或 `keywords`) | `values` 里的一个类型 (它的 `ToComputed::Computed` 是计算值的类型), 或者一串关键字 (生成枚举, 指定值和计算值同一个类型). 两个字段给且只给一个 |
+| 只在 UA 样式表里认的关键字 (`ua_keywords`、`ua_aliases`) | 关键字属性才有. `ua_keywords` 是多出来的枚举值, `ua_aliases` 把别的写法映射到 `keywords` 里的一个. 只在 UA 来源的样式表 (含里面的 `@supports` 和 `var()` 替换后的再解析) 里解析得了; 作者样式表、内联样式、`CSS.supports` 都不认, 和 Chrome 的 `-internal-*` 值一样 (WPT 查作者不能用). 现在只有 `text-align`: blitz 的 UA 表用 Gecko 的写法, `-moz-center` / `-moz-left` / `-moz-right` 当 `-webkit-*` (作者也能用, 计算值照 Chrome 写 `-webkit-center`), `-moz-center-or-inherit` 是 HTML 对 `th` 的要求「父的 `text-align` 是初始值时居中」, 修正时变成 `center` 或父的值 |
 | 初始值 (`initial`) | CSS 文字, 启动时解析一次 (有测试保证每个都解析得了) |
 | 是否继承 (`inherited`) | |
 | 组 (`group`) | 计算值放在哪个组 (见下「计算值」). 逻辑属性不存, 没有组; 别的属性都有. 一个组里继承的和不继承的不能混 (build.rs 查) |

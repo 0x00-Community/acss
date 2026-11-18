@@ -161,7 +161,7 @@ impl Applier<'_> {
         };
         let mut parser = cssparser::Parser::new(&text);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
-        let decls = parser.parse_entirely(|p| parse_property_value(&id, p)).ok()?;
+        let decls = parser.parse_entirely(|p| parse_property_value(&id, p, unparsed.mode)).ok()?;
         decls.into_iter().find(|d| d.longhand() == Some(declared))
     }
 
@@ -419,13 +419,19 @@ fn fixup_justify_items(groups: &mut Groups, inputs: &Inputs) {
 
 fn fixup_text_align(groups: &mut Groups, inputs: &Inputs) {
     use crate::properties::keywords::{Direction, TextAlign};
-    if *groups.text_align() != TextAlign::MatchParent {
+    let own = *groups.text_align();
+    if own != TextAlign::MatchParent && own != TextAlign::MozCenterOrInherit {
         return;
     }
     let (parent_align, parent_direction) = match inputs.parent {
         Some(p) => (*p.groups.text_align(), *p.groups.direction()),
         None => (TextAlign::Start, Direction::Ltr),
     };
+    if own == TextAlign::MozCenterOrInherit {
+        let value = if parent_align == TextAlign::Start { TextAlign::Center } else { parent_align };
+        Arc::make_mut(&mut groups.inherited_text).text_align = value;
+        return;
+    }
     let rtl = parent_direction == Direction::Rtl;
     let value = match parent_align {
         TextAlign::Start => {

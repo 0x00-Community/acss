@@ -4,7 +4,7 @@ use std::sync::Arc;
 use crate::atom::{Atom, Atoms};
 use crate::cascade::{Inputs, cascade};
 use crate::limits;
-use crate::properties::DeclarationBlock;
+use crate::properties::{DeclarationBlock, ParseMode};
 use crate::selectors::{Ctx, NthCache, ParseContext, SelectorList, matches_element, parse_list};
 use crate::style::ComputedStyle;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
@@ -217,6 +217,13 @@ pub struct SheetStats {
     pub invalid_rules: usize,
 }
 
+fn parse_mode(origin: Origin) -> ParseMode {
+    match origin {
+        Origin::UserAgent => ParseMode::UserAgent,
+        Origin::User | Origin::Author => ParseMode::Author,
+    }
+}
+
 fn effective_display(own: Display, parent: Option<Display>) -> Display {
     if own == Display::Contents { parent.unwrap_or(own) } else { own }
 }
@@ -260,7 +267,7 @@ impl Engine {
             log::warn!("acss: a style sheet was refused: the document is at its sheet count or source size limit");
             return None;
         }
-        let sheet = Stylesheet::parse(text, &mut self.atoms);
+        let sheet = Stylesheet::parse(text, &mut self.atoms, parse_mode(origin));
         self.dirty = true;
         self.stylist.add(sheet, origin, MediaList::parse_text(media), text.len(), before)
     }
@@ -275,7 +282,8 @@ impl Engine {
             log::warn!("acss: new style sheet text was refused: the document is at its source size limit");
             return false;
         }
-        let sheet = Stylesheet::parse(text, &mut self.atoms);
+        let Some(origin) = self.stylist.sheet_origin(id) else { return false };
+        let sheet = Stylesheet::parse(text, &mut self.atoms, parse_mode(origin));
         self.dirty = true;
         self.stylist.replace(id, sheet, text.len())
     }
@@ -309,7 +317,7 @@ impl Engine {
     }
 
     pub fn supports_declaration(&self, name: &str, value: &str) -> bool {
-        crate::stylesheets::supports::declaration_supported(name, value)
+        crate::stylesheets::supports::declaration_supported(name, value, ParseMode::Author)
     }
 
     pub fn media_matches(&self, query: &str) -> bool {

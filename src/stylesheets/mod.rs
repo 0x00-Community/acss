@@ -7,8 +7,8 @@ use cssparser::{AtRuleParser, CowRcStr, Parser, ParserState, QualifiedRuleParser
 
 use crate::atom::Atoms;
 use crate::limits;
-use crate::properties::DeclarationBlock;
 use crate::properties::block::parse_rule_body;
+use crate::properties::{DeclarationBlock, ParseMode};
 use crate::selectors::{ParseContext, SelectorList, parse_list};
 use crate::values::{PResult, invalid};
 pub use media::MediaList;
@@ -79,6 +79,7 @@ enum Prelude {
 
 struct TopParser<'a> {
     atoms: &'a mut Atoms,
+    mode: ParseMode,
     stats: ParseStats,
     seen_other: bool,
     nested: bool,
@@ -105,7 +106,7 @@ fn parse_layer_name(input: &mut Parser) -> PResult<LayerName> {
 
 impl TopParser<'_> {
     fn rules_in(&mut self, input: &mut Parser) -> Vec<Rule> {
-        let mut nested = TopParser { atoms: &mut *self.atoms, stats: ParseStats::default(), seen_other: true, nested: true };
+        let mut nested = TopParser { atoms: &mut *self.atoms, mode: self.mode, stats: ParseStats::default(), seen_other: true, nested: true };
         let mut rules = Vec::new();
         let mut invalid_rules = 0;
         {
@@ -145,7 +146,7 @@ impl<'i> QualifiedRuleParser<'i> for TopParser<'_> {
     fn parse_block(&mut self, prelude: Arc<SelectorList>, _start: &ParserState, input: &mut Parser<'i>) -> PResult<Option<Rule>> {
         self.seen_other = true;
         let mut block = DeclarationBlock::default();
-        self.stats.nested_style_rules += parse_rule_body(input, &mut block);
+        self.stats.nested_style_rules += parse_rule_body(input, &mut block, self.mode);
         Ok(Some(Rule::Style(StyleRule { selectors: prelude, block: Arc::new(block) })))
     }
 }
@@ -161,7 +162,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
             "media" => Ok(Prelude::Media(MediaList::parse(input))),
             "supports" => {
                 let atoms = &mut *self.atoms;
-                let enabled = supports::condition(input, 0, &mut |text| parse_list(&mut ParseContext::new(atoms), text).is_some())?;
+                let enabled = supports::condition(input, 0, &mut |text| parse_list(&mut ParseContext::new(atoms), text).is_some(), self.mode)?;
                 Ok(Prelude::Supports(enabled))
             }
             "layer" => {
@@ -231,10 +232,10 @@ impl<'i> RuleBodyItemParser<'i, Option<Rule>, ()> for TopParser<'_> {
 }
 
 impl Stylesheet {
-    pub(crate) fn parse(text: &str, atoms: &mut Atoms) -> Stylesheet {
+    pub(crate) fn parse(text: &str, atoms: &mut Atoms, mode: ParseMode) -> Stylesheet {
         let mut parser = Parser::new(text);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
-        let mut top = TopParser { atoms, stats: ParseStats::default(), seen_other: false, nested: false };
+        let mut top = TopParser { atoms, mode, stats: ParseStats::default(), seen_other: false, nested: false };
         let mut rules = Vec::new();
         let mut invalid_rules = 0;
         {
@@ -293,6 +294,7 @@ mod tests {
              div { color: red; & span { color: blue } }
              @unknown { }",
             &mut atoms,
+            ParseMode::Author,
         );
         assert_eq!(sheet.style_rule_count(), 6);
         assert_eq!(sheet.stats.nested_style_rules, 1);

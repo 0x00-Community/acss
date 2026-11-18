@@ -102,6 +102,14 @@ impl CssWide {
 pub struct Unparsed {
     pub css: String,
     pub shorthand: Option<ShorthandId>,
+    pub mode: ParseMode,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum ParseMode {
+    #[default]
+    Author,
+    UserAgent,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -1153,8 +1153,10 @@ spec = "https://drafts.csswg.org/css-sizing-4/#propdef-aspect-ratio"
 
 [[longhand]]
 name = "text-align"
-keywords = ["start", "end", "left", "right", "center", "justify", "match-parent"]
+keywords = ["start", "end", "left", "right", "center", "justify", "match-parent", "-webkit-left", "-webkit-right", "-webkit-center"]
 keyword_type = "TextAlign"
+ua_keywords = ["-moz-center-or-inherit"]
+ua_aliases = { "-moz-left" = "-webkit-left", "-moz-right" = "-webkit-right", "-moz-center" = "-webkit-center" }
 initial = "start"
 inherited = true
 group = "inherited_text"

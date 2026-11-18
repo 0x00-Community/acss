@@ -1084,6 +1084,52 @@ mod cascade {
     }
 
     #[test]
+    fn ua_only_text_align_values() {
+        let shared = Shared::new(
+            "center { text-align: -moz-center } th { text-align: -moz-center-or-inherit }
+             @supports (text-align: -moz-center-or-inherit) { q { text-align: right } }",
+        );
+        let mut p = Page::new();
+        p.engine = Engine::with_shared(&shared);
+        p.sheet(
+            "u { text-align: -moz-center } s { text-align: -moz-center-or-inherit } b { text-align: -webkit-center }
+             @supports (text-align: -moz-center) { i { text-align: right } }",
+        );
+        let ids = p.tree(&[
+            ("div", None, &[]),
+            ("center", Some(0), &[]),
+            ("th", Some(0), &[]),
+            ("div", Some(0), &[("style", "text-align: left")]),
+            ("th", Some(3), &[]),
+            ("u", Some(0), &[]),
+            ("s", Some(0), &[]),
+            ("b", Some(0), &[]),
+            ("i", Some(0), &[]),
+            ("q", Some(0), &[]),
+        ]);
+        p.engine.set_inline_style(ids[3], Some("text-align: left")).unwrap();
+        assert_eq!(p.value(ids[1], "text-align"), "-webkit-center");
+        assert_eq!(p.value(ids[2], "text-align"), "center");
+        assert_eq!(p.value(ids[4], "text-align"), "left");
+        assert_eq!(p.value(ids[5], "text-align"), "start");
+        assert_eq!(p.value(ids[6], "text-align"), "start");
+        assert_eq!(p.value(ids[7], "text-align"), "-webkit-center");
+        assert_eq!(p.value(ids[8], "text-align"), "start");
+        assert_eq!(p.value(ids[9], "text-align"), "right");
+        assert!(!p.engine.supports_declaration("text-align", "-moz-center-or-inherit"));
+        assert!(p.engine.supports_declaration("text-align", "-webkit-center"));
+        let mut block = crate::properties::DeclarationBlock::default();
+        assert!(!block.set_property("text-align", "-moz-center", ""));
+        let ua = p.engine.add_sheet("p { text-align: -moz-center-or-inherit }", Origin::UserAgent, "", None).unwrap();
+        assert_eq!(p.engine.sheet_stats(ua).map(|s| s.style_rules), Some(1));
+        assert!(p.engine.set_sheet_text(ua, "th { text-align: -moz-right }"));
+        let author = p.sheet("th { color: red }");
+        assert!(p.engine.set_sheet_text(author, "th { text-align: -moz-right }"));
+        p.engine.remove_sheet(author);
+        assert_eq!(p.value(ids[2], "text-align"), "-webkit-right");
+    }
+
+    #[test]
     fn custom_properties() {
         let (mut p, ids) = page(
             "div { --c: red; --m: 4px; --loop1: var(--loop2); --loop2: var(--loop1); color: blue }

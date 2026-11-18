@@ -14,6 +14,10 @@ struct Longhand {
     value: Option<String>,
     keywords: Option<Vec<String>>,
     keyword_type: Option<String>,
+    #[serde(default)]
+    ua_keywords: Vec<String>,
+    #[serde(default)]
+    ua_aliases: BTreeMap<String, String>,
     initial: String,
     inherited: bool,
     group: Option<String>,
@@ -103,6 +107,13 @@ fn lookup<'a>(table: &'a [(&str, &str)], key: &str, what: &str, prop: &str) -> R
     table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v).ok_or_else(|| format!("{prop}: unknown {what} {key:?}").into())
 }
 
+#[derive(PartialEq)]
+struct KeywordSet {
+    words: Vec<String>,
+    ua_words: Vec<String>,
+    ua_aliases: BTreeMap<String, String>,
+}
+
 struct Prop<'a> {
     l: &'a Longhand,
     variant: String,
@@ -118,7 +129,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let out = PathBuf::from(std::env::var("OUT_DIR")?);
 
     let mut keywords = String::new();
-    let mut emitted: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut emitted: BTreeMap<String, KeywordSet> = BTreeMap::new();
     let mut props = Vec::new();
     let mut names: BTreeMap<String, String> = BTreeMap::new();
     for l in &longhands.longhand {
@@ -130,20 +141,27 @@ fn main() -> Result<(), Box<dyn Error>> {
             (Some(v), None) => (format!("crate::values::{v}"), format!("<crate::values::{v} as crate::values::ToComputed>::Computed")),
             (None, Some(words)) => {
                 let type_name = l.keyword_type.clone().unwrap_or_else(|| variant.clone());
+                let wanted = KeywordSet { words: words.clone(), ua_words: l.ua_keywords.clone(), ua_aliases: l.ua_aliases.clone() };
+                if let Some((alias, target)) = l.ua_aliases.iter().find(|(_, t)| !words.contains(t)) {
+                    return Err(format!("{}: UA alias {alias} names {target}, which is not one of its keywords", l.name).into());
+                }
                 match emitted.get(&type_name) {
-                    Some(previous) if previous != words => {
+                    Some(previous) if *previous != wanted => {
                         return Err(format!("{}: keyword type {type_name} is used with different keywords", l.name).into());
                     }
                     Some(_) => {}
                     None => {
-                        emit_keywords(&mut keywords, &type_name, words)?;
-                        emitted.insert(type_name.clone(), words.clone());
+                        emit_keywords(&mut keywords, &type_name, words, &l.ua_keywords, &l.ua_aliases)?;
+                        emitted.insert(type_name.clone(), wanted);
                     }
                 }
                 (format!("keywords::{type_name}"), format!("keywords::{type_name}"))
             }
             _ => return Err(format!("{}: give exactly one of value and keywords", l.name).into()),
         };
+        if l.keywords.is_none() && (!l.ua_keywords.is_empty() || !l.ua_aliases.is_empty()) {
+            return Err(format!("{}: UA-only keywords need a keyword property", l.name).into());
+        }
         if l.logical.is_some() == l.group.is_some() {
             return Err(format!("{}: a logical property has no group; every other property has one", l.name).into());
         }
@@ -376,6 +394,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     writeln!(s, "    }}\n}}\n")?;
 
+    writeln!(s, "pub fn parse_ua_longhand_value(id: LonghandId, input: &mut cssparser::Parser) -> crate::values::PResult<Declaration> {{")?;
+    writeln!(s, "    match id {{")?;
+    for p in props.iter().filter(|p| !p.l.ua_keywords.is_empty() || !p.l.ua_aliases.is_empty()) {
+        writeln!(
+            s,
+            "        LonghandId::{v} => {{\n            let ident = input.expect_ident()?.to_ascii_lowercase();\n            {t}::from_ua_keyword(&ident).map(Declaration::{v}).ok_or_else(|| cssparser::ParseError::custom(()))\n        }}",
+            v = p.variant,
+            t = p.specified
+        )?;
+    }
+    writeln!(s, "        _ => parse_longhand_value(id, input),\n    }}\n}}\n")?;
+
     for (g, (_, members)) in &groups {
         writeln!(s, "#[derive(Clone, PartialEq, Debug)]\npub struct {} {{", camel(g))?;
         for p in members {
@@ -491,9 +521,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn emit_keywords(s: &mut String, name: &str, words: &[String]) -> Result<(), Box<dyn Error>> {
+fn emit_keywords(s: &mut String, name: &str, words: &[String], ua_words: &[String], ua_aliases: &BTreeMap<String, String>) -> Result<(), Box<dyn Error>> {
+    let all: Vec<&String> = words.iter().chain(ua_words).collect();
     writeln!(s, "#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]\npub enum {name} {{")?;
-    for w in words {
+    for w in &all {
         writeln!(s, "    {},", camel(w))?;
     }
     writeln!(s, "}}\n")?;
@@ -504,14 +535,26 @@ fn emit_keywords(s: &mut String, name: &str, words: &[String]) -> Result<(), Box
         words.iter().map(|w| format!("{name}::{}", camel(w))).collect::<Vec<_>>().join(", ")
     )?;
     writeln!(s, "    pub fn keyword(self) -> &'static str {{\n        match self {{")?;
-    for w in words {
+    for w in &all {
         writeln!(s, "            {name}::{} => {w:?},", camel(w))?;
     }
     writeln!(s, "        }}\n    }}\n    pub fn from_keyword(lower: &str) -> Option<{name}> {{\n        Some(match lower {{")?;
     for w in words {
         writeln!(s, "            {w:?} => {name}::{},", camel(w))?;
     }
-    writeln!(s, "            _ => return None,\n        }})\n    }}\n}}\n")?;
+    writeln!(s, "            _ => return None,\n        }})\n    }}")?;
+    if ua_words.is_empty() && ua_aliases.is_empty() {
+        writeln!(s, "    pub fn from_ua_keyword(lower: &str) -> Option<{name}> {{\n        {name}::from_keyword(lower)\n    }}\n}}\n")?;
+    } else {
+        writeln!(s, "    pub fn from_ua_keyword(lower: &str) -> Option<{name}> {{\n        Some(match lower {{")?;
+        for w in ua_words {
+            writeln!(s, "            {w:?} => {name}::{},", camel(w))?;
+        }
+        for (alias, target) in ua_aliases {
+            writeln!(s, "            {alias:?} => {name}::{},", camel(target))?;
+        }
+        writeln!(s, "            _ => return {name}::from_keyword(lower),\n        }})\n    }}\n}}\n")?;
+    }
     writeln!(
         s,
         "impl crate::values::Parse for {name} {{\n    fn parse(input: &mut cssparser::Parser) -> crate::values::PResult<Self> {{\n        let ident = input.expect_ident()?.to_ascii_lowercase();\n        {name}::from_keyword(&ident).ok_or_else(|| cssparser::ParseError::custom(()))\n    }}\n}}\n"

@@ -1,33 +1,33 @@
 use cssparser::{Parser, Token};
 
 use crate::limits;
-use crate::properties::PropertyId;
 use crate::properties::block::parse_property_value;
+use crate::properties::{ParseMode, PropertyId};
 use crate::values::{PResult, invalid};
 
 pub type SelectorCheck<'a> = &'a mut dyn FnMut(&str) -> bool;
 
-pub fn declaration_supported(name: &str, value: &str) -> bool {
+pub fn declaration_supported(name: &str, value: &str, mode: ParseMode) -> bool {
     let Some(id) = PropertyId::parse(name) else { return false };
     let mut parser = Parser::new(value);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     parser
         .parse_entirely(|p| {
-            let decls = p.parse_until_before(cssparser::Delimiter::Bang, |i| parse_property_value(&id, i))?;
+            let decls = p.parse_until_before(cssparser::Delimiter::Bang, |i| parse_property_value(&id, i, mode))?;
             let _ = p.try_parse(cssparser::parse_important);
             Ok::<_, cssparser::ParseError<()>>(decls)
         })
         .is_ok()
 }
 
-fn in_parens(input: &mut Parser, depth: u8, selector: SelectorCheck) -> PResult<bool> {
+fn in_parens(input: &mut Parser, depth: u8, selector: SelectorCheck, mode: ParseMode) -> PResult<bool> {
     if depth > limits::PARSE_NESTING {
         return invalid();
     }
     let token = input.next()?.clone();
     match token {
         Token::ParenthesisBlock => input.parse_nested_block(|i| {
-            if let Ok(v) = i.try_parse(|i| condition(i, depth + 1, &mut *selector)) {
+            if let Ok(v) = i.try_parse(|i| condition(i, depth + 1, &mut *selector, mode)) {
                 return Ok(v);
             }
             if let Ok(name) = i.try_parse(|i| {
@@ -38,7 +38,7 @@ fn in_parens(input: &mut Parser, depth: u8, selector: SelectorCheck) -> PResult<
                 let value_start = i.position();
                 while i.next_including_whitespace_and_comments().is_ok() {}
                 let value = i.slice_from(value_start);
-                return Ok(declaration_supported(&name, value));
+                return Ok(declaration_supported(&name, value, mode));
             }
             while i.next().is_ok() {}
             Ok(false)
@@ -59,14 +59,14 @@ fn in_parens(input: &mut Parser, depth: u8, selector: SelectorCheck) -> PResult<
     }
 }
 
-pub fn condition(input: &mut Parser, depth: u8, selector: SelectorCheck) -> PResult<bool> {
+pub fn condition(input: &mut Parser, depth: u8, selector: SelectorCheck, mode: ParseMode) -> PResult<bool> {
     if depth > limits::PARSE_NESTING {
         return invalid();
     }
     if input.try_parse(|i| i.expect_ident_matching("not")).is_ok() {
-        return Ok(!in_parens(input, depth + 1, selector)?);
+        return Ok(!in_parens(input, depth + 1, selector, mode)?);
     }
-    let mut value = in_parens(input, depth + 1, &mut *selector)?;
+    let mut value = in_parens(input, depth + 1, &mut *selector, mode)?;
     let mut joiner: Option<bool> = None;
     loop {
         let state = input.state();
@@ -82,7 +82,7 @@ pub fn condition(input: &mut Parser, depth: u8, selector: SelectorCheck) -> PRes
             return invalid();
         }
         joiner = Some(is_and);
-        let next = in_parens(input, depth + 1, &mut *selector)?;
+        let next = in_parens(input, depth + 1, &mut *selector, mode)?;
         value = if is_and { value && next } else { value || next };
     }
     Ok(value)
@@ -90,7 +90,7 @@ pub fn condition(input: &mut Parser, depth: u8, selector: SelectorCheck) -> PRes
 
 pub fn parse_condition_text(text: &str, selector: SelectorCheck) -> Option<bool> {
     let mut parser = Parser::new(text);
-    parser.parse_entirely(|p| condition(p, 0, selector)).ok()
+    parser.parse_entirely(|p| condition(p, 0, selector, ParseMode::Author)).ok()
 }
 
 #[cfg(test)]

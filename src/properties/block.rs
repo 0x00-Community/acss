@@ -5,7 +5,7 @@ use cssparser::{CowRcStr, DeclarationParser, Parser, ParserState, RuleBodyItemPa
 
 use super::custom::{self, CustomDeclaration, Scan, trim_css};
 use super::shorthand;
-use super::{CssWide, Declaration, LonghandId, LonghandSet, PropertyId, ShorthandId, Unparsed, parse_longhand_value};
+use super::{CssWide, Declaration, LonghandId, LonghandSet, ParseMode, PropertyId, ShorthandId, Unparsed, parse_longhand_value, parse_ua_longhand_value};
 use crate::limits;
 use crate::values::{PResult, invalid};
 
@@ -64,7 +64,7 @@ fn wide_alone(input: &mut Parser) -> Option<CssWide> {
         .ok()
 }
 
-pub fn parse_property_value(id: &PropertyId, input: &mut Parser) -> PResult<Vec<Declaration>> {
+pub fn parse_property_value(id: &PropertyId, input: &mut Parser, mode: ParseMode) -> PResult<Vec<Declaration>> {
     if let PropertyId::Custom(name) = id {
         let value = custom::parse_custom(input)?;
         return Ok(vec![Declaration::Custom(name.clone(), value)]);
@@ -90,13 +90,16 @@ pub fn parse_property_value(id: &PropertyId, input: &mut Parser) -> PResult<Vec<
             PropertyId::Shorthand(s) => Some(*s),
             _ => None,
         };
-        let unparsed = Arc::new(Unparsed { css, shorthand });
+        let unparsed = Arc::new(Unparsed { css, shorthand, mode });
         return Ok(longhands.into_iter().map(|l| Declaration::Unparsed(l, unparsed.clone())).collect());
     }
     input.reset(&state);
     match id {
         PropertyId::Longhand(l) => {
-            let decl = parse_longhand_value(*l, input)?;
+            let decl = match mode {
+                ParseMode::Author => parse_longhand_value(*l, input)?,
+                ParseMode::UserAgent => parse_ua_longhand_value(*l, input)?,
+            };
             input.expect_exhausted()?;
             Ok(vec![decl])
         }
@@ -128,6 +131,7 @@ fn split_important(full: &str) -> (&str, bool) {
 struct BlockParser {
     rules: bool,
     nested_rules: usize,
+    mode: ParseMode,
 }
 
 impl<'i> DeclarationParser<'i> for BlockParser {
@@ -141,7 +145,7 @@ impl<'i> DeclarationParser<'i> for BlockParser {
         let (text, important) = split_important(input.slice_from(start));
         let mut parser = Parser::new(text);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
-        let decls = parser.parse_entirely(|p| parse_property_value(&id, p))?;
+        let decls = parser.parse_entirely(|p| parse_property_value(&id, p, self.mode))?;
         Ok((decls, important))
     }
 }
@@ -196,9 +200,9 @@ impl<'i> RuleBodyItemParser<'i, (Vec<Declaration>, bool), ()> for BlockParser {
     }
 }
 
-fn parse_body(input: &mut Parser, block: &mut DeclarationBlock, rules: bool) -> usize {
+fn parse_body(input: &mut Parser, block: &mut DeclarationBlock, rules: bool, mode: ParseMode) -> usize {
     input.set_nested_block_limit(limits::PARSE_NESTING);
-    let mut parser = BlockParser { rules, nested_rules: 0 };
+    let mut parser = BlockParser { rules, nested_rules: 0, mode };
     {
         let body = RuleBodyParser::new(input, &mut parser);
         for (decls, important) in body.flatten() {
@@ -211,11 +215,11 @@ fn parse_body(input: &mut Parser, block: &mut DeclarationBlock, rules: bool) -> 
 }
 
 pub fn parse_declarations(input: &mut Parser, block: &mut DeclarationBlock) {
-    parse_body(input, block, false);
+    parse_body(input, block, false, ParseMode::Author);
 }
 
-pub fn parse_rule_body(input: &mut Parser, block: &mut DeclarationBlock) -> usize {
-    parse_body(input, block, true)
+pub fn parse_rule_body(input: &mut Parser, block: &mut DeclarationBlock, mode: ParseMode) -> usize {
+    parse_body(input, block, true, mode)
 }
 
 impl DeclarationBlock {
@@ -339,7 +343,7 @@ impl DeclarationBlock {
         if split_important(value).1 {
             return false;
         }
-        let Ok(decls) = parser.parse_entirely(|p| parse_property_value(&id, p)) else { return false };
+        let Ok(decls) = parser.parse_entirely(|p| parse_property_value(&id, p, ParseMode::Author)) else { return false };
         let mut changed = false;
         for decl in decls {
             changed |= self.set_in_place(decl, important);

@@ -244,6 +244,10 @@ impl Stylist {
         }
     }
 
+    pub fn sheet_origin(&self, id: SheetId) -> Option<Origin> {
+        self.sheets.iter().find(|s| s.id == id).map(|s| s.origin)
+    }
+
     pub fn sheet(&self, id: SheetId) -> Option<&Stylesheet> {
         self.sheets.iter().find(|s| s.id == id).map(|s| &*s.sheet)
     }
