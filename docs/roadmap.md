@@ -79,7 +79,8 @@ acdert 要加特性 `acss = ["blitz-dom/acss"]`, 等 blitz 推上去、子模块
 `.clock` 丢了字体是 stylo 序列化带 `var()` 的简写时写成空值 (见 [host-interface.md](host-interface.md)「影子模式」), 已经绕开.
 
 WPT 抽样 (432 个测试, 2026-11-18 `shadow-sample4`, acss `8dda107`): 558 个文档、199.4 万个值、3783 个不同, 其中 stylo 的字号量化 3529、SVG 元素 78、
-其余 176 全在上表的几类里 (`:has()` 失效、`:lang()`、`scripting`、动画、`-moz-` 写法) 加 `ch` 单位 1 处.
+其余 176: `background` 简写 87 (`background: red` 这类, acss 还没有), 剩下 89 在上表的几类里 (`:has()` 失效、`:lang()`、`scripting`、动画、
+`-moz-` 写法) 加 `ch` 单位 1 处.
 
 ### 宿主
 
