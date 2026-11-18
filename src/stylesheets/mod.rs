@@ -228,8 +228,9 @@ impl TopParser<'_> {
         {
             let body = RuleBodyParser::new(input, &mut nested);
             for item in body {
-                if item.is_err() {
+                if let Err((_, text, _)) = item {
                     invalid_rules += 1;
+                    note_dropped(text);
                 }
             }
         }
@@ -437,8 +438,9 @@ impl Stylesheet {
         {
             let sheet = StyleSheetParser::new(&mut parser, &mut top);
             for item in sheet {
-                if item.is_err() {
+                if let Err((_, text, _)) = item {
                     invalid_rules += 1;
+                    note_dropped(text);
                 }
             }
         }
@@ -463,6 +465,13 @@ impl Stylesheet {
                 .sum()
         }
         count(&self.rules)
+    }
+}
+
+fn note_dropped(text: &str) {
+    if log::log_enabled!(log::Level::Debug) {
+        let head: String = text.chars().take(160).collect();
+        log::debug!("acss: dropped a rule or declaration that does not parse: {head:?}");
     }
 }
 
