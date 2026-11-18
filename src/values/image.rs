@@ -1,15 +1,19 @@
 use cssparser::{Parser, Token};
 
 use super::calc::{Accept, Base, Calc, Node, Unit, is_math_function, parse_math_function};
+use super::color::{Color, ComputedColor};
 use super::gradient::{ComputedGradient, Gradient};
-use super::{Context, PResult, Parse, ToComputed, ToCss, invalid, write_string};
+use super::{Context, PResult, Parse, ToComputed, ToCss, Uses, invalid, write_string};
 
 #[derive(Clone, PartialEq, Debug)]
-pub enum ImageOf<G> {
+pub enum ImageOf<G, C> {
     None,
     Url(String),
     Gradient(Box<G>),
-    Set(Vec<SetOption<G>>),
+    Set(Vec<SetOption<G, C>>),
+    Solid(C),
+    Src(String),
+    LightDark(Box<ImageOf<G, C>>, Box<ImageOf<G, C>>),
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -20,8 +24,8 @@ pub enum SetResolution {
 }
 
 #[derive(Clone, PartialEq, Debug)]
-pub struct SetOption<G> {
-    pub image: ImageOf<G>,
+pub struct SetOption<G, C> {
+    pub image: ImageOf<G, C>,
     pub resolution: SetResolution,
     pub mime: Option<Box<str>>,
 }
@@ -41,7 +45,7 @@ fn set_resolution(input: &mut Parser) -> PResult<SetResolution> {
     }
 }
 
-fn set_option(input: &mut Parser) -> PResult<SetOption<Gradient>> {
+fn set_option(input: &mut Parser) -> PResult<SetOption<Gradient, Color>> {
     let image = if let Ok(text) = input.try_parse(|i| i.expect_string().map(|s| s.as_ref().to_owned())) {
         ImageOf::Url(text)
     } else if let Ok(url) = input.try_parse(parse_url) {
@@ -102,8 +106,32 @@ impl SetResolution {
     }
 }
 
-pub type Image = ImageOf<Gradient>;
-pub type ComputedImage = ImageOf<ComputedGradient>;
+pub type Image = ImageOf<Gradient, Color>;
+pub type ComputedImage = ImageOf<ComputedGradient, ComputedColor>;
+
+fn parse_image_function(input: &mut Parser) -> PResult<Image> {
+    input.expect_function_matching("image")?;
+    input.parse_nested_block(|i| {
+        if let Ok(url) = i.try_parse(parse_url) {
+            i.expect_exhausted()?;
+            return Ok(ImageOf::Src(url));
+        }
+        let color = Color::parse(i)?;
+        i.expect_exhausted()?;
+        Ok(ImageOf::Solid(color))
+    })
+}
+
+fn parse_light_dark(input: &mut Parser) -> PResult<Image> {
+    input.expect_function_matching("light-dark")?;
+    input.parse_nested_block(|i| {
+        let light = Image::parse(i)?;
+        i.expect_comma()?;
+        let dark = Image::parse(i)?;
+        i.expect_exhausted()?;
+        Ok(ImageOf::LightDark(Box::new(light), Box::new(dark)))
+    })
+}
 
 pub fn parse_url(input: &mut Parser) -> PResult<String> {
     let token = input.next()?.clone();
@@ -137,6 +165,12 @@ impl Parse for Image {
         if let Ok(url) = input.try_parse(parse_url) {
             return Ok(ImageOf::Url(url));
         }
+        if let Ok(image) = input.try_parse(parse_image_function) {
+            return Ok(image);
+        }
+        if let Ok(image) = input.try_parse(parse_light_dark) {
+            return Ok(image);
+        }
         let set = input.try_parse(|i| {
             let name = i.expect_function()?.to_ascii_lowercase();
             if name != "image-set" && name != "-webkit-image-set" {
@@ -157,10 +191,27 @@ impl Parse for Image {
     }
 }
 
-impl<G: ToCss> ToCss for ImageOf<G> {
+impl<G: ToCss, C: ToCss> ToCss for ImageOf<G, C> {
     fn to_css(&self, dest: &mut String) {
         match self {
             ImageOf::None => dest.push_str("none"),
+            ImageOf::Solid(c) => {
+                dest.push_str("image(");
+                c.to_css(dest);
+                dest.push(')');
+            }
+            ImageOf::Src(url) => {
+                dest.push_str("image(");
+                write_url(dest, url);
+                dest.push(')');
+            }
+            ImageOf::LightDark(light, dark) => {
+                dest.push_str("light-dark(");
+                light.to_css(dest);
+                dest.push_str(", ");
+                dark.to_css(dest);
+                dest.push(')');
+            }
             ImageOf::Url(url) => write_url(dest, url),
             ImageOf::Gradient(g) => g.to_css(dest),
             ImageOf::Set(options) => {
@@ -194,6 +245,15 @@ impl ToComputed for Image {
             ImageOf::Set(options) => ImageOf::Set(
                 options.iter().map(|o| SetOption { image: o.image.to_computed(cx), resolution: o.resolution.compute(cx), mime: o.mime.clone() }).collect(),
             ),
+            ImageOf::Solid(c) => ImageOf::Solid(c.to_computed(cx)),
+            ImageOf::Src(url) => ImageOf::Src(resolve_url(cx, url)),
+            ImageOf::LightDark(light, dark) => {
+                cx.note(Uses::COLOR_SCHEME);
+                match if cx.dark { dark.to_computed(cx) } else { light.to_computed(cx) } {
+                    ImageOf::None => ImageOf::Solid(ComputedColor::TRANSPARENT),
+                    image => image,
+                }
+            }
         }
     }
 }
@@ -210,6 +270,7 @@ impl super::ToResolved for ComputedImage {
                 }
                 resolved.to_css(dest);
             }
+            ImageOf::Solid(color) => ImageOf::<ComputedGradient, ComputedColor>::Solid(ComputedColor::Absolute(color.resolve(cx.color))).to_css(dest),
             other => other.to_css(dest),
         }
     }

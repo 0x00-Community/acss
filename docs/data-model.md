@@ -174,7 +174,8 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 简写 `text-wrap` (2026-11-19): `text-wrap-mode || text-wrap-style`, 写法 `any-order-short` (任意顺序, 序列化省掉初始值, 全是初始值写第一个长写的初始值).
 
 `image-set()` (2026-11-19): 凡是收 `<image>` 的地方都收 (`background-image`、`mask-image`、`list-style-image`、`border-image-source`、`cursor` …), `-webkit-image-set()` 是同一个. 每项是「图或字符串, 分辨率和 `type()` 任意顺序」;
-指定值里没写分辨率的写 `1x`, 字符串写成 `url()`; 计算值的分辨率换成 `dppx` (负的 `calc()` 夹到 0). 项数上限用背景层数那个 (1024). 没做 `light-dark(图, 图)` 和 `image()`.
+指定值里没写分辨率的写 `1x`, 字符串写成 `url()`; 计算值的分辨率换成 `dppx` (负的 `calc()` 夹到 0). 项数上限用背景层数那个 (1024). `light-dark(图, 图)` (2026-11-19, 按 `color-scheme` 选, 选中的是 `none` 时算成 `image(rgba(0, 0, 0, 0))`; `cursor` 里只收两边都是网址或 `image-set()` 的) 和
+`image()` 的单色 `image(<颜色>)` 与 `image(<网址>)` 两种写法 (颜色的计算值照颜色算, 读出时 `currentcolor` 换成当前颜色). 没做 `image()` 的其他写法和 `cross-fade()`.
 
 `attr()` 的类型 (2026-11-19, css-values-5): `attr(名字 类型?, 后备?)`. 不写类型或 `raw-string` 给属性值的字符串, 属性不存在又没后备时是空串 (`content: attr(x)` 这种, 整轮 `css/` 对照里看出来的: 以前当无效);
 `number` 和单位 (`px`、`%` …) 把属性值当数字再接上单位; `type(<语法>)` 用 `@property` 的语法检查属性值 (里面有 `var()` / `attr()` 这类的不收), 合语法就原样换进去, 否则用后备, 没后备就在计算值时无效.

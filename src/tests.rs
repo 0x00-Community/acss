@@ -2179,6 +2179,25 @@ mod cascade {
     }
 
     #[test]
+    fn light_dark_images_and_image_function() {
+        let (mut p, ids) = page(
+            ".a { background-image: light-dark(url(l.png), url(d.png)) } .b { background-image: light-dark(none, none) }
+             .c { background-image: image(red), image(currentcolor); color: blue } .d { color-scheme: dark; background-image: light-dark(url(l.png), image(url(d.png))) }",
+            &[("div", None, &[]), ("p", Some(0), &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("p", Some(0), &[("class", "c")]), ("p", Some(0), &[("class", "d")])],
+        );
+        assert_eq!(p.value(ids[1], "background-image"), "url(\"l.png\")");
+        assert_eq!(p.value(ids[2], "background-image"), "image(rgba(0, 0, 0, 0))");
+        assert_eq!(p.value(ids[3], "background-image"), "image(rgb(255, 0, 0)), image(rgb(0, 0, 255))");
+        assert_eq!(p.value(ids[4], "background-image"), "image(url(\"d.png\"))");
+        let mut block = crate::properties::DeclarationBlock::default();
+        assert!(block.set_property("cursor", "light-dark(url(a.png), url(b.png)) 5 6, grab", ""));
+        assert!(!block.set_property("cursor", "light-dark(linear-gradient(red), none), pointer", ""));
+        for bad in ["image()", "image(none)", "image(red, blue)", "light-dark(url(a.png), red)", "light-dark(url(a.png))"] {
+            assert!(!block.set_property("background-image", bad, ""), "{bad}");
+        }
+    }
+
+    #[test]
     fn sibling_index_and_count() {
         let (mut p, ids) = page(
             "p { z-index: sibling-index(); width: calc(10px * sibling-count()); rotate: calc(sibling-index() * 2rad * pi) }",

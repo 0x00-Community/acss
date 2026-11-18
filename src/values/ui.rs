@@ -152,6 +152,9 @@ impl Parse for Cursor {
         let mut images = Vec::new();
         while let Ok(image) = input.try_parse(|i| match Image::parse(i)? {
             image @ (ImageOf::Url(_) | ImageOf::Set(_)) => Ok(image),
+            ImageOf::LightDark(light, dark) if [&*light, &*dark].iter().all(|i| matches!(i, ImageOf::Url(_) | ImageOf::Set(_))) => {
+                Ok(ImageOf::LightDark(light, dark))
+            }
             _ => invalid(),
         }) {
             if images.len() == limits::CURSOR_IMAGES {

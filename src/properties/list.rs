@@ -1,16 +1,15 @@
 use cssparser::Parser;
 
 use super::{Declaration, LonghandId};
-use crate::values::gradient::Gradient;
-use crate::values::image::{ImageOf, parse_url};
+use crate::values::image::ImageOf;
 use crate::values::list::ListStyleType;
 use crate::values::{Image, PResult, Parse, invalid};
 
 fn image_not_none(input: &mut Parser) -> PResult<Image> {
-    if let Ok(url) = input.try_parse(parse_url) {
-        return Ok(ImageOf::Url(url));
+    match Image::parse(input)? {
+        ImageOf::None => invalid(),
+        image => Ok(image),
     }
-    Ok(ImageOf::Gradient(Box::new(Gradient::parse(input)?)))
 }
 
 pub fn parse_list_style(input: &mut Parser) -> PResult<Vec<Declaration>> {
