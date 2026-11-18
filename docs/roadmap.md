@@ -77,6 +77,7 @@
 | 对齐的 `flex-start` 算成 `flow-start` | `wpt-flow-start` | WPT `css-align/parsing/*-computed.html` 期望 `flow-start`, stylo 留着 `flex-start`. 换使用方时排版那层要认 `flow-start` |
 | 字体族名带不带引号 (`"PingFang SC"` 对 `PingFang SC`) | `stylo-keeps-quotes` | WPT `font-family-computed.html` 期望能写成标识符的不加引号, stylo 留着原来的引号 |
 | `outline-style: none` 时 `outline-width` 是 `0px` (stylo 留着写的宽度) | `stylo-outline-width` | css-ui-4: 计算值在 `outline-style` 是 `none` 时为 0; WPT `css-ui/inheritance.html` 特意设 `outline-style: dotted` 来避开 0, 和 Chrome 一样 |
+| `transform-origin` 的 z 是 0 时 stylo 也写出来 (`50% 50% 0px` 对 `50% 50%`) | `stylo-origin-depth` | WPT `css-transforms/parsing/transform-origin-computed.html` 期望两个值的写法 (`20px 150px`), z 不是 0 时才有第三个 (`-1px 300px 5px`). blitz 本地提交 `e11b21273` (随 acss 0.0.2 生效) |
 | 动画、过渡中的值 | 没有 | 阶段 5 才做 (`revert-val-009.html`、`continue-css-transition-transform.html` 这类) |
 
 这几轮的经过: `shadow-sample4` (acss `8dda107`) 199.4 万个值、3783 个不同 (字号量化 3529、SVG 78、`background` 简写 87、其余列出的 89);
