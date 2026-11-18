@@ -633,6 +633,16 @@ mod tests {
     }
 
     #[test]
+    fn white_space_trim() {
+        let mut b = DeclarationBlock::default();
+        assert!(b.set_property("white-space-trim", "discard-inner discard-after discard-before", ""));
+        assert_eq!(b.property_value("white-space-trim"), "discard-before discard-after discard-inner");
+        for bad in ["auto", "discard", "none discard-before", "discard-before discard-before"] {
+            assert!(!b.set_property("white-space-trim", bad, ""), "{bad}");
+        }
+    }
+
+    #[test]
     fn palette_mix() {
         let mut b = DeclarationBlock::default();
         for (value, css) in [

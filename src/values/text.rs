@@ -578,3 +578,51 @@ impl ToComputed for TextDecorationInset {
 }
 
 resolved_as_computed!(TextJustify, ComputedTextDecorationInset);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct WhiteSpaceTrim {
+    pub before: bool,
+    pub after: bool,
+    pub inner: bool,
+}
+
+impl Parse for WhiteSpaceTrim {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+            return Ok(WhiteSpaceTrim::default());
+        }
+        let mut value = WhiteSpaceTrim::default();
+        while let Ok(word) = input.try_parse(|i| i.expect_ident().map(|w| w.to_ascii_lowercase())) {
+            let slot = match word.as_str() {
+                "discard-before" => &mut value.before,
+                "discard-after" => &mut value.after,
+                "discard-inner" => &mut value.inner,
+                _ => return invalid(),
+            };
+            if *slot {
+                return invalid();
+            }
+            *slot = true;
+        }
+        if value == WhiteSpaceTrim::default() { invalid() } else { Ok(value) }
+    }
+}
+
+impl ToCss for WhiteSpaceTrim {
+    fn to_css(&self, dest: &mut String) {
+        let words: Vec<&str> = [(self.before, "discard-before"), (self.after, "discard-after"), (self.inner, "discard-inner")]
+            .into_iter()
+            .filter_map(|(on, word)| on.then_some(word))
+            .collect();
+        if words.is_empty() { dest.push_str("none") } else { dest.push_str(&words.join(" ")) }
+    }
+}
+
+impl ToComputed for WhiteSpaceTrim {
+    type Computed = WhiteSpaceTrim;
+    fn to_computed(&self, _cx: &Context) -> WhiteSpaceTrim {
+        *self
+    }
+}
+
+super::resolved_as_computed!(WhiteSpaceTrim);

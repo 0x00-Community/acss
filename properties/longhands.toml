@@ -910,6 +910,16 @@ affects = "layout"
 spec = "https://drafts.csswg.org/css-text-4/#propdef-white-space-collapse"
 
 [[longhand]]
+name = "white-space-trim"
+value = "WhiteSpaceTrim"
+initial = "none"
+inherited = false
+group = "flow"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-white-space-trim"
+
+[[longhand]]
 name = "overflow-inline"
 keywords = ["visible", "hidden", "clip", "scroll", "auto"]
 keyword_type = "Overflow"
