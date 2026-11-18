@@ -127,6 +127,13 @@ impl Syntax {
         matches!(self, Syntax::Universal)
     }
 
+    pub fn match_cost(&self, value: &str) -> usize {
+        match self {
+            Syntax::Universal => 0,
+            Syntax::Components(c) => value.len().max(1).saturating_mul(c.len()),
+        }
+    }
+
     pub fn matches(&self, value: &str) -> bool {
         let Syntax::Components(components) = self else { return true };
         components.iter().any(|c| {

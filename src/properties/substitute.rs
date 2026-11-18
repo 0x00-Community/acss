@@ -26,8 +26,14 @@ impl Scope<'_> {
         custom_lookup(self.parent.unwrap_or(&empty), self.parent_own, self.registry, name)
     }
 
-    pub fn accepts(&self, name: &Name, value: &str) -> bool {
-        self.registration(name).is_none_or(|r| r.syntax.matches(value))
+    pub fn accepts(&self, name: &Name, value: &str, budget: &mut usize) -> bool {
+        let Some(registration) = self.registration(name) else { return true };
+        let cost = registration.syntax.match_cost(value);
+        if cost > *budget {
+            return false;
+        }
+        *budget -= cost;
+        registration.syntax.matches(value)
     }
 
     pub fn invalid_at_computed_value_time(&self, map: &mut CustomMap, name: &Name) {
@@ -370,7 +376,7 @@ pub fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<(Name, A
             match result.as_deref().map(|text| (text, lone_wide_keyword(text))) {
                 Some((text, None)) => {
                     let text = text.trim();
-                    if scope.accepts(name, text) {
+                    if scope.accepts(name, text, budget) {
                         map.insert(name.clone(), Some(Arc::from(text)));
                     } else {
                         scope.invalid_at_computed_value_time(map, name);

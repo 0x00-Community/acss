@@ -1197,6 +1197,19 @@ mod cascade {
     }
 
     #[test]
+    fn syntax_matching_draws_on_the_element_budget() {
+        let syntax: Vec<String> = std::iter::once("<length>+".to_owned()).chain((1..64).map(|i| format!("k{i}"))).collect();
+        let long = "1px ".repeat(80_000);
+        let (mut p, ids) = page(&format!("div {{ --big: {long}; --small: 1px 2px }}"), &[("div", None, &[]), ("div", Some(0), &[])]);
+        p.engine.register_property("--big", &syntax.join(" | "), false, Some("0px")).unwrap();
+        p.engine.register_property("--small", &syntax.join(" | "), false, Some("0px")).unwrap();
+        let started = std::time::Instant::now();
+        assert_eq!(p.value(ids[1], "--big"), "0px");
+        assert_eq!(p.value(ids[1], "--small"), "1px 2px");
+        assert!(started.elapsed().as_secs() < 5, "took {:?}", started.elapsed());
+    }
+
+    #[test]
     fn at_property_rules_register() {
         let (mut p, ids) = page(
             "@property --a { syntax: \"<length>\"; inherits: false; initial-value: 1px }

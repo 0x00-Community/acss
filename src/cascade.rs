@@ -261,7 +261,7 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Customs {
                     pending.push(((*name).clone(), v.css.clone()));
                 }
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => {
-                    if scope.accepts(name, &v.css) {
+                    if scope.accepts(name, &v.css, budget) {
                         map.insert((*name).clone(), Some(v.css.clone()));
                     } else {
                         scope.invalid_at_computed_value_time(&mut map, name);
