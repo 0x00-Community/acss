@@ -5,22 +5,30 @@
       1999
     ],
     "test_invalid_value": [
-      1022,
-      1022
+      1286,
+      1286
     ],
     "test_shorthand_value": [
-      32,
-      32
+      96,
+      96
     ],
     "test_valid_value": [
-      1087,
-      2878
+      1353,
+      8288
     ]
   },
   "by_property": {
     "background-color": [
       171,
       189
+    ],
+    "block-size": [
+      17,
+      143
+    ],
+    "bottom": [
+      7,
+      427
     ],
     "color": [
       2379,
@@ -41,6 +49,46 @@
     "font-size": [
       19,
       19
+    ],
+    "height": [
+      33,
+      159
+    ],
+    "inline-size": [
+      17,
+      143
+    ],
+    "inset": [
+      31,
+      157
+    ],
+    "inset-block": [
+      28,
+      154
+    ],
+    "inset-block-end": [
+      12,
+      432
+    ],
+    "inset-block-start": [
+      12,
+      432
+    ],
+    "inset-inline": [
+      27,
+      153
+    ],
+    "inset-inline-end": [
+      12,
+      432
+    ],
+    "inset-inline-start": [
+      12,
+      432
+    ],
+    "left": [
+      24,
+      452
     ],
     "line-height": [
       16,
@@ -90,13 +138,97 @@
       4,
       130
     ],
+    "max-block-size": [
+      17,
+      143
+    ],
+    "max-height": [
+      34,
+      160
+    ],
+    "max-inline-size": [
+      17,
+      143
+    ],
+    "max-width": [
+      34,
+      165
+    ],
+    "min-block-size": [
+      17,
+      143
+    ],
+    "min-height": [
+      22,
+      148
+    ],
+    "min-inline-size": [
+      17,
+      143
+    ],
+    "min-width": [
+      22,
+      148
+    ],
     "opacity": [
       35,
       37
     ],
+    "padding": [
+      30,
+      30
+    ],
+    "padding-block": [
+      12,
+      12
+    ],
+    "padding-block-end": [
+      5,
+      5
+    ],
+    "padding-block-start": [
+      4,
+      4
+    ],
+    "padding-bottom": [
+      2,
+      2
+    ],
+    "padding-inline": [
+      11,
+      11
+    ],
+    "padding-inline-end": [
+      3,
+      3
+    ],
+    "padding-inline-start": [
+      3,
+      3
+    ],
+    "padding-left": [
+      1,
+      1
+    ],
+    "padding-right": [
+      4,
+      4
+    ],
+    "padding-top": [
+      3,
+      3
+    ],
     "position": [
       7,
       7
+    ],
+    "right": [
+      7,
+      427
+    ],
+    "top": [
+      97,
+      524
     ],
     "width": [
       113,
@@ -112,20 +244,21 @@
     ]
   },
   "failures_by_feature": {
-    "anchor-size() (anchor positioning)": 1528,
+    "anchor() (anchor positioning)": 2359,
+    "anchor-size() (anchor positioning)": 4305,
     "color-layers()": 153,
     "contrast-color()": 16,
     "display: grid-lanes (tentative)": 6,
     "random-item()": 2,
     "relative color syntax": 1206,
-    "sibling-index() / sibling-count()": 15
+    "sibling-index() / sibling-count()": 23
   },
-  "judged": 5931,
+  "judged": 11669,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16165,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 20651
+    "property not in our table": 14961
   },
-  "passed": 3005,
+  "passed": 3599,
   "recorded": 42723
 }

@@ -81,9 +81,9 @@ acdert 的 WPT 基线里整体超时 (没有逐条的数字).
 42723 次调用, 字面量提取只有约 15.6k); 只有 1 个文件因为脚本出错没录到. 算的、继承的 (`test_computed_value`、`assert_inherited` …) 也录了, 等层叠做好再判.
 分母是录到的全部调用, 表里没有的属性单独计数, 不从分母里去掉.
 
-2026-11-18 (`results/stage3/wpt-values.json`): 42723 次调用里, 表中属性的解析类 5931 次, 过 3005; 16165 次是算计算值的 (还没判), 20651 次的属性表里没有.
-没过的 2926 次全在还没做的功能上: `anchor-size()` 1528 (锚点定位, 功能范围里写了不做, 要不要至少能解析待定)、相对颜色 1206、`color-layers()` 153、`contrast-color()` 16、
-`sibling-index()` / `sibling-count()` 15、`display: grid-lanes` (试验中) 6、`random-item()` 2.
+2026-11-18 (`results/stage3/wpt-values.json`, 表里 56 个属性时): 42723 次调用里, 表中属性的解析类 11669 次, 过 3599; 没过的 8070 次全在还没做的功能上: 锚点定位
+(`anchor()` 2359、`anchor-size()` 4305; 功能范围里写了不做, 要不要至少能解析待定)、相对颜色 1206、`color-layers()` 153、`sibling-index()` / `sibling-count()` 23、`contrast-color()` 16、
+`display: grid-lanes` (试验中) 6、`random-item()` 2.
 
 | `wpt_computed.rs` | 同一份录下来的调用里算计算值的那些 (`test_computed_value`、`fuzzy_test_computed_color`、`assert_inherited` / `assert_not_inherited` …) | 每个测试文件用 html5ever 读成 DOM, 文件里的 `<style>`、`<link rel=stylesheet>` (从 WPT 检出读) 和 `style` 属性喂给 acss, UA 样式表用 blitz 给 stylo 的那份 (`UA_SHEET` 给路径, 只在跑的时候读, 不进仓库); 然后照辅助函数的 JS 做: `CSS.supports` 要真、设内联样式、读计算值、和期望比 (颜色模糊比较)、读回的值再设一遍还得一样; 继承的照 `#container` / `#target` 的那几步 |
 

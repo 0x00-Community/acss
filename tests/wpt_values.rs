@@ -21,6 +21,7 @@ struct Call {
 
 const FEATURES: &[(&str, &str)] = &[
     ("anchor-size(", "anchor-size() (anchor positioning)"),
+    ("anchor(", "anchor() (anchor positioning)"),
     ("from ", "relative color syntax"),
     ("alpha(", "relative color syntax"),
     ("contrast-color(", "contrast-color()"),

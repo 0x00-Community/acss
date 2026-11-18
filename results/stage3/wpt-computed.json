@@ -75,9 +75,9 @@
   "not_judged": {
     "expected value read from the page at run time (not judged)": 8,
     "other helper": 1,
-    "property not in our table": 7313,
+    "property not in our table": 7073,
     "pseudo-element styles (not built yet)": 7,
-    "resolved value needs layout (not judged)": 78
+    "resolved value needs layout (not judged)": 318
   },
   "passed": 6954,
   "recorded": 16165
