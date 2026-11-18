@@ -1,0 +1,36 @@
+[package]
+name = "acss-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+acss = { path = ".." }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "stylesheet"
+path = "fuzz_targets/stylesheet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "declaration"
+path = "fuzz_targets/declaration.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "selector"
+path = "fuzz_targets/selector.rs"
+test = false
+doc = false
+bench = false

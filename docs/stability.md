@@ -90,3 +90,19 @@
 | 放大 | `var()` 互相引用、`calc()` 嵌套、`&` 嵌套、`:has()` / `:nth-child()` 套在一起 | 时间和内存在界内 |
 
 「增量」那个目标是 acss 自己存元素表换来的: 不用 blitz, 一个进程里每秒能跑几千串操作. 它查的正是最难靠人看出来的那类错 (漏失效).
+
+## 现在的模糊测试 (2026-11-18)
+
+三个目标在 `fuzz/` (cargo-fuzz, 要 nightly): `stylesheet`、`declaration`、`selector`. 检查的性质写在 `tests/fuzz_props/mod.rs` 一处, cargo-fuzz 的目标和稳定版能跑的
+`tests/fuzz_smoke.rs` 都调它:
+
+| 目标 | 输入 | 性质 |
+| --- | --- | --- |
+| `stylesheet` | 任意字节当 CSS, 加到一棵 11 个元素的小树上 | 不 panic; 重算后每个元素每个数值属性的计算值里没有 `NaN` / `inf` |
+| `declaration` | `名字:值` | 不 panic; `set_property` 收下的值读回来再设一遍不变; `cssText` 解析回来再序列化不变; 当内联样式算出的计算值里没有 `NaN` / `inf` |
+| `selector` | 任意选择器文字 | 不 panic; 序列化后再解析不变; `matches()` 和 `querySelectorAll` 对每个元素的结论一致 (不含 `:scope` / `&` 的) |
+
+`tests/fuzz_smoke.rs` 用固定种子从一堆 CSS 记号里随机拼输入, 每次 `cargo test` 都跑 (`FUZZ_SEED`、`FUZZ_ITERATIONS` 可调). 2026-11-18 它找出并修掉的: 自定义属性的值和
+`:is()` 里留原文的项没闭合时 (`max({...`、`url(`、结尾的 `\`、没结束的字符串和注释) 写出来再读回去不一样, 现在存的时候按分词器补全闭合; 自定义属性的值中间的 `!` 被当成
+重要标记的开头, 现在只认结尾的 `!important`; `setProperty` 的值里顶层的 `;` 和结尾的 `!important` 现在不收. 8 个种子各 6 万次输入通过.
+cargo-fuzz 的长跑在 `.234` 上做 (24 小时不崩是毕业标准之一), 还没开始.

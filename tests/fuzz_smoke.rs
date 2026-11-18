@@ -1,0 +1,202 @@
+// Runs the fuzz targets' property checks (tests/fuzz_props) on stable over seeded random token soup,
+// so they are exercised on every `cargo test`; the long runs use cargo-fuzz (fuzz/).
+mod fuzz_props;
+
+use acss::properties::{LonghandId, ShorthandId};
+
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n.max(1) as u64) as usize
+    }
+
+    fn pick<'a>(&mut self, items: &[&'a str]) -> &'a str {
+        items[self.below(items.len())]
+    }
+}
+
+fn iterations(default: usize) -> usize {
+    std::env::var("FUZZ_ITERATIONS").ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+
+fn seed(default: u64) -> Rng {
+    Rng(std::env::var("FUZZ_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(default).max(1))
+}
+
+const TOKENS: &[&str] = &[
+    "0",
+    "1",
+    "-1",
+    "2.5",
+    "1e3",
+    "100%",
+    "-50%",
+    "10px",
+    "2em",
+    "3rem",
+    "1vw",
+    "45deg",
+    "1turn",
+    "0.5s",
+    "2x",
+    "auto",
+    "none",
+    "normal",
+    "inherit",
+    "initial",
+    "unset",
+    "revert",
+    "revert-layer",
+    "red",
+    "#abc",
+    "#11223344",
+    "currentcolor",
+    "transparent",
+    "calc(",
+    "min(",
+    "max(",
+    "clamp(",
+    "sign(",
+    "round(",
+    "var(",
+    "env(",
+    "attr(",
+    "inherit(",
+    "--x",
+    "--y",
+    "rgb(",
+    "hsl(",
+    "lab(",
+    "oklch(",
+    "color(",
+    "srgb",
+    "color-mix(",
+    "in",
+    "light-dark(",
+    ")",
+    ",",
+    "/",
+    "*",
+    " + ",
+    " - ",
+    "+",
+    "-",
+    " ",
+    "  ",
+    "!important",
+    "{",
+    "}",
+    "[",
+    "]",
+    "(",
+    ";",
+    ":",
+    "\"str\"",
+    "'q'",
+    "\\",
+    "\\31 ",
+    "u+",
+    "@media",
+    "@supports",
+    "@layer",
+    "@import",
+    "@keyframes",
+    "url(",
+    "a",
+    "div",
+    ".a",
+    "#x",
+    "*",
+    ">",
+    "~",
+    "|",
+    "^=",
+    "$=",
+    "*=",
+    "=",
+    ":is(",
+    ":where(",
+    ":not(",
+    ":has(",
+    ":nth-child(",
+    "2n+1",
+    "of",
+    "::before",
+    ":hover",
+    "&",
+    "infinity",
+    "NaN",
+    "e",
+    "pi",
+    "monospace",
+    "serif",
+    "bold",
+    "italic",
+    "solid",
+    "dashed",
+    "thin",
+    "thick",
+    "flex",
+    "grid",
+    "inline-block",
+    "center",
+    "start",
+    "safe",
+    "baseline",
+    "space-between",
+];
+
+fn soup(rng: &mut Rng, max: usize) -> String {
+    let n = rng.below(max) + 1;
+    (0..n).map(|_| rng.pick(TOKENS)).collect()
+}
+
+fn property(rng: &mut Rng) -> String {
+    match rng.below(4) {
+        0 => ShorthandId::ALL[rng.below(ShorthandId::ALL.len())].name().to_owned(),
+        1 => "--custom".to_owned(),
+        _ => LonghandId::ALL[rng.below(LonghandId::COUNT)].name().to_owned(),
+    }
+}
+
+#[test]
+fn declarations() {
+    let mut rng = seed(0x9e37_79b9_7f4a_7c15);
+    for _ in 0..iterations(4000) {
+        let text = format!("{}:{}", property(&mut rng), soup(&mut rng, 8));
+        fuzz_props::declaration(text.as_bytes());
+    }
+}
+
+#[test]
+fn stylesheets() {
+    let mut rng = seed(0x2545_f491_4f6c_dd1d);
+    for _ in 0..iterations(1500) {
+        let mut css = String::new();
+        for _ in 0..rng.below(6) + 1 {
+            css.push_str(&soup(&mut rng, 4));
+            css.push_str(" { ");
+            for _ in 0..rng.below(4) {
+                css.push_str(&format!("{}: {}; ", property(&mut rng), soup(&mut rng, 6)));
+            }
+            css.push_str("} ");
+        }
+        fuzz_props::stylesheet(css.as_bytes());
+    }
+}
+
+#[test]
+fn selectors() {
+    let mut rng = seed(0x1234_5678_9abc_def1);
+    for _ in 0..iterations(6000) {
+        fuzz_props::selector(soup(&mut rng, 7).as_bytes());
+    }
+}

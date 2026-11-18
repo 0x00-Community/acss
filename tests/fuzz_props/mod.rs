@@ -1,0 +1,153 @@
+// Properties checked by the fuzz targets (fuzz/fuzz_targets) and by tests/fuzz_smoke.rs on stable.
+#![allow(dead_code)]
+
+use acss::properties::{DeclarationBlock, LonghandId};
+use acss::{ElementFacts, Engine, HTML_NAMESPACE, Host, NodeId, Origin, State};
+
+pub struct Tree {
+    nodes: Vec<(&'static str, Option<usize>, Vec<(&'static str, String)>)>,
+}
+
+fn id(i: usize) -> NodeId {
+    NodeId::from_u64(1 << 32 | i as u64)
+}
+
+impl Tree {
+    pub fn new(extra: &str) -> Tree {
+        let mut nodes = vec![
+            ("html", None, vec![]),
+            ("body", Some(0), vec![("class", "page".to_owned())]),
+            ("div", Some(1), vec![("id", "x".to_owned()), ("class", format!("a b {extra}"))]),
+            ("span", Some(2), vec![("class", "b".to_owned()), ("lang", "en".to_owned())]),
+            ("p", Some(1), vec![("style", extra.to_owned())]),
+        ];
+        for i in 0..6 {
+            nodes.push(("li", Some(4), vec![("class", format!("i{i}"))]));
+        }
+        Tree { nodes }
+    }
+
+    pub fn engine(&self) -> Engine {
+        let mut e = Engine::new();
+        for (i, (local, _, attrs)) in self.nodes.iter().enumerate() {
+            e.create(id(i), HTML_NAMESPACE, local).unwrap();
+            for (name, value) in attrs {
+                e.attribute_changed(id(i), "", name, None, Some(value)).unwrap();
+                match *name {
+                    "id" => e.set_id(id(i), Some(value)).unwrap(),
+                    "class" => e.set_classes(id(i), Some(value)).unwrap(),
+                    _ => {}
+                }
+            }
+        }
+        for (i, (_, parent, _)) in self.nodes.iter().enumerate() {
+            match parent {
+                Some(p) => e.insert(id(i), id(*p), None).unwrap(),
+                None => e.set_document_element(Some(id(i))).unwrap(),
+            }
+        }
+        e
+    }
+
+    pub fn ids(&self) -> Vec<NodeId> {
+        (0..self.nodes.len()).map(id).collect()
+    }
+}
+
+impl Host for Tree {
+    fn document_element(&self) -> Option<NodeId> {
+        Some(id(0))
+    }
+    fn elements(&self) -> Vec<NodeId> {
+        self.ids()
+    }
+    fn element(&self, node: NodeId) -> Option<ElementFacts<'_>> {
+        let (local, _, attrs) = self.nodes.get((node.as_u64() & 0xffff_ffff) as usize)?;
+        let get = |n: &str| attrs.iter().find(|(k, _)| *k == n).map(|(_, v)| v.as_str());
+        Some(ElementFacts {
+            namespace: HTML_NAMESPACE,
+            local,
+            id: get("id"),
+            class: get("class"),
+            attributes: attrs.iter().map(|(k, _)| ("", *k)).collect(),
+            state: State::empty(),
+            text_children: 0,
+        })
+    }
+    fn children(&self, node: NodeId) -> Vec<NodeId> {
+        let me = (node.as_u64() & 0xffff_ffff) as usize;
+        (0..self.nodes.len()).filter(|i| self.nodes.get(*i).is_some_and(|n| n.1 == Some(me))).map(id).collect()
+    }
+    fn attr(&self, node: NodeId, _namespace: Option<&str>, local: &str) -> Option<&str> {
+        let (_, _, attrs) = self.nodes.get((node.as_u64() & 0xffff_ffff) as usize)?;
+        attrs.iter().find(|(k, _)| *k == local).map(|(_, v)| v.as_str())
+    }
+}
+
+fn numeric(id: LonghandId) -> bool {
+    !matches!(id, LonghandId::FontFamily | LonghandId::TextOverflow)
+}
+
+fn assert_finite_styles(engine: &mut Engine, tree: &Tree) {
+    for node in tree.ids() {
+        for long in LonghandId::ALL {
+            let Some(v) = engine.computed_value(tree, node, long.name()) else { continue };
+            if numeric(long) {
+                assert!(!v.contains("NaN") && !v.contains("inf"), "{}: {v:?}", long.name());
+            }
+        }
+    }
+}
+
+pub fn stylesheet(data: &[u8]) {
+    let css = String::from_utf8_lossy(data);
+    let tree = Tree::new("");
+    let mut engine = tree.engine();
+    if let Some(sheet) = engine.add_sheet(&css, Origin::Author, "", None) {
+        let _ = engine.sheet_stats(sheet);
+        let _ = engine.sheet_imports(sheet);
+    }
+    engine.restyle(&tree);
+    assert_finite_styles(&mut engine, &tree);
+}
+
+pub fn declaration(data: &[u8]) {
+    let text = String::from_utf8_lossy(data);
+    let Some((name, value)) = text.split_once(':') else { return };
+    let name = name.trim();
+    let mut block = DeclarationBlock::default();
+    if block.set_property(name, value, "") {
+        let read = block.property_value(name);
+        if !read.is_empty() {
+            let mut again = DeclarationBlock::default();
+            assert!(again.set_property(name, &read, "") || read.is_empty(), "{name}: {read:?} does not parse back");
+            assert_eq!(again.property_value(name), read, "{name}: {value:?} -> {read:?} does not round-trip");
+        }
+        let css = block.css_text();
+        let reparsed = DeclarationBlock::parse(&css);
+        assert_eq!(reparsed.css_text(), css, "cssText {css:?} does not round-trip");
+        let tree = Tree::new(&css);
+        let mut engine = tree.engine();
+        for node in tree.ids() {
+            let _ = engine.set_inline_style(node, Some(&css));
+        }
+        engine.restyle(&tree);
+        assert_finite_styles(&mut engine, &tree);
+    }
+}
+
+pub fn selector(data: &[u8]) {
+    let text = String::from_utf8_lossy(data);
+    if text.contains(":scope") || text.contains('&') {
+        return;
+    }
+    let tree = Tree::new("");
+    let mut engine = tree.engine();
+    let Ok(serialized) = engine.selector_text(&text) else { return };
+    assert_eq!(engine.selector_text(&serialized).as_deref(), Ok(serialized.as_str()), "{text:?} -> {serialized:?} does not round-trip");
+    let Ok(all) = engine.query_all(&tree, &[tree.ids()[0]], None, &text) else { return };
+    for node in tree.ids() {
+        let matched = engine.matches(&tree, node, &text).unwrap_or(false);
+        assert_eq!(matched, all.contains(&node), "{text:?}: matches() and querySelectorAll disagree");
+    }
+}
