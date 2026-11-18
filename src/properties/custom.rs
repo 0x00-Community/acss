@@ -143,10 +143,8 @@ fn scan_dashed_arguments(input: &mut Parser, depth: u8, out: &mut Scan) -> PResu
                         }
                         if any { Ok(()) } else { invalid() }
                     })?,
-                    Token::Ident(ref name) if first && name.starts_with("--") => {
-                        if i.try_parse(|i| i.expect_colon()).is_ok() && i.is_exhausted() {
-                            return invalid();
-                        }
+                    Token::Ident(ref name) if first && name.starts_with("--") && i.try_parse(|i| i.expect_colon()).is_ok() && i.is_exhausted() => {
+                        return invalid();
                     }
                     _ => {}
                 }
