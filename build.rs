@@ -95,6 +95,7 @@ const FORMS: &[(&str, &str)] = &[
     ("flex", "Flex"),
     ("flex-flow", "FlexFlow"),
     ("place", "Place"),
+    ("white-space", "WhiteSpace"),
 ];
 const NOT_IN_ALL: &[&str] = &["direction", "unicode-bidi"];
 

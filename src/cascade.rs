@@ -383,8 +383,40 @@ fn fixup_justify_items(groups: &mut Groups, inputs: &Inputs) {
     Arc::make_mut(&mut groups.flex).justify_items = value;
 }
 
+fn fixup_text_align(groups: &mut Groups, inputs: &Inputs) {
+    use crate::properties::keywords::{Direction, TextAlign};
+    if *groups.text_align() != TextAlign::MatchParent {
+        return;
+    }
+    let (parent_align, parent_direction) = match inputs.parent {
+        Some(p) => (*p.groups.text_align(), *p.groups.direction()),
+        None => (TextAlign::Start, Direction::Ltr),
+    };
+    let rtl = parent_direction == Direction::Rtl;
+    let value = match parent_align {
+        TextAlign::Start => {
+            if rtl {
+                TextAlign::Right
+            } else {
+                TextAlign::Left
+            }
+        }
+        TextAlign::End => {
+            if rtl {
+                TextAlign::Left
+            } else {
+                TextAlign::Right
+            }
+        }
+        TextAlign::MatchParent => TextAlign::Left,
+        other => other,
+    };
+    Arc::make_mut(&mut groups.inherited_text).text_align = value;
+}
+
 fn fixup(groups: &mut Groups, inputs: &Inputs) {
     fixup_overflow(groups);
+    fixup_text_align(groups, inputs);
     fixup_justify_items(groups, inputs);
     fixup_borders(groups);
     let display = *groups.display();

@@ -7,6 +7,7 @@ pub mod flex;
 pub mod font;
 pub mod length;
 pub mod number;
+pub mod text;
 
 use std::cell::Cell;
 
@@ -20,6 +21,7 @@ pub use flex::{AspectRatio, FlexBasis, Gap, Integer, NonNegativeNumber};
 pub use font::{FontFamily, FontSize, FontStyle, FontWeight, FontWidth, LineHeight};
 pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};
 pub use number::{Opacity, ZIndex};
+pub use text::{LetterSpacing, TextIndent, TextOverflow, TextTransform, WordSpacing};
 
 pub type PResult<T> = Result<T, ParseError<()>>;
 

@@ -153,6 +153,7 @@ pub enum Form {
     Flex,
     FlexFlow,
     Place,
+    WhiteSpace,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]

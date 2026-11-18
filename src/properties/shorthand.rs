@@ -236,8 +236,62 @@ fn parse_place(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Decl
     Ok(vec![first, second])
 }
 
+const WHITE_SPACE: &[(&str, &str, &str)] = &[
+    ("normal", "collapse", "wrap"),
+    ("pre", "preserve", "nowrap"),
+    ("nowrap", "collapse", "nowrap"),
+    ("pre-wrap", "preserve", "wrap"),
+    ("break-spaces", "break-spaces", "wrap"),
+    ("pre-line", "preserve-breaks", "wrap"),
+];
+
+fn parse_white_space(input: &mut Parser) -> PResult<Vec<Declaration>> {
+    use LonghandId as L;
+    if let Ok((collapse, wrap)) = input.try_parse(|i| {
+        let word = i.expect_ident()?.to_ascii_lowercase();
+        i.expect_exhausted()?;
+        match WHITE_SPACE.iter().find(|(k, _, _)| *k == word) {
+            Some((_, c, w)) => Ok((*c, *w)),
+            None => invalid(),
+        }
+    }) {
+        return Ok(vec![value(L::WhiteSpaceCollapse, collapse)?, value(L::TextWrapMode, wrap)?]);
+    }
+    let (mut collapse, mut wrap) = (None, None);
+    for _ in 0..2 {
+        if collapse.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(L::WhiteSpaceCollapse, i))
+        {
+            collapse = Some(d);
+            continue;
+        }
+        if wrap.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(L::TextWrapMode, i))
+        {
+            wrap = Some(d);
+            continue;
+        }
+        break;
+    }
+    input.expect_exhausted()?;
+    if collapse.is_none() && wrap.is_none() {
+        return invalid();
+    }
+    Ok(vec![
+        match collapse {
+            Some(d) => d,
+            None => value(L::WhiteSpaceCollapse, "collapse")?,
+        },
+        match wrap {
+            Some(d) => d,
+            None => value(L::TextWrapMode, "wrap")?,
+        },
+    ])
+}
+
 pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
     match id.form() {
+        Form::WhiteSpace => return parse_white_space(input),
         Form::Flex => return parse_flex(input),
         Form::FlexFlow => return parse_flex_flow(input),
         Form::Place => return parse_place(input, id.longhands()),
@@ -263,7 +317,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
     let max = match id.form() {
         Form::FourSides => 4,
         Form::Pair => 2,
-        Form::All | Form::Font | Form::Line | Form::LineRepeat | Form::Flex | Form::FlexFlow | Form::Place => return invalid(),
+        Form::All | Form::Font | Form::Line | Form::LineRepeat | Form::Flex | Form::FlexFlow | Form::Place | Form::WhiteSpace => return invalid(),
     };
     let mut values = Vec::with_capacity(max);
     while values.len() < max {
@@ -338,6 +392,13 @@ pub fn join(form: Form, texts: &[String]) -> String {
             let parts: Vec<&str> = [(direction.as_str(), "row"), (wrap.as_str(), "nowrap")].iter().filter(|(t, i)| t != i).map(|(t, _)| *t).collect();
             if parts.is_empty() { "row".to_owned() } else { parts.join(" ") }
         }
+        (Form::WhiteSpace, [collapse, wrap]) => match WHITE_SPACE.iter().find(|(_, c, w)| c == collapse && w == wrap) {
+            Some((k, _, _)) => (*k).to_owned(),
+            None => {
+                let parts: Vec<&str> = [(collapse.as_str(), "collapse"), (wrap.as_str(), "wrap")].iter().filter(|(t, i)| t != i).map(|(t, _)| *t).collect();
+                parts.join(" ")
+            }
+        },
         (Form::Place, [align, justify]) => {
             if align == justify {
                 align.clone()

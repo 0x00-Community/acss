@@ -1150,3 +1150,84 @@ group = "size"
 animation = "interpolate"
 affects = "layout"
 spec = "https://drafts.csswg.org/css-sizing-4/#propdef-aspect-ratio"
+
+[[longhand]]
+name = "text-align"
+keywords = ["start", "end", "left", "right", "center", "justify", "match-parent"]
+keyword_type = "TextAlign"
+initial = "start"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-text-align"
+
+[[longhand]]
+name = "text-align-last"
+keywords = ["auto", "start", "end", "left", "right", "center", "justify", "match-parent"]
+initial = "auto"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-text-align-last"
+
+[[longhand]]
+name = "text-indent"
+value = "TextIndent"
+initial = "0"
+inherited = true
+group = "inherited_text"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-text-indent"
+
+[[longhand]]
+name = "text-transform"
+value = "TextTransform"
+initial = "none"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-text-transform"
+
+[[longhand]]
+name = "letter-spacing"
+value = "LetterSpacing"
+initial = "normal"
+inherited = true
+group = "inherited_text"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-letter-spacing"
+
+[[longhand]]
+name = "word-spacing"
+value = "WordSpacing"
+initial = "normal"
+inherited = true
+group = "inherited_text"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-word-spacing"
+
+[[longhand]]
+name = "pointer-events"
+keywords = ["auto", "none"]
+initial = "auto"
+inherited = true
+group = "inherited_box"
+animation = "discrete"
+affects = "none"
+spec = "https://w3c.github.io/svgwg/svg2-draft/interact.html#PointerEventsProperty"
+
+[[longhand]]
+name = "text-overflow"
+value = "TextOverflow"
+initial = "clip"
+inherited = false
+group = "flow"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-overflow-4/#propdef-text-overflow"
