@@ -147,6 +147,7 @@ pub fn declaration(data: &[u8]) {
     let mut block = DeclarationBlock::default();
     if block.set_property(name, value, "") {
         let read = block.property_value(name);
+        assert!(read.len() <= 64 + 24 * value.len(), "{name}: {} bytes of value serialize to {} bytes", value.len(), read.len());
         if !read.is_empty() {
             let mut again = DeclarationBlock::default();
             assert!(again.set_property(name, &read, "") || read.is_empty(), "{name}: {read:?} does not parse back");

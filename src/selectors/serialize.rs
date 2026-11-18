@@ -139,7 +139,7 @@ fn compound(c: &Compound, out: &mut String) {
                         out.push_str(", ");
                     }
                     let mut probe = String::new();
-                    if serialize_identifier(r, &mut probe).is_ok() && probe.as_str() == &**r {
+                    if !r.is_empty() && serialize_identifier(r, &mut probe).is_ok() && probe.as_str() == &**r {
                         out.push_str(r);
                     } else {
                         let _ = serialize_string(r, out);
