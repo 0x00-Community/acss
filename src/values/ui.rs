@@ -604,3 +604,101 @@ impl ToComputed for OverflowClipMargin {
 }
 
 resolved_as_computed!(ComputedZoom, WillChange, ComputedContainIntrinsic, ComputedOverflowClipMargin);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ContainerType {
+    pub size: Option<bool>,
+    pub scroll_state: bool,
+    pub anchored: bool,
+}
+
+impl Parse for ContainerType {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let mut value = ContainerType::default();
+        if input.try_parse(|i| i.expect_ident_matching("normal")).is_ok() {
+            return Ok(value);
+        }
+        let mut any = false;
+        for _ in 0..3 {
+            let found = input.try_parse(|i| -> PResult<u8> {
+                match i.expect_ident()?.to_ascii_lowercase().as_str() {
+                    "size" if value.size.is_none() => Ok(0),
+                    "inline-size" if value.size.is_none() => Ok(1),
+                    "scroll-state" if !value.scroll_state => Ok(2),
+                    "anchored" if !value.anchored => Ok(3),
+                    _ => invalid(),
+                }
+            });
+            match found {
+                Ok(0) => value.size = Some(false),
+                Ok(1) => value.size = Some(true),
+                Ok(2) => value.scroll_state = true,
+                Ok(_) => value.anchored = true,
+                Err(_) => break,
+            }
+            any = true;
+        }
+        if any { Ok(value) } else { invalid() }
+    }
+}
+
+impl ToCss for ContainerType {
+    fn to_css(&self, dest: &mut String) {
+        let size = self.size.map(|inline| if inline { "inline-size" } else { "size" });
+        let parts: Vec<&str> = [size, self.scroll_state.then_some("scroll-state"), self.anchored.then_some("anchored")].into_iter().flatten().collect();
+        dest.push_str(&if parts.is_empty() { "normal".to_owned() } else { parts.join(" ") });
+    }
+}
+
+impl ToComputed for ContainerType {
+    type Computed = ContainerType;
+    fn to_computed(&self, _cx: &Context) -> ContainerType {
+        *self
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct ContainerName(pub Vec<Box<str>>);
+
+impl Parse for ContainerName {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+            return Ok(ContainerName(Vec::new()));
+        }
+        let mut names: Vec<Box<str>> = Vec::new();
+        while let Ok(name) = input.try_parse(|i| {
+            let ident = i.expect_ident()?.clone();
+            let reserved = ["none", "and", "or", "not", "default"].iter().any(|r| ident.eq_ignore_ascii_case(r));
+            if reserved || CssWide::from_ident(&ident).is_some() { invalid() } else { Ok(Box::<str>::from(ident.as_ref())) }
+        }) {
+            if names.len() == limits::WILL_CHANGE {
+                return invalid();
+            }
+            names.push(name);
+        }
+        if names.is_empty() { invalid() } else { Ok(ContainerName(names)) }
+    }
+}
+
+impl ToCss for ContainerName {
+    fn to_css(&self, dest: &mut String) {
+        if self.0.is_empty() {
+            dest.push_str("none");
+        }
+        for (i, name) in self.0.iter().enumerate() {
+            if i > 0 {
+                dest.push(' ');
+            }
+            let _ = cssparser::serialize_identifier(name, dest);
+        }
+    }
+}
+
+impl ToComputed for ContainerName {
+    type Computed = ContainerName;
+    fn to_computed(&self, _cx: &Context) -> ContainerName {
+        self.clone()
+    }
+}
+
+resolved_as_computed!(ContainerType, ContainerName);

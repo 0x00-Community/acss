@@ -597,6 +597,13 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         Form::Font => return parse_font(input, id.longhands()),
         Form::FontVariant => return parse_font_variant(input, id.longhands()),
         Form::BorderImage => return parse_border_image(input, id.longhands()),
+        Form::Container => {
+            let [name, kind] = id.longhands() else { return invalid() };
+            let names = parse_longhand_value(*name, input)?;
+            let kind = if input.try_parse(|i| i.expect_delim('/')).is_ok() { parse_longhand_value(*kind, input)? } else { value(*kind, kind.initial_css())? };
+            input.expect_exhausted()?;
+            return Ok(vec![names, kind]);
+        }
         Form::GridTemplate => return super::grid::parse_grid_template(input, id.longhands()),
         Form::Grid => return super::grid::parse_grid(input, id.longhands()),
         Form::Line => return parse_line(input, id.longhands()),
@@ -641,6 +648,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         | Form::ListStyle
         | Form::TextDecoration
         | Form::AnyOrder
+        | Form::Container
         | Form::BorderImage
         | Form::GridTemplate
         | Form::Grid
@@ -801,6 +809,13 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
         }
         (Form::GridTemplate, [rows, columns, areas]) => super::grid::join_grid_template(rows, columns, areas),
         (Form::Grid, texts) => super::grid::join_grid(texts),
+        (Form::Container, [name, kind]) => {
+            if kind == initial(1) {
+                name.clone()
+            } else {
+                format!("{name} / {kind}")
+            }
+        }
         (Form::FontVariant, texts) => {
             let rest_normal = texts.iter().skip(1).all(|t| t == "normal");
             match texts.first().map(String::as_str) {

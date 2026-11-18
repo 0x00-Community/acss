@@ -112,6 +112,7 @@ const FORMS: &[(&str, &str)] = &[
     ("text-decoration", "TextDecoration"),
     ("border-radius", "BorderRadius"),
     ("any-order", "AnyOrder"),
+    ("container", "Container"),
     ("grid-template", "GridTemplate"),
     ("grid", "Grid"),
     ("border-image", "BorderImage"),
