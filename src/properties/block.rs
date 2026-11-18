@@ -214,8 +214,8 @@ fn parse_body(input: &mut Parser, block: &mut DeclarationBlock, rules: bool, mod
     parser.nested_rules
 }
 
-pub fn parse_declarations(input: &mut Parser, block: &mut DeclarationBlock) {
-    parse_body(input, block, false, ParseMode::Author);
+pub fn parse_declarations(input: &mut Parser, block: &mut DeclarationBlock, mode: ParseMode) {
+    parse_body(input, block, false, mode);
 }
 
 pub fn parse_rule_body(input: &mut Parser, block: &mut DeclarationBlock, mode: ParseMode) -> usize {
@@ -224,9 +224,13 @@ pub fn parse_rule_body(input: &mut Parser, block: &mut DeclarationBlock, mode: P
 
 impl DeclarationBlock {
     pub fn parse(text: &str) -> DeclarationBlock {
+        DeclarationBlock::parse_in(text, ParseMode::Author)
+    }
+
+    pub fn parse_in(text: &str, mode: ParseMode) -> DeclarationBlock {
         let mut block = DeclarationBlock::default();
         let mut parser = Parser::new(text);
-        parse_declarations(&mut parser, &mut block);
+        parse_declarations(&mut parser, &mut block, mode);
         block
     }
 

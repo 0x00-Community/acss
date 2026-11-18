@@ -365,7 +365,7 @@ impl Engine {
 
     pub fn set_hints(&mut self, node: NodeId, declarations: Option<&str>) -> Result<(), Error> {
         self.dirty = true;
-        let block = declarations.map(|t| Arc::new(DeclarationBlock::parse(t)));
+        let block = declarations.map(|t| Arc::new(DeclarationBlock::parse_in(t, ParseMode::UserAgent)));
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         element.hints = block.filter(|b| !b.is_empty());
         Ok(())

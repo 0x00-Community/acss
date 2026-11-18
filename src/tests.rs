@@ -1127,6 +1127,8 @@ mod cascade {
         assert!(p.engine.set_sheet_text(author, "th { text-align: -moz-right }"));
         p.engine.remove_sheet(author);
         assert_eq!(p.value(ids[2], "text-align"), "-webkit-right");
+        p.engine.set_hints(ids[8], Some("text-align: -moz-center")).unwrap();
+        assert_eq!(p.value(ids[8], "text-align"), "-webkit-center");
     }
 
     #[test]
