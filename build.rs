@@ -82,8 +82,8 @@ fn field(name: &str) -> String {
 const ANIMATIONS: &[(&str, &str)] = &[("none", "None"), ("discrete", "Discrete"), ("interpolate", "Interpolate"), ("special", "Special")];
 const AFFECTS: &[(&str, &str)] =
     &[("rebuild", "Rebuild"), ("layout", "Layout"), ("overflow", "Overflow"), ("stacking", "Stacking"), ("repaint", "Repaint"), ("none", "Nothing")];
-const LOGICAL_SIDES: &[&str] = &["block-start", "block-end", "inline-start", "inline-end"];
-const PHYSICAL_SIDES: &[&str] = &["top", "right", "bottom", "left"];
+const LOGICAL_SIDES: &[&str] = &["block-start", "block-end", "inline-start", "inline-end", "inline", "block"];
+const PHYSICAL_SIDES: &[&str] = &["top", "right", "bottom", "left", "horizontal", "vertical"];
 const FORMS: &[(&str, &str)] = &[("four-sides", "FourSides"), ("pair", "Pair")];
 
 fn lookup<'a>(table: &'a [(&str, &str)], key: &str, what: &str, prop: &str) -> Result<&'a str, Box<dyn Error>> {
@@ -157,8 +157,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     for p in &props {
         if let Some(side) = &p.l.logical {
             let physical: Vec<&Prop> = props.iter().filter(|q| q.l.physical.as_ref().is_some_and(|s| s.group == side.group)).collect();
-            if physical.len() != 4 {
-                return Err(format!("{}: logical group {} needs four physical properties", p.l.name, side.group).into());
+            let wanted = if matches!(side.side.as_str(), "inline" | "block") { 2 } else { 4 };
+            if physical.len() != wanted {
+                return Err(format!("{}: logical group {} needs {wanted} physical properties", p.l.name, side.group).into());
             }
             if physical.iter().any(|q| q.specified != p.specified) {
                 return Err(format!("{}: logical group {} mixes value types", p.l.name, side.group).into());
@@ -240,8 +241,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     writeln!(s, "    pub const ALL: LonghandSet = {};", set_of(&|_| true))?;
     writeln!(s, "}}\n")?;
 
-    let mut logical_groups: Vec<String> = props.iter().filter_map(|p| p.l.physical.as_ref().map(|s| camel(&s.group))).collect();
-    logical_groups.dedup();
+    let mut logical_groups: Vec<String> = Vec::new();
+    for g in props.iter().filter_map(|p| p.l.physical.as_ref().map(|s| camel(&s.group))) {
+        if !logical_groups.contains(&g) {
+            logical_groups.push(g);
+        }
+    }
     writeln!(s, "#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]\npub enum LogicalGroup {{ {} }}\n", logical_groups.join(", "))?;
 
     let mut short_variants = Vec::new();

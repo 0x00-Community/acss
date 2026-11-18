@@ -60,9 +60,10 @@
 简写属性另一张表 (`shorthands.toml`): 名字、别名、展开成哪些长写 (`longhands`)、展开和序列化用哪种写法 (`form`: `four-sides` 是 margin 那种 1 到 4 个值,
 `pair` 是 margin-block 那种 1 到 2 个值). 同一个简写的长写值类型一样, 展开时用生成的 `Declaration::retarget` 换变体.
 
-**现在表里有的** (2026-11-18, 阶段 3 的第一批, 按层叠机制挑, 每种一个): 先算的 `writing-mode`、`direction`、`font-size`、`line-height`、`color`;
-关键字的 `position`、`float`; 修正要看的 `display`; 长度百分比或 auto 的 `width`、四个 `margin-*` 和四个逻辑的 `margin-*`; 钳范围的数 `opacity`;
-整数或 auto 的 `z-index`; 不继承的颜色 `background-color`. 简写 `margin`、`margin-block`、`margin-inline`. 自定义属性不在表里, 按名字的 `--` 认.
+**现在表里有的** (2026-11-18): 第一批按层叠机制挑, 每种一个: 先算的 `writing-mode`、`direction`、`font-size`、`line-height`、`color`; 关键字的 `position`、`float`;
+修正要看的 `display`; 钳范围的数 `opacity`; 整数或 auto 的 `z-index`; 不继承的颜色 `background-color`. 第二批是盒模型: `margin-*`、`padding-*`、`top` / `right` / `bottom` / `left`
+和它们的逻辑写法 (`*-block-start` …), `width` / `height` / `min-*` / `max-*` 和逻辑的 `inline-size` / `block-size` (逻辑尺寸按「轴」换: 表里写 `side = "inline"` / `"block"`,
+物理的是 `"horizontal"` / `"vertical"`). 简写 `margin`、`padding`、`inset` 和它们的 `-block` / `-inline`. 自定义属性不在表里, 按名字的 `--` 认.
 
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
@@ -71,7 +72,7 @@
 **和 webref 对.** webref 的 `css.json` 放进测试数据, 一个测试拿我们的表和它比: 我们有的每个属性, 是否继承、简写展开成哪些、逻辑属性组要一致
 (不一致的逐条列在一个例外文件里, 每条写原因); 同时数出「webref 有、我们没有」的个数, 这个数上记分板. webref 是我们改不了的, 所以它是属性表的裁判.
 测试是 `tests/webref.rs`, 例外文件是 `properties/webref-exceptions.toml` (例外里列了的、其实已经一致的, 测试也报错, 免得例外只增不减).
-2026-11-18: webref 的 758 个属性 (不算 64 个别名) 里表中有 23 个, 例外 1 条 (`width` 的逻辑组: 还没有 `inline-size` / `block-size`).
+2026-11-18: webref 的 758 个属性 (不算 64 个别名) 里表中有 56 个, 没有例外 (第一批时 `width` 的逻辑组有一条例外, 加了 `inline-size` 之后测试提示它不再需要, 删了).
 
 **生成什么.** 属性编号的枚举和按名字查 (含别名); 声明的枚举 (每个长写一个变体, 加「CSS 全局关键字」「带 `var()` 的未解析值」「自定义属性」);
 每个属性的元数据的常量数组; 长写属性的位集和几个固定的集合 (继承的、先算的、逻辑的、能直接盖动画值的); 计算值各组的结构体和读写; 层叠时

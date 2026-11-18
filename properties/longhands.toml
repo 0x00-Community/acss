@@ -126,6 +126,7 @@ group = "size"
 animation = "interpolate"
 affects = "layout"
 resolved = "layout"
+physical = { group = "size", side = "horizontal" }
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-width"
 
 [[longhand]]
@@ -219,3 +220,313 @@ affects = "layout"
 resolved = "layout"
 logical = { group = "margin", side = "inline-end" }
 spec = "https://drafts.csswg.org/css-logical-1/#propdef-margin-inline-end"
+
+[[longhand]]
+name = "padding-top"
+value = "Padding"
+initial = "0"
+inherited = false
+group = "padding"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "padding", side = "top" }
+spec = "https://drafts.csswg.org/css-box-4/#propdef-padding-top"
+
+[[longhand]]
+name = "padding-right"
+value = "Padding"
+initial = "0"
+inherited = false
+group = "padding"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "padding", side = "right" }
+spec = "https://drafts.csswg.org/css-box-4/#propdef-padding-right"
+
+[[longhand]]
+name = "padding-bottom"
+value = "Padding"
+initial = "0"
+inherited = false
+group = "padding"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "padding", side = "bottom" }
+spec = "https://drafts.csswg.org/css-box-4/#propdef-padding-bottom"
+
+[[longhand]]
+name = "padding-left"
+value = "Padding"
+initial = "0"
+inherited = false
+group = "padding"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "padding", side = "left" }
+spec = "https://drafts.csswg.org/css-box-4/#propdef-padding-left"
+
+[[longhand]]
+name = "padding-block-start"
+value = "Padding"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "padding", side = "block-start" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-padding-block-start"
+
+[[longhand]]
+name = "padding-block-end"
+value = "Padding"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "padding", side = "block-end" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-padding-block-end"
+
+[[longhand]]
+name = "padding-inline-start"
+value = "Padding"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "padding", side = "inline-start" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-padding-inline-start"
+
+[[longhand]]
+name = "padding-inline-end"
+value = "Padding"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "padding", side = "inline-end" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-padding-inline-end"
+
+[[longhand]]
+name = "height"
+value = "Size"
+initial = "auto"
+inherited = false
+group = "size"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "size", side = "vertical" }
+spec = "https://drafts.csswg.org/css-sizing-3/#propdef-height"
+
+[[longhand]]
+name = "inline-size"
+value = "Size"
+initial = "auto"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "size", side = "inline" }
+spec = "https://drafts.csswg.org/css-sizing-3/#propdef-inline-size"
+
+[[longhand]]
+name = "block-size"
+value = "Size"
+initial = "auto"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "size", side = "block" }
+spec = "https://drafts.csswg.org/css-sizing-3/#propdef-block-size"
+
+[[longhand]]
+name = "min-width"
+value = "Size"
+initial = "auto"
+inherited = false
+group = "size"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "min-size", side = "horizontal" }
+spec = "https://drafts.csswg.org/css-sizing-3/#propdef-min-width"
+
+[[longhand]]
+name = "min-height"
+value = "Size"
+initial = "auto"
+inherited = false
+group = "size"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "min-size", side = "vertical" }
+spec = "https://drafts.csswg.org/css-sizing-3/#propdef-min-height"
+
+[[longhand]]
+name = "min-inline-size"
+value = "Size"
+initial = "auto"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "min-size", side = "inline" }
+spec = "https://drafts.csswg.org/css-sizing-3/#propdef-min-inline-size"
+
+[[longhand]]
+name = "min-block-size"
+value = "Size"
+initial = "auto"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "min-size", side = "block" }
+spec = "https://drafts.csswg.org/css-sizing-3/#propdef-min-block-size"
+
+[[longhand]]
+name = "max-width"
+value = "MaxSize"
+initial = "none"
+inherited = false
+group = "size"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "max-size", side = "horizontal" }
+spec = "https://drafts.csswg.org/css-sizing-3/#propdef-max-width"
+
+[[longhand]]
+name = "max-height"
+value = "MaxSize"
+initial = "none"
+inherited = false
+group = "size"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "max-size", side = "vertical" }
+spec = "https://drafts.csswg.org/css-sizing-3/#propdef-max-height"
+
+[[longhand]]
+name = "max-inline-size"
+value = "MaxSize"
+initial = "none"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "max-size", side = "inline" }
+spec = "https://drafts.csswg.org/css-sizing-3/#propdef-max-inline-size"
+
+[[longhand]]
+name = "max-block-size"
+value = "MaxSize"
+initial = "none"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "max-size", side = "block" }
+spec = "https://drafts.csswg.org/css-sizing-3/#propdef-max-block-size"
+
+[[longhand]]
+name = "top"
+value = "Inset"
+initial = "auto"
+inherited = false
+group = "inset"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "inset", side = "top" }
+spec = "https://drafts.csswg.org/css-position-3/#propdef-top"
+
+[[longhand]]
+name = "right"
+value = "Inset"
+initial = "auto"
+inherited = false
+group = "inset"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "inset", side = "right" }
+spec = "https://drafts.csswg.org/css-position-3/#propdef-right"
+
+[[longhand]]
+name = "bottom"
+value = "Inset"
+initial = "auto"
+inherited = false
+group = "inset"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "inset", side = "bottom" }
+spec = "https://drafts.csswg.org/css-position-3/#propdef-bottom"
+
+[[longhand]]
+name = "left"
+value = "Inset"
+initial = "auto"
+inherited = false
+group = "inset"
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+physical = { group = "inset", side = "left" }
+spec = "https://drafts.csswg.org/css-position-3/#propdef-left"
+
+[[longhand]]
+name = "inset-block-start"
+value = "Inset"
+initial = "auto"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "inset", side = "block-start" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-inset-block-start"
+
+[[longhand]]
+name = "inset-block-end"
+value = "Inset"
+initial = "auto"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "inset", side = "block-end" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-inset-block-end"
+
+[[longhand]]
+name = "inset-inline-start"
+value = "Inset"
+initial = "auto"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "inset", side = "inline-start" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-inset-inline-start"
+
+[[longhand]]
+name = "inset-inline-end"
+value = "Inset"
+initial = "auto"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+resolved = "layout"
+logical = { group = "inset", side = "inline-end" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-inset-inline-end"

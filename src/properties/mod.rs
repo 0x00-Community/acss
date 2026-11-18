@@ -128,6 +128,8 @@ pub enum LogicalSide {
     BlockEnd,
     InlineStart,
     InlineEnd,
+    Inline,
+    Block,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -136,6 +138,8 @@ pub enum PhysicalSide {
     Right,
     Bottom,
     Left,
+    Horizontal,
+    Vertical,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -216,6 +220,20 @@ impl WritingAxes {
                 (true, false) => Bottom,
                 (true, true) => Top,
             },
+            LogicalSide::Inline => {
+                if self.vertical {
+                    Vertical
+                } else {
+                    Horizontal
+                }
+            }
+            LogicalSide::Block => {
+                if self.vertical {
+                    Horizontal
+                } else {
+                    Vertical
+                }
+            }
         }
     }
 

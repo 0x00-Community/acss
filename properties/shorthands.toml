@@ -18,3 +18,39 @@ name = "margin-inline"
 longhands = ["margin-inline-start", "margin-inline-end"]
 form = "pair"
 spec = "https://drafts.csswg.org/css-logical-1/#propdef-margin-inline"
+
+[[shorthand]]
+name = "padding"
+longhands = ["padding-top", "padding-right", "padding-bottom", "padding-left"]
+form = "four-sides"
+spec = "https://drafts.csswg.org/css-box-4/#propdef-padding"
+
+[[shorthand]]
+name = "padding-block"
+longhands = ["padding-block-start", "padding-block-end"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-padding-block"
+
+[[shorthand]]
+name = "padding-inline"
+longhands = ["padding-inline-start", "padding-inline-end"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-padding-inline"
+
+[[shorthand]]
+name = "inset"
+longhands = ["top", "right", "bottom", "left"]
+form = "four-sides"
+spec = "https://drafts.csswg.org/css-position-3/#propdef-inset"
+
+[[shorthand]]
+name = "inset-block"
+longhands = ["inset-block-start", "inset-block-end"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-inset-block"
+
+[[shorthand]]
+name = "inset-inline"
+longhands = ["inset-inline-start", "inset-inline-end"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-inset-inline"

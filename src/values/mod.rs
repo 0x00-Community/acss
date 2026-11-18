@@ -12,7 +12,7 @@ use cssparser::{ParseError, Parser};
 pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};
 pub use display::Display;
 pub use font::{FontSize, LineHeight};
-pub use length::{LengthPercentage, Margin, Size};
+pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};
 pub use number::{Opacity, ZIndex};
 
 pub type PResult<T> = Result<T, ParseError<()>>;

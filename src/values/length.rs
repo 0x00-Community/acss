@@ -132,6 +132,7 @@ resolved_as_computed!(ComputedMargin);
 #[derive(Clone, PartialEq, Debug)]
 pub enum SizeOf<L> {
     Auto,
+    None,
     Lp(L),
     MinContent,
     MaxContent,
@@ -140,29 +141,27 @@ pub enum SizeOf<L> {
     Stretch,
 }
 
-pub type Size = SizeOf<LengthPercentage>;
 pub type ComputedSize = SizeOf<ComputedLp>;
 
-impl Parse for Size {
-    fn parse(input: &mut Parser) -> PResult<Self> {
-        if let Ok(lp) = input.try_parse(|i| LengthPercentage::parse_with(i, Range::NonNegative, true)) {
-            return Ok(SizeOf::Lp(lp));
+fn parse_size(input: &mut Parser, empty: &str) -> PResult<SizeOf<LengthPercentage>> {
+    if let Ok(lp) = input.try_parse(|i| LengthPercentage::parse_with(i, Range::NonNegative, true)) {
+        return Ok(SizeOf::Lp(lp));
+    }
+    let token = input.next()?.clone();
+    match token {
+        Token::Ident(ref ident) => Ok(match ident.to_ascii_lowercase().as_str() {
+            word if word == empty && empty == "auto" => SizeOf::Auto,
+            word if word == empty && empty == "none" => SizeOf::None,
+            "min-content" => SizeOf::MinContent,
+            "max-content" => SizeOf::MaxContent,
+            "fit-content" => SizeOf::FitContent,
+            "stretch" => SizeOf::Stretch,
+            _ => return invalid(),
+        }),
+        Token::Function(ref name) if name.eq_ignore_ascii_case("fit-content") => {
+            input.parse_nested_block(|i| Ok(SizeOf::FitContentFn(LengthPercentage::parse_with(i, Range::NonNegative, true)?)))
         }
-        let token = input.next()?.clone();
-        match token {
-            Token::Ident(ref ident) => Ok(match ident.to_ascii_lowercase().as_str() {
-                "auto" => SizeOf::Auto,
-                "min-content" => SizeOf::MinContent,
-                "max-content" => SizeOf::MaxContent,
-                "fit-content" => SizeOf::FitContent,
-                "stretch" => SizeOf::Stretch,
-                _ => return invalid(),
-            }),
-            Token::Function(ref name) if name.eq_ignore_ascii_case("fit-content") => {
-                input.parse_nested_block(|i| Ok(SizeOf::FitContentFn(LengthPercentage::parse_with(i, Range::NonNegative, true)?)))
-            }
-            _ => invalid(),
-        }
+        _ => invalid(),
     }
 }
 
@@ -170,6 +169,7 @@ impl<L: ToCss> ToCss for SizeOf<L> {
     fn to_css(&self, dest: &mut String) {
         match self {
             SizeOf::Auto => dest.push_str("auto"),
+            SizeOf::None => dest.push_str("none"),
             SizeOf::Lp(lp) => lp.to_css(dest),
             SizeOf::MinContent => dest.push_str("min-content"),
             SizeOf::MaxContent => dest.push_str("max-content"),
@@ -184,19 +184,70 @@ impl<L: ToCss> ToCss for SizeOf<L> {
     }
 }
 
-impl ToComputed for Size {
-    type Computed = ComputedSize;
-    fn to_computed(&self, cx: &Context) -> ComputedSize {
-        match self {
-            SizeOf::Auto => SizeOf::Auto,
-            SizeOf::Lp(lp) => SizeOf::Lp(lp.compute(cx, Range::NonNegative)),
-            SizeOf::MinContent => SizeOf::MinContent,
-            SizeOf::MaxContent => SizeOf::MaxContent,
-            SizeOf::FitContent => SizeOf::FitContent,
-            SizeOf::FitContentFn(lp) => SizeOf::FitContentFn(lp.compute(cx, Range::NonNegative)),
-            SizeOf::Stretch => SizeOf::Stretch,
-        }
+fn compute_size(size: &SizeOf<LengthPercentage>, cx: &Context) -> ComputedSize {
+    match size {
+        SizeOf::Auto => SizeOf::Auto,
+        SizeOf::None => SizeOf::None,
+        SizeOf::Lp(lp) => SizeOf::Lp(lp.compute(cx, Range::NonNegative)),
+        SizeOf::MinContent => SizeOf::MinContent,
+        SizeOf::MaxContent => SizeOf::MaxContent,
+        SizeOf::FitContent => SizeOf::FitContent,
+        SizeOf::FitContentFn(lp) => SizeOf::FitContentFn(lp.compute(cx, Range::NonNegative)),
+        SizeOf::Stretch => SizeOf::Stretch,
     }
 }
 
 resolved_as_computed!(ComputedSize);
+
+macro_rules! size_type {
+    ($name:ident, $empty:literal) => {
+        #[derive(Clone, PartialEq, Debug)]
+        pub struct $name(pub SizeOf<LengthPercentage>);
+
+        impl Parse for $name {
+            fn parse(input: &mut Parser) -> PResult<Self> {
+                Ok($name(parse_size(input, $empty)?))
+            }
+        }
+
+        impl ToCss for $name {
+            fn to_css(&self, dest: &mut String) {
+                self.0.to_css(dest);
+            }
+        }
+
+        impl ToComputed for $name {
+            type Computed = ComputedSize;
+            fn to_computed(&self, cx: &Context) -> ComputedSize {
+                compute_size(&self.0, cx)
+            }
+        }
+    };
+}
+
+size_type!(Size, "auto");
+size_type!(MaxSize, "none");
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Padding(pub LengthPercentage);
+
+impl Parse for Padding {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        Ok(Padding(LengthPercentage::parse_with(input, Range::NonNegative, true)?))
+    }
+}
+
+impl ToCss for Padding {
+    fn to_css(&self, dest: &mut String) {
+        self.0.to_css(dest);
+    }
+}
+
+impl ToComputed for Padding {
+    type Computed = ComputedLp;
+    fn to_computed(&self, cx: &Context) -> ComputedLp {
+        self.0.compute(cx, Range::NonNegative)
+    }
+}
+
+pub type Inset = Margin;
