@@ -19,7 +19,7 @@
 ## 现在
 
 阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). acss 0.0.2 2026-11-19 发到 cargo 源 ac (用户同意), blitz 依赖 0.0.2, libacde 的子模块指到 blitz `c9f00ba9a` (`b22dc49`);
-之后的 acss 和 blitz 提交也都推了 (blitz `main` 到 `5ac62da15`, libacde `3b807fd` 的子模块指到它; acss 0.0.2 之后的修正要等下一次发版 blitz 才用得上). 做到了:
+之后的 acss 和 blitz 提交也都推了 (blitz `main` 到 `50080ef14`, libacde `dee1686` 的子模块指到它; acss 0.0.2 之后的修正要等下一次发版 blitz 才用得上). 做到了:
 
 - 选择器 (`src/selectors/`, 含 `@namespace` 和带前缀的选择器), 两个从 WPT 抽出来的裁判.
 - 属性表 380 个长写、86 个简写 (见 [data-model.md](data-model.md)「现在表里有的」), webref 的 758 个属性里有 467 个, 例外 10 条 (2026-11-19 用户同意加的三处: `border` 重置 `border-image-*`、
@@ -89,7 +89,7 @@
 | 字号差零点零几 px (`h3` 18.72 对 18.7188), 跟着字号走的 `em` 长度也差 | `stylo-font-quantize` | stylo 把字号压到 10 位有效二进制位 (`values/specified/font.rs` 的 `quantize_font_size`, 照 Firefox); Chrome 给 18.72px. 只在这个元素自己的字号恰好差这么多时归这一类, px 值相对差不超过 1/512 |
 | `text-align` 的 `-webkit-center` 对 `-moz-center` (`<center>`、`align=center`) | `stylo-moz-spelling` | Chrome 的写法是 `-webkit-*`; blitz 测试 `shadow_mode_on_legacy_centering` |
 | 作者写的 `text-align: -webkit-center`, acss 是 `start` | `stylo-moz-from-author` | stylo 序列化表时把它写成 `-moz-center`, acss 照 Chrome 不收作者的 `-moz-*`. 只在影子模式出现 (换掉 stylo 后 acss 读原文); 同一个测试 |
-| `:lang()` 不匹配 (blitz `d1e55ec21` 起不再是差异) | 没有 | blitz 给 stylo 的 `:lang()` 恒为假, `css3-selectors-lang-001.html` / `-015.html` 失败, 页面集 B 的 Stripe (`<html lang="en-US">`) 标题字号 stylo 44px、acss 和 Chrome 48px. `d1e55ec21` 在 blitz 里照 HTML 的「元素的语言」和 RFC 4647 扩展过滤实现了, 测试 `lang_matches_in_both_engines` |
+| `:lang()` 不匹配 (blitz `d1e55ec21` 起不再是差异) | 没有 | blitz 给 stylo 的 `:lang()` 恒为假, `css3-selectors-lang-001.html` / `-015.html` 失败, 页面集 B 的 Stripe (`<html lang="en-US">`) 标题字号 stylo 44px、acss 和 Chrome 48px. `d1e55ec21` 在 blitz 里照 HTML 的「元素的语言」和 RFC 4647 扩展过滤实现了, 测试 `lang_matches_in_both_engines`; `50080ef14` 去掉了拿宿主的界面语言 (libacde 缺省 zh-Hans) 兜底, 和 acss 一样只看 `lang` / `xml:lang`. 两边都还没接 `<meta http-equiv="content-language">` 和 HTTP 头 |
 | `:has()` 改了 DOM 或焦点后的样式 | 没有, 按测试名查 | stylo 的增量失效漏了: blitz 上 `has-side-effect.html`「Matches after #blocks_match removed」、`is-where-pseudo-containing-hard-pseudo-and-never-matching.html` 的 subject3 / subject4、`has-focus-display-change.html` 失败, acss 的值就是这些子测试期望的值 (acss 现在整页重算, 没有失效这一步) |
 | `@media (scripting)` 里的规则 (`noscript` 的 `display`) | 没有 | servo 模式的 stylo 没有 `scripting` 这个媒体特性 (只在 `gecko/media_features.rs`), 规则整条不生效; acss 照规范当脚本开着 (acde 跑脚本), 和 Chrome 一样 `display: none` |
 | 对齐的 `flex-start` 算成 `flow-start` | `wpt-flow-start` | WPT `css-align/parsing/*-computed.html` 期望 `flow-start`, stylo 留着 `flex-start`. 换使用方时排版那层要认 `flow-start` |
