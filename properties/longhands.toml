@@ -530,3 +530,179 @@ affects = "layout"
 resolved = "layout"
 logical = { group = "inset", side = "inline-end" }
 spec = "https://drafts.csswg.org/css-logical-1/#propdef-inset-inline-end"
+
+[[longhand]]
+name = "visibility"
+keywords = ["visible", "hidden", "collapse"]
+initial = "visible"
+inherited = true
+group = "inherited_box"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-display-4/#propdef-visibility"
+
+[[longhand]]
+name = "box-sizing"
+keywords = ["content-box", "border-box"]
+initial = "content-box"
+inherited = false
+group = "flow"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-sizing-3/#propdef-box-sizing"
+
+[[longhand]]
+name = "clear"
+keywords = ["none", "left", "right", "both", "inline-start", "inline-end"]
+initial = "none"
+inherited = false
+group = "flow"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-page-floats-3/#propdef-clear"
+
+[[longhand]]
+name = "overflow-x"
+keywords = ["visible", "hidden", "clip", "scroll", "auto"]
+keyword_type = "Overflow"
+physical = { group = "overflow", side = "horizontal" }
+initial = "visible"
+inherited = false
+group = "flow"
+animation = "discrete"
+affects = "overflow"
+spec = "https://drafts.csswg.org/css-overflow-3/#propdef-overflow-x"
+
+[[longhand]]
+name = "overflow-y"
+keywords = ["visible", "hidden", "clip", "scroll", "auto"]
+keyword_type = "Overflow"
+physical = { group = "overflow", side = "vertical" }
+initial = "visible"
+inherited = false
+group = "flow"
+animation = "discrete"
+affects = "overflow"
+spec = "https://drafts.csswg.org/css-overflow-3/#propdef-overflow-y"
+
+[[longhand]]
+name = "table-layout"
+keywords = ["auto", "fixed"]
+initial = "auto"
+inherited = false
+group = "flow"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-tables-3/#propdef-table-layout"
+
+[[longhand]]
+name = "border-collapse"
+keywords = ["separate", "collapse"]
+initial = "separate"
+inherited = true
+group = "inherited_box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-tables-3/#propdef-border-collapse"
+
+[[longhand]]
+name = "list-style-position"
+keywords = ["outside", "inside"]
+initial = "outside"
+inherited = true
+group = "inherited_box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-lists-3/#propdef-list-style-position"
+
+[[longhand]]
+name = "object-fit"
+keywords = ["fill", "contain", "cover", "none", "scale-down"]
+initial = "fill"
+inherited = false
+group = "flow"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-images-4/#propdef-object-fit"
+
+[[longhand]]
+name = "isolation"
+keywords = ["auto", "isolate"]
+initial = "auto"
+inherited = false
+group = "flow"
+animation = "discrete"
+affects = "stacking"
+spec = "https://drafts.csswg.org/compositing-2/#propdef-isolation"
+
+[[longhand]]
+name = "flex-direction"
+keywords = ["row", "row-reverse", "column", "column-reverse"]
+initial = "row"
+inherited = false
+group = "flex"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-flexbox-2/#propdef-flex-direction"
+
+[[longhand]]
+name = "flex-wrap"
+keywords = ["nowrap", "wrap", "wrap-reverse"]
+initial = "nowrap"
+inherited = false
+group = "flex"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-flexbox-2/#propdef-flex-wrap"
+
+[[longhand]]
+name = "unicode-bidi"
+keywords = ["normal", "embed", "isolate", "bidi-override", "isolate-override", "plaintext"]
+initial = "normal"
+inherited = false
+group = "flow"
+animation = "none"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-writing-modes-4/#propdef-unicode-bidi"
+
+[[longhand]]
+name = "text-wrap-mode"
+keywords = ["wrap", "nowrap"]
+initial = "wrap"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-text-wrap-mode"
+
+[[longhand]]
+name = "white-space-collapse"
+keywords = ["collapse", "discard", "preserve", "preserve-breaks", "preserve-spaces", "break-spaces"]
+initial = "collapse"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-white-space-collapse"
+
+[[longhand]]
+name = "overflow-inline"
+keywords = ["visible", "hidden", "clip", "scroll", "auto"]
+keyword_type = "Overflow"
+initial = "visible"
+inherited = false
+animation = "discrete"
+affects = "overflow"
+logical = { group = "overflow", side = "inline" }
+spec = "https://drafts.csswg.org/css-overflow-4/#propdef-overflow-inline"
+
+[[longhand]]
+name = "overflow-block"
+keywords = ["visible", "hidden", "clip", "scroll", "auto"]
+keyword_type = "Overflow"
+initial = "visible"
+inherited = false
+animation = "discrete"
+affects = "overflow"
+logical = { group = "overflow", side = "block" }
+spec = "https://drafts.csswg.org/css-overflow-4/#propdef-overflow-block"

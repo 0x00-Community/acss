@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      1286,
-      1286
+      1371,
+      1371
     ],
     "test_shorthand_value": [
       96,
       96
     ],
     "test_valid_value": [
-      1353,
-      8288
+      1437,
+      8381
     ]
   },
   "by_property": {
@@ -26,9 +26,21 @@
       17,
       143
     ],
+    "border-collapse": [
+      4,
+      4
+    ],
     "bottom": [
       7,
       427
+    ],
+    "box-sizing": [
+      17,
+      17
+    ],
+    "clear": [
+      8,
+      8
     ],
     "color": [
       2379,
@@ -41,6 +53,14 @@
     "display": [
       163,
       169
+    ],
+    "flex-direction": [
+      6,
+      6
+    ],
+    "flex-wrap": [
+      21,
+      26
     ],
     "float": [
       8,
@@ -86,6 +106,10 @@
       12,
       432
     ],
+    "isolation": [
+      4,
+      4
+    ],
     "left": [
       24,
       452
@@ -93,6 +117,10 @@
     "line-height": [
       16,
       16
+    ],
+    "list-style-position": [
+      4,
+      4
     ],
     "margin": [
       32,
@@ -170,9 +198,33 @@
       22,
       148
     ],
+    "object-fit": [
+      10,
+      14
+    ],
     "opacity": [
       35,
       37
+    ],
+    "overflow": [
+      19,
+      19
+    ],
+    "overflow-block": [
+      3,
+      3
+    ],
+    "overflow-inline": [
+      3,
+      3
+    ],
+    "overflow-x": [
+      7,
+      7
+    ],
+    "overflow-y": [
+      6,
+      6
     ],
     "padding": [
       30,
@@ -226,9 +278,29 @@
       7,
       427
     ],
+    "table-layout": [
+      4,
+      4
+    ],
+    "text-wrap-mode": [
+      25,
+      25
+    ],
     "top": [
       97,
       524
+    ],
+    "unicode-bidi": [
+      8,
+      8
+    ],
+    "visibility": [
+      5,
+      5
+    ],
+    "white-space-collapse": [
+      15,
+      15
     ],
     "width": [
       113,
@@ -249,16 +321,17 @@
     "color-layers()": 153,
     "contrast-color()": 16,
     "display: grid-lanes (tentative)": 6,
+    "other": 9,
     "random-item()": 2,
     "relative color syntax": 1206,
     "sibling-index() / sibling-count()": 23
   },
-  "judged": 11669,
+  "judged": 11847,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16165,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 14961
+    "property not in our table": 14783
   },
-  "passed": 3599,
+  "passed": 3768,
   "recorded": 42723
 }

@@ -54,3 +54,9 @@ name = "inset-inline"
 longhands = ["inset-inline-start", "inset-inline-end"]
 form = "pair"
 spec = "https://drafts.csswg.org/css-logical-1/#propdef-inset-inline"
+
+[[shorthand]]
+name = "overflow"
+longhands = ["overflow-x", "overflow-y"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-overflow-3/#propdef-overflow"

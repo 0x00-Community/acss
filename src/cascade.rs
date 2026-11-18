@@ -312,7 +312,23 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     ComputedStyle { groups, custom, axes, uses }
 }
 
+fn fixup_overflow(groups: &mut Groups) {
+    use crate::properties::keywords::Overflow;
+    let (x, y) = (*groups.overflow_x(), *groups.overflow_y());
+    let scrolls = |o: Overflow| matches!(o, Overflow::Hidden | Overflow::Scroll | Overflow::Auto);
+    let promote = |o: Overflow| if o == Overflow::Visible { Overflow::Auto } else { o };
+    if scrolls(x) != scrolls(y) {
+        let (nx, ny) = if scrolls(x) { (x, promote(y)) } else { (promote(x), y) };
+        if (nx, ny) != (x, y) {
+            let flow = Arc::make_mut(&mut groups.flow);
+            flow.overflow_x = nx;
+            flow.overflow_y = ny;
+        }
+    }
+}
+
 fn fixup(groups: &mut Groups, inputs: &Inputs) {
+    fixup_overflow(groups);
     let display = *groups.display();
     let position = *groups.position();
     let float = *groups.r#float();

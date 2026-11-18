@@ -13,6 +13,7 @@ struct Longhand {
     aliases: Vec<String>,
     value: Option<String>,
     keywords: Option<Vec<String>>,
+    keyword_type: Option<String>,
     initial: String,
     inherited: bool,
     group: Option<String>,
@@ -105,6 +106,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let out = PathBuf::from(std::env::var("OUT_DIR")?);
 
     let mut keywords = String::new();
+    let mut emitted: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut props = Vec::new();
     let mut names: BTreeMap<String, String> = BTreeMap::new();
     for l in &longhands.longhand {
@@ -115,8 +117,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         let (specified, computed) = match (&l.value, &l.keywords) {
             (Some(v), None) => (format!("crate::values::{v}"), format!("<crate::values::{v} as crate::values::ToComputed>::Computed")),
             (None, Some(words)) => {
-                emit_keywords(&mut keywords, &variant, words)?;
-                (format!("keywords::{variant}"), format!("keywords::{variant}"))
+                let type_name = l.keyword_type.clone().unwrap_or_else(|| variant.clone());
+                match emitted.get(&type_name) {
+                    Some(previous) if previous != words => {
+                        return Err(format!("{}: keyword type {type_name} is used with different keywords", l.name).into());
+                    }
+                    Some(_) => {}
+                    None => {
+                        emit_keywords(&mut keywords, &type_name, words)?;
+                        emitted.insert(type_name.clone(), words.clone());
+                    }
+                }
+                (format!("keywords::{type_name}"), format!("keywords::{type_name}"))
             }
             _ => return Err(format!("{}: give exactly one of value and keywords", l.name).into()),
         };

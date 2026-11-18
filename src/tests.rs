@@ -1032,6 +1032,22 @@ mod cascade {
     }
 
     #[test]
+    fn overflow_axes_and_keywords() {
+        let (mut p, ids) = page(
+            ".a { overflow-x: scroll } .b { overflow: clip hidden } .c { overflow-inline: hidden; writing-mode: vertical-lr } div { visibility: hidden; white-space-collapse: preserve }",
+            &[("div", None, &[]), ("p", Some(0), &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("p", Some(0), &[("class", "c")])],
+        );
+        assert_eq!(p.value(ids[1], "overflow-y"), "auto");
+        assert_eq!(p.value(ids[1], "overflow"), "scroll auto");
+        assert_eq!(p.value(ids[2], "overflow-x"), "clip");
+        assert_eq!(p.value(ids[3], "overflow-y"), "hidden");
+        assert_eq!(p.value(ids[3], "overflow-x"), "auto");
+        assert_eq!(p.value(ids[1], "visibility"), "hidden");
+        assert_eq!(p.value(ids[1], "white-space-collapse"), "preserve");
+        assert_eq!(p.value(ids[0], "box-sizing"), "content-box");
+    }
+
+    #[test]
     fn logical_properties_follow_writing_mode() {
         let (mut p, ids) = page(
             "p { margin-inline-start: 5px; margin-block-start: 6px } .rtl { direction: rtl } .v { writing-mode: vertical-rl }
