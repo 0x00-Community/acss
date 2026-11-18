@@ -19,7 +19,7 @@
 ## 现在
 
 阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). acss 0.0.2 2026-11-19 发到 cargo 源 ac (用户同意), blitz 依赖 0.0.2, libacde 的子模块指到 blitz `c9f00ba9a` (`b22dc49`);
-之后的 acss 和 blitz 提交也都推了 (blitz `main` 到 `5ac62da15`, libacde 的子模块还没跟; acss 的修正要到下一次发版 blitz 才用得上). 做到了:
+之后的 acss 和 blitz 提交也都推了 (blitz `main` 到 `5ac62da15`, libacde `3b807fd` 的子模块指到它; acss 0.0.2 之后的修正要等下一次发版 blitz 才用得上). 做到了:
 
 - 选择器 (`src/selectors/`, 含 `@namespace` 和带前缀的选择器), 两个从 WPT 抽出来的裁判.
 - 属性表 380 个长写、86 个简写 (见 [data-model.md](data-model.md)「现在表里有的」), webref 的 758 个属性里有 467 个, 例外 10 条 (2026-11-19 用户同意加的三处: `border` 重置 `border-image-*`、
