@@ -25,11 +25,7 @@ impl Pct {
             Token::Percentage { unit_value, .. } if (0.0..=1.0).contains(&unit_value) => Ok(Pct::Value(unit_value * 100.0)),
             Token::Function(ref name) if is_math_function(name) => {
                 let name = name.to_string();
-                let c = parse_math_function(input, &name, Accept::Percentage)?;
-                match c.numeric() {
-                    Some(l) if !(0.0..=100.0).contains(&l.value) => invalid(),
-                    _ => Ok(Pct::Calc(Box::new(c))),
-                }
+                Ok(Pct::Calc(Box::new(parse_math_function(input, &name, Accept::Percentage)?)))
             }
             _ => invalid(),
         }
@@ -319,11 +315,7 @@ pub fn mix(space: Space, hue_method: HueMethod, items: &[(AbsoluteColor, Option<
     let Some((mut out, _)) = acc else { return AbsoluteColor::TRANSPARENT };
     out.alpha = (out.alpha * multiplier).clamp(0.0, 1.0);
     match space {
-        Space::Hsl | Space::Hwb => {
-            let mut srgb = out.to_space(Space::Srgb);
-            srgb.missing &= MISSING_ALPHA;
-            srgb
-        }
+        Space::Hsl | Space::Hwb if out.missing & (MISSING_0 | MISSING_1 | MISSING_2 | MISSING_ALPHA) == 0 => out.to_space(Space::Srgb),
         _ => out,
     }
 }

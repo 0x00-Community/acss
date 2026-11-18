@@ -1170,6 +1170,11 @@ impl Calc {
         simplify(self.node.clone(), &|l| resolver.resolve_leaf(l, percent_as_number))
     }
 
+    pub fn compute_keeping_percentages(&self, cx: &Context) -> Node {
+        let resolver = LengthResolver { cx };
+        simplify(self.node.clone(), &|l| resolver.resolve_leaf(l, false))
+    }
+
     pub fn compute_number(&self, cx: &Context) -> f32 {
         match self.compute(cx) {
             Node::Leaf(l) if l.unit == Unit::Number => l.value,

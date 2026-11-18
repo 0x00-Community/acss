@@ -183,7 +183,12 @@ fn component_kind(space: Space, index: u8) -> u8 {
     }
 }
 
+const ALL_COMPONENTS: u8 = MISSING_0 | MISSING_1 | MISSING_2;
+
 fn carried_missing(from: Space, to: Space, missing: u8) -> u8 {
+    if missing & ALL_COMPONENTS == ALL_COMPONENTS {
+        return ALL_COMPONENTS;
+    }
     let mut out = 0;
     for (i, bit) in [(0u8, MISSING_0), (1, MISSING_1), (2, MISSING_2)] {
         if missing & bit == 0 {
@@ -195,6 +200,14 @@ fn carried_missing(from: Space, to: Space, missing: u8) -> u8 {
         }
         for (j, tbit) in [(0u8, MISSING_0), (1, MISSING_1), (2, MISSING_2)] {
             if component_kind(to, j) == kind {
+                out |= tbit;
+            }
+        }
+    }
+    let opponents_missing = matches!(from, Space::Lab | Space::Oklab) && missing & (MISSING_1 | MISSING_2) == MISSING_1 | MISSING_2;
+    if opponents_missing {
+        for (j, tbit) in [(0u8, MISSING_0), (1, MISSING_1), (2, MISSING_2)] {
+            if matches!(component_kind(to, j), 5 | 6) {
                 out |= tbit;
             }
         }
@@ -259,7 +272,7 @@ impl Component {
             Component::Number(v) => Some(*v),
             Component::Calc(c) => {
                 let leaf = match cx {
-                    Some(cx) => match c.compute(cx) {
+                    Some(cx) => match c.compute_keeping_percentages(cx) {
                         super::calc::Node::Leaf(l) => l,
                         _ => return Some(f32::NAN),
                     },
@@ -586,15 +599,7 @@ impl ColorFunction {
             Syntax::Oklch => (Space::Oklch, finite(a).clamp(0.0, 1.0), finite(b).max(0.0), hue(c)),
             Syntax::Predefined(s) => (s, finite(a), finite(b), finite(c)),
         };
-        let color = AbsoluteColor { space, c0: a, c1: b, c2: c, alpha: finite(alpha), missing };
-        Some(match space {
-            Space::Hsl | Space::Hwb if missing == 0 => {
-                let mut legacy = color.to_space(Space::Legacy);
-                legacy.missing = 0;
-                legacy
-            }
-            _ => color,
-        })
+        Some(AbsoluteColor { space, c0: a, c1: b, c2: c, alpha: finite(alpha), missing })
     }
 
     fn uses_calc(&self) -> bool {
