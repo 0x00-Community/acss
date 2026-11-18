@@ -446,6 +446,7 @@ impl Func {
 pub enum Node {
     Leaf(Leaf),
     NoneArg,
+    Channel(&'static str),
     Sum(Vec<Node>),
     Product(Vec<Node>),
     Negate(Box<Node>),
@@ -467,6 +468,7 @@ struct ParseState {
     accept: Accept,
     nodes: usize,
     depth: u8,
+    channels: &'static [&'static str],
 }
 
 impl ParseState {
@@ -500,7 +502,11 @@ impl ParseState {
 }
 
 pub fn parse_math_function(input: &mut Parser, name: &str, accept: Accept) -> PResult<Calc> {
-    let mut state = ParseState { accept, nodes: 0, depth: 0 };
+    parse_math_function_with_channels(input, name, accept, &[])
+}
+
+pub fn parse_math_function_with_channels(input: &mut Parser, name: &str, accept: Accept, channels: &'static [&'static str]) -> PResult<Calc> {
+    let mut state = ParseState { accept, nodes: 0, depth: 0, channels };
     let node = parse_function_body(input, name, &mut state)?;
     let ty = type_of(&node, &state).ok_or_else(|| cssparser::ParseError::custom(()))?;
     if !accept.matches(&ty) {
@@ -636,7 +642,10 @@ fn parse_value(input: &mut Parser, state: &mut ParseState) -> PResult<Node> {
             "infinity" => Leaf::number(f32::INFINITY),
             "-infinity" => Leaf::number(f32::NEG_INFINITY),
             "nan" => Leaf::number(f32::NAN),
-            _ => return invalid(),
+            lower => match state.channels.iter().find(|c| **c == lower) {
+                Some(channel) => return Ok(Node::Channel(channel)),
+                None => return invalid(),
+            },
         },
         Token::ParenthesisBlock => {
             state.depth = state.depth.saturating_add(1);
@@ -660,6 +669,7 @@ fn type_of(node: &Node, state: &ParseState) -> Option<CssType> {
     match node {
         Node::Leaf(l) => state.leaf_type(l),
         Node::NoneArg => None,
+        Node::Channel(_) => Some(CssType::default()),
         Node::Sum(items) => {
             let mut it = items.iter();
             let mut t = type_of(it.next()?, state)?;
@@ -902,6 +912,7 @@ pub fn simplify(node: Node, resolve: &dyn Fn(Leaf) -> Leaf) -> Node {
     match node {
         Node::Leaf(l) => Node::Leaf(resolve(l)),
         Node::NoneArg => Node::NoneArg,
+        Node::Channel(c) => Node::Channel(c),
         Node::Negate(child) => match simplify(*child, resolve) {
             Node::Leaf(l) => Node::Leaf(Leaf { value: -l.value, unit: l.unit }),
             Node::Negate(inner) => *inner,
@@ -1013,6 +1024,7 @@ fn write_node(node: &Node, dest: &mut String, root: bool) {
     match node {
         Node::Leaf(l) => l.to_css(dest),
         Node::NoneArg => dest.push_str("none"),
+        Node::Channel(c) => dest.push_str(c),
         Node::Negate(child) => {
             dest.push_str("(-1 * ");
             write_node(child, dest, false);
@@ -1196,6 +1208,27 @@ impl Calc {
     pub fn numeric(&self) -> Option<Leaf> {
         leaf_of(&self.node)
     }
+
+    pub fn with_channels(&self, value: &dyn Fn(&str) -> f32) -> Calc {
+        Calc { node: simplify(substitute_channels(&self.node, value), &|l| l), accept: self.accept }
+    }
+
+    pub fn with_context(&self, cx: &Context) -> Calc {
+        Calc { node: self.compute_keeping_percentages(cx), accept: self.accept }
+    }
+}
+
+fn substitute_channels(node: &Node, value: &dyn Fn(&str) -> f32) -> Node {
+    let each = |items: &[Node]| items.iter().map(|n| substitute_channels(n, value)).collect();
+    match node {
+        Node::Channel(c) => Node::Leaf(Leaf::number(value(c))),
+        Node::Leaf(_) | Node::NoneArg => node.clone(),
+        Node::Sum(items) => Node::Sum(each(items)),
+        Node::Product(items) => Node::Product(each(items)),
+        Node::Negate(n) => Node::Negate(Box::new(substitute_channels(n, value))),
+        Node::Invert(n) => Node::Invert(Box::new(substitute_channels(n, value))),
+        Node::Func(f, args) => Node::Func(*f, each(args)),
+    }
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -1308,5 +1341,38 @@ mod tests {
         assert_eq!(parse(&text, Accept::Length), None);
         let deep = format!("{}1px{}", "calc(".repeat(200), ")".repeat(200));
         assert_eq!(parse(&deep, Accept::Length), None);
+    }
+
+    #[test]
+    fn colour_channels() {
+        const RGB: &[&str] = &["r", "g", "b", "alpha"];
+        let parse_channels = |text: &str| -> Option<Calc> {
+            let mut p = Parser::new(text);
+            p.parse_entirely(|p| {
+                let name = p.expect_function()?.to_string();
+                parse_math_function_with_channels(p, &name, Accept::Number, RGB)
+            })
+            .ok()
+        };
+        for (text, css) in [
+            ("calc(g * .5 + g * .5)", "calc((0.5 * g) + (0.5 * g))"),
+            ("calc(b * .5 - g * .5)", "calc((0.5 * b) - (0.5 * g))"),
+            ("calc(r - 20)", "calc(-20 + r)"),
+            ("calc(r / 3)", "calc(0.333333 * r)"),
+            ("calc(alpha)", "calc(alpha)"),
+        ] {
+            let calc = parse_channels(text).unwrap_or_else(|| panic!("{text}"));
+            let mut out = String::new();
+            calc.to_css(&mut out);
+            assert_eq!(out, css);
+            let mut again = String::new();
+            parse_channels(&out).unwrap_or_else(|| panic!("{out} reparse")).to_css(&mut again);
+            assert_eq!(again, out);
+        }
+        let calc = parse_channels("calc(r * 2 + alpha)").unwrap_or_else(|| panic!("parse"));
+        let values = calc.with_channels(&|c| if c == "r" { 10.0 } else { 0.5 });
+        assert_eq!(values.numeric(), Some(Leaf::number(20.5)));
+        assert_eq!(parse("calc(r)", Accept::Number), None);
+        assert!(parse_channels("calc(x)").is_none());
     }
 }
