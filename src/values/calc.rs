@@ -219,6 +219,9 @@ impl CssType {
         if a.same_exponents(&b) {
             return Some(a);
         }
+        if a.hint == Some(Base::Percent) || b.hint == Some(Base::Percent) {
+            return None;
+        }
         if (a.percent != 0 || b.percent != 0) && (a.has_non_percent() || b.has_non_percent()) {
             for base in BASES {
                 let (mut a2, mut b2) = (a, b);
@@ -282,6 +285,10 @@ impl Accept {
             Accept::AnglePercentage => Some(Base::Angle),
             _ => None,
         }
+    }
+
+    fn allows_percent(self) -> bool {
+        matches!(self, Accept::Percentage | Accept::NumberOrPercentage | Accept::LengthPercentage | Accept::AnglePercentage)
     }
 
     fn matches(self, t: &CssType) -> bool {
@@ -462,9 +469,10 @@ impl ParseState {
         Ok(())
     }
 
-    fn leaf_type(&self, leaf: &Leaf) -> CssType {
-        match leaf.unit {
+    fn leaf_type(&self, leaf: &Leaf) -> Option<CssType> {
+        Some(match leaf.unit {
             Unit::Number => CssType::default(),
+            Unit::Percent if !self.accept.allows_percent() => return None,
             Unit::Percent => match self.accept.percent_basis() {
                 Some(base) => {
                     let mut t = CssType::of(base);
@@ -478,7 +486,7 @@ impl ParseState {
                 }
             },
             unit => unit.base().map(CssType::of).unwrap_or_default(),
-        }
+        })
     }
 }
 
@@ -641,7 +649,7 @@ fn parse_value(input: &mut Parser, state: &mut ParseState) -> PResult<Node> {
 
 fn type_of(node: &Node, state: &ParseState) -> Option<CssType> {
     match node {
-        Node::Leaf(l) => Some(state.leaf_type(l)),
+        Node::Leaf(l) => state.leaf_type(l),
         Node::NoneArg => None,
         Node::Sum(items) => {
             let mut it = items.iter();
@@ -1038,7 +1046,7 @@ fn write_node(node: &Node, dest: &mut String, root: bool) {
             if !root {
                 dest.push('(');
             }
-            for (i, c) in children.iter().enumerate() {
+            for (i, c) in sorted(children).into_iter().enumerate() {
                 match c {
                     Node::Invert(inner) if i > 0 => {
                         dest.push_str(" / ");

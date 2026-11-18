@@ -38,15 +38,17 @@ impl Space {
     }
 
     pub fn from_interpolation(name: &str) -> Option<Space> {
-        Space::from_predefined(name).or(Some(match name.to_ascii_lowercase().as_str() {
-            "hsl" => Space::Hsl,
-            "hwb" => Space::Hwb,
-            "lab" => Space::Lab,
-            "lch" => Space::Lch,
-            "oklab" => Space::Oklab,
-            "oklch" => Space::Oklch,
-            _ => return None,
-        }))
+        Space::from_predefined(name).or_else(|| {
+            Some(match name.to_ascii_lowercase().as_str() {
+                "hsl" => Space::Hsl,
+                "hwb" => Space::Hwb,
+                "lab" => Space::Lab,
+                "lch" => Space::Lch,
+                "oklab" => Space::Oklab,
+                "oklch" => Space::Oklch,
+                _ => return None,
+            })
+        })
     }
 
     pub fn name(self) -> &'static str {

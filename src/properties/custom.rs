@@ -50,30 +50,77 @@ pub fn is_reference_function(name: &str) -> bool {
 }
 
 pub fn scan(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<()> {
+    scan_value(input, depth, out, false)
+}
+
+pub fn scan_property_value(input: &mut Parser, out: &mut Scan) -> PResult<()> {
+    scan_value(input, 0, out, true)
+}
+
+#[derive(Default)]
+struct Shape {
+    curly: usize,
+    other: usize,
+    empty_curly: bool,
+}
+
+fn scan_value(input: &mut Parser, depth: u8, out: &mut Scan, sole_block: bool) -> PResult<()> {
+    let shape = scan_tokens(input, depth, out)?;
+    if sole_block && shape.curly > 0 && (shape.other > 0 || shape.curly > 1) {
+        return invalid();
+    }
+    Ok(())
+}
+
+fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<Shape> {
     if depth > limits::PARSE_NESTING {
         return invalid();
     }
-    loop {
-        let token = match input.next_including_whitespace_and_comments() {
-            Ok(t) => t.clone(),
-            Err(_) => return Ok(()),
-        };
+    let mut shape = Shape::default();
+    while let Ok(token) = input.next_including_whitespace_and_comments() {
+        let token = token.clone();
         match token {
+            Token::WhiteSpace(_) | Token::Comment(_) => continue,
             Token::BadUrl(_) | Token::BadString(_) | Token::CloseParenthesis | Token::CloseSquareBracket | Token::CloseCurlyBracket => {
                 return invalid();
             }
             Token::Function(ref name) => {
+                shape.other += 1;
                 if is_reference_function(name) {
                     out.references = true;
+                    input.parse_nested_block(|i| scan_reference(i, depth.saturating_add(1), out))?;
+                } else {
+                    input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, false))?;
                 }
-                input.parse_nested_block(|i| scan(i, depth.saturating_add(1), out))?;
             }
-            Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock => {
-                input.parse_nested_block(|i| scan(i, depth.saturating_add(1), out))?;
+            Token::CurlyBracketBlock => {
+                shape.curly += 1;
+                let inner = input.parse_nested_block(|i| scan_tokens(i, depth.saturating_add(1), out))?;
+                if inner.curly == 0 && inner.other == 0 {
+                    shape.empty_curly = true;
+                }
             }
-            _ => {}
+            Token::ParenthesisBlock | Token::SquareBracketBlock => {
+                shape.other += 1;
+                input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, false))?;
+            }
+            _ => shape.other += 1,
         }
     }
+    Ok(shape)
+}
+
+fn scan_reference(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<()> {
+    let first = input.parse_until_before(cssparser::Delimiter::Comma, |i| scan_tokens(i, depth, out))?;
+    let sole_block = first.curly == 1 && first.other == 0;
+    if (first.curly > 0 && !sole_block) || (first.curly == 0 && first.other == 0) || (sole_block && first.empty_curly) {
+        return invalid();
+    }
+    if input.is_exhausted() {
+        return Ok(());
+    }
+    input.expect_comma()?;
+    scan_value(input, depth, out, true)
 }
 
 pub fn trim_css(text: &str) -> &str {

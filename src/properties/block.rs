@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use cssparser::{CowRcStr, DeclarationParser, Delimiter, Parser, ParserState, RuleBodyItemParser, RuleBodyParser, parse_important};
 
-use super::custom::{self, CustomDeclaration, Scan, scan, trim_css};
+use super::custom::{self, CustomDeclaration, Scan, trim_css};
 use super::shorthand;
 use super::{CssWide, Declaration, LonghandId, PropertyId, ShorthandId, Unparsed, parse_longhand_value};
 use crate::limits;
@@ -57,7 +57,7 @@ pub fn parse_property_value(id: &PropertyId, input: &mut Parser) -> PResult<Vec<
     let start = input.position();
     let state = input.state();
     let mut found = Scan::default();
-    scan(input, 0, &mut found)?;
+    custom::scan_property_value(input, &mut found)?;
     if found.references {
         let css = trim_css(input.slice_from(start)).to_owned();
         if css.is_empty() {

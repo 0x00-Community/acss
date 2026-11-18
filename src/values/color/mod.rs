@@ -1,3 +1,4 @@
+mod mix;
 pub mod named;
 pub mod space;
 
@@ -5,13 +6,15 @@ use cssparser::{Parser, Token};
 
 use super::calc::{Accept, Calc, Unit, is_math_function, parse_math_function};
 use super::{Context, PResult, Parse, ResolveContext, ToComputed, ToCss, ToResolved, Uses, invalid, write_number};
+pub use mix::{HueMethod, Mix, Pct};
 pub use space::Space;
 use space::V3;
 
-const MISSING_0: u8 = 1;
-const MISSING_1: u8 = 2;
-const MISSING_2: u8 = 4;
-const MISSING_ALPHA: u8 = 8;
+pub(crate) const MISSING_0: u8 = 1;
+pub(crate) const MISSING_1: u8 = 2;
+pub(crate) const MISSING_2: u8 = 4;
+pub(crate) const MISSING_ALPHA: u8 = 8;
+const CHANNEL_ROUNDING: f64 = 0.5 + 1e-4;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct AbsoluteColor {
@@ -85,10 +88,34 @@ impl AbsoluteColor {
 
     fn write(&self, dest: &mut String) {
         match self.space {
+            Space::Hsl | Space::Hwb if self.missing != 0 => {
+                dest.push_str(self.space.name());
+                dest.push('(');
+                let comp = |dest: &mut String, v: f32, bit: u8, unit: &str| {
+                    if self.missing & bit != 0 {
+                        dest.push_str("none");
+                    } else {
+                        write_number(dest, v);
+                        dest.push_str(unit);
+                    }
+                };
+                comp(dest, self.c0, MISSING_0, "");
+                dest.push(' ');
+                comp(dest, self.c1, MISSING_1, "%");
+                dest.push(' ');
+                comp(dest, self.c2, MISSING_2, "%");
+                if self.missing & MISSING_ALPHA != 0 {
+                    dest.push_str(" / none");
+                } else if self.alpha < 1.0 {
+                    dest.push_str(" / ");
+                    write_number(dest, self.alpha.max(0.0));
+                }
+                dest.push(')');
+            }
             Space::Legacy | Space::Hsl | Space::Hwb => {
                 let c = if self.space == Space::Legacy { *self } else { self.to_space(Space::Legacy) };
                 let (r, g, b) = c.values();
-                let channel = |v: f64| (v * 255.0).clamp(0.0, 255.0).round() as u8;
+                let channel = |v: f64| (v * 255.0 + CHANNEL_ROUNDING).clamp(0.0, 255.0).floor() as u8;
                 let alpha = self.alpha_value().clamp(0.0, 1.0);
                 if alpha >= 1.0 {
                     dest.push_str(&format!("rgb({}, {}, {})", channel(r), channel(g), channel(b)));
@@ -282,25 +309,6 @@ pub struct ColorFunction {
     pub alpha: Option<Component>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum HueMethod {
-    Shorter,
-    Longer,
-    Increasing,
-    Decreasing,
-}
-
-#[derive(Clone, PartialEq, Debug)]
-pub struct Mix<C> {
-    pub space: Space,
-    pub hue: HueMethod,
-    pub explicit_space: bool,
-    pub left: C,
-    pub left_pct: Option<f32>,
-    pub right: C,
-    pub right_pct: Option<f32>,
-}
-
 #[derive(Clone, PartialEq, Debug)]
 pub enum Color {
     CurrentColor,
@@ -308,7 +316,7 @@ pub enum Color {
     System(&'static str),
     Function(Box<ColorFunction>),
     LightDark(Box<Color>, Box<Color>),
-    Mix(Box<Mix<Color>>),
+    Mix(Box<Mix<Color, Pct>>),
 }
 
 impl Color {
@@ -373,7 +381,7 @@ fn parse_function(input: &mut Parser, name: &str) -> PResult<Color> {
                 Ok(Color::LightDark(Box::new(a), Box::new(b)))
             });
         }
-        "color-mix" => return input.parse_nested_block(parse_mix),
+        "color-mix" => return input.parse_nested_block(|i| Ok(Color::Mix(Box::new(Mix::parse(i)?)))),
         _ => {}
     }
     let syntax = match lower.as_str() {
@@ -422,6 +430,14 @@ fn parse_function(input: &mut Parser, name: &str) -> PResult<Color> {
 }
 
 fn clamp_at_parse(syntax: Syntax, c: &mut [Component; 3]) {
+    if syntax == Syntax::Rgb {
+        for comp in c.iter_mut() {
+            if let Component::Number(v) = comp {
+                *v = v.clamp(0.0, 255.0);
+            }
+        }
+        return;
+    }
     let [c0, c1, _] = c;
     let clamp = |comp: &mut Component, lo: f32, hi: f32| {
         if let Component::Number(v) = comp {
@@ -480,7 +496,8 @@ fn parse_legacy(input: &mut Parser, syntax: Syntax, kinds: [Kind; 3]) -> PResult
     }
     let alpha = if input.try_parse(|i| i.expect_comma()).is_ok() { Some(Component::parse(input, ALPHA, false)?) } else { None };
     input.expect_exhausted()?;
-    let c = [c0, c1, c2];
+    let mut c = [c0, c1, c2];
+    clamp_at_parse(syntax, &mut c);
     Ok(ColorFunction {
         syntax,
         legacy: true,
@@ -490,67 +507,6 @@ fn parse_legacy(input: &mut Parser, syntax: Syntax, kinds: [Kind; 3]) -> PResult
             other => other,
         }),
     })
-}
-
-fn parse_mix(input: &mut Parser) -> PResult<Color> {
-    let mut space = Space::Oklab;
-    let mut hue = HueMethod::Shorter;
-    let mut explicit_space = false;
-    if input.try_parse(|i| i.expect_ident_matching("in")).is_ok() {
-        let ident = input.expect_ident()?.clone();
-        space = Space::from_interpolation(&ident).ok_or_else(|| cssparser::ParseError::custom(()))?;
-        explicit_space = true;
-        if space.hue_index().is_some()
-            && let Ok(m) = input.try_parse(|i| -> PResult<HueMethod> {
-                let ident = i.expect_ident()?.clone();
-                let m = match ident.to_ascii_lowercase().as_str() {
-                    "shorter" => HueMethod::Shorter,
-                    "longer" => HueMethod::Longer,
-                    "increasing" => HueMethod::Increasing,
-                    "decreasing" => HueMethod::Decreasing,
-                    _ => return invalid(),
-                };
-                i.expect_ident_matching("hue")?;
-                Ok(m)
-            })
-        {
-            hue = m;
-        }
-        input.expect_comma()?;
-    }
-    let item = |i: &mut Parser| -> PResult<(Color, Option<f32>)> {
-        let pct = |i: &mut Parser| -> PResult<f32> {
-            let token = i.next()?.clone();
-            match token {
-                Token::Percentage { unit_value, .. } if (0.0..=1.0).contains(&unit_value) => Ok(unit_value * 100.0),
-                Token::Function(ref name) if is_math_function(name) => {
-                    let name = name.to_string();
-                    let c = parse_math_function(i, &name, Accept::Percentage)?;
-                    match c.numeric() {
-                        Some(l) if (0.0..=100.0).contains(&l.value) => Ok(l.value),
-                        _ => invalid(),
-                    }
-                }
-                _ => invalid(),
-            }
-        };
-        let p = i.try_parse(pct).ok();
-        let c = Color::parse(i)?;
-        let p = match p {
-            Some(p) => Some(p),
-            None => i.try_parse(pct).ok(),
-        };
-        Ok((c, p))
-    };
-    let (left, left_pct) = item(input)?;
-    input.expect_comma()?;
-    let (right, right_pct) = item(input)?;
-    if let (Some(a), Some(b)) = (left_pct, right_pct)
-        && a + b == 0.0
-    {
-        return invalid();
-    }
-    Ok(Color::Mix(Box::new(Mix { space, hue, explicit_space, left, left_pct, right, right_pct })))
 }
 
 impl Parse for Color {
@@ -616,25 +572,25 @@ impl ColorFunction {
         };
         let [a, b, c] = vals;
         let finite = super::finite;
-        let (a, b, c) = (finite(a), finite(b), finite(c));
+        let hue = |h: f32| if h.is_finite() { h.rem_euclid(360.0) } else { 0.0 };
         let (space, a, b, c) = match self.syntax {
-            Syntax::Hex | Syntax::Rgb => (Space::Legacy, a / 255.0, b / 255.0, c / 255.0),
-            Syntax::Hsl => (Space::Hsl, a, b, c),
-            Syntax::Hwb => (Space::Hwb, a, b, c),
-            Syntax::Lab => (Space::Lab, a.clamp(0.0, 100.0), b, c),
-            Syntax::Lch => (Space::Lch, a.clamp(0.0, 100.0), b.max(0.0), c.rem_euclid(360.0)),
-            Syntax::Oklab => (Space::Oklab, a.clamp(0.0, 1.0), b, c),
-            Syntax::Oklch => (Space::Oklch, a.clamp(0.0, 1.0), b.max(0.0), c.rem_euclid(360.0)),
-            Syntax::Predefined(s) => (s, a, b, c),
+            Syntax::Hex | Syntax::Rgb => {
+                let space = if missing != 0 { Space::Srgb } else { Space::Legacy };
+                (space, finite(a) / 255.0, finite(b) / 255.0, finite(c) / 255.0)
+            }
+            Syntax::Hsl => (Space::Hsl, hue(a), finite(b), finite(c)),
+            Syntax::Hwb => (Space::Hwb, hue(a), finite(b), finite(c)),
+            Syntax::Lab => (Space::Lab, finite(a).clamp(0.0, 100.0), finite(b), finite(c)),
+            Syntax::Lch => (Space::Lch, finite(a).clamp(0.0, 100.0), finite(b).max(0.0), hue(c)),
+            Syntax::Oklab => (Space::Oklab, finite(a).clamp(0.0, 1.0), finite(b), finite(c)),
+            Syntax::Oklch => (Space::Oklch, finite(a).clamp(0.0, 1.0), finite(b).max(0.0), hue(c)),
+            Syntax::Predefined(s) => (s, finite(a), finite(b), finite(c)),
         };
         let color = AbsoluteColor { space, c0: a, c1: b, c2: c, alpha: finite(alpha), missing };
         Some(match space {
-            Space::Hsl | Space::Hwb => {
+            Space::Hsl | Space::Hwb if missing == 0 => {
                 let mut legacy = color.to_space(Space::Legacy);
-                legacy.missing &= MISSING_ALPHA;
-                if missing & MISSING_ALPHA != 0 {
-                    legacy.missing |= MISSING_ALPHA;
-                }
+                legacy.missing = 0;
                 legacy
             }
             _ => color,
@@ -646,23 +602,13 @@ impl ColorFunction {
     }
 
     fn write_specified(&self, dest: &mut String) {
-        let legacy_out = matches!(self.syntax, Syntax::Hex | Syntax::Rgb | Syntax::Hsl | Syntax::Hwb);
-        if legacy_out && let Some(abs) = self.absolute(None) {
-            let mut abs = abs;
-            abs.missing &= !MISSING_ALPHA;
-            if self.alpha.as_ref().is_some_and(|a| matches!(a, Component::None)) {
-                abs.alpha = 0.0;
-            }
-            abs.write(dest);
-            return;
-        }
-        if !self.uses_calc()
+        let legacy_syntax = matches!(self.syntax, Syntax::Hex | Syntax::Rgb | Syntax::Hsl | Syntax::Hwb);
+        if (legacy_syntax || !self.uses_calc())
             && let Some(abs) = self.absolute(None)
         {
             abs.write(dest);
             return;
         }
-        let kinds = kinds(self.syntax);
         match self.syntax {
             Syntax::Predefined(s) => {
                 dest.push_str("color(");
@@ -677,80 +623,29 @@ impl ColorFunction {
             Syntax::Oklab => dest.push_str("oklab("),
             Syntax::Oklch => dest.push_str("oklch("),
         }
-        for (i, (c, k)) in self.c.iter().zip(kinds.iter()).enumerate() {
+        for (i, c) in self.c.iter().enumerate() {
             if i > 0 {
                 dest.push(' ');
             }
-            write_component(c, *k, dest);
+            write_component(c, dest);
         }
         if let Some(a) = &self.alpha {
             let literal_one = matches!(a, Component::Number(v) if *v >= 1.0);
             if !literal_one {
                 dest.push_str(" / ");
-                write_component(a, ALPHA, dest);
+                write_component(a, dest);
             }
         }
         dest.push(')');
     }
 }
 
-fn write_component(c: &Component, kind: Kind, dest: &mut String) {
+fn write_component(c: &Component, dest: &mut String) {
     match c {
         Component::None => dest.push_str("none"),
         Component::Number(v) => write_number(dest, *v),
-        Component::Calc(calc) => match calc.numeric() {
-            Some(leaf) => {
-                let v = match leaf.unit {
-                    Unit::Number => leaf.value * kind.number_scale,
-                    Unit::Percent => leaf.value / 100.0 * kind.percent.unwrap_or(0.0),
-                    u => leaf.value * angle_factor(u),
-                };
-                dest.push_str("calc(");
-                write_number(dest, v);
-                dest.push(')');
-            }
-            None => calc.to_css(dest),
-        },
+        Component::Calc(calc) => calc.to_css(dest),
     }
-}
-
-fn write_mix<C>(mix: &Mix<C>, dest: &mut String, write: impl Fn(&C, &mut String)) {
-    dest.push_str("color-mix(");
-    if mix.explicit_space || mix.space != Space::Oklab {
-        dest.push_str("in ");
-        dest.push_str(mix.space.name());
-        if mix.hue != HueMethod::Shorter {
-            dest.push_str(match mix.hue {
-                HueMethod::Longer => " longer hue",
-                HueMethod::Increasing => " increasing hue",
-                HueMethod::Decreasing => " decreasing hue",
-                HueMethod::Shorter => "",
-            });
-        }
-        dest.push_str(", ");
-    }
-    let pct = |dest: &mut String, p: f32| {
-        dest.push(' ');
-        write_number(dest, p);
-        dest.push('%');
-    };
-    write(&mix.left, dest);
-    let (lp, rp) = (mix.left_pct, mix.right_pct);
-    let omit_left = matches!((lp, rp), (Some(l), None) if l == 50.0) || matches!((lp, rp), (Some(l), Some(r)) if l == 50.0 && r == 50.0);
-    if let Some(l) = lp
-        && !omit_left
-    {
-        pct(dest, l);
-    }
-    dest.push_str(", ");
-    write(&mix.right, dest);
-    if let Some(r) = rp {
-        let implied = lp.map(|l| 100.0 - l);
-        if implied != Some(r) && !(omit_left && r == 50.0) {
-            pct(dest, r);
-        }
-    }
-    dest.push(')');
 }
 
 impl ToCss for Color {
@@ -766,7 +661,7 @@ impl ToCss for Color {
                 b.to_css(dest);
                 dest.push(')');
             }
-            Color::Mix(m) => write_mix(m, dest, |c, d| c.to_css(d)),
+            Color::Mix(m) => m.to_css(dest),
         }
     }
 }
@@ -775,7 +670,7 @@ impl ToCss for Color {
 pub enum ComputedColor {
     Absolute(AbsoluteColor),
     CurrentColor,
-    Mix(Box<Mix<ComputedColor>>),
+    Mix(Box<Mix<ComputedColor, f32>>),
 }
 
 impl ComputedColor {
@@ -785,7 +680,7 @@ impl ComputedColor {
         match self {
             ComputedColor::Absolute(c) => *c,
             ComputedColor::CurrentColor => *current,
-            ComputedColor::Mix(m) => mix(m.space, m.hue, &m.left.resolve(current), m.left_pct, &m.right.resolve(current), m.right_pct),
+            ComputedColor::Mix(m) => m.resolve(current),
         }
     }
 }
@@ -812,22 +707,7 @@ impl ToComputed for Color {
                 cx.note(Uses::COLOR_SCHEME);
                 if cx.dark { b.to_computed(cx) } else { a.to_computed(cx) }
             }
-            Color::Mix(m) => {
-                let left = m.left.to_computed(cx);
-                let right = m.right.to_computed(cx);
-                match (&left, &right) {
-                    (ComputedColor::Absolute(a), ComputedColor::Absolute(b)) => ComputedColor::Absolute(mix(m.space, m.hue, a, m.left_pct, b, m.right_pct)),
-                    _ => ComputedColor::Mix(Box::new(Mix {
-                        space: m.space,
-                        hue: m.hue,
-                        explicit_space: m.explicit_space,
-                        left,
-                        left_pct: m.left_pct,
-                        right,
-                        right_pct: m.right_pct,
-                    })),
-                }
-            }
+            Color::Mix(m) => m.compute(cx),
         }
     }
 }
@@ -837,7 +717,7 @@ impl ToCss for ComputedColor {
         match self {
             ComputedColor::Absolute(c) => c.write(dest),
             ComputedColor::CurrentColor => dest.push_str("currentcolor"),
-            ComputedColor::Mix(m) => write_mix(m, dest, |c, d| c.to_css(d)),
+            ComputedColor::Mix(m) => m.to_css(dest),
         }
     }
 }
@@ -845,94 +725,6 @@ impl ToCss for ComputedColor {
 impl ToResolved for ComputedColor {
     fn to_resolved(&self, cx: &ResolveContext, dest: &mut String) {
         self.resolve(cx.color).write(dest);
-    }
-}
-
-fn interpolate_hue(a: f32, b: f32, t: f32, method: HueMethod) -> f32 {
-    let (mut a, mut b) = (a.rem_euclid(360.0), b.rem_euclid(360.0));
-    match method {
-        HueMethod::Shorter => {
-            if b - a > 180.0 {
-                a += 360.0;
-            } else if b - a < -180.0 {
-                b += 360.0;
-            }
-        }
-        HueMethod::Longer => {
-            if 0.0 < b - a && b - a < 180.0 {
-                a += 360.0;
-            } else if -180.0 < b - a && b - a <= 0.0 {
-                b += 360.0;
-            }
-        }
-        HueMethod::Increasing => {
-            if b < a {
-                b += 360.0;
-            }
-        }
-        HueMethod::Decreasing => {
-            if a < b {
-                a += 360.0;
-            }
-        }
-    }
-    (a + (b - a) * t).rem_euclid(360.0)
-}
-
-pub fn mix(space: Space, hue_method: HueMethod, a: &AbsoluteColor, pa: Option<f32>, b: &AbsoluteColor, pb: Option<f32>) -> AbsoluteColor {
-    let (p1, p2) = match (pa, pb) {
-        (None, None) => (50.0, 50.0),
-        (Some(p), None) => (p, 100.0 - p),
-        (None, Some(p)) => (100.0 - p, p),
-        (Some(x), Some(y)) => (x, y),
-    };
-    let sum = p1 + p2;
-    let (t, multiplier) = if sum <= 0.0 { (0.5, 0.0) } else { (p2 / sum, (sum / 100.0).min(1.0)) };
-    let space = if space == Space::Legacy { Space::Srgb } else { space };
-    let ca = a.to_space(space);
-    let cb = b.to_space(space);
-    let hue = space.hue_index();
-    let pick = |x: f32, y: f32, mx: bool, my: bool| -> Option<(f32, f32)> {
-        match (mx, my) {
-            (true, true) => None,
-            (true, false) => Some((y, y)),
-            (false, true) => Some((x, x)),
-            (false, false) => Some((x, y)),
-        }
-    };
-    let (alpha_a, alpha_b, alpha_missing) = match pick(ca.alpha, cb.alpha, ca.missing & MISSING_ALPHA != 0, cb.missing & MISSING_ALPHA != 0) {
-        Some((x, y)) => (x, y, false),
-        None => (1.0, 1.0, true),
-    };
-    let alpha = alpha_a + (alpha_b - alpha_a) * t;
-    let mut out = AbsoluteColor { space, c0: 0.0, c1: 0.0, c2: 0.0, alpha, missing: if alpha_missing { MISSING_ALPHA } else { 0 } };
-    let comps = [(ca.c0, cb.c0, MISSING_0, 0u8), (ca.c1, cb.c1, MISSING_1, 1), (ca.c2, cb.c2, MISSING_2, 2)];
-    let mut results = [0.0f32; 3];
-    for ((x, y, bit, idx), slot) in comps.into_iter().zip(results.iter_mut()) {
-        let Some((x, y)) = pick(x, y, ca.missing & bit != 0, cb.missing & bit != 0) else {
-            out.missing |= bit;
-            continue;
-        };
-        *slot = if hue == Some(idx) {
-            interpolate_hue(x, y, t, hue_method)
-        } else {
-            let (xa, ya) = (x * alpha_a, y * alpha_b);
-            let v = xa + (ya - xa) * t;
-            if alpha != 0.0 { v / alpha } else { v }
-        };
-    }
-    let [r0, r1, r2] = results;
-    out.c0 = r0;
-    out.c1 = r1;
-    out.c2 = r2;
-    out.alpha = (alpha * multiplier).clamp(0.0, 1.0);
-    match space {
-        Space::Hsl | Space::Hwb => {
-            let mut srgb = out.to_space(Space::Srgb);
-            srgb.missing &= MISSING_ALPHA;
-            srgb
-        }
-        _ => out,
     }
 }
 
