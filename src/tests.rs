@@ -2256,6 +2256,26 @@ mod cascade {
     }
 
     #[test]
+    fn custom_property_names_in_references() {
+        for css in [
+            "p { color: red; } p { color: orange; --0: green; color: var(--\\30); }",
+            "p { color: red; --\\ffffff: green; color: var(--\\fffd); }",
+            "p { color: red; --: red; color: var(--, green); }",
+            "p { color: green; --a: red; color: var(--a) !important !important; }",
+            "body { color: red; } @supports (color: var(--a)) and (not (color: var(--a,!))) { p { color: green; } }",
+            "body { color: red; } @supports (color: var(--a)) and (not (color: var(--a,;))) { p { color: green; } }",
+            "body { color: red; } @supports (--a: a) and (not (--a: var(--b,!important))) { p { color: green; } }",
+            "body { color: green; } @supports (--: a) { p { color: red; } }",
+        ] {
+            let (mut p, ids) = page(css, &[("body", None, &[]), ("p", Some(0), &[])]);
+            assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)", "{css}");
+        }
+        let mut p = Page::new();
+        assert!(p.engine.register_property("--", "*", true, None).is_err());
+    }
+
+
+    #[test]
     fn custom_values_are_shared_not_copied() {
         let big = "x".repeat(100_000);
         let (mut p, ids) = page(&format!("p {{ --big: {big} }}"), &[("div", None, &[]), ("p", Some(0), &[]), ("p", Some(0), &[])]);

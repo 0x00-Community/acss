@@ -45,6 +45,10 @@ pub struct Scan {
     pub references: bool,
 }
 
+pub fn is_custom_name(name: &str) -> bool {
+    name.len() > 2 && name.starts_with("--")
+}
+
 pub fn is_reference_function(name: &str) -> bool {
     has_reference_arguments(name) || name.eq_ignore_ascii_case("if") || name.eq_ignore_ascii_case("random-item") || name.starts_with("--")
 }
@@ -54,11 +58,18 @@ pub fn has_reference_arguments(name: &str) -> bool {
 }
 
 pub fn scan(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<()> {
-    scan_value(input, depth, out, false)
+    scan_value(input, depth, out, Level::DeclarationValue)
 }
 
 pub fn scan_property_value(input: &mut Parser, out: &mut Scan) -> PResult<()> {
-    scan_value(input, 0, out, true)
+    scan_value(input, 0, out, Level::SoleBlock)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Level {
+    Nested,
+    DeclarationValue,
+    SoleBlock,
 }
 
 #[derive(Default)]
@@ -68,15 +79,15 @@ struct Shape {
     empty_curly: bool,
 }
 
-fn scan_value(input: &mut Parser, depth: u8, out: &mut Scan, sole_block: bool) -> PResult<()> {
-    let shape = scan_tokens(input, depth, out)?;
-    if sole_block && shape.curly > 0 && (shape.other > 0 || shape.curly > 1) {
+fn scan_value(input: &mut Parser, depth: u8, out: &mut Scan, level: Level) -> PResult<()> {
+    let shape = scan_tokens(input, depth, out, level != Level::Nested)?;
+    if level == Level::SoleBlock && shape.curly > 0 && (shape.other > 0 || shape.curly > 1) {
         return invalid();
     }
     Ok(())
 }
 
-fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<Shape> {
+fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan, top: bool) -> PResult<Shape> {
     if depth > limits::PARSE_NESTING {
         return invalid();
     }
@@ -88,7 +99,7 @@ fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<Shape> 
             Token::BadUrl(_) | Token::BadString(_) | Token::CloseParenthesis | Token::CloseSquareBracket | Token::CloseCurlyBracket => {
                 return invalid();
             }
-            Token::Semicolon | Token::Delim('!') if depth == 0 => return invalid(),
+            Token::Semicolon | Token::Delim('!') if top => return invalid(),
             Token::Function(ref name) => {
                 shape.other += 1;
                 if has_reference_arguments(name) {
@@ -103,21 +114,21 @@ fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<Shape> 
                     input.parse_nested_block(|i| scan_random_item(i, depth.saturating_add(1), out))?;
                 } else if is_reference_function(name) {
                     out.references = true;
-                    input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, false))?;
+                    input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, Level::Nested))?;
                 } else {
-                    input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, false))?;
+                    input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, Level::Nested))?;
                 }
             }
             Token::CurlyBracketBlock => {
                 shape.curly += 1;
-                let inner = input.parse_nested_block(|i| scan_tokens(i, depth.saturating_add(1), out))?;
+                let inner = input.parse_nested_block(|i| scan_tokens(i, depth.saturating_add(1), out, false))?;
                 if inner.curly == 0 && inner.other == 0 {
                     shape.empty_curly = true;
                 }
             }
             Token::ParenthesisBlock | Token::SquareBracketBlock => {
                 shape.other += 1;
-                input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, false))?;
+                input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, Level::Nested))?;
             }
             _ => shape.other += 1,
         }
@@ -136,7 +147,7 @@ fn scan_random_item(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<()
                 }
             }
             i.reset(&start);
-            scan_tokens(i, depth, out)
+            scan_tokens(i, depth, out, true)
         })?;
         let empty = shape.curly == 0 && shape.other == 0;
         if (index == 0 && empty) || (shape.curly > 0 && (shape.other > 0 || shape.curly > 1)) {
@@ -180,7 +191,7 @@ fn scan_dashed_arguments(input: &mut Parser, depth: u8, out: &mut Scan) -> PResu
                 first = false;
             }
             i.reset(&start);
-            scan_tokens(i, depth, out)
+            scan_tokens(i, depth, out, true)
         })?;
         if (shape.curly == 0 && shape.other == 0) || (shape.curly > 0 && (shape.other > 0 || shape.curly > 1)) {
             return invalid();
@@ -198,12 +209,12 @@ fn scan_reference(input: &mut Parser, depth: u8, out: &mut Scan, inherit: bool) 
         let ok = input.parse_until_before(cssparser::Delimiter::Comma, |i| {
             let name = i.expect_ident()?.clone();
             i.expect_exhausted()?;
-            if name.starts_with("--") { Ok(()) } else { invalid() }
+            if is_custom_name(&name) { Ok(()) } else { invalid() }
         });
         ok?;
         input.reset(&state);
     }
-    let first = input.parse_until_before(cssparser::Delimiter::Comma, |i| scan_tokens(i, depth, out))?;
+    let first = input.parse_until_before(cssparser::Delimiter::Comma, |i| scan_tokens(i, depth, out, false))?;
     let sole_block = first.curly == 1 && first.other == 0;
     if (first.curly > 0 && !sole_block) || (first.curly == 0 && first.other == 0) || (sole_block && first.empty_curly) {
         return invalid();
@@ -212,7 +223,7 @@ fn scan_reference(input: &mut Parser, depth: u8, out: &mut Scan, inherit: bool) 
         return Ok(());
     }
     input.expect_comma()?;
-    scan_value(input, depth, out, true)
+    scan_value(input, depth, out, Level::SoleBlock)
 }
 
 pub fn trim_css(text: &str) -> &str {

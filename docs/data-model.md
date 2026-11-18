@@ -90,7 +90,8 @@ SVG 的那些值还没有)、`text-overflow`, 简写 `white-space` (还没有 `w
 全是初始值的层写 `none`; 一个轴写成「关键字 + 偏移」时另一个轴也写成关键字形式 (`right 10px top 0%`), 照 WPT `background-shorthand-serialization.html`.
 第九批是列表: `list-style-type` (预定义的计数器样式名不分大小写、算成小写, 别的名字照原样; 字符串; `symbols()` 只收字符串, 和 Chrome 一样不收图片)、
 `list-style-image`, 简写 `list-style` (`none` 设给没另外写的那一个或两个; 序列化按位置、图、类型只写不是初始值的, 全是初始值写 `outside`, 类型名正好是
-`inside` / `outside` 时位置也写上). 渐变的计算值把有两个位置的色标拆成两个色标 (WPT `list-style-image-computed.sub.html`). WPT 自己有一处矛盾: `background-position-x: x-start` 期望算成 `x-start`, 同一个文件里列表 `0.5em, x-start, x-end` 又期望 `20px, 0%, 100%`, 两个不能都对, 现在过前者. 几个属性共用一组关键字时写 `keyword_type = "名字"`, 生成一个共用的枚举 (逻辑组里的属性值类型必须一样). 自定义属性不在表里, 按名字的 `--` 认.
+`inside` / `outside` 时位置也写上). 渐变的计算值把有两个位置的色标拆成两个色标 (WPT `list-style-image-computed.sub.html`). WPT 自己有一处矛盾: `background-position-x: x-start` 期望算成 `x-start`, 同一个文件里列表 `0.5em, x-start, x-end` 又期望 `20px, 0%, 100%`, 两个不能都对, 现在过前者. 几个属性共用一组关键字时写 `keyword_type = "名字"`, 生成一个共用的枚举 (逻辑组里的属性值类型必须一样). 自定义属性不在表里, 按名字的 `--` 认; 只有 `--` 两个字符的不是名字 (声明丢掉, `@property --` 无效, `var(--, 后备)` 用后备, WPT `variable-declaration-29.html`).
+`var()` / `inherit()` 的名字按记号解析 (转义要解开: `var(--\30)` 就是 `--0`), 后备值和自定义属性的值一样不许在自己这一层出现 `!` 和 `;` (`var(--a, !important)` 整条无效).
 
 SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `fill` / `stroke` (`none`、`context-fill` / `context-stroke`、颜色、`url()` 后面可跟 `none` 或颜色作后备;
 计算值里颜色算好、网址变绝对), `fill-rule`、`fill-opacity`、`stroke-width` (长度、百分比或不带单位的数, 计算值是 px)、`stroke-linecap`、`stroke-linejoin`

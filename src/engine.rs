@@ -314,7 +314,7 @@ impl Engine {
     }
 
     pub fn register_property(&mut self, name: &str, syntax: &str, inherits: bool, initial: Option<&str>) -> Result<(), RegisterError> {
-        if !name.starts_with("--") {
+        if !crate::properties::custom::is_custom_name(name) {
             return Err(RegisterError::Syntax);
         }
         let registration = Registration::new(syntax, inherits, initial)?;

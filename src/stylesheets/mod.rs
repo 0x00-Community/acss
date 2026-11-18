@@ -366,7 +366,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
             "property" => {
                 let name = input.expect_ident()?.clone();
                 input.expect_exhausted()?;
-                if name.starts_with("--") { Ok(Prelude::Property(Name::new(&name))) } else { invalid() }
+                if crate::properties::custom::is_custom_name(&name) { Ok(Prelude::Property(Name::new(&name))) } else { invalid() }
             }
             other if IGNORED_AT_RULES.contains(&other) => {
                 while input.next().is_ok() {}

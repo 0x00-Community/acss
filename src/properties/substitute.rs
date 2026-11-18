@@ -226,23 +226,19 @@ impl Substitution<'_> {
         let has_fallback = input.try_parse(|i| i.expect_comma()).is_ok();
         let found: Option<String> = match function {
             "var" => {
-                if !name.starts_with("--") || name.contains(char::is_whitespace) {
-                    return Err(());
-                }
-                let custom = Name::new(name);
-                let found = custom_lookup(self.customs, self.own.or(Some(self.customs)), self.scope.registry, &custom).map(|v| v.to_string());
-                if found.is_some() && self.taint.is_some_and(|t| t.contains(&custom)) {
+                let custom = custom_name(name)?;
+                let found = custom
+                    .as_ref()
+                    .and_then(|custom| custom_lookup(self.customs, self.own.or(Some(self.customs)), self.scope.registry, custom).map(|v| v.to_string()));
+                if found.is_some() && custom.as_ref().is_some_and(|c| self.taint.is_some_and(|t| t.contains(c))) {
                     self.taint_from_attribute()?;
                 }
                 found
             }
             "inherit" => {
-                if !name.starts_with("--") || name.contains(char::is_whitespace) {
-                    return Err(());
-                }
-                let custom = Name::new(name);
-                let found = self.scope.parent_value(&custom).map(|v| v.to_string());
-                if found.is_some() && self.scope.parent_taint.is_some_and(|t| t.contains(&custom)) {
+                let custom = custom_name(name)?;
+                let found = custom.as_ref().and_then(|custom| self.scope.parent_value(custom).map(|v| v.to_string()));
+                if found.is_some() && custom.as_ref().is_some_and(|c| self.scope.parent_taint.is_some_and(|t| t.contains(c))) {
                     self.taint_from_attribute()?;
                 }
                 found
@@ -377,6 +373,18 @@ fn unsafe_in_attribute(text: &str) -> bool {
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     walk(&mut parser, 0)
+}
+
+fn custom_name(text: &str) -> Result<Option<Name>, ()> {
+    let mut parser = Parser::new(text);
+    let ident = parser.parse_entirely(|i| i.expect_ident().cloned().map_err(cssparser::ParseError::<()>::from)).map_err(|_| ())?;
+    if super::custom::is_custom_name(&ident) {
+        Ok(Some(Name::new(&ident)))
+    } else if &*ident == "--" {
+        Ok(None)
+    } else {
+        Err(())
+    }
 }
 
 fn strip_braces(text: &str) -> &str {

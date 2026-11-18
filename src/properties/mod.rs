@@ -214,7 +214,7 @@ pub enum PropertyId {
 impl PropertyId {
     pub fn parse(name: &str) -> Option<PropertyId> {
         if name.starts_with("--") {
-            return Some(PropertyId::Custom(custom::Name::new(name)));
+            return custom::is_custom_name(name).then(|| PropertyId::Custom(custom::Name::new(name)));
         }
         let lower = name.to_ascii_lowercase();
         if let Some(id) = LonghandId::from_name(&lower) {
