@@ -21,12 +21,12 @@
       26
     ],
     "test_computed_value": [
-      4801,
-      4969
+      4895,
+      5063
     ],
     "test_pseudo_computed_value": [
-      64,
-      66
+      68,
+      69
     ]
   },
   "by_property": {
@@ -94,8 +94,20 @@
       4,
       4
     ],
+    "animation-range": [
+      36,
+      36
+    ],
+    "animation-range-end": [
+      30,
+      30
+    ],
+    "animation-range-start": [
+      31,
+      31
+    ],
     "animation-timeline": [
-      0,
+      1,
       1
     ],
     "animation-timing-function": [
@@ -1625,15 +1637,15 @@
     "judged": 970,
     "passed": 969
   },
-  "judged": 12958,
+  "judged": 13055,
   "not_judged": {
     "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 1708,
+    "property not in our table": 1611,
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 12739,
+  "passed": 12837,
   "recorded": 16452
 }

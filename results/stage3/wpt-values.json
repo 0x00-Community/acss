@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      4908,
-      4915
+      4956,
+      4963
     ],
     "test_shorthand_value": [
-      960,
-      1028
+      1008,
+      1070
     ],
     "test_valid_value": [
-      8221,
-      15187
+      8310,
+      15276
     ]
   },
   "by_property": {
@@ -71,7 +71,7 @@
       10
     ],
     "animation": [
-      50,
+      56,
       56
     ],
     "animation-composition": [
@@ -105,6 +105,18 @@
     "animation-play-state": [
       7,
       7
+    ],
+    "animation-range": [
+      104,
+      104
+    ],
+    "animation-range-end": [
+      38,
+      38
+    ],
+    "animation-range-start": [
+      37,
+      37
     ],
     "animation-timing-function": [
       83,
@@ -1812,15 +1824,15 @@
     "anchor-size() (anchor positioning)": 4305,
     "color-layers()": 153,
     "display: grid-lanes (tentative)": 6,
-    "other": 201,
+    "other": 195,
     "relative color syntax": 17
   },
-  "judged": 23129,
+  "judged": 23308,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16452,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 4601
+    "property not in our table": 4450
   },
-  "passed": 16088,
+  "passed": 16273,
   "recorded": 43398
 }
