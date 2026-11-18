@@ -1055,6 +1055,20 @@ mod cascade {
     }
 
     #[test]
+    fn replacing_a_sheet_forgets_its_layer_order() {
+        let mut p = Page::new();
+        let ids = p.tree(&[("div", None, &[]), ("q", Some(0), &[])]);
+        let old = p
+            .engine
+            .add_sheet("@layer second, first; @layer second { q { color: green } } @layer first { q { color: red } }", Origin::Author, "", None)
+            .unwrap();
+        assert_eq!(p.value(ids[1], "color"), "rgb(255, 0, 0)");
+        p.engine.remove_sheet(old);
+        p.engine.add_sheet("@layer first { q { color: red } } @layer second { q { color: green } }", Origin::Author, "", None).unwrap();
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+    }
+
+    #[test]
     fn important_revert_layer_goes_to_earlier_layers() {
         let css = "@layer { q { color: green } } @layer { q { color: red; color: red !important; color: revert-layer !important } } \
                    @layer { q { color: red; color: red !important } }";

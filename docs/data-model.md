@@ -129,7 +129,7 @@ SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `
 它里面的照 WPT 现在的期望可以是任意轨道尺寸; 两组线名不能挨着, 空的 `[]` 丢掉; 线名不能是 `auto` / `span`), `grid-template-areas` (每行一个字符串, 规整成单个空格分隔、一串点写成一个 `.`;
 各行列数相同, 同名的格子要拼成矩形), `grid-auto-columns` / `-rows`、`grid-auto-flow` (`row dense` 写成 `dense`)、`grid-row-start` / `-end`、`grid-column-start` / `-end`
 (`span`、整数、名字任意顺序, 序列化成「span 数 名字」; 带名字的 `span 1` 省掉 1), 简写 `grid-row`、`grid-column`、`grid-area` (`form = "grid-lines"`: 用 `/` 分开; 省掉的那条线在前一条是单个名字时取同名, 不然 `auto`).
-`grid-template-columns` / `-rows` 的解析值要排版 (给出每条轨道的实际宽度). 没做的: 简写 `grid-template` 和 `grid`、`repeat()` 的次数用 `calc()`、名字里的转义.
+`grid-template-columns` / `-rows` 的解析值要排版 (给出每条轨道的实际宽度). 没做的: 简写 `grid-template` 和 `grid`、`repeat()` 的次数用 `calc()`.
 
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
