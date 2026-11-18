@@ -19,19 +19,27 @@
 ## 现在
 
 阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). acss 0.0.2 2026-11-19 发到 cargo 源 ac (用户同意), blitz 依赖 0.0.2, libacde 的子模块指到 blitz `c9f00ba9a` (`b22dc49`);
-之后的 acss 和 blitz 提交也都推了 (发版只在 blitz 要用新接口时). 做到了:
+之后的 acss 和 blitz 提交也都推了 (blitz `main` 到 `5ac62da15`, libacde 的子模块还没跟; acss 的修正要到下一次发版 blitz 才用得上). 做到了:
 
 - 选择器 (`src/selectors/`, 含 `@namespace` 和带前缀的选择器), 两个从 WPT 抽出来的裁判.
 - 属性表 380 个长写、86 个简写 (见 [data-model.md](data-model.md)「现在表里有的」), webref 的 758 个属性里有 467 个, 例外 10 条 (2026-11-19 用户同意加的三处: `border` 重置 `border-image-*`、
   简写 `font-synthesis`、旧简写 `page-break-*`, 共 5 条). 2026-11-19 白天加的: `corner-*-shape`、`mask-border-*`、`math-depth`、`flex-wrap: balance` 和 `flex-line-count`、相对颜色、`alpha()`、
-  `contrast-color()`、`palette-mix()`、`sibling-index()` / `sibling-count()`、`light-dark()` 里放图和 `image(<颜色> | <网址>)`、注册属性的 `<image>` / `<transform-*>` 和算好的初始值.
+  `contrast-color()`、`palette-mix()`、`sibling-index()` / `sibling-count()`、`light-dark()` 里放图和 `image(<颜色> | <网址>)`、注册属性的 `<image>` / `<transform-*>` 和算好的初始值;
+  晚上: `scroll()` / `view()` 时间线、`animation-range-*` 和简写 `animation-range`、带命名空间的 `attr()`、`ident()`、`url()` 的请求修饰符、`white-space-trim`, 修了
+  表格上的 `-webkit-*` 对齐、字号关键字表 (照 WPT 和 Chrome 的整数表).
 - 样式表、媒体查询、`@supports` (含 `at-rule()`, `selector()` 照规范比样式规则严)、`@layer`、嵌套规则、`@scope`、规则索引、层叠 (含 `revert-layer`、`revert-rule`、`var()` 替换出的全局关键字)、
   伪元素的样式 (`::before` / `::after` / `::selection` 预先算, 其余六种按需算)、计算值、整页重算 (见 [cascade.md](cascade.md)).
-- 裁判 (数字在 `results/stage3/`, 每一批提交前过 `scripts/judge/gate.sh`, 逐个调用比, 没有回退才提交): WPT 解析类调用 16025 / 23111 过、计算值类 12695 / 12951 过, 另有 970 次的期望值是测试现场
-  从引擎自己读出来再拼的 (单列, 969 过); 2026-11-19 凌晨是 14301 / 22757 和 10796 / 12873. 没过的解析类里 6664 次是锚点定位 (`anchor()`、`anchor-size()`, 在后面的阶段), 其余主要是
+- 裁判 (数字在 `results/stage3/`, 每一批提交前过 `scripts/judge/gate.sh`, 逐个调用比, 没有回退才提交): WPT 解析类调用 16273 / 23308 过、计算值类 12837 / 13055 过, 另有 970 次的期望值是测试现场
+  从引擎自己读出来再拼的 (单列, 969 过); 2026-11-19 凌晨是 14301 / 22757 和 10796 / 12873, 白天 16025 / 23111 和 12695 / 12951. 没过的解析类里 6664 次是锚点定位 (`anchor()`、`anchor-size()`, 在后面的阶段), 其余主要是
   `color-layers()` (试验中)、css-gaps 的列表写法. `@property` 语法 242 / 242. 模糊测试三个目标 (冒烟版每次 `cargo test` 跑, cargo-fuzz 版在 `.234` 上长跑).
 - 影子模式 (blitz `main`, [host-interface.md](host-interface.md)「影子模式」): 每次重算都比元素和 `::before` / `::after` / `::selection`; 总数行还报「没比到的」(stylo 的值不是初始值而 acss 表里没有的属性) 和被丢掉的规则数.
-  - 页面集 (10 页加探针页, `pages23`, acss `e256985`、blitz `c9f00ba9a`): 13 个文档、1482 个元素、37.1 万个值, 比了 71 个伪元素; 不同的 3715 个全在下表的类里, **说不清的 0, 没比到的属性 0**.
+  - 页面集 A (10 页加探针页, `pages28`, acss `b0ce297`、blitz `5ac62da15`): 13 个文档、847 个元素、22.6 万个值, 比了 71 个伪元素; 不同的 2302 个全在下表的类里, **说不清的 0, 没比到的属性 0**
+    (`pages23` 时是 1482 个元素, 后来 blitz 跳过样式没变的元素, 同一页数得少了).
+  - 页面集 B (12 个公开网站, 我们挑的, 见 `scripts/judge/pages-b.tsv`; `scripts/judge/freeze-web.ts` 冻结成静态页, Chrome 157 那一步在 `.234` 的 `out-b/chrome`): `pagesB6`, 14 个文档、
+    12696 个元素、325 万个值、517 个伪元素, 不同的 39847 个, 没比到的属性 0; **说不清的 1586 个** (第一轮 `pagesB3` 是 4994). 中间查出并修了的 acss 的错: 字体族名里的通用族名单词、
+    表格上的 `-webkit-center`、`font-size: small` (Wikipedia, 14.22px 对 Chrome 13px); 宿主的错: `align` 映射到 `text-align` 的元素 (HN)、stylo 不认 `:lang()` (Stripe).
+    剩下的说不清的抽样都在下表的类里: `prefers-reduced-motion`、`@container`、动画在跑的元素, 还有 stylo 字号量化带出来的 `em` 长度 (Stripe 的 `gap` acss 13.824px, Chrome 一样, stylo 13.8167px);
+    自动认不出来是因为要知道值来自哪条规则.
   - WPT 抽样 (432 个测试, `shadow-sample18`, 同一版): 558 个文档、590 万个值, 说不清的 82 个在 8 个测试里 (同一处多次重算重复计), 都是下表按测试名列的 (`:has()` 改 DOM 后、`:lang()`、动画和过渡).
   - `css-cascade` (`shadow-cascade7`, 同一版): 625 万个值, 说不清的 327 个在 25 个文件里: 动画 / 过渡中的值 (`revert-val-*`、`important-prop`、`at-*-content-003` 这类名字不带动画的也是)、
     没写起点的 `@scope` 的根、Shadow DOM (`scope-part`、`scope-shadow-sharing`, 不在功能范围)、stylo 改 layer / scope 后没重算 (acss 的值等于测试期望).
@@ -42,7 +50,7 @@
     `flex-wrap: balance`. 剩下的: 动画和过渡、`:has()` / `:lang()`、`:open` (宿主漏报, blitz `788dd473d` 修了)、下表列出的 stylo 的特点、系统色 (平台不同, 按测试名列)、
     `attr()` 带命名空间 (没做). 最新代码的整轮 (`shadow-css7`, acss `e256985`, 不含 corner-shape 之后的提交) 结果补在这里.
 
-还没做 (阶段 3 算完之前): 用户挑的页面集 (B 组); 要加 webref 例外所以没做的: `mask` 简写重置 `mask-border-*`、带圆角半径的 `corner` / `corner-top-left` 简写 (都不在 webref 8.7.9 里);
+还没做 (阶段 3 算完之前): 让影子模式认出「值来自 stylo 不认的规则」(要 acss 给出命中的规则, 是新接口, 要发版); 要加 webref 例外所以没做的: `mask` 简写重置 `mask-border-*`、带圆角半径的 `corner` / `corner-top-left` 简写 (都不在 webref 8.7.9 里);
 `lh` 遇到 `line-height: normal` (要宿主给字体的行距量度)、css-gaps 的列表写法、`image()` 的其他写法和 `cross-fade()`、
 嵌套规则和 `@scope` 的 CSSOM. 锚点定位、动画和过渡的值、`@container` 和容器单位在后面的阶段.
 
@@ -81,7 +89,7 @@
 | 字号差零点零几 px (`h3` 18.72 对 18.7188), 跟着字号走的 `em` 长度也差 | `stylo-font-quantize` | stylo 把字号压到 10 位有效二进制位 (`values/specified/font.rs` 的 `quantize_font_size`, 照 Firefox); Chrome 给 18.72px. 只在这个元素自己的字号恰好差这么多时归这一类, px 值相对差不超过 1/512 |
 | `text-align` 的 `-webkit-center` 对 `-moz-center` (`<center>`、`align=center`) | `stylo-moz-spelling` | Chrome 的写法是 `-webkit-*`; blitz 测试 `shadow_mode_on_legacy_centering` |
 | 作者写的 `text-align: -webkit-center`, acss 是 `start` | `stylo-moz-from-author` | stylo 序列化表时把它写成 `-moz-center`, acss 照 Chrome 不收作者的 `-moz-*`. 只在影子模式出现 (换掉 stylo 后 acss 读原文); 同一个测试 |
-| `:lang()` 不匹配 | 没有, 按测试名查 | blitz 上 `css3-selectors-lang-001.html` / `-015.html` 失败 (stylo 50px / 400px), acss 的值等于 WPT 期望 |
+| `:lang()` 不匹配 (blitz `d1e55ec21` 起不再是差异) | 没有 | blitz 给 stylo 的 `:lang()` 恒为假, `css3-selectors-lang-001.html` / `-015.html` 失败, 页面集 B 的 Stripe (`<html lang="en-US">`) 标题字号 stylo 44px、acss 和 Chrome 48px. `d1e55ec21` 在 blitz 里照 HTML 的「元素的语言」和 RFC 4647 扩展过滤实现了, 测试 `lang_matches_in_both_engines` |
 | `:has()` 改了 DOM 或焦点后的样式 | 没有, 按测试名查 | stylo 的增量失效漏了: blitz 上 `has-side-effect.html`「Matches after #blocks_match removed」、`is-where-pseudo-containing-hard-pseudo-and-never-matching.html` 的 subject3 / subject4、`has-focus-display-change.html` 失败, acss 的值就是这些子测试期望的值 (acss 现在整页重算, 没有失效这一步) |
 | `@media (scripting)` 里的规则 (`noscript` 的 `display`) | 没有 | servo 模式的 stylo 没有 `scripting` 这个媒体特性 (只在 `gecko/media_features.rs`), 规则整条不生效; acss 照规范当脚本开着 (acde 跑脚本), 和 Chrome 一样 `display: none` |
 | 对齐的 `flex-start` 算成 `flow-start` | `wpt-flow-start` | WPT `css-align/parsing/*-computed.html` 期望 `flow-start`, stylo 留着 `flex-start`. 换使用方时排版那层要认 `flow-start` |
@@ -97,6 +105,10 @@
 | `<noscript>` 在 acss 里 `display: none`, stylo 里不是 | `stylo-no-scripting` | 和上面 `@media (scripting)` 那条是同一件事, 能自动认出来的就是 UA 表给 `<noscript>` 的这条. blitz `c9f00ba9a` |
 | 线宽 (`border-*-width`、`outline-width`、`column-rule-width`) 和 `outline-offset` 差不到 1px, acss 是整数 | `stylo-line-width-rounding` | css-values-4「snap as a border width」: acss 先把长度按设备像素向下取整 (不到 1 个设备像素的算 1 个); stylo 先存成 1/60px 的单位 (2.999px 变成 3px) 再取整, `outline-offset` 不取整. WPT `border-width-rounding.tentative.html` (2.999px 期望 2px)、`outline-offset-rounding.tentative.html` (CSSWG 决议: `outline-offset` 和 `outline-width` 一样取整). blitz `1bea9b9b6` |
 | 很大的数的写法 (`3.40282e+38` 对 `3.40282e38`) | `stylo-exponent` | acss 和 Chrome (以及 JavaScript 的数) 一样写 `e+38`. blitz `1bea9b9b6` |
+| 同一个值只差最后几位 (`color-mix()` 在 oklab 里: acss `-0.00404578`、stylo `-0.00404582`; 白色 acss `-0.0000000000000004996`、stylo `5.96046e-8`) | `float-noise` | 两边的单精度运算顺序不同; 钉住的 Chrome 157 自己又是另一个数 (`-0.00404751`、`0.0000455678`). 只在去掉数字后写法相同、每个数相差不超过 1e-5 (大于 1 的按相对) 时归这一类. blitz `d55873a7e`、`08ede183e` |
+| `@media (prefers-reduced-motion: …)` 里的规则 (多是 `transition-*`、`animation-*`、`will-change`、`scroll-behavior: smooth`) | 没有 | servo 模式的 stylo 没有这个媒体特性, 查询整条不成立; acss 照规范 (`Device::reduced_motion` 默认关) 让 `no-preference` 成立, 和 Chrome 一样 (页面集 B 的 Stripe 按钮 `transition-property` Chrome 是 `background-color, color, outline-color, border`, Bootstrap 根元素 `scroll-behavior: smooth`). 要自动认出来得知道值来自哪条规则, acss 现在没有这个接口 |
+| `@container` 里的规则 | 没有 | servo 模式的 stylo 没有 `@container`; acss 有 (容器的尺寸由宿主给). 页面集 B 的 Stripe 轮播项 `flex-shrink` acss 和 Chrome 是 0, stylo 是 1 |
+| 动画在跑的元素上的 `transform` / `opacity` (stylo 给的是关键帧的值) | 没有 | acss 的动画在阶段 5; 页面集 B 日志里抽到的例子 (React 的跑马灯 `translateX(0%)`、`translateX(200%)` 这类) 都是挂着动画的元素, 没有逐个核对全部 (日志只写前 40 个例子) |
 | `font-size: xxx-large` (acss 48px, stylo 39px) | 没有, 按测试名查 (`font-size-xxx-large.html`、`letter-spacing/*`) | `.234` 上钉住的 Chrome 157 实测 48px, 和 acss 一样 |
 | 动画、过渡中的值 | 没有 | 阶段 5 才做 (`revert-val-009.html`、`continue-css-transition-transform.html` 这类) |
 
