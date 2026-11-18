@@ -1,3 +1,7 @@
 # Where our property table knowingly differs from W3C webref (tests/data/webref/css.json).
 # tests/webref.rs fails on any difference not listed here, and on any entry here that no longer differs.
-exception = []
+
+[[exception]]
+property = "all"
+field = "longhands"
+reason = "webref lists no longhands for all (css-cascade defines them in prose: every property except direction and unicode-bidi); build.rs generates the list from our table"

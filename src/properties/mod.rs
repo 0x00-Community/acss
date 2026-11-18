@@ -146,6 +146,7 @@ pub enum PhysicalSide {
 pub enum Form {
     FourSides,
     Pair,
+    All,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]

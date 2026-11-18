@@ -9,6 +9,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
     let max = match id.form() {
         Form::FourSides => 4,
         Form::Pair => 2,
+        Form::All => return invalid(),
     };
     let mut values = Vec::with_capacity(max);
     while values.len() < max {

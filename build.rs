@@ -85,7 +85,8 @@ const AFFECTS: &[(&str, &str)] =
     &[("rebuild", "Rebuild"), ("layout", "Layout"), ("overflow", "Overflow"), ("stacking", "Stacking"), ("repaint", "Repaint"), ("none", "Nothing")];
 const LOGICAL_SIDES: &[&str] = &["block-start", "block-end", "inline-start", "inline-end", "inline", "block"];
 const PHYSICAL_SIDES: &[&str] = &["top", "right", "bottom", "left", "horizontal", "vertical"];
-const FORMS: &[(&str, &str)] = &[("four-sides", "FourSides"), ("pair", "Pair")];
+const FORMS: &[(&str, &str)] = &[("four-sides", "FourSides"), ("pair", "Pair"), ("all", "All")];
+const NOT_IN_ALL: &[&str] = &["direction", "unicode-bidi"];
 
 fn lookup<'a>(table: &'a [(&str, &str)], key: &str, what: &str, prop: &str) -> Result<&'a str, Box<dyn Error>> {
     table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v).ok_or_else(|| format!("{prop}: unknown {what} {key:?}").into())
@@ -262,6 +263,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     writeln!(s, "#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]\npub enum LogicalGroup {{ {} }}\n", logical_groups.join(", "))?;
 
     let mut short_variants = Vec::new();
+    let mut shorthands = shorthands;
+    for sh in &mut shorthands.shorthand {
+        if sh.form == "all" {
+            sh.longhands = props.iter().map(|p| p.l.name.clone()).filter(|n| !NOT_IN_ALL.contains(&n.as_str())).collect();
+        }
+    }
     for sh in &shorthands.shorthand {
         let variant = camel(&sh.name);
         if names.insert(sh.name.clone(), variant.clone()).is_some() {

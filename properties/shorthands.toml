@@ -60,3 +60,9 @@ name = "overflow"
 longhands = ["overflow-x", "overflow-y"]
 form = "pair"
 spec = "https://drafts.csswg.org/css-overflow-3/#propdef-overflow"
+
+[[shorthand]]
+name = "all"
+longhands = []
+form = "all"
+spec = "https://drafts.csswg.org/css-cascade-5/#propdef-all"

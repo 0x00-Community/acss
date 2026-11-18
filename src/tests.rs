@@ -1048,6 +1048,25 @@ mod cascade {
     }
 
     #[test]
+    fn all_shorthand() {
+        let shared = Shared::new("button { display: inline-block; margin-top: 2px } div { direction: rtl; color: red }");
+        let mut p = Page::new();
+        p.engine = Engine::with_shared(&shared);
+        let ids = p.tree(&[("div", None, &[]), ("button", Some(0), &[("style", "all: initial")]), ("button", Some(0), &[("style", "all: inherit")])]);
+        p.engine.set_inline_style(ids[1], Some("all: initial")).unwrap();
+        p.engine.set_inline_style(ids[2], Some("all: inherit")).unwrap();
+        assert_eq!(p.value(ids[1], "display"), "inline");
+        assert_eq!(p.value(ids[1], "margin-top"), "0px");
+        assert_eq!(p.value(ids[1], "direction"), "rtl");
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 0)");
+        assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)");
+        let mut block = crate::properties::DeclarationBlock::default();
+        assert!(block.set_property("all", "revert", ""));
+        assert_eq!(block.css_text(), "all: revert;");
+        assert!(!block.set_property("all", "red", ""));
+    }
+
+    #[test]
     fn logical_properties_follow_writing_mode() {
         let (mut p, ids) = page(
             "p { margin-inline-start: 5px; margin-block-start: 6px } .rtl { direction: rtl } .v { writing-mode: vertical-rl }
