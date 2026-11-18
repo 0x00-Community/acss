@@ -599,6 +599,28 @@ mod tests {
     }
 
     #[test]
+    fn flex_wrap_balance() {
+        let mut b = DeclarationBlock::default();
+        for (value, expected) in
+            [("balance", "balance"), ("wrap balance", "balance"), ("balance wrap-reverse", "wrap-reverse balance"), ("wrap", "wrap"), ("nowrap", "nowrap")]
+        {
+            let mut b = DeclarationBlock::default();
+            assert!(b.set_property("flex-wrap", value, ""), "{value}");
+            assert_eq!(b.property_value("flex-wrap"), expected);
+        }
+        for bad in ["nowrap balance", "balance balance", "wrap wrap-reverse", "auto"] {
+            assert!(!b.set_property("flex-wrap", bad, ""), "{bad}");
+        }
+        assert!(b.set_property("flex-flow", "wrap-reverse balance column", ""));
+        assert_eq!(b.property_value("flex-direction"), "column");
+        assert_eq!(b.property_value("flex-wrap"), "wrap-reverse balance");
+        assert_eq!(b.property_value("flex-flow"), "column wrap-reverse balance");
+        assert!(!b.set_property("flex-flow", "wrap column balance", ""));
+        assert!(b.set_property("flex-line-count", "3", ""));
+        assert!(!b.set_property("flex-line-count", "0", ""));
+    }
+
+    #[test]
     fn border_resets_border_image() {
         let mut b = DeclarationBlock::default();
         assert!(b.set_property("border-image", "url(a.png) 10 / 2 round", ""));

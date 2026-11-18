@@ -47,7 +47,7 @@ pub use content::{Content, CounterIncrement, CounterReset, CounterSet, Quotes};
 pub use decoration::{Corner, DecorationLine, Thickness};
 pub use display::Display;
 pub use effects::{BoxShadow, ClipRect, Contain, Filter, ScrollbarColor, ScrollbarGutter, TextShadow};
-pub use flex::{AspectRatio, FlexBasis, Gap, Integer, NonNegativeNumber};
+pub use flex::{AspectRatio, FlexBasis, FlexWrap, Gap, Integer, NonNegativeNumber};
 pub use font::{FontFamily, FontSize, FontStyle, FontWeight, FontWidth, LineHeight};
 pub use font_features::{
     FontFeatureSettings, FontLanguageOverride, FontPalette, FontSizeAdjust, FontVariantAlternates, FontVariantEastAsian, FontVariantLigatures,

@@ -236,3 +236,64 @@ impl ToComputed for AspectRatio {
 }
 
 resolved_as_computed!(ComputedAspectRatio);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FlexWrap {
+    pub wrap: Option<bool>,
+    pub balance: bool,
+}
+
+impl FlexWrap {
+    pub const NOWRAP: FlexWrap = FlexWrap { wrap: None, balance: false };
+}
+
+impl Parse for FlexWrap {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("nowrap")).is_ok() {
+            return Ok(FlexWrap::NOWRAP);
+        }
+        let mut value = FlexWrap::NOWRAP;
+        loop {
+            let word = input.try_parse(|i| {
+                let word = i.expect_ident()?.to_ascii_lowercase();
+                match word.as_str() {
+                    "wrap" | "wrap-reverse" if value.wrap.is_none() => Ok(word),
+                    "balance" if !value.balance => Ok(word),
+                    _ => invalid(),
+                }
+            });
+            match word.as_deref() {
+                Ok("balance") => value.balance = true,
+                Ok(other) => value.wrap = Some(other == "wrap-reverse"),
+                Err(_) => break,
+            }
+        }
+        if value.balance && value.wrap == Some(false) {
+            value.wrap = None;
+        }
+        if value == FlexWrap::NOWRAP { invalid() } else { Ok(value) }
+    }
+}
+
+impl ToCss for FlexWrap {
+    fn to_css(&self, dest: &mut String) {
+        let wrap = self.wrap.map(|reverse| if reverse { "wrap-reverse" } else { "wrap" });
+        match (wrap, self.balance) {
+            (None, false) => dest.push_str("nowrap"),
+            (None, true) => dest.push_str("balance"),
+            (Some(w), false) => dest.push_str(w),
+            (Some(w), true) => {
+                dest.push_str(w);
+                dest.push_str(" balance");
+            }
+        }
+    }
+}
+
+impl ToComputed for FlexWrap {
+    type Computed = FlexWrap;
+    fn to_computed(&self, _cx: &Context) -> FlexWrap {
+        *self
+    }
+}
+resolved_as_computed!(FlexWrap);

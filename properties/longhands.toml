@@ -829,13 +829,23 @@ spec = "https://drafts.csswg.org/css-flexbox-2/#propdef-flex-direction"
 [[longhand]]
 name = "flex-wrap"
 aliases = ["-webkit-flex-wrap"]
-keywords = ["nowrap", "wrap", "wrap-reverse"]
+value = "FlexWrap"
 initial = "nowrap"
 inherited = false
 group = "flex"
 animation = "discrete"
 affects = "layout"
 spec = "https://drafts.csswg.org/css-flexbox-2/#propdef-flex-wrap"
+
+[[longhand]]
+name = "flex-line-count"
+value = "PositiveInteger"
+initial = "1"
+inherited = false
+group = "flex"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-flexbox-2/#propdef-flex-line-count"
 
 [[longhand]]
 name = "unicode-bidi"
