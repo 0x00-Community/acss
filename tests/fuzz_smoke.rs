@@ -34,6 +34,11 @@ fn seed(default: u64) -> Rng {
 }
 
 const TOKENS: &[&str] = &[
+    "counter(a, upper-roman)",
+    "counters(a, \".\")",
+    "open-quote",
+    "reversed(a)",
+    "\"x\"",
     "repeat(auto-fill, minmax(1px, 1fr))",
     "repeat(2147483647, [a] 1px [b])",
     "subgrid",

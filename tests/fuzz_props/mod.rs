@@ -88,7 +88,26 @@ impl Host for Tree {
 }
 
 fn numeric(id: LonghandId) -> bool {
-    !matches!(id, LonghandId::FontFamily | LonghandId::TextOverflow | LonghandId::ListStyleType)
+    !matches!(
+        id,
+        LonghandId::FontFamily
+            | LonghandId::TextOverflow
+            | LonghandId::ListStyleType
+            | LonghandId::GridRowStart
+            | LonghandId::GridRowEnd
+            | LonghandId::GridColumnStart
+            | LonghandId::GridColumnEnd
+            | LonghandId::GridTemplateColumns
+            | LonghandId::GridTemplateRows
+            | LonghandId::GridTemplateAreas
+            | LonghandId::AnimationName
+            | LonghandId::AnimationTimeline
+            | LonghandId::TransitionProperty
+            | LonghandId::Content
+            | LonghandId::CounterReset
+            | LonghandId::CounterIncrement
+            | LonghandId::CounterSet
+    )
 }
 
 fn leaked_float(ident: &str) -> bool {

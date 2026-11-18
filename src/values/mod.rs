@@ -5,6 +5,7 @@ pub mod background;
 pub mod border;
 pub mod calc;
 pub mod color;
+pub mod content;
 pub mod decoration;
 pub mod display;
 pub mod effects;
@@ -35,6 +36,7 @@ pub use animation::{
 pub use background::{Attachments, BlendModes, Clips, Origins, PositionsX, PositionsY, Repeats, Sizes};
 pub use border::LineWidth;
 pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};
+pub use content::{Content, CounterIncrement, CounterReset, CounterSet, Quotes};
 pub use decoration::{Corner, DecorationLine, Thickness};
 pub use display::Display;
 pub use effects::{BoxShadow, ClipRect, Contain, ScrollbarColor, ScrollbarGutter, TextShadow};

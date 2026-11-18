@@ -131,6 +131,10 @@ SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `
 (`span`、整数、名字任意顺序, 序列化成「span 数 名字」; 带名字的 `span 1` 省掉 1), 简写 `grid-row`、`grid-column`、`grid-area` (`form = "grid-lines"`: 用 `/` 分开; 省掉的那条线在前一条是单个名字时取同名, 不然 `auto`).
 `grid-template-columns` / `-rows` 的解析值要排版 (给出每条轨道的实际宽度). 没做的: 简写 `grid-template` 和 `grid`、`repeat()` 的次数用 `calc()`.
 
+生成内容 (2026-11-18, 伪元素的前提): `content` (`normal`、`none`, 或一串项: 字符串、图 (`url()`、渐变)、`counter()`、`counters()`、四个引号关键字; `/` 后面是替代文字, 只能是字符串和计数器;
+`counter()` 的样式是 `decimal` 时不写; `attr()` 走 `var()` 那套替换, 成字符串), `quotes` (`auto`、`none`、`match-parent` 或成对的字符串)、`counter-reset` (可带 `reversed(名字)`)、`counter-increment`、`counter-set`
+(没写数的补上缺省值: 递增是 1, 其余是 0; `reversed()` 没写数的不补). 没做的: `image-set()`.
+
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
 影响什么、标记是我们的设计, 手写. 不看 stylo 的属性表 (AGENTS.md 硬规矩).

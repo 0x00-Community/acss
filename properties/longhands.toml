@@ -2483,3 +2483,53 @@ group = "grid"
 animation = "discrete"
 affects = "layout"
 spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-column-end"
+
+[[longhand]]
+name = "content"
+value = "Content"
+initial = "normal"
+inherited = false
+group = "content"
+animation = "discrete"
+affects = "rebuild"
+spec = "https://drafts.csswg.org/css-content-3/#propdef-content"
+
+[[longhand]]
+name = "quotes"
+value = "Quotes"
+initial = "auto"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "rebuild"
+spec = "https://drafts.csswg.org/css-content-3/#propdef-quotes"
+
+[[longhand]]
+name = "counter-reset"
+value = "CounterReset"
+initial = "none"
+inherited = false
+group = "content"
+animation = "discrete"
+affects = "rebuild"
+spec = "https://drafts.csswg.org/css-lists-3/#propdef-counter-reset"
+
+[[longhand]]
+name = "counter-increment"
+value = "CounterIncrement"
+initial = "none"
+inherited = false
+group = "content"
+animation = "discrete"
+affects = "rebuild"
+spec = "https://drafts.csswg.org/css-lists-3/#propdef-counter-increment"
+
+[[longhand]]
+name = "counter-set"
+value = "CounterSet"
+initial = "none"
+inherited = false
+group = "content"
+animation = "discrete"
+affects = "rebuild"
+spec = "https://drafts.csswg.org/css-lists-3/#propdef-counter-set"
