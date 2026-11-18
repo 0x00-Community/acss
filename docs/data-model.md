@@ -75,7 +75,10 @@
 MathML 的 `math-style`、`math-depth` 也是先算的 (排在 `font-size` 前): `math-depth` 的 `auto-add` 在继承来的 `math-style` 是 `compact` 时加 1, `add(n)` 加 n, 整数直接用;
 `font-size: math` 是父字号 × 0.71^(自己的 math-depth − 父的 math-depth) (MathML Core 在字体没有 MATH 表时的默认比例; 有 MATH 表的字体要 `scriptPercentScaleDown` 这些量, 宿主现在不给, 没做).
 孩子自己写的 `em`、`%`、`larger` / `smaller` 也一样: 父元素的字号来自关键字时, 结果是「关键字在孩子自己的字体族下的大小 × 倍数」
-(`font-family: monospace; font-size: 1.5em` 在 16px 的正文里是 19.5px; `rem`、`px`、`calc()` 不带关键字. shadow-css6 里 stylo 这样算, Chrome 和 Firefox 也是, 2026-11-19 改).
+(`font-family: monospace; font-size: 1.5em` 在 16px 的正文里是 19.5px; `rem`、`px`、`calc()` 不带关键字. shadow-css6 里 stylo 这样算, 2026-11-19 改).
+`.234` 上钉住的 Chrome 157 实测 (`--dump-dom`): 等宽 `1.5em` 19.5px、等宽 `100%` 13px、等宽 `1.5em` 里再写衬线 `2em` 48px、等宽 `larger` 15.6px、`font: 2em monospace` 26px、等宽 `1rem` 16px、`xxx-large` 48px,
+和 acss 一样 (stylo 的 `xxx-large` 是 39px, 是 stylo 那边的). 不一样的一处是关键字表本身: Chrome 的 `large` 是 18px (老的 HTML 字号表, 等宽下按 18/16 缩), acss 照 css-fonts-4 的比例是 19.2px
+(Firefox 也是), 所以 `large` 里的等宽 `1.5em` Chrome 是 21.94px、acss 是 23.4px.
 第五批是边框: `border-{top,right,bottom,left}-{width,style,color}` 和逻辑的 `border-{block,inline}-{start,end}-*`, 简写 `border-width` / `-style` / `-color`、
 `border-{block,inline}-*`、`border-top` 这类 (`form = "line"`: 宽度、样式、颜色任意顺序) 和 `border`、`border-block` / `-inline` (`form = "line-repeat"`: 一组值给每条边).
 宽度的计算值按设备像素取整 (不到 1 个设备像素的算 1 个), 样式是 `none` / `hidden` 时宽度算成 0 (在层叠的修正里).
