@@ -178,6 +178,14 @@ pub fn finite(v: f32) -> f32 {
 }
 
 pub fn write_number(dest: &mut String, v: f32) {
+    write_with(dest, v, true);
+}
+
+pub fn write_decimal(dest: &mut String, v: f32) {
+    write_with(dest, v, false);
+}
+
+fn write_with(dest: &mut String, v: f32, exponents: bool) {
     let v = finite(v);
     if v == 0.0 {
         dest.push('0');
@@ -197,6 +205,24 @@ pub fn write_number(dest: &mut String, v: f32) {
         None => (false, mantissa),
     };
     let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    if exponents && !(-6..21).contains(&exp) {
+        let significant = digits.trim_end_matches('0');
+        let (first, rest) = significant.split_at(significant.len().min(1));
+        if negative {
+            dest.push('-');
+        }
+        dest.push_str(first);
+        if !rest.is_empty() {
+            dest.push('.');
+            dest.push_str(rest);
+        }
+        dest.push('e');
+        if exp > 0 {
+            dest.push('+');
+        }
+        dest.push_str(&exp.to_string());
+        return;
+    }
     let point = exp.saturating_add(1);
     let mut out = String::new();
     if point <= 0 {
@@ -281,7 +307,13 @@ mod tests {
             (100.0, "100"),
             (1_234_567.0, "1234570"),
             (0.000_001_5, "0.0000015"),
-            (1e-9, "0.000000001"),
+            (0.000_001, "0.000001"),
+            (1e-9, "1e-9"),
+            (1.748_46e-7, "1.74846e-7"),
+            (-2.5e-8, "-2.5e-8"),
+            (123_456_789_012.0, "123457000000"),
+            (1e21, "1e+21"),
+            (3e38, "3e+38"),
             (f32::NAN, "0"),
             (12.5, "12.5"),
         ];

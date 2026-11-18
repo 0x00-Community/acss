@@ -2,7 +2,7 @@ use cssparser::{Parser, Token};
 
 use super::{AbsoluteColor, Color, ComputedColor, MISSING_0, MISSING_1, MISSING_2, MISSING_ALPHA, Space};
 use crate::values::calc::{Accept, Calc, Node, is_math_function, parse_math_function};
-use crate::values::{Context, PResult, Parse, ToComputed, ToCss, finite, invalid, write_number};
+use crate::values::{Context, PResult, Parse, ToComputed, ToCss, finite, invalid, write_decimal};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum HueMethod {
@@ -92,7 +92,7 @@ impl Percent for Pct {
     fn write(&self, dest: &mut String) {
         match self {
             Pct::Value(v) => {
-                write_number(dest, *v);
+                write_decimal(dest, *v);
                 dest.push('%');
             }
             Pct::Calc(c) => c.to_css(dest),
@@ -106,7 +106,7 @@ impl Percent for f32 {
     }
 
     fn write(&self, dest: &mut String) {
-        write_number(dest, *self);
+        write_decimal(dest, *self);
         dest.push('%');
     }
 }
@@ -204,7 +204,7 @@ impl<C: ToCss, P: Percent> Mix<C, P> {
                 (Some(values), _) => {
                     if let Some(v) = values.get(i) {
                         dest.push(' ');
-                        write_number(dest, *v);
+                        write_decimal(dest, *v);
                         dest.push('%');
                     }
                 }

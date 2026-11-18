@@ -5,7 +5,7 @@ pub mod space;
 use cssparser::{Parser, Token};
 
 use super::calc::{Accept, Calc, Unit, is_math_function, parse_math_function};
-use super::{Context, PResult, Parse, ResolveContext, ToComputed, ToCss, ToResolved, Uses, invalid, write_number};
+use super::{Context, PResult, Parse, ResolveContext, ToComputed, ToCss, ToResolved, Uses, invalid, write_decimal};
 pub use mix::{HueMethod, Mix, Pct};
 pub use space::Space;
 use space::V3;
@@ -96,7 +96,7 @@ impl AbsoluteColor {
                     if self.missing & bit != 0 {
                         dest.push_str("none");
                     } else {
-                        write_number(dest, v);
+                        write_decimal(dest, v);
                         dest.push_str(unit);
                     }
                 };
@@ -109,7 +109,7 @@ impl AbsoluteColor {
                     dest.push_str(" / none");
                 } else if self.alpha < 1.0 {
                     dest.push_str(" / ");
-                    write_number(dest, self.alpha.max(0.0));
+                    write_decimal(dest, self.alpha.max(0.0));
                 }
                 dest.push(')');
             }
@@ -142,7 +142,7 @@ impl AbsoluteColor {
                     if self.missing & bit != 0 {
                         dest.push_str("none");
                     } else {
-                        write_number(dest, v);
+                        write_decimal(dest, v);
                     }
                 };
                 comp(dest, self.c0, MISSING_0);
@@ -154,7 +154,7 @@ impl AbsoluteColor {
                     dest.push_str(" / none");
                 } else if self.alpha < 1.0 {
                     dest.push_str(" / ");
-                    write_number(dest, self.alpha.max(0.0));
+                    write_decimal(dest, self.alpha.max(0.0));
                 }
                 dest.push(')');
             }
@@ -649,7 +649,7 @@ impl ColorFunction {
 fn write_component(c: &Component, dest: &mut String) {
     match c {
         Component::None => dest.push_str("none"),
-        Component::Number(v) => write_number(dest, *v),
+        Component::Number(v) => write_decimal(dest, *v),
         Component::Calc(calc) => calc.to_css(dest),
     }
 }
@@ -759,18 +759,18 @@ impl ToComputed for ForegroundColor {
 fn write_alpha(dest: &mut String, alpha: f32) {
     let byte = (alpha * 255.0).round();
     if (byte / 255.0 - alpha).abs() > f32::EPSILON {
-        write_number(dest, alpha);
+        write_decimal(dest, alpha);
         return;
     }
     for places in 2..=3 {
         let scale = 10f32.powi(places);
         let short = (alpha * scale).round() / scale;
         if (short * 255.0).round() == byte {
-            write_number(dest, short);
+            write_decimal(dest, short);
             return;
         }
     }
-    write_number(dest, alpha);
+    write_decimal(dest, alpha);
 }
 
 impl ToCss for AbsoluteColor {
