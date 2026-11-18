@@ -18,15 +18,19 @@
 
 ## 现在
 
-阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). 已经做了 (都只在本地, 没推):
+阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). 2026-11-18 已经做了 (都只在本地, 没推):
 
 - 选择器 (`src/selectors/`), 两个从 WPT 抽出来的裁判.
-- 属性表第一批 (23 个属性, 每种层叠机制一个) 和生成的代码、值类型 (`calc()`、长度、颜色 Color 4/5…)、声明块 (`el.style` 的读写).
-  裁判: webref 对照 (`tests/webref.rs`), WPT 的解析类调用 (`tests/wpt_values.rs`, 表中属性 3005 / 5931 过, 没过的全在还没做的功能上).
+- 属性表 7 批, 153 个属性 (webref 的 758 个里; 见 [data-model.md](data-model.md)「现在表里有的」), 值类型 (`calc()`、长度、颜色 Color 4/5、字体、对齐…)、声明块 (`el.style`).
 - 样式表、媒体查询、`@supports`、`@layer`、规则索引、层叠、计算值、整页重算 (见 [cascade.md](cascade.md)「现在的实现」).
+- 裁判: webref 对照 (153 个, 例外 2 条); WPT 解析类调用 5992 / 14125 过、计算值类 7738 / 9592 过 (没过的几乎都是还没做的功能: 锚点定位、相对颜色…;
+  `results/stage3/`); 模糊测试的三个目标 (冒烟版每次 `cargo test` 跑, cargo-fuzz 版在 `.234` 上长跑, [stability.md](stability.md)「现在的模糊测试」).
+- 影子模式 (blitz `main` 本地 `5d393ffbf`、`879adc7ce`, [host-interface.md](host-interface.md)「影子模式」). 23 个属性那一版在 `.234` 上跑了整个 `css/`:
+  51324 个文档、139.8 万个值, 不同的 7317 个 (0.52%), 按页面看都来自那时表里还没有的属性 (等宽字体的字号、`font` / `background` / `all` 简写)、stylo 正在跑的动画和过渡、
+  容器查询; 没有找到层叠或选择器本身的错.
 
-下一步: 用 WPT 的计算值类调用 (`test_computed_value` 这些, 16165 次) 当裁判 B (每个测试文件用 html5ever 读进来, 它自己的样式表也喂给 acss); 然后在 blitz
-里接影子模式 (`.234` 上跑); 再按 blitz 读的约 205 个属性扩表.
+还没做 (阶段 3 算完之前): `background` 这类剩下的属性 (按 blitz 读的扩完)、嵌套规则、伪元素、页面集上的影子模式 (阶段 3 的验收看的是静态页面)、
+用户挑的页面集.
 
 阶段 1 的数字都在 `results/stage1/` 和记分板上. 还欠的 (`results/stage1/scoreboard.json` 的 `pending`): 用户挑的页面集、acde-dopame 桌面进页面集.
 阶段 1 的基线是在删 `web/` 之前的版本上跑的 (`.234` 上 `~/acde-test/acss-base`: acdert `352c012`、blitz `96e852f`、acdebin-dbg `0a0ac4c6`).
