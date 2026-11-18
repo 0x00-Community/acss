@@ -1,5 +1,6 @@
 pub(crate) mod mix;
 pub mod named;
+pub mod relative;
 pub mod space;
 
 use cssparser::{Parser, Token};
@@ -7,6 +8,7 @@ use cssparser::{Parser, Token};
 use super::calc::{Accept, Calc, Unit, is_math_function, parse_math_function};
 use super::{Context, PResult, Parse, ResolveContext, ToComputed, ToCss, ToResolved, Uses, invalid, write_decimal};
 pub use mix::{HueMethod, Mix, Pct};
+pub use relative::{ComputedRelative, Relative};
 pub use space::Space;
 use space::V3;
 
@@ -336,6 +338,7 @@ pub enum Color {
     Function(Box<ColorFunction>),
     LightDark(Box<Color>, Box<Color>),
     Mix(Box<Mix<Color, Pct>>),
+    Relative(Box<Relative>),
 }
 
 impl Color {
@@ -416,7 +419,7 @@ fn parse_function(input: &mut Parser, name: &str) -> PResult<Color> {
     };
     input.parse_nested_block(|input| {
         if input.try_parse(|i| i.expect_ident_matching("from")).is_ok() {
-            return invalid();
+            return Ok(Color::Relative(Box::new(relative::parse_relative(input, syntax)?)));
         }
         let syntax = match syntax {
             Syntax::Predefined(_) => {
@@ -673,6 +676,7 @@ impl ToCss for Color {
                 dest.push(')');
             }
             Color::Mix(m) => m.to_css(dest),
+            Color::Relative(r) => r.to_css(dest),
         }
     }
 }
@@ -682,6 +686,7 @@ pub enum ComputedColor {
     Absolute(AbsoluteColor),
     CurrentColor,
     Mix(Box<Mix<ComputedColor, f32>>),
+    Relative(Box<ComputedRelative>),
 }
 
 impl ComputedColor {
@@ -692,6 +697,7 @@ impl ComputedColor {
             ComputedColor::Absolute(c) => *c,
             ComputedColor::CurrentColor => *current,
             ComputedColor::Mix(m) => m.resolve(current),
+            ComputedColor::Relative(r) => r.apply(&r.origin.resolve(current)),
         }
     }
 }
@@ -719,6 +725,10 @@ impl ToComputed for Color {
                 if cx.dark { b.to_computed(cx) } else { a.to_computed(cx) }
             }
             Color::Mix(m) => m.compute(cx),
+            Color::Relative(r) => match r.origin.to_computed(cx) {
+                ComputedColor::Absolute(origin) => ComputedColor::Absolute(r.map_origin((), cx).apply(&origin)),
+                origin => ComputedColor::Relative(Box::new(r.map_origin(origin, cx))),
+            },
         }
     }
 }
@@ -729,6 +739,7 @@ impl ToCss for ComputedColor {
             ComputedColor::Absolute(c) => c.write(dest),
             ComputedColor::CurrentColor => dest.push_str("currentcolor"),
             ComputedColor::Mix(m) => m.to_css(dest),
+            ComputedColor::Relative(r) => r.to_css(dest),
         }
     }
 }
@@ -879,6 +890,54 @@ mod tests {
                 assert!(v.is_finite(), "{text}: {:?}", a.to_srgb());
             }
         }
+    }
+
+    #[test]
+    fn relative_colours() {
+        let device = Device::default();
+        let cx = cx(&device);
+        let cases: &[(&str, &str, &str)] = &[
+            ("rgba(from rebeccapurple r g b)", "rgb(from rebeccapurple r g b)", "color(srgb 0.4 0.2 0.6)"),
+            (
+                "rgb(from rebeccapurple 20% calc(g * .5 + g * .5) b / 50%)",
+                "rgb(from rebeccapurple 20% calc((0.5 * g) + (0.5 * g)) b / 50%)",
+                "color(srgb 0.2 0.2 0.6 / 0.5)",
+            ),
+            ("hsl(from rebeccapurple h s l)", "hsl(from rebeccapurple h s l)", "color(srgb 0.4 0.2 0.6)"),
+            ("hsl(from rebeccapurple none s l)", "hsl(from rebeccapurple none s l)", "hsl(none 50% 40%)"),
+            ("hsl(from rebeccapurple h s l / none)", "hsl(from rebeccapurple h s l / none)", "hsl(270 50% 40% / none)"),
+            ("rgb(from rgb(none none none / none) r g b)", "rgb(from color(srgb none none none / none) r g b)", "color(srgb none none none / none)"),
+            ("lch(from lch(0.7 45 30 / 40%) l c 25deg / alpha)", "lch(from lch(0.7 45 30 / 0.4) l c 25deg / alpha)", "lch(0.7 45 25 / 0.4)"),
+            ("oklch(from oklch(0.7 0.45 30 / 40%) -2 -3 -400 / -500)", "oklch(from oklch(0.7 0.45 30 / 0.4) -2 -3 -400 / -500)", "oklch(0 0 320 / 0)"),
+            (
+                "color(from color(rec2020 0.25 0.5 0.75) srgb r g b)",
+                "color(from color(rec2020 0.25 0.5 0.75) srgb r g b)",
+                "color(srgb -0.328686 0.491201 0.761852)",
+            ),
+            ("hwb(from lab(100 104.3 -50.9) h w b)", "hwb(from lab(100 104.3 -50.9) h w b)", "color(srgb 1.5935 0.587759 1.40555)"),
+        ];
+        for (text, specified, computed) in cases {
+            let c = parse(text).unwrap_or_else(|| panic!("{text} did not parse"));
+            assert_eq!(c.css(), *specified, "{text}");
+            assert_eq!(c.to_computed(&cx).css(), *computed, "{text}");
+        }
+        for text in ["rgb(from red calc(r / 0) calc(g * infinity) b)", "oklch(from red l calc(c * infinity) calc(h / 0) / calc(alpha * infinity))"] {
+            let c = parse(text).unwrap_or_else(|| panic!("{text}"));
+            let ComputedColor::Absolute(a) = c.to_computed(&cx) else { panic!("{text}: not absolute") };
+            assert!([a.c0, a.c1, a.c2, a.alpha].iter().chain(a.to_srgb().iter()).all(|v| v.is_finite()), "{text}: {a:?}");
+        }
+        for bad in
+            ["rgb(from red r g)", "rgb(from red r g b alpha)", "rgb(from red h s l)", "rgb(from red calc(x) g b)", "rgb(from r g b)", "hsl(from red h 10px l)"]
+        {
+            assert!(parse(bad).is_none(), "{bad}");
+        }
+        let current = parse("hsl(from currentcolor calc((h / 360) * 360deg) s l)").unwrap_or_else(|| panic!("parse"));
+        let computed = current.to_computed(&cx);
+        assert!(matches!(computed, ComputedColor::Relative(_)), "{computed:?}");
+        let purple = AbsoluteColor::rgb_u32(0x663399);
+        let mut out = String::new();
+        computed.resolve(&purple).write(&mut out);
+        assert_eq!(out, "color(srgb 0.4 0.2 0.6)");
     }
 
     #[test]

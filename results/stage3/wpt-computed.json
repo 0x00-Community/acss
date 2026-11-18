@@ -13,15 +13,15 @@
       201
     ],
     "fuzzy_test_computed_color": [
-      5587,
+      7247,
       7296
     ],
     "fuzzy_test_computed_color_property": [
-      0,
+      21,
       26
     ],
     "test_computed_value": [
-      4628,
+      4630,
       4962
     ],
     "test_pseudo_computed_value": [
@@ -131,7 +131,7 @@
       21
     ],
     "background-color": [
-      11,
+      33,
       56
     ],
     "background-image": [
@@ -415,7 +415,7 @@
       4
     ],
     "color": [
-      6743,
+      8403,
       8503
     ],
     "color-interpolation": [
@@ -447,7 +447,7 @@
       15
     ],
     "column-rule-color": [
-      8,
+      9,
       15
     ],
     "column-rule-style": [
@@ -1606,6 +1606,6 @@
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 10867,
+  "passed": 12550,
   "recorded": 16452
 }

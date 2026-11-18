@@ -621,6 +621,18 @@ mod tests {
     }
 
     #[test]
+    fn deeply_nested_relative_colours_are_rejected_not_overflowed() {
+        let deep = format!("color: {}red{}", "rgb(from ".repeat(5000), " r g b)".repeat(5000));
+        let b = DeclarationBlock::parse(&deep);
+        assert_eq!(b.len(), 0);
+        let mut b = DeclarationBlock::default();
+        assert!(!b.set_property("color", &deep["color: ".len()..], ""));
+        let fine = format!("{}red{}", "rgb(from ".repeat(4), " r g b)".repeat(4));
+        assert!(b.set_property("color", &fine, ""));
+        assert!(!crate::stylesheets::supports::parse_condition_text(&format!("({deep})"), &mut |_| false).unwrap_or(false));
+    }
+
+    #[test]
     fn border_resets_border_image() {
         let mut b = DeclarationBlock::default();
         assert!(b.set_property("border-image", "url(a.png) 10 / 2 round", ""));

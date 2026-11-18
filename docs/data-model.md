@@ -189,6 +189,14 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 简写 `corner-shape` (1 到 4 个值) 和每边的 `corner-top-shape` / `corner-block-start-shape` 这类 (1 到 2 个值). 值是 `round` / `scoop` / `bevel` / `notch` / `square` / `squircle` 或
 `superellipse(<数> | infinity | -infinity)`, 声明里保留关键字, 计算值都写成 `superellipse(n)` (round 1、scoop -1、bevel 0、notch -infinity、square infinity、squircle 2).
 带圆角半径的简写 `corner` / `corner-top-left` 这类不在 webref 8.7.9 里, 做的话要加例外, 没做.
+相对颜色 (2026-11-19, css-color-5, `values/color/relative.rs`): `rgb()`、`hsl()`、`hwb()`、`lab()`、`lch()`、`oklab()`、`oklch()`、`color()` 都能写 `from <颜色>`. 分量里能用通道名
+(`r g b`、`h s l`、`h w b`、`l a b`、`l c h`、`x y z`, 都有 `alpha`), 在 `calc()` 里也能用 (calc 的节点 `Channel`, 只在颜色分量里认, 类型是数). 通道的值按函数自己的数的范围:
+`rgb` 是 0–255, `hsl` 的 s / l 是 0–100. 起点颜色先换到目标空间; 起点缺的分量 (`none`, 或换空间时变成无力的色相) 单独写通道名时还是 `none`, 在 `calc()` 里当 0.
+指定值保持原样 (不钳、`25deg`、`20%` 照写); 计算值: `rgb` / `hsl` / `hwb` 的结果是 `color(srgb …)` (不钳, 可以出色域), `hsl` / `hwb` 有缺的分量时保留 `hsl()` / `hwb()`;
+亮度钳到范围、色度不小于 0、色相模 360、alpha 钳到 0–1, 都过 `finite()`. 起点是 `currentcolor` (或含它的 `color-mix()`) 时计算值留着 `ComputedColor::Relative`,
+分量里 `em` 这类先按元素自己的上下文折掉, 到用的时候拿当前颜色算 (子元素继承的是折好的).
+同一天按 css-color-4 现在的写法改了两处换算: `rec2020` 的传递函数是 gamma 2.4 (BT.1886, 原来是 BT.2020 的分段函数); `hwb` 的色相不跟着 `hsl` 的「饱和度为负时转 180°」走,
+`hsl` 饱和度、`hwb` 的 w + b 离边界不到 1/100000 时色相算无力 (`none`).
 
 注册的自定义属性按类型算 (2026-11-19): 语法不是 `*` 的注册属性, 在声明它的元素上把值换成计算值再存 (`<length>` 成 px、`<length-percentage>` 成计算后的长度百分比、`<number>` / `<integer>` 算掉 `calc()`、
 `<color>` 成解析后的颜色 (`currentcolor` 换成这个元素的 `color`, WPT `registered-property-computation.html`)、`<angle>` 成 `deg`、`<time>` 成 `s`、`<resolution>` 成 `dppx`、`<url>` 按声明所在样式表的地址成绝对地址, 带 `+` / `#` 的逐项算), 所以子元素继承到的、`var()` 换进去的、`getComputedStyle` 读到的都是计算值

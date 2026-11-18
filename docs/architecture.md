@@ -144,7 +144,7 @@ AGENTS.md 的硬规矩 (不写 `unsafe`、不 panic、不许下标访问、输�
 | at 规则 | `@media` (含范围写法、`prefers-reduced-motion`、`prefers-color-scheme`、`prefers-contrast`)、`@supports`、`@layer`、`@import`、`@font-face`、`@keyframes`、`@property`、`@container` (尺寸查询; 样式查询在后)、`@namespace`、`@counter-style`、`@starting-style`、`@scope` (后两个排在后面) | `@page`、`@position-try`、`@view-transition`、`@font-feature-values`、`@font-palette-values`: 解析后忽略 |
 | 嵌套 | CSS Nesting (`&`、嵌套的 at 规则) | |
 | 选择器 | Selectors 4: `:is()`、`:where()`、`:not()`、`:has()`、`:nth-child(of)`、结构类、状态类 (宿主给状态位)、`:lang()`、`:dir()`、`:focus-visible`、`:focus-within`、`:target`、表单状态; 伪元素 `::before`、`::after`、`::marker`、`::placeholder`、`::selection`、`::first-letter`、`::first-line`、`::backdrop`、`::file-selector-button` | `:visited` 永不命中 (链接都是 `:link`, 和现在一样); `:host`、`::slotted()`、`::part()` 能解析, 永不命中 |
-| 值 | `var()`、`env()`、`attr()` (字符串)、`calc()` 和全部数学函数、Color 4 / 5 (`color()`、`lab`、`oklch`、`color-mix()`、`light-dark()`; 相对颜色在后)、逻辑属性和书写模式 | 带类型的 `attr()` |
+| 值 | `var()`、`env()`、`attr()` (字符串)、`calc()` 和全部数学函数、Color 4 / 5 (`color()`、`lab`、`oklch`、`color-mix()`、`light-dark()`、相对颜色)、逻辑属性和书写模式 | 带类型的 `attr()` |
 | 文档模式 | 标准模式 | 怪异模式 (宿主现在也只有标准模式) |
 | Shadow DOM | | 宿主没有. 规则的优先级里给「所在的树」留了位, 以后加不用改存放 |
 | 其他 | | 打印 / 分页媒体, 锚点定位 |

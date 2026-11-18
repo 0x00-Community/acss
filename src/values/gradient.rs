@@ -327,7 +327,7 @@ fn color_is_legacy(color: &Color) -> bool {
     match color {
         Color::CurrentColor | Color::Named(..) | Color::System(_) => true,
         Color::Function(f) => matches!(f.syntax, Syntax::Hex | Syntax::Rgb | Syntax::Hsl | Syntax::Hwb),
-        Color::LightDark(..) | Color::Mix(_) => false,
+        Color::LightDark(..) | Color::Mix(_) | Color::Relative(_) => false,
     }
 }
 
@@ -335,7 +335,7 @@ fn computed_is_legacy(color: &ComputedColor) -> bool {
     match color {
         ComputedColor::Absolute(c) => matches!(c.space, Space::Legacy | Space::Hsl | Space::Hwb),
         ComputedColor::CurrentColor => true,
-        ComputedColor::Mix(_) => false,
+        ComputedColor::Mix(_) | ComputedColor::Relative(_) => false,
     }
 }
 
