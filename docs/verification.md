@@ -85,6 +85,16 @@ acdert 的 WPT 基线里整体超时 (没有逐条的数字).
 没过的 2926 次全在还没做的功能上: `anchor-size()` 1528 (锚点定位, 功能范围里写了不做, 要不要至少能解析待定)、相对颜色 1206、`color-layers()` 153、`contrast-color()` 16、
 `sibling-index()` / `sibling-count()` 15、`display: grid-lanes` (试验中) 6、`random-item()` 2.
 
+| `wpt_computed.rs` | 同一份录下来的调用里算计算值的那些 (`test_computed_value`、`fuzzy_test_computed_color`、`assert_inherited` / `assert_not_inherited` …) | 每个测试文件用 html5ever 读成 DOM, 文件里的 `<style>`、`<link rel=stylesheet>` (从 WPT 检出读) 和 `style` 属性喂给 acss, UA 样式表用 blitz 给 stylo 的那份 (`UA_SHEET` 给路径, 只在跑的时候读, 不进仓库); 然后照辅助函数的 JS 做: `CSS.supports` 要真、设内联样式、读计算值、和期望比 (颜色模糊比较)、读回的值再设一遍还得一样; 继承的照 `#container` / `#target` 的那几步 |
+
+跑法: `WPT_VALUES=target/judge/wpt-values.json WPT_DIR=<WPT 检出> UA_SHEET=<blitz 的 packages/blitz-dom/assets/default.css> cargo test --release --test wpt_computed -- --ignored --nocapture`
+(加 `WPT_COMPUTED_SUMMARY=results/stage3/wpt-computed.json` 写摘要). 不判、单独计数的: 表里没有的属性; `getComputedStyle` 给的是排版后的值的属性 (属性表里 `resolved = "layout"`,
+如 `width`、`margin-*`); 期望值是页面运行时从别的元素读出来的; 自定义比较函数; 伪元素. 录调用的脚本同时按顺序记下测试之外对 DOM 的写 (设 style、`setAttribute`…):
+按 id 找到元素再改样式的那些照样重放, 重放不了的 (比如 `createElement`) 之后的调用归入「脚本改了 DOM」, 不判. 2026-11-18 有 27 个文件在调用之前这样改过 DOM.
+
+2026-11-18 (`results/stage3/wpt-computed.json`): 16165 次里表中属性的 8769 次判了, 过 6954. 没过的 1815 次: 相对颜色 1697、`color-mix()` 的边角 (近灰色的色相算不算「无力」、
+hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (还没有 `@container`, `cq*` 现在退回视口) 11、`random-item()` 14、`grid-lanes` 6、颜色分量是无穷的 2.
+
 **和 Chrome 比** 的规则:
 
 - 页面是一个目录 (冻结出来的, 或者手写的 `index.html`). 同一份文件由同一个静态服务器 (`serve.ts`) 发给两边: Chrome 直接连, acdert 里是一个应用的后端

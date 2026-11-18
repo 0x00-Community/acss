@@ -1,0 +1,84 @@
+{
+  "by_helper": {
+    "assert_inherited": [
+      5,
+      5
+    ],
+    "assert_initial": [
+      11,
+      11
+    ],
+    "assert_not_inherited": [
+      7,
+      7
+    ],
+    "fuzzy_test_computed_color": [
+      5587,
+      7296
+    ],
+    "fuzzy_test_computed_color_property": [
+      0,
+      26
+    ],
+    "test_computed_value": [
+      1344,
+      1424
+    ]
+  },
+  "by_property": {
+    "background-color": [
+      10,
+      56
+    ],
+    "color": [
+      6742,
+      8502
+    ],
+    "direction": [
+      4,
+      4
+    ],
+    "display": [
+      110,
+      116
+    ],
+    "float": [
+      9,
+      9
+    ],
+    "font-size": [
+      9,
+      9
+    ],
+    "line-height": [
+      18,
+      21
+    ],
+    "opacity": [
+      32,
+      32
+    ],
+    "position": [
+      7,
+      7
+    ],
+    "writing-mode": [
+      5,
+      5
+    ],
+    "z-index": [
+      8,
+      8
+    ]
+  },
+  "judged": 8769,
+  "not_judged": {
+    "expected value read from the page at run time (not judged)": 8,
+    "other helper": 1,
+    "property not in our table": 7313,
+    "pseudo-element styles (not built yet)": 7,
+    "resolved value needs layout (not judged)": 78
+  },
+  "passed": 6954,
+  "recorded": 16165
+}

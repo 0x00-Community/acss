@@ -27,7 +27,7 @@ const REPLACED = /\/css\/support\/(parsing|computed|inheritance|shorthand|color)
 const HARNESS = /\/resources\/(testharness|testharnessreport|testdriver|testdriver-vendor|testdriver-actions)\.js$/
 
 type Call = { helper: string; args: unknown[]; custom?: boolean; epsilon?: number }
-type FileResult = { file: string; calls: Call[]; errors: string[] }
+type FileResult = { file: string; calls: Call[]; errors: string[]; writes: Write[] }
 
 function walk(dir: string, found: string[]) {
   for (const name of readdirSync(dir).sort()) {
@@ -38,7 +38,12 @@ function walk(dir: string, found: string[]) {
   }
 }
 
-function stub(): any {
+type Write = { path: string[]; key: string; value: unknown; at: number }
+
+let writes: Write[] = []
+let callCount = 0
+
+function stub(path: string[] = []): any {
   const target = function () {}
   const handler: ProxyHandler<any> = {
     get(_t, key) {
@@ -52,11 +57,21 @@ function stub(): any {
           } catch {}
           return proxy
         }
-      return proxy
+      return stub([...path, String(key)])
     },
-    apply: () => proxy,
-    construct: () => proxy,
-    set: () => true,
+    apply: (_t, _this, args) => {
+      const last = path[path.length - 1]
+      if (last === 'setAttribute' || last === 'removeAttribute' || last === 'setProperty' || last === 'removeProperty' || last === 'add' || last === 'remove' || last === 'appendChild' || last === 'append' || last === 'insertBefore' || last === 'insertRule' || last === 'replaceSync') {
+        writes.push({ path: path.slice(0, -1), key: `${last}()`, value: plain(args), at: callCount })
+      }
+      if (last === 'getElementById' || last === 'querySelector') return stub([...path.slice(0, -1), `${last}(${String(args[0])})`])
+      return stub([...path, '()'])
+    },
+    construct: () => stub([...path, 'new']),
+    set: (_t, key, value) => {
+      writes.push({ path, key: String(key), value: plain(value), at: callCount })
+      return true
+    },
     has: () => true,
   }
   const proxy: any = new Proxy(target, handler)
@@ -97,25 +112,29 @@ function resolveSrc(file: string, src: string): string | null {
 }
 
 function run(file: string): FileResult {
-  const result: FileResult = { file: relative(wpt, file), calls: [], errors: [] }
+  writes = []
+  callCount = 0
+  const result: FileResult = { file: relative(wpt, file), calls: [], errors: [], writes: [] }
   const html = readFileSync(file, 'utf8')
   const record = (helper: string) =>
     (...args: unknown[]) => {
       const options = args.find((a) => a && typeof a === 'object' && !Array.isArray(a) && 'comparisonFunction' in (a as object))
       result.calls.push({ helper, args: plain(args) as unknown[], custom: options ? true : undefined })
+      callCount = result.calls.length
     }
   const recordFuzzy = (helper: string, withProperty: boolean) =>
     (...args: unknown[]) => {
       const epsilon = args[withProperty ? 3 : 2]
       result.calls.push({ helper, args: plain(args) as unknown[], epsilon: typeof epsilon === 'number' ? epsilon : 0.01 })
+      callCount = result.calls.length
     }
   const sandbox: Record<string, unknown> = {
-    document: stub(),
-    CSS: stub(),
-    getComputedStyle: stub(),
-    navigator: stub(),
-    location: stub(),
-    performance: stub(),
+    document: stub(['document']),
+    CSS: stub(['CSS']),
+    getComputedStyle: stub(['getComputedStyle']),
+    navigator: stub(['navigator']),
+    location: stub(['location']),
+    performance: stub(['performance']),
     requestAnimationFrame: () => 0,
     setTimeout: () => 0,
     clearTimeout: () => {},
@@ -136,7 +155,7 @@ function run(file: string): FileResult {
   }
   for (const m of html.matchAll(/\bid\s*=\s*["']?([A-Za-z_$][\w$]*)/g)) {
     const id = m[1]!
-    if (!(id in sandbox)) sandbox[id] = stub()
+    if (!(id in sandbox)) sandbox[id] = stub([`#${id}`])
   }
   sandbox.window = sandbox
   sandbox.self = sandbox
@@ -175,6 +194,7 @@ function run(file: string): FileResult {
     }
     define()
   }
+  result.writes = writes
   return result
 }
 
@@ -192,4 +212,5 @@ writeFileSync(out, JSON.stringify(results))
 const calls = results.reduce((n, r) => n + r.calls.length, 0)
 const errored = results.filter((r) => r.errors.length).length
 const empty = results.filter((r) => !r.calls.length).length
-console.log(`${results.length} files, ${calls} calls; ${errored} files had script errors, ${empty} of them recorded no call`)
+const writing = results.filter((r) => r.writes.some((w) => w.at < r.calls.length)).length
+console.log(`${results.length} files, ${calls} calls; ${errored} files had script errors, ${empty} of them recorded no call; ${writing} files change the DOM outside a test before a recorded call`)
