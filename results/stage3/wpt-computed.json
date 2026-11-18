@@ -13,7 +13,7 @@
       201
     ],
     "fuzzy_test_computed_color": [
-      7247,
+      7248,
       7296
     ],
     "fuzzy_test_computed_color_property": [
@@ -21,7 +21,7 @@
       26
     ],
     "test_computed_value": [
-      4630,
+      4636,
       4962
     ],
     "test_pseudo_computed_value": [
@@ -415,7 +415,7 @@
       4
     ],
     "color": [
-      8403,
+      8404,
       8503
     ],
     "color-interpolation": [
@@ -759,7 +759,7 @@
       6
     ],
     "font-variation-settings": [
-      14,
+      15,
       15
     ],
     "font-weight": [
@@ -827,7 +827,7 @@
       6
     ],
     "grid-row-start": [
-      10,
+      11,
       12
     ],
     "grid-template-areas": [
@@ -1267,7 +1267,7 @@
       7
     ],
     "shape-outside": [
-      93,
+      94,
       94
     ],
     "shape-rendering": [
@@ -1407,7 +1407,7 @@
       14
     ],
     "text-size-adjust": [
-      7,
+      8,
       8
     ],
     "text-transform": [
@@ -1463,7 +1463,7 @@
       14
     ],
     "transition-timing-function": [
-      23,
+      25,
       25
     ],
     "translate": [
@@ -1606,6 +1606,6 @@
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 12550,
+  "passed": 12557,
   "recorded": 16452
 }

@@ -492,6 +492,12 @@ impl Engine {
         let attr = |name: &str| host.attr(node, Some(""), name).map(str::to_owned);
         let metrics = |face: &FontFace, size: f32| host.font_metrics(face, size);
         let registry = self.stylist.registry(&self.device);
+        let nth = std::cell::RefCell::new(&mut self.nth_cache);
+        let tree = &self.tree;
+        let siblings = || match nth.try_borrow_mut() {
+            Ok(mut cache) => crate::selectors::sibling_position(tree, &mut cache, node),
+            Err(_) => (1, 1),
+        };
         Some(cascade(Inputs {
             applied,
             inline: inline.as_ref(),
@@ -507,6 +513,7 @@ impl Engine {
             base: self.base.as_ref(),
             pseudo,
             metrics: &metrics,
+            siblings: Some(&siblings),
         }))
     }
 

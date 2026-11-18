@@ -9,11 +9,11 @@
       4908
     ],
     "test_shorthand_value": [
-      956,
+      960,
       1028
     ],
     "test_valid_value": [
-      7970,
+      8012,
       15176
     ]
   },
@@ -87,7 +87,7 @@
       9
     ],
     "animation-duration": [
-      12,
+      17,
       17
     ],
     "animation-fill-mode": [
@@ -107,7 +107,7 @@
       7
     ],
     "animation-timing-function": [
-      82,
+      83,
       85
     ],
     "aspect-ratio": [
@@ -143,7 +143,7 @@
       189
     ],
     "background-image": [
-      1908,
+      1910,
       1956
     ],
     "background-origin": [
@@ -463,7 +463,7 @@
       4
     ],
     "color": [
-      3523,
+      3531,
       3745
     ],
     "color-interpolation": [
@@ -695,7 +695,7 @@
       113
     ],
     "flex": [
-      94,
+      98,
       98
     ],
     "flex-basis": [
@@ -835,7 +835,7 @@
       5
     ],
     "font-variation-settings": [
-      28,
+      29,
       29
     ],
     "font-weight": [
@@ -887,7 +887,7 @@
       11
     ],
     "grid-column-start": [
-      8,
+      9,
       9
     ],
     "grid-gap": [
@@ -1003,7 +1003,7 @@
       46
     ],
     "left": [
-      24,
+      32,
       452
     ],
     "letter-spacing": [
@@ -1195,7 +1195,7 @@
       12
     ],
     "opacity": [
-      35,
+      37,
       37
     ],
     "order": [
@@ -1375,7 +1375,7 @@
       427
     ],
     "rotate": [
-      34,
+      38,
       38
     ],
     "row-gap": [
@@ -1395,7 +1395,7 @@
       10
     ],
     "scale": [
-      40,
+      42,
       42
     ],
     "scroll-behavior": [
@@ -1523,7 +1523,7 @@
       15
     ],
     "shape-outside": [
-      168,
+      169,
       174
     ],
     "shape-rendering": [
@@ -1651,7 +1651,7 @@
       18
     ],
     "text-size-adjust": [
-      10,
+      11,
       11
     ],
     "text-transform": [
@@ -1715,7 +1715,7 @@
       77
     ],
     "transition-timing-function": [
-      46,
+      47,
       47
     ],
     "translate": [
@@ -1795,7 +1795,7 @@
       8
     ],
     "z-index": [
-      10,
+      15,
       15
     ],
     "zoom": [
@@ -1810,8 +1810,7 @@
     "contrast-color()": 16,
     "display: grid-lanes (tentative)": 6,
     "other": 336,
-    "relative color syntax": 64,
-    "sibling-index() / sibling-count()": 46
+    "relative color syntax": 64
   },
   "judged": 23111,
   "not_judged": {
@@ -1819,6 +1818,6 @@
     "files with a script error (calls before it still count)": 1,
     "property not in our table": 4619
   },
-  "passed": 15826,
+  "passed": 15872,
   "recorded": 43398
 }

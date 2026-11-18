@@ -143,6 +143,7 @@ impl Uses {
     pub const CONTAINER: Uses = Uses(1 << 3);
     pub const LINE_HEIGHT: Uses = Uses(1 << 4);
     pub const COLOR_SCHEME: Uses = Uses(1 << 5);
+    pub const SIBLINGS: Uses = Uses(1 << 6);
 
     pub fn contains(self, other: Uses) -> bool {
         self.0 & other.0 == other.0
@@ -169,6 +170,7 @@ pub struct Context<'a> {
     pub uses: Cell<Uses>,
     pub base: Cell<Option<&'a url::Url>>,
     pub metrics: Option<&'a dyn Fn(font::MetricsOf) -> font::FontMetrics>,
+    pub siblings: Option<&'a dyn Fn() -> (u32, u32)>,
 }
 
 impl Context<'_> {

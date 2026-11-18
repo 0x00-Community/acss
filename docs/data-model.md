@@ -124,7 +124,7 @@ SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `
 `steps()` (`step-start` 写成 `steps(1, start)`, `end` / `jump-end` 省掉; 计算值把个数钳到至少 1, `jump-none` 至少 2)、`linear()` (计算值把每个点的位置补全: 头是 0%、尾是 100%、
 中间没写的按前后均分、不许往回走; 位置用双精度算、最多 6 位小数, 百分比直接读原文的数字, 不然 `33.333333%` 过一遍单精度就变了). 两个简写每项里各部分任意顺序,
 序列化省掉初始值: `transition` 是「属性 时长 缓动 延迟 行为」, `animation` 是「时长 缓动 延迟 次数 方向 填充 状态 名字」; `animation` 还把 `animation-timeline` 重置成 `auto`,
-时间线不是 `auto` 时读不出简写. 没做的: `animation-range-*` (WPT 的简写测试里 6 条因此不过)、`sibling-index()` 这类 (9 条)、解析时就能算出常数的 `calc()` 的范围检查 (2 条).
+时间线不是 `auto` 时读不出简写. 没做的: `animation-range-*` (WPT 的简写测试里 6 条因此不过)、解析时就能算出常数的 `calc()` 的范围检查 (2 条).
 
 阴影和几个小的 (2026-11-18): `box-shadow`、`text-shadow` (颜色、两到四个长度、`inset` 任意顺序, 长度要连着; 序列化是「颜色 x y 模糊 扩展 inset」, 指定值只写给了的;
 计算值没写颜色的是 `currentcolor`, `box-shadow` 总是四个长度、`text-shadow` 三个), `contain` (按 `size`、`layout`、`style`、`paint` 的顺序写; 计算值里 `layout style paint` 并成 `content`,
@@ -189,6 +189,10 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 简写 `corner-shape` (1 到 4 个值) 和每边的 `corner-top-shape` / `corner-block-start-shape` 这类 (1 到 2 个值). 值是 `round` / `scoop` / `bevel` / `notch` / `square` / `squircle` 或
 `superellipse(<数> | infinity | -infinity)`, 声明里保留关键字, 计算值都写成 `superellipse(n)` (round 1、scoop -1、bevel 0、notch -infinity、square infinity、squircle 2).
 带圆角半径的简写 `corner` / `corner-top-left` 这类不在 webref 8.7.9 里, 做的话要加例外, 没做.
+树计数函数 (2026-11-19, css-values-5): `sibling-index()`、`sibling-count()` 是没有参数的数学函数 (calc 的 `Func`, 类型是整数), 单独写和在 `calc()` 里都行
+(`calc(sibling-index())` 写回成 `sibling-index()`). 解析时留着, 计算值时按元素在兄弟里的位置换成数: `Context::siblings` 是个用到才算的回调, 走选择器那份 nth 缓存
+(一个父元素的兄弟一次走完, 两个方向的序号都记下), 所以没用到的元素不花钱. 用到的样式记 `Uses::SIBLINGS`, 阶段 4 做增量时兄弟增删要让这些元素重算.
+顺带改了 `calc()` 的化简: 乘积里夹着化不掉的项时, 两边的数和带单位的叶子照样合并 (`sibling-index() * 2rad * pi` → `360deg * sibling-index()`).
 相对颜色 (2026-11-19, css-color-5, `values/color/relative.rs`): `rgb()`、`hsl()`、`hwb()`、`lab()`、`lch()`、`oklab()`、`oklch()`、`color()` 都能写 `from <颜色>`. 分量里能用通道名
 (`r g b`、`h s l`、`h w b`、`l a b`、`l c h`、`x y z`, 都有 `alpha`), 在 `calc()` 里也能用 (calc 的节点 `Channel`, 只在颜色分量里认, 类型是数). 通道的值按函数自己的数的范围:
 `rgb` 是 0–255, `hsl` 的 s / l 是 0–100. 起点颜色先换到目标空间; 起点缺的分量 (`none`, 或换空间时变成无力的色相) 单独写通道名时还是 `none`, 在 `calc()` 里当 0.

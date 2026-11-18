@@ -386,6 +386,8 @@ pub enum Func {
     Exp,
     Abs,
     Sign,
+    SiblingIndex,
+    SiblingCount,
 }
 
 impl Func {
@@ -411,6 +413,8 @@ impl Func {
             Func::Exp => "exp",
             Func::Abs => "abs",
             Func::Sign => "sign",
+            Func::SiblingIndex => "sibling-index",
+            Func::SiblingCount => "sibling-count",
         }
     }
 
@@ -437,6 +441,8 @@ impl Func {
             "exp" => Func::Exp,
             "abs" => Func::Abs,
             "sign" => Func::Sign,
+            "sibling-index" => Func::SiblingIndex,
+            "sibling-count" => Func::SiblingCount,
             _ => return None,
         })
     }
@@ -526,6 +532,10 @@ fn parse_function_body(input: &mut Parser, name: &str, state: &mut ParseState) -
             return parse_sum(input, state);
         }
         let Some(func) = Func::from_name(name) else { return invalid() };
+        if matches!(func, Func::SiblingIndex | Func::SiblingCount) {
+            input.expect_exhausted()?;
+            return Ok(Node::Func(func, Vec::new()));
+        }
         let mut func = func;
         let mut args = Vec::new();
         if let Func::Round(_) = func {
@@ -704,6 +714,7 @@ fn type_of(node: &Node, state: &ParseState) -> Option<CssType> {
                 t
             };
             match func {
+                Func::SiblingIndex | Func::SiblingCount => Some(CssType::default()),
                 Func::Min | Func::Max | Func::Clamp | Func::Hypot | Func::Mod | Func::Rem | Func::Abs => consistent(args),
                 Func::Round(_) => {
                     let t = consistent(args)?;
@@ -834,6 +845,7 @@ fn evaluate(func: Func, args: &[Node]) -> Option<Leaf> {
     let number = |value: f32| Some(Leaf::number(value));
     let degrees = |value: f32| Some(Leaf { value: value.to_degrees(), unit: Unit::Deg });
     match func {
+        Func::SiblingIndex | Func::SiblingCount => None,
         Func::Min => leaf(values.iter().copied().fold(f32::INFINITY, |m, v| if v.is_nan() || m.is_nan() { f32::NAN } else { m.min(v) })),
         Func::Max => leaf(values.iter().copied().fold(f32::NEG_INFINITY, |m, v| if v.is_nan() || m.is_nan() { f32::NAN } else { m.max(v) })),
         Func::Clamp => {
@@ -969,11 +981,20 @@ pub fn simplify(node: Node, resolve: &dyn Fn(Leaf) -> Leaf) -> Node {
             if let Some(leaf) = multiply_leaves(number, &rest) {
                 return Node::Leaf(leaf);
             }
-            let mut out = Vec::with_capacity(rest.len() + 1);
-            if let Some(n) = number {
-                out.push(Node::Leaf(Leaf::number(n)));
+            let (leaves, others): (Vec<Node>, Vec<Node>) =
+                rest.into_iter().partition(|n| matches!(n, Node::Leaf(_)) || matches!(n, Node::Invert(inner) if matches!(**inner, Node::Leaf(_))));
+            let mut out = Vec::with_capacity(leaves.len() + others.len() + 1);
+            match multiply_leaves(number, &leaves) {
+                Some(leaf) if !(leaves.is_empty() && number.is_none()) => out.push(Node::Leaf(leaf)),
+                Some(_) => {}
+                None => {
+                    if let Some(n) = number {
+                        out.push(Node::Leaf(Leaf::number(n)));
+                    }
+                    out.extend(leaves);
+                }
             }
-            out.extend(rest);
+            out.extend(others);
             if out.len() == 1 { out.pop().unwrap_or(Node::NoneArg) } else { Node::Product(out) }
         }
         Node::Func(func, args) => {
@@ -1190,12 +1211,12 @@ impl Calc {
     pub fn compute(&self, cx: &Context) -> Node {
         let resolver = LengthResolver { cx };
         let percent_as_number = self.accept == Accept::NumberOrPercentage;
-        simplify(self.node.clone(), &|l| resolver.resolve_leaf(l, percent_as_number))
+        simplify(with_tree_counts(&self.node, cx), &|l| resolver.resolve_leaf(l, percent_as_number))
     }
 
     pub fn compute_keeping_percentages(&self, cx: &Context) -> Node {
         let resolver = LengthResolver { cx };
-        simplify(self.node.clone(), &|l| resolver.resolve_leaf(l, false))
+        simplify(with_tree_counts(&self.node, cx), &|l| resolver.resolve_leaf(l, false))
     }
 
     pub fn compute_number(&self, cx: &Context) -> f32 {
@@ -1216,6 +1237,38 @@ impl Calc {
     pub fn with_context(&self, cx: &Context) -> Calc {
         Calc { node: self.compute_keeping_percentages(cx), accept: self.accept }
     }
+}
+
+fn counts_tree(node: &Node) -> bool {
+    match node {
+        Node::Func(Func::SiblingIndex | Func::SiblingCount, _) => true,
+        Node::Func(_, items) | Node::Sum(items) | Node::Product(items) => items.iter().any(counts_tree),
+        Node::Negate(n) | Node::Invert(n) => counts_tree(n),
+        Node::Leaf(_) | Node::NoneArg | Node::Channel(_) => false,
+    }
+}
+
+fn with_tree_counts(node: &Node, cx: &Context) -> Node {
+    if !counts_tree(node) {
+        return node.clone();
+    }
+    let Some(siblings) = cx.siblings else { return node.clone() };
+    cx.note(Uses::SIBLINGS);
+    let (index, count) = siblings();
+    fn replace(node: &Node, index: f32, count: f32) -> Node {
+        let each = |items: &[Node]| items.iter().map(|n| replace(n, index, count)).collect();
+        match node {
+            Node::Func(Func::SiblingIndex, _) => Node::Leaf(Leaf::number(index)),
+            Node::Func(Func::SiblingCount, _) => Node::Leaf(Leaf::number(count)),
+            Node::Func(f, items) => Node::Func(*f, each(items)),
+            Node::Sum(items) => Node::Sum(each(items)),
+            Node::Product(items) => Node::Product(each(items)),
+            Node::Negate(n) => Node::Negate(Box::new(replace(n, index, count))),
+            Node::Invert(n) => Node::Invert(Box::new(replace(n, index, count))),
+            Node::Leaf(_) | Node::NoneArg | Node::Channel(_) => node.clone(),
+        }
+    }
+    replace(node, index as f32, count as f32)
 }
 
 fn substitute_channels(node: &Node, value: &dyn Fn(&str) -> f32) -> Node {

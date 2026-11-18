@@ -33,6 +33,7 @@ pub(crate) struct Inputs<'a> {
     pub base: Option<&'a Arc<url::Url>>,
     pub pseudo: Option<crate::selectors::Pseudo>,
     pub metrics: crate::values::font::MetricsQuery<'a>,
+    pub siblings: Option<&'a dyn Fn() -> (u32, u32)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -192,6 +193,7 @@ fn context<'a>(
     root: Option<&ComputedStyle>,
     is_root: bool,
     metrics: &'a dyn Fn(MetricsOf) -> FontMetrics,
+    siblings: Option<&'a dyn Fn() -> (u32, u32)>,
 ) -> Context<'a> {
     let parent_font = parent.map_or(crate::values::font::MEDIUM, ComputedStyle::font_size);
     let parent_lh = parent.map_or(crate::values::font::MEDIUM * crate::values::font::NORMAL_LINE_HEIGHT, ComputedStyle::line_height_px);
@@ -224,6 +226,7 @@ fn context<'a>(
         uses: Cell::new(Uses::default()),
         base: Cell::new(None),
         metrics: Some(metrics),
+        siblings,
     }
 }
 
@@ -509,7 +512,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         let pick = early.get(id.index()).copied().unwrap_or(Pick::Unset);
         let source = Metrics::new(&inputs, &groups);
         let metrics = |which: MetricsOf| source.get(which);
-        let mut cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics);
+        let mut cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics, inputs.siblings);
         if id.name().starts_with("font-") {
             cx.for_font_size = true;
         }
@@ -535,7 +538,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     if !custom.typed.is_empty() {
         let source = Metrics::new(&inputs, &groups);
         let metrics = |which: MetricsOf| source.get(which);
-        let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics);
+        let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics, inputs.siblings);
         let color = *groups.color();
         compute_typed(&mut custom, &inputs, &cx, &color, &mut state.0);
         state.2 = state.2.union(cx.uses.get());
@@ -554,8 +557,8 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     }
     let source = Metrics::new(&inputs, &groups);
     let metrics = |which: MetricsOf| source.get(which);
-    let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics);
-    let mut font_cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics);
+    let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics, inputs.siblings);
+    let mut font_cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics, inputs.siblings);
     font_cx.for_font_size = true;
     for id in LonghandId::ALL {
         if LonghandSet::EARLY.contains(id) || LonghandSet::LOGICAL.contains(id) {

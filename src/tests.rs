@@ -2179,6 +2179,29 @@ mod cascade {
     }
 
     #[test]
+    fn sibling_index_and_count() {
+        let (mut p, ids) = page(
+            "p { z-index: sibling-index(); width: calc(10px * sibling-count()); rotate: calc(sibling-index() * 2rad * pi) }",
+            &[("div", None, &[]), ("p", Some(0), &[]), ("p", Some(0), &[]), ("p", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[1], "z-index"), "1");
+        assert_eq!(p.value(ids[3], "z-index"), "3");
+        assert_eq!(p.value(ids[2], "width"), "30px");
+        assert_eq!(p.value(ids[2], "rotate"), "720deg");
+        let extra = p.element("p");
+        p.insert(ids[0], extra, 0);
+        assert_eq!(p.value(ids[3], "z-index"), "4");
+        assert_eq!(p.value(extra, "width"), "40px");
+        let mut block = crate::properties::DeclarationBlock::default();
+        assert!(block.set_property("rotate", "calc(sibling-index() * 2rad * pi)", ""));
+        assert_eq!(block.property_value("rotate"), "calc(360deg * sibling-index())");
+        assert!(block.set_property("z-index", "calc(sibling-count())", ""));
+        assert_eq!(block.property_value("z-index"), "sibling-count()");
+        assert!(!block.set_property("z-index", "sibling-index(1)", ""));
+        assert!(!block.set_property("left", "calc(10 * sibling-index())", ""));
+    }
+
+    #[test]
     fn outline_offset_snaps_like_a_line_width() {
         let (mut p, ids) = page(
             ".a { outline-offset: 0.1px } .b { outline-offset: -2.75px } .c { outline-offset: 0 } .d { outline-offset: 1.5px; outline: solid 1.5px }",

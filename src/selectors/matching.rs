@@ -603,3 +603,37 @@ fn extended_filter(range: &str, lang: &str) -> bool {
     }
     true
 }
+
+pub(crate) fn sibling_position(tree: &Tree, cache: &mut NthCache, node: NodeId) -> (u32, u32) {
+    let clamp = |v: i64| u32::try_from(v.max(1)).unwrap_or(u32::MAX);
+    if let (Some(from_start), Some(from_end)) = (cache.indices.get(&(node, 0)).copied(), cache.indices.get(&(node, 1)).copied()) {
+        return (clamp(from_start), clamp(from_start.saturating_add(from_end).saturating_sub(1)));
+    }
+    let limit = tree.len();
+    let mut first = node;
+    for _ in 0..=limit {
+        match tree.get(first).and_then(|e| e.prev) {
+            Some(prev) => first = prev,
+            None => break,
+        }
+    }
+    let mut siblings = Vec::new();
+    let mut cursor = Some(first);
+    while let Some(id) = cursor {
+        if siblings.len() > limit {
+            return (1, 1);
+        }
+        siblings.push(id);
+        cursor = tree.get(id).and_then(|e| e.next);
+    }
+    let count = i64::try_from(siblings.len()).unwrap_or(i64::MAX);
+    let mut own = (1, 1);
+    for (position, id) in (1i64..).zip(siblings) {
+        cache.indices.insert((id, 0), position);
+        cache.indices.insert((id, 1), count - position + 1);
+        if id == node {
+            own = (clamp(position), clamp(count));
+        }
+    }
+    own
+}
