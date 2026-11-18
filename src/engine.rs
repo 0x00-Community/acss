@@ -182,6 +182,7 @@ pub struct Engine {
     initial: Option<Arc<ComputedStyle>>,
     stylist: Stylist,
     nth_cache: NthCache,
+    base: Option<Arc<url::Url>>,
 }
 
 impl Default for Engine {
@@ -197,6 +198,7 @@ impl Default for Engine {
             device,
             stylist: Stylist::default(),
             nth_cache: NthCache::default(),
+            base: None,
         }
     }
 }
@@ -308,6 +310,20 @@ impl Engine {
         self.stylist.register(Name::new(name), registration)?;
         self.dirty = true;
         Ok(())
+    }
+
+    pub fn set_base_url(&mut self, url: Option<&str>) {
+        let parsed = url.and_then(|u| url::Url::parse(u).ok()).map(Arc::new);
+        if parsed != self.base {
+            self.base = parsed;
+            self.dirty = true;
+        }
+    }
+
+    pub fn set_sheet_base_url(&mut self, id: SheetId, url: Option<&str>) -> bool {
+        let parsed = url.and_then(|u| url::Url::parse(u).ok()).map(Arc::new);
+        self.dirty = true;
+        self.stylist.set_base(id, parsed)
     }
 
     pub fn sheet_stats(&self, id: SheetId) -> Option<SheetStats> {
@@ -457,6 +473,7 @@ impl Engine {
             parent_display,
             attr: &attr,
             registry: registry.as_ref(),
+            base: self.base.as_ref(),
         }))
     }
 

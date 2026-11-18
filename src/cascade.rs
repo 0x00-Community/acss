@@ -27,6 +27,7 @@ pub(crate) struct Inputs<'a> {
     pub parent_display: Option<Display>,
     pub attr: &'a dyn Fn(&str) -> Option<String>,
     pub registry: Option<&'a Arc<Registry>>,
+    pub base: Option<&'a Arc<url::Url>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -49,7 +50,7 @@ impl Floor {
 #[derive(Clone, Copy)]
 enum Pick<'a> {
     Undecided(Floor),
-    Decided(&'a Declaration, Priority),
+    Decided(&'a Item<'a>),
     Unset,
 }
 
@@ -64,37 +65,44 @@ impl<'a> Pick<'a> {
         }
     }
 
-    fn offer(&mut self, decl: &'a Declaration, p: &Priority) {
+    fn offer(&mut self, item: &'a Item<'a>) {
         let Pick::Undecided(floor) = *self else { return };
-        if !floor.accepts(p) {
+        if !floor.accepts(&item.priority) {
             return;
         }
-        match decl {
+        match item.decl {
             Declaration::Wide(_, wide @ (CssWide::Revert | CssWide::RevertLayer))
-            | Declaration::Custom(_, CustomDeclaration::Wide(wide @ (CssWide::Revert | CssWide::RevertLayer))) => *self = Pick::below(*wide, p),
-            other => *self = Pick::Decided(other, *p),
+            | Declaration::Custom(_, CustomDeclaration::Wide(wide @ (CssWide::Revert | CssWide::RevertLayer))) => *self = Pick::below(*wide, &item.priority),
+            _ => *self = Pick::Decided(item),
         }
     }
 
     fn get(self) -> Option<&'a Declaration> {
         match self {
-            Pick::Decided(d, _) => Some(d),
+            Pick::Decided(item) => Some(item.decl),
             _ => None,
         }
     }
 }
 
+struct Item<'a> {
+    decl: &'a Declaration,
+    priority: Priority,
+    base: Option<&'a url::Url>,
+}
+
 struct Sequence<'a> {
-    items: Vec<(&'a Declaration, Priority)>,
+    items: Vec<Item<'a>>,
 }
 
 impl<'a> Sequence<'a> {
-    fn new(applied: &'a [Applied]) -> Sequence<'a> {
+    fn new(applied: &'a [Applied], document: Option<&'a url::Url>) -> Sequence<'a> {
         let mut items = Vec::new();
         for a in applied {
+            let base = a.base.as_deref().or(document);
             for entry in a.block.entries().iter().rev() {
                 if entry.important == a.important {
-                    items.push((&entry.decl, a.priority));
+                    items.push(Item { decl: &entry.decl, priority: a.priority, base });
                 }
             }
         }
@@ -129,6 +137,7 @@ fn context<'a>(device: &'a Device, groups: &Groups, parent: Option<&ComputedStyl
             monospace: groups.font_family().is_monospace(),
         },
         uses: Cell::new(Uses::default()),
+        base: Cell::new(None),
     }
 }
 
@@ -188,24 +197,25 @@ impl Applier<'_> {
         groups: &mut Groups,
         target: LonghandId,
         mut pick: Pick<'s>,
-        seq: &Sequence<'s>,
+        seq: &'s Sequence<'s>,
         aims: &dyn Fn(&Declaration) -> bool,
-        cx: &Context,
+        cx: &Context<'s>,
     ) -> bool {
         let mut reverts = 0;
         loop {
             match pick {
-                Pick::Decided(decl, p) => {
-                    let Some(wide) = self.apply(groups, target, decl, cx) else { return true };
+                Pick::Decided(item) => {
+                    cx.base.set(item.base);
+                    let Some(wide) = self.apply(groups, target, item.decl, cx) else { return true };
                     if reverts == limits::VAR_REVERTS || self.revert_steps < seq.items.len() {
                         self.wide(groups, target, CssWide::Unset);
                         return true;
                     }
                     reverts += 1;
                     self.revert_steps -= seq.items.len();
-                    pick = Pick::below(wide, &p);
-                    for (decl, p) in seq.items.iter().filter(|(d, _)| aims(d)) {
-                        pick.offer(decl, p);
+                    pick = Pick::below(wide, &item.priority);
+                    for candidate in seq.items.iter().filter(|i| aims(i.decl)) {
+                        pick.offer(candidate);
                     }
                 }
                 Pick::Unset => {
@@ -240,13 +250,13 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Customs {
     loop {
         let mut picks: HashMap<&Name, Pick> = HashMap::new();
         let mut order: Vec<&Name> = Vec::new();
-        for (decl, p) in &seq.items {
-            if let Declaration::Custom(name, _) = decl {
+        for item in &seq.items {
+            if let Declaration::Custom(name, _) = item.decl {
                 let pick = picks.entry(name).or_insert_with(|| {
                     order.push(name);
                     starts.get(name).copied().unwrap_or(Pick::Undecided(Floor::Open))
                 });
-                pick.offer(decl, p);
+                pick.offer(item);
             }
         }
         if order.is_empty() {
@@ -288,8 +298,8 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Customs {
         }
         rounds += 1;
         for (name, wide) in reverted {
-            if let Some((name, Pick::Decided(_, p))) = picks.get_key_value(&name) {
-                starts.insert(*name, Pick::below(wide, p));
+            if let Some((name, Pick::Decided(item))) = picks.get_key_value(&name) {
+                starts.insert(*name, Pick::below(wide, &item.priority));
             }
         }
     }
@@ -297,25 +307,32 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Customs {
 
 pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     if let Some(h) = inputs.hints {
-        inputs.applied.push(Applied { priority: Priority { level: LEVEL_HINTS, layer: 0, specificity: 0, order: 0 }, important: false, block: h.clone() });
+        inputs.applied.push(Applied {
+            priority: Priority { level: LEVEL_HINTS, layer: 0, specificity: 0, order: 0 },
+            important: false,
+            block: h.clone(),
+            base: None,
+        });
     }
     if let Some(i) = inputs.inline {
         inputs.applied.push(Applied {
             priority: Priority { level: LEVEL_INLINE_NORMAL, layer: 0, specificity: 0, order: 0 },
             important: false,
             block: i.clone(),
+            base: None,
         });
         if i.has_important() {
             inputs.applied.push(Applied {
                 priority: Priority { level: LEVEL_INLINE_IMPORTANT, layer: 0, specificity: 0, order: 0 },
                 important: true,
                 block: i.clone(),
+                base: None,
             });
         }
     }
     let mut applied = std::mem::take(&mut inputs.applied);
     applied.sort_by_key(|a| std::cmp::Reverse(a.priority));
-    let seq = Sequence::new(&applied);
+    let seq = Sequence::new(&applied, inputs.base.map(|b| &**b));
     let mut budget = limits::VAR_ELEMENT;
     let custom = customs(&seq, &inputs, &mut budget);
 
@@ -323,12 +340,12 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     groups.inherit_from(&inputs.parent.unwrap_or(inputs.initial).groups, &inputs.initial.groups);
 
     let mut early: [Pick; LonghandId::COUNT] = [Pick::Undecided(Floor::Open); LonghandId::COUNT];
-    for (decl, p) in &seq.items {
-        if let Some(id) = decl.longhand()
+    for item in &seq.items {
+        if let Some(id) = item.decl.longhand()
             && LonghandSet::EARLY.contains(id)
             && let Some(slot) = early.get_mut(id.index())
         {
-            slot.offer(decl, p);
+            slot.offer(item);
         }
     }
     let mut applier = Applier { inputs: &inputs, customs: &custom, budget, revert_steps: limits::VAR_REVERT_STEPS, uses: Uses::default() };
@@ -356,13 +373,13 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let axes = WritingAxes::new(*groups.writing_mode(), *groups.direction());
 
     let mut rest: [Pick; LonghandId::COUNT] = [Pick::Undecided(Floor::Open); LonghandId::COUNT];
-    for (decl, p) in &seq.items {
-        let Some(id) = decl.longhand() else { continue };
+    for item in &seq.items {
+        let Some(id) = item.decl.longhand() else { continue };
         if LonghandSet::EARLY.contains(id) {
             continue;
         }
         if let Some(slot) = rest.get_mut(axes.to_physical(id).index()) {
-            slot.offer(decl, p);
+            slot.offer(item);
         }
     }
     let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root);

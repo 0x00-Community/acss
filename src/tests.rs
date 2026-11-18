@@ -1284,6 +1284,23 @@ mod cascade {
     }
 
     #[test]
+    fn urls_resolve_against_their_sheet_or_the_document() {
+        let mut p = Page::new();
+        p.engine.set_base_url(Some("http://a.test/dir/page.html"));
+        p.sheet("p { background-image: url(img.png), url(\"data:image/png;base64,AAAA\"), none }");
+        let cdn = p.sheet("q { background-image: url(i.png) }");
+        assert!(p.engine.set_sheet_base_url(cdn, Some("http://cdn.test/css/site.css")));
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[]), ("q", Some(0), &[]), ("s", Some(0), &[])]);
+        p.engine.set_inline_style(ids[3], Some("background: url(/x.png) no-repeat")).unwrap();
+        assert_eq!(p.value(ids[1], "background-image"), "url(\"http://a.test/dir/img.png\"), url(\"data:image/png;base64,AAAA\"), none");
+        assert_eq!(p.value(ids[2], "background-image"), "url(\"http://cdn.test/css/i.png\")");
+        assert_eq!(p.value(ids[3], "background-image"), "url(\"http://a.test/x.png\")");
+        let mut block = crate::properties::DeclarationBlock::default();
+        assert!(block.set_property("background-image", "url(/x.png)", ""));
+        assert_eq!(block.property_value("background-image"), "url(\"/x.png\")");
+    }
+
+    #[test]
     fn custom_properties() {
         let (mut p, ids) = page(
             "div { --c: red; --m: 4px; --loop1: var(--loop2); --loop2: var(--loop1); color: blue }

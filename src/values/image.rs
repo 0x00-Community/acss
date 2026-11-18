@@ -24,6 +24,13 @@ pub fn parse_url(input: &mut Parser) -> PResult<String> {
     }
 }
 
+pub fn resolve_url(cx: &Context, url: &str) -> String {
+    match cx.base.get() {
+        Some(base) if !url.is_empty() => base.join(url).map_or_else(|_| url.to_owned(), String::from),
+        _ => url.to_owned(),
+    }
+}
+
 pub fn write_url(dest: &mut String, url: &str) {
     dest.push_str("url(");
     write_string(dest, url);
@@ -57,7 +64,7 @@ impl ToComputed for Image {
     fn to_computed(&self, cx: &Context) -> ComputedImage {
         match self {
             ImageOf::None => ImageOf::None,
-            ImageOf::Url(url) => ImageOf::Url(url.clone()),
+            ImageOf::Url(url) => ImageOf::Url(resolve_url(cx, url)),
             ImageOf::Gradient(g) => ImageOf::Gradient(Box::new(g.to_computed(cx))),
         }
     }

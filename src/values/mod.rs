@@ -121,6 +121,7 @@ pub struct Context<'a> {
     pub parent_color: AbsoluteColor,
     pub font: font::FontContext,
     pub uses: Cell<Uses>,
+    pub base: Cell<Option<&'a url::Url>>,
 }
 
 impl Context<'_> {

@@ -539,6 +539,7 @@ fn length_px(l: &LengthPercentage, device: &Device) -> f64 {
         parent_color: crate::values::AbsoluteColor::BLACK,
         font: Default::default(),
         uses: Default::default(),
+        base: std::cell::Cell::new(None),
     };
     f64::from(l.compute(&cx, Range::All).resolve(0.0))
 }

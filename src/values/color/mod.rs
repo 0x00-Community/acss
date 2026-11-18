@@ -810,6 +810,7 @@ mod tests {
             parent_color: AbsoluteColor::BLACK,
             font: Default::default(),
             uses: Default::default(),
+            base: std::cell::Cell::new(None),
         }
     }
 

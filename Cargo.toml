@@ -9,6 +9,9 @@ publish = ["ac"]
 [dependencies]
 cssparser = "0.38"
 log = "0.4"
+# url(): relative references resolve against the sheet's or document's base by the WHATWG URL rules, the same crate
+# blitz-dom and Stylo resolve with, so computed URLs match the host byte for byte
+url = "2"
 
 # build.rs: reads the property table (properties/*.toml) and generates the property code
 [build-dependencies]

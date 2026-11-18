@@ -32,6 +32,7 @@ pub(crate) struct Sheet {
     pub media: MediaList,
     pub disabled: bool,
     pub bytes: usize,
+    pub base: Option<Arc<url::Url>>,
 }
 
 pub(crate) const LEVEL_UA_NORMAL: u8 = 0;
@@ -69,6 +70,7 @@ struct IndexEntry {
     layer: u32,
     order: u32,
     block: Arc<DeclarationBlock>,
+    base: Option<Arc<url::Url>>,
 }
 
 #[derive(Default)]
@@ -96,6 +98,7 @@ pub(crate) struct Applied {
     pub priority: Priority,
     pub important: bool,
     pub block: Arc<DeclarationBlock>,
+    pub base: Option<Arc<url::Url>>,
 }
 
 #[derive(Default)]
@@ -197,7 +200,7 @@ impl Stylist {
         }
         let id = SheetId(self.next_id);
         self.next_id += 1;
-        let entry = Sheet { id, origin, sheet: Arc::new(sheet), media, disabled: false, bytes };
+        let entry = Sheet { id, origin, sheet: Arc::new(sheet), media, disabled: false, bytes, base: None };
         match before.and_then(|b| self.sheets.iter().position(|s| s.id == b)) {
             Some(i) => self.sheets.insert(i, entry),
             None => self.sheets.push(entry),
@@ -267,6 +270,13 @@ impl Stylist {
         Ok(())
     }
 
+    pub fn set_base(&mut self, id: SheetId, base: Option<Arc<url::Url>>) -> bool {
+        let Some(sheet) = self.sheets.iter_mut().find(|s| s.id == id) else { return false };
+        sheet.base = base;
+        self.index = None;
+        true
+    }
+
     pub fn sheet_origin(&self, id: SheetId) -> Option<Origin> {
         self.sheets.iter().find(|s| s.id == id).map(|s| s.origin)
     }
@@ -315,6 +325,7 @@ impl Stylist {
             walk.layers.anonymous = 0;
             let (normal, important) = levels(origin);
             for sheet in &active {
+                let base = sheet.base.clone();
                 walk.rules(
                     &sheet.sheet.rules,
                     0,
@@ -336,6 +347,7 @@ impl Stylist {
                                 layer,
                                 order,
                                 block: block.clone(),
+                                base: base.clone(),
                             };
                             let id = index.entries.len() as u32;
                             index.entries.push(entry);
@@ -390,12 +402,14 @@ impl Stylist {
                 priority: Priority { level: entry.normal, layer: entry.layer, specificity: entry.specificity, order: entry.order },
                 important: false,
                 block: entry.block.clone(),
+                base: entry.base.clone(),
             });
             if entry.block.has_important() {
                 out.push(Applied {
                     priority: Priority { level: entry.important, layer: u32::MAX - entry.layer, specificity: entry.specificity, order: entry.order },
                     important: true,
                     block: entry.block.clone(),
+                    base: entry.base.clone(),
                 });
             }
         }

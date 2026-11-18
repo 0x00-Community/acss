@@ -1112,11 +1112,11 @@ impl ToCss for Calc {
     }
 }
 
-pub struct LengthResolver<'a> {
-    pub cx: &'a Context<'a>,
+pub struct LengthResolver<'a, 'b> {
+    pub cx: &'a Context<'b>,
 }
 
-impl LengthResolver<'_> {
+impl LengthResolver<'_, '_> {
     pub fn length(&self, value: f32, unit: Unit) -> Option<f32> {
         let cx = self.cx;
         let d = cx.device;
