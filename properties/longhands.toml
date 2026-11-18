@@ -3526,3 +3526,83 @@ animation = "interpolate"
 affects = "layout"
 logical = { group = "contain-intrinsic-size", side = "block" }
 spec = "https://drafts.csswg.org/css-sizing-4/#propdef-contain-intrinsic-block-size"
+
+[[longhand]]
+name = "font-feature-settings"
+value = "FontFeatureSettings"
+initial = "normal"
+inherited = true
+group = "font"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-feature-settings"
+
+[[longhand]]
+name = "font-variation-settings"
+value = "FontVariationSettings"
+initial = "normal"
+inherited = true
+group = "font"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-variation-settings"
+
+[[longhand]]
+name = "font-variant-ligatures"
+value = "FontVariantLigatures"
+initial = "normal"
+inherited = true
+group = "font"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-ligatures"
+
+[[longhand]]
+name = "font-variant-east-asian"
+value = "FontVariantEastAsian"
+initial = "normal"
+inherited = true
+group = "font"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-east-asian"
+
+[[longhand]]
+name = "font-variant-alternates"
+value = "FontVariantAlternates"
+initial = "normal"
+inherited = true
+group = "font"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-alternates"
+
+[[longhand]]
+name = "font-size-adjust"
+value = "FontSizeAdjust"
+initial = "none"
+inherited = true
+group = "font"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-fonts-5/#propdef-font-size-adjust"
+
+[[longhand]]
+name = "font-palette"
+value = "FontPalette"
+initial = "normal"
+inherited = true
+group = "font"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-palette"
+
+[[longhand]]
+name = "font-language-override"
+value = "FontLanguageOverride"
+initial = "normal"
+inherited = true
+group = "font"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-language-override"

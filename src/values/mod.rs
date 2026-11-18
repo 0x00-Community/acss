@@ -12,6 +12,7 @@ pub mod display;
 pub mod effects;
 pub mod flex;
 pub mod font;
+pub mod font_features;
 pub mod gradient;
 pub mod grid;
 pub mod image;
@@ -46,6 +47,10 @@ pub use display::Display;
 pub use effects::{BoxShadow, ClipRect, Contain, Filter, ScrollbarColor, ScrollbarGutter, TextShadow};
 pub use flex::{AspectRatio, FlexBasis, Gap, Integer, NonNegativeNumber};
 pub use font::{FontFamily, FontSize, FontStyle, FontWeight, FontWidth, LineHeight};
+pub use font_features::{
+    FontFeatureSettings, FontLanguageOverride, FontPalette, FontSizeAdjust, FontVariantAlternates, FontVariantEastAsian, FontVariantLigatures,
+    FontVariationSettings,
+};
 pub use grid::{GridAutoFlow, GridLine, GridTemplate, GridTemplateAreas, TrackSizes};
 pub use image::{Image, Images};
 pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};

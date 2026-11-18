@@ -10,7 +10,14 @@ pub(crate) fn value(id: LonghandId, text: &str) -> PResult<Declaration> {
     p.parse_entirely(|p| parse_longhand_value(id, p))
 }
 
-fn parse_font(input: &mut Parser) -> PResult<Vec<Declaration>> {
+fn font_resets(longhands: &[LonghandId], mut main: Vec<Declaration>) -> PResult<Vec<Declaration>> {
+    for long in longhands.iter().skip(main.len()) {
+        main.push(value(*long, long.initial_css())?);
+    }
+    Ok(main)
+}
+
+fn parse_font(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
     use LonghandId as L;
     if let Ok(system) = input.try_parse(|i| {
         let ident = i.expect_ident()?.to_ascii_lowercase();
@@ -18,16 +25,18 @@ fn parse_font(input: &mut Parser) -> PResult<Vec<Declaration>> {
         if SYSTEM_FONTS.contains(&ident.as_str()) { Ok(ident) } else { invalid() }
     }) {
         let size = if system == "small-caption" { "11px" } else { "13.3333px" };
-        return Ok(vec![
-            value(L::FontStyle, "normal")?,
-            value(L::FontVariantCaps, "normal")?,
-            value(L::FontWeight, "normal")?,
-            value(L::FontWidth, "normal")?,
-            value(L::FontSize, size)?,
-            value(L::LineHeight, "normal")?,
-            value(L::FontFamily, "system-ui")?,
-            value(L::FontVariantNumeric, "normal")?,
-        ]);
+        return font_resets(
+            longhands,
+            vec![
+                value(L::FontStyle, "normal")?,
+                value(L::FontVariantCaps, "normal")?,
+                value(L::FontWeight, "normal")?,
+                value(L::FontWidth, "normal")?,
+                value(L::FontSize, size)?,
+                value(L::LineHeight, "normal")?,
+                value(L::FontFamily, "system-ui")?,
+            ],
+        );
     }
     let mut style = None;
     let mut caps = None;
@@ -72,7 +81,7 @@ fn parse_font(input: &mut Parser) -> PResult<Vec<Declaration>> {
         if input.try_parse(|i| i.expect_delim('/')).is_ok() { parse_longhand_value(L::LineHeight, input)? } else { value(L::LineHeight, "normal")? };
     let family = parse_longhand_value(L::FontFamily, input)?;
     input.expect_exhausted()?;
-    Ok(vec![
+    let main = vec![
         match style {
             Some(d) => d,
             None => value(L::FontStyle, "normal")?,
@@ -92,8 +101,56 @@ fn parse_font(input: &mut Parser) -> PResult<Vec<Declaration>> {
         size,
         line_height,
         family,
-        value(L::FontVariantNumeric, "normal")?,
-    ])
+    ];
+    font_resets(longhands, main)
+}
+
+fn parse_font_variant(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    let keyword = input.try_parse(|i| {
+        let ident = i.expect_ident()?.to_ascii_lowercase();
+        i.expect_exhausted()?;
+        if matches!(ident.as_str(), "normal" | "none") { Ok(ident) } else { invalid() }
+    });
+    if let Ok(keyword) = keyword {
+        return longhands.iter().enumerate().map(|(i, long)| value(*long, if i == 0 { keyword.as_str() } else { "normal" })).collect();
+    }
+    let mut found: Vec<Option<Declaration>> = vec![None; longhands.len()];
+    let mut any = false;
+    for _ in 0..longhands.len() {
+        let keyword = input.try_parse(|i| {
+            let ident = i.expect_ident()?.to_ascii_lowercase();
+            if matches!(ident.as_str(), "normal" | "none") { Ok(()) } else { invalid() }
+        });
+        if keyword.is_ok() {
+            return invalid();
+        }
+        let mut progressed = false;
+        for (slot, long) in found.iter_mut().zip(longhands) {
+            if slot.is_none()
+                && let Ok(d) = input.try_parse(|i| parse_longhand_value(*long, i))
+            {
+                *slot = Some(d);
+                progressed = true;
+                break;
+            }
+        }
+        if !progressed {
+            break;
+        }
+        any = true;
+    }
+    input.expect_exhausted()?;
+    if !any {
+        return invalid();
+    }
+    found
+        .into_iter()
+        .zip(longhands)
+        .map(|(d, long)| match d {
+            Some(d) => Ok(d),
+            None => value(*long, long.initial_css()),
+        })
+        .collect()
 }
 
 fn parse_line(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
@@ -492,7 +549,8 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         Form::Transition => return super::animation::parse_transition(input),
         Form::Animation => return super::animation::parse_animation(input),
         Form::Place => return parse_place(input, id.longhands()),
-        Form::Font => return parse_font(input),
+        Form::Font => return parse_font(input, id.longhands()),
+        Form::FontVariant => return parse_font_variant(input, id.longhands()),
         Form::Line => return parse_line(input, id.longhands()),
         Form::AnyOrder => return parse_any_order(input, id.longhands()),
         Form::Columns => return parse_columns(input, id.longhands()),
@@ -535,6 +593,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         | Form::ListStyle
         | Form::TextDecoration
         | Form::AnyOrder
+        | Form::FontVariant
         | Form::Columns
         | Form::BorderRadius => {
             return invalid();
@@ -669,8 +728,19 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
                 _ => String::new(),
             }
         }
-        (Form::Font, [style, caps, weight, width, size, line_height, family, numeric]) => {
-            if !matches!(caps.as_str(), "normal" | "small-caps") || numeric != "normal" {
+        (Form::FontVariant, texts) => {
+            let rest_normal = texts.iter().skip(1).all(|t| t == "normal");
+            match texts.first().map(String::as_str) {
+                Some("none") if rest_normal => "none".to_owned(),
+                Some("none") | None => String::new(),
+                Some(_) => {
+                    let parts: Vec<&str> = texts.iter().map(String::as_str).filter(|t| *t != "normal").collect();
+                    if parts.is_empty() { "normal".to_owned() } else { parts.join(" ") }
+                }
+            }
+        }
+        (Form::Font, [style, caps, weight, width, size, line_height, family, resets @ ..]) => {
+            if !matches!(caps.as_str(), "normal" | "small-caps") || resets.iter().enumerate().any(|(i, t)| t != initial(i + 7)) {
                 return String::new();
             }
             let width = match width.strip_suffix('%').and_then(|v| v.parse::<f32>().ok()) {

@@ -247,15 +247,18 @@ impl Parse for FontVariantNumeric {
             return Ok(FontVariantNumeric([None; 5]));
         }
         let mut slots = [None; 5];
-        while let Ok(word) = input.try_parse(|i| i.expect_ident().map(|s| s.to_ascii_lowercase())) {
-            let found = NUMERIC.iter().enumerate().find_map(|(i, group)| group.iter().find(|w| **w == word).map(|w| (i, *w)));
-            match found {
-                Some((i, w)) if slots.get(i).is_some_and(Option::is_none) => {
-                    if let Some(slot) = slots.get_mut(i) {
-                        *slot = Some(w);
-                    }
+        for _ in 0..slots.len() {
+            let found = input.try_parse(|i| -> PResult<(usize, &'static str)> {
+                let word = i.expect_ident()?.to_ascii_lowercase();
+                let found = NUMERIC.iter().enumerate().find_map(|(i, group)| group.iter().find(|w| **w == word).map(|w| (i, *w)));
+                match found {
+                    Some((i, w)) if slots.get(i).is_some_and(Option::is_none) => Ok((i, w)),
+                    _ => invalid(),
                 }
-                _ => return invalid(),
+            });
+            let Ok((i, w)) = found else { break };
+            if let Some(slot) = slots.get_mut(i) {
+                *slot = Some(w);
             }
         }
         if slots.iter().all(Option::is_none) { invalid() } else { Ok(FontVariantNumeric(slots)) }

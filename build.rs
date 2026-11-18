@@ -112,6 +112,7 @@ const FORMS: &[(&str, &str)] = &[
     ("text-decoration", "TextDecoration"),
     ("border-radius", "BorderRadius"),
     ("any-order", "AnyOrder"),
+    ("font-variant", "FontVariant"),
     ("columns", "Columns"),
 ];
 const NOT_IN_ALL: &[&str] = &["direction", "unicode-bidi"];

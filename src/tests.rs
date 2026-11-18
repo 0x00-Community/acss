@@ -1140,6 +1140,30 @@ mod cascade {
     }
 
     #[test]
+    fn font_shorthand_resets_the_feature_longhands() {
+        let css = "div { font-kerning: none; font-feature-settings: 'liga' 0; font-variant: historical-forms jis78 slashed-zero; font-size-adjust: 0.5; font: 12px serif }";
+        let (mut p, ids) = page(css, &[("div", None, &[])]);
+        assert_eq!(p.value(ids[0], "font-kerning"), "auto");
+        assert_eq!(p.value(ids[0], "font-feature-settings"), "normal");
+        assert_eq!(p.value(ids[0], "font-variant-east-asian"), "normal");
+        assert_eq!(p.value(ids[0], "font-variant-alternates"), "normal");
+        assert_eq!(p.value(ids[0], "font-size-adjust"), "none");
+        let (mut p, ids) = page(
+            "div { font: 12px serif; font-variant: oldstyle-nums historical-forms all-small-caps; font-feature-settings: 'smcp' 2, 'dlig', 'smcp' 0 }",
+            &[("div", None, &[])],
+        );
+        assert_eq!(p.value(ids[0], "font-variant-numeric"), "oldstyle-nums");
+        assert_eq!(p.value(ids[0], "font-variant-caps"), "all-small-caps");
+        assert_eq!(p.value(ids[0], "font-variant-alternates"), "historical-forms");
+        assert_eq!(p.value(ids[0], "font-feature-settings"), "\"dlig\", \"smcp\" 0");
+        let block = crate::properties::DeclarationBlock::parse("font: 12px serif; font-kerning: none");
+        assert_eq!(block.property_value("font"), "");
+        let block = crate::properties::DeclarationBlock::parse("font-variant: none");
+        assert_eq!(block.property_value("font-variant-ligatures"), "none");
+        assert_eq!(block.property_value("font-variant"), "none");
+    }
+
+    #[test]
     fn nesting_selector_edge_cases() {
         let spec: &[Spec] = &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("q", Some(1), &[("class", "c")])];
         let (mut p, ids) = page("p { color: green } *, ::before { & * { color: red } }", spec);

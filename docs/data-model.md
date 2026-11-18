@@ -142,6 +142,12 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 只做了值, 没做的效果: `zoom` 不缩放别的长度的计算值. WPT 剩的: `column-rule-*` 的列表写法 (css-gaps 的 gap decorations, `repeat()` 和逗号列表, 约 100 条)、`text-emphasis-position` 的初始值
 (WPT 要 `auto`, webref 是 `over right`, 照 webref, 1 条)、竖排时 `text-emphasis-style: filled` 的形状 (要 `sesame`, 计算时还拿不到书写方向, 2 条)、`sibling-index()` 和容器单位的几条.
 
+字体的尾巴 (2026-11-19, `values/font_features.rs`): `font-feature-settings`、`font-variation-settings` (计算值按标签排序, 同一个标签留最后一个)、`font-variant-ligatures`、`font-variant-east-asian`、
+`font-variant-alternates`、`font-size-adjust`、`font-palette` (没做 `palette-mix()`)、`font-language-override`, 简写 `font-variant` (七个长写各至多一组值, 任意顺序; `normal` / `none` 只能单独写).
+`font` 简写现在也重置它设不了的那些长写 (`font-variant-*`、`font-size-adjust`、`font-kerning`、`font-optical-sizing`、`font-feature-settings`、`font-variation-settings`、`font-language-override`):
+它们排在 `font` 的长写表后面, 哪个不是初始值 `font` 就读不出. `font-variant-numeric` 遇到不认识的关键字停下而不报错 (简写里后面还要接别的长写的值).
+没做: 简写 `font-synthesis` (webref 的长写表里没有 `font-synthesis-position`, 文法里却有 `position`, 做的话要加一条例外, 先问用户), `palette-mix()` (WPT 约 140 条), `ident()` 函数 (2 条).
+
 形状 (2026-11-18, `values/shape.rs`): `clip-path` (`none`、`url()`、基本形状和参考框任意顺序各至多一个)、`shape-outside` (`none`、图、基本形状和框)、`shape-margin`、`shape-image-threshold`.
 基本形状是 `inset()`、`xywh()`、`rect()`、`circle()`、`ellipse()`、`polygon()`、`path()`、`shape()`. 序列化写最短的: 四条边和圆角照 `margin` / `border-radius` 的规矩并, 圆角全 0 不写 `round`,
 `closest-side` 的半径、`nonzero`、`round 0px`、`ccw`、`small`、`rotate 0deg`、和形状连着写的默认框 (`clip-path` 是 `border-box`, `shape-outside` 是 `margin-box`) 都省掉;

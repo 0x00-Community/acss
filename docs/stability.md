@@ -49,6 +49,7 @@
 | `box-shadow`、`text-shadow` 的阴影个数 | 1024 | 这条声明当无效 |
 | `filter`、`backdrop-filter` 的函数个数 | 1024 | 这条声明当无效 |
 | `will-change` 的项数 | 1024 | 这条声明当无效 |
+| `font-feature-settings`、`font-variation-settings` 的项数, `font-variant-alternates` 里的名字数 | 各 1024 | 这条声明当无效 |
 | `content` 的项数 (替代文字另算)、`quotes` 的对数、计数器属性里的计数器个数 | 各 1024 | 这条声明当无效 |
 | 过渡、动画属性的列表项数 | 1024 (同背景的层数) | 这条声明当无效 |
 | `d` 和 `path()` 的一条路径里的命令数, `polygon()` 的点数, `shape()` 的命令数 | 各 65,536 | 这条声明当无效 |

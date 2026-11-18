@@ -1,12 +1,12 @@
 {
   "by_helper": {
     "assert_inherited": [
-      83,
-      83
+      91,
+      91
     ],
     "assert_initial": [
-      266,
-      267
+      274,
+      275
     ],
     "assert_not_inherited": [
       185,
@@ -21,12 +21,12 @@
       26
     ],
     "test_computed_value": [
-      4224,
-      4496
+      4277,
+      4625
     ],
     "test_pseudo_computed_value": [
-      58,
-      60
+      63,
+      65
     ]
   },
   "by_property": {
@@ -570,17 +570,33 @@
       15,
       19
     ],
+    "font-feature-settings": [
+      12,
+      14
+    ],
     "font-kerning": [
       6,
       6
+    ],
+    "font-language-override": [
+      7,
+      7
     ],
     "font-optical-sizing": [
       4,
       4
     ],
+    "font-palette": [
+      4,
+      76
+    ],
     "font-size": [
       9,
       9
+    ],
+    "font-size-adjust": [
+      4,
+      4
     ],
     "font-stretch": [
       17,
@@ -602,13 +618,29 @@
       1,
       1
     ],
+    "font-variant": [
+      3,
+      3
+    ],
+    "font-variant-alternates": [
+      2,
+      3
+    ],
     "font-variant-caps": [
       10,
       10
     ],
+    "font-variant-east-asian": [
+      15,
+      15
+    ],
     "font-variant-emoji": [
       6,
       6
+    ],
+    "font-variant-ligatures": [
+      13,
+      13
     ],
     "font-variant-numeric": [
       14,
@@ -617,6 +649,10 @@
     "font-variant-position": [
       6,
       6
+    ],
+    "font-variation-settings": [
+      14,
+      15
     ],
     "font-weight": [
       26,
@@ -1413,15 +1449,15 @@
     "judged": 970,
     "passed": 969
   },
-  "judged": 12413,
+  "judged": 12563,
   "not_judged": {
     "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 2220,
+    "property not in our table": 2078,
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 10403,
+  "passed": 10477,
   "recorded": 16452
 }

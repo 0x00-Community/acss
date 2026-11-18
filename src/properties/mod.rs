@@ -180,6 +180,7 @@ pub enum Form {
     TextDecoration,
     BorderRadius,
     AnyOrder,
+    FontVariant,
     Columns,
 }
 

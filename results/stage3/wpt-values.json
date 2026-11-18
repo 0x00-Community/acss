@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      4339,
-      4346
+      4496,
+      4503
     ],
     "test_shorthand_value": [
       707,
       793
     ],
     "test_valid_value": [
-      7162,
-      14396
+      7286,
+      14590
     ]
   },
   "by_property": {
@@ -638,17 +638,33 @@
       76,
       76
     ],
+    "font-feature-settings": [
+      15,
+      15
+    ],
     "font-kerning": [
       5,
       5
+    ],
+    "font-language-override": [
+      15,
+      15
     ],
     "font-optical-sizing": [
       4,
       4
     ],
+    "font-palette": [
+      25,
+      94
+    ],
     "font-size": [
       19,
       19
+    ],
+    "font-size-adjust": [
+      76,
+      76
     ],
     "font-stretch": [
       19,
@@ -674,13 +690,29 @@
       4,
       4
     ],
+    "font-variant": [
+      67,
+      67
+    ],
+    "font-variant-alternates": [
+      18,
+      18
+    ],
     "font-variant-caps": [
       9,
       9
     ],
+    "font-variant-east-asian": [
+      21,
+      21
+    ],
     "font-variant-emoji": [
       11,
       11
+    ],
+    "font-variant-ligatures": [
+      16,
+      16
     ],
     "font-variant-numeric": [
       20,
@@ -689,6 +721,10 @@
     "font-variant-position": [
       5,
       5
+    ],
+    "font-variation-settings": [
+      28,
+      29
     ],
     "font-weight": [
       24,
@@ -1609,16 +1645,16 @@
     "color-layers()": 153,
     "contrast-color()": 16,
     "display: grid-lanes (tentative)": 6,
-    "other": 371,
+    "other": 440,
     "relative color syntax": 1207,
-    "sibling-index() / sibling-count()": 45
+    "sibling-index() / sibling-count()": 46
   },
-  "judged": 21534,
+  "judged": 21885,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16452,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 6017
+    "property not in our table": 5666
   },
-  "passed": 13072,
+  "passed": 13353,
   "recorded": 43398
 }
