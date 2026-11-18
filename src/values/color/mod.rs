@@ -122,7 +122,7 @@ impl AbsoluteColor {
                     dest.push_str(&format!("rgb({}, {}, {})", channel(r), channel(g), channel(b)));
                 } else {
                     dest.push_str(&format!("rgba({}, {}, {}, ", channel(r), channel(g), channel(b)));
-                    write_number(dest, alpha);
+                    write_alpha(dest, alpha);
                     dest.push(')');
                 }
             }
@@ -756,6 +756,23 @@ impl ToComputed for ForegroundColor {
     }
 }
 
+fn write_alpha(dest: &mut String, alpha: f32) {
+    let byte = (alpha * 255.0).round();
+    if (byte / 255.0 - alpha).abs() > f32::EPSILON {
+        write_number(dest, alpha);
+        return;
+    }
+    for places in 2..=3 {
+        let scale = 10f32.powi(places);
+        let short = (alpha * scale).round() / scale;
+        if (short * 255.0).round() == byte {
+            write_number(dest, short);
+            return;
+        }
+    }
+    write_number(dest, alpha);
+}
+
 impl ToCss for AbsoluteColor {
     fn to_css(&self, dest: &mut String) {
         self.write(dest);
@@ -806,6 +823,11 @@ mod tests {
             ("transparent", "transparent", "rgba(0, 0, 0, 0)"),
             ("#234", "rgb(34, 51, 68)", "rgb(34, 51, 68)"),
             ("rgba(2, 3, 4, 50%)", "rgba(2, 3, 4, 0.5)", "rgba(2, 3, 4, 0.5)"),
+            ("#1d1d1f14", "rgba(29, 29, 31, 0.08)", "rgba(29, 29, 31, 0.08)"),
+            ("#00000080", "rgba(0, 0, 0, 0.5)", "rgba(0, 0, 0, 0.5)"),
+            ("#0000001f", "rgba(0, 0, 0, 0.12)", "rgba(0, 0, 0, 0.12)"),
+            ("#00000001", "rgba(0, 0, 0, 0.004)", "rgba(0, 0, 0, 0.004)"),
+            ("rgba(1, 2, 3, 0.123)", "rgba(1, 2, 3, 0.123)", "rgba(1, 2, 3, 0.123)"),
             ("hsl(120, 100%, 50%)", "rgb(0, 255, 0)", "rgb(0, 255, 0)"),
             ("rgb(-2, 3, 4)", "rgb(0, 3, 4)", "rgb(0, 3, 4)"),
             ("rgb(20, 10, 0, -10)", "rgba(20, 10, 0, 0)", "rgba(20, 10, 0, 0)"),
