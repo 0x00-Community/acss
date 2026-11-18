@@ -129,9 +129,10 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
    自定义属性看到的是处理后的值, 不是关键字的字面; 自定义属性替换出 `revert` / `revert-layer` 时整轮重算, 这个属性从新的下限挑. 重新挑的次数
    有上限 (见 [stability.md](stability.md)「上限」).
 5. **修正.** 规范要求的按元素的调整: 根元素、弹性和网格的子项、浮动和绝对定位的盒 blockify; 绝对定位时 `float` 变 `none`; 一个轴滚动时另一个轴的
-   `visible` 变 `auto`; 表格 (`display` 是 `table` / `inline-table`) 的 `text-align` 是 `-webkit-left` / `-webkit-right` / `-webkit-center`
-   (多半是从 `<center>` 或 `align` 继承来的) 时变 `start`, Chrome 和 Gecko 都这样做, 规范和 WPT 没写 (页面集 B 的 Hacker News 用
-   `<center><table>`, Chrome 给表格 `start`); 等等.
+   `visible` 变 `auto`; HTML 的 `<table>` 元素 (看元素, 不看 `display`; `display: none` 时不管) 的 `text-align` 是 `-webkit-left` / `-webkit-right` /
+   `-webkit-center` (多半是从 `<center>` 或 `align` 继承来的) 时变 `start`: 规范和 WPT 没写, Chrome 157 实测 `<center>` 里的 `<table>`
+   (含 `display: block` 的) 是 `start`, `display: table` 的 `div`、`inline-table` 的 `span`、`display: none` 的 `<table>` 留着 `-webkit-center`
+   (页面集 B 的 Hacker News 用 `<center><table>`); 等等.
 6. **动画值.** 见 [incremental.md](incremental.md)「动画和过渡」.
 
 没被任何声明碰到的属性: 继承的取父的 (整组共用), 不继承的取初始值 (整组共用).

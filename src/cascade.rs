@@ -27,6 +27,7 @@ pub(crate) struct Inputs<'a> {
     pub initial: &'a ComputedStyle,
     pub device: &'a Device,
     pub is_root: bool,
+    pub html_table: bool,
     pub parent_display: Option<Display>,
     pub attr: &'a dyn Fn(&str, &str) -> Option<String>,
     pub registry: Option<&'a Arc<Registry>>,
@@ -687,12 +688,14 @@ fn fixup(groups: &mut Groups, inputs: &Inputs) {
             Arc::make_mut(&mut groups.flow).display = new;
         }
     }
-    fixup_table_text_align(groups);
+    if inputs.html_table {
+        fixup_table_text_align(groups);
+    }
 }
 
 fn fixup_table_text_align(groups: &mut Groups) {
     use crate::properties::keywords::TextAlign;
-    if !matches!(groups.display(), Display::Pair { inside: Inside::Table, .. }) {
+    if *groups.display() == Display::None {
         return;
     }
     if matches!(groups.text_align(), TextAlign::WebkitLeft | TextAlign::WebkitRight | TextAlign::WebkitCenter) {

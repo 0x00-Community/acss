@@ -489,6 +489,7 @@ impl Engine {
         let inline = element.and_then(|e| e.inline.clone());
         let hints = element.and_then(|e| e.hints.clone());
         let is_root = pseudo.is_none() && self.tree.document_element == Some(node);
+        let html_table = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(HTML_NAMESPACE) && self.atoms.name(e.local) == Some("table"));
         let attr = |namespace: &str, name: &str| host.attr(node, Some(namespace), name).map(str::to_owned);
         let metrics = |face: &FontFace, size: f32| host.font_metrics(face, size);
         let registry = self.stylist.registry(&self.device);
@@ -507,6 +508,7 @@ impl Engine {
             initial: &initial,
             device: &self.device,
             is_root,
+            html_table,
             parent_display,
             attr: &attr,
             registry: registry.as_ref(),

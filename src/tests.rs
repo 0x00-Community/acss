@@ -1792,18 +1792,25 @@ mod cascade {
             ("table", Some(0), &[]),
             ("table", Some(0), &[]),
             ("div", Some(0), &[]),
+            ("div", Some(0), &[]),
+            ("table", Some(0), &[]),
+            ("table", Some(0), &[]),
         ]);
-        for (i, style) in
-            [(1, "display: table"), (3, "display: inline-table"), (4, "display: table; text-align: -webkit-right"), (5, "display: table; text-align: center")]
-        {
+        let styles = [
+            (1, "display: table"),
+            (3, "display: inline-table"),
+            (4, "display: table; text-align: -webkit-right"),
+            (5, "display: table; text-align: center"),
+            (7, "display: table"),
+            (8, "display: block"),
+            (9, "display: none"),
+        ];
+        for (i, style) in styles {
             p.engine.set_inline_style(tables[i], Some(style)).unwrap();
         }
-        assert_eq!(p.value(tables[1], "text-align"), "start");
-        assert_eq!(p.value(tables[2], "text-align"), "start");
-        assert_eq!(p.value(tables[3], "text-align"), "start");
-        assert_eq!(p.value(tables[4], "text-align"), "start");
-        assert_eq!(p.value(tables[5], "text-align"), "center");
-        assert_eq!(p.value(tables[6], "text-align"), "-webkit-center");
+        let want = ["start", "start", "-webkit-center", "start", "center", "-webkit-center", "-webkit-center", "start", "-webkit-center"];
+        let got: Vec<String> = (1..=9).map(|i| p.value(tables[i], "text-align")).collect();
+        assert_eq!(got, want);
     }
 
     #[test]
