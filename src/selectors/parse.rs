@@ -16,16 +16,15 @@ pub(crate) struct ParseContext<'a> {
     nesting: Option<Specificity>,
     nesting_seen: usize,
     scoped: bool,
-    absolute: bool,
 }
 
 impl<'a> ParseContext<'a> {
     pub fn new(atoms: &'a mut Atoms) -> Self {
-        ParseContext { atoms, components: 0, namespaces: None, nesting: None, nesting_seen: 0, scoped: false, absolute: false }
+        ParseContext { atoms, components: 0, namespaces: None, nesting: None, nesting_seen: 0, scoped: false }
     }
 
     pub fn with_namespaces(atoms: &'a mut Atoms, namespaces: &'a Namespaces) -> Self {
-        ParseContext { atoms, components: 0, namespaces: Some(namespaces), nesting: None, nesting_seen: 0, scoped: false, absolute: false }
+        ParseContext { atoms, components: 0, namespaces: Some(namespaces), nesting: None, nesting_seen: 0, scoped: false }
     }
 
     fn prefixed(&self, prefix: &str) -> Option<NsMatch> {
@@ -159,13 +158,8 @@ pub(crate) fn parse_nested_list(ctx: &mut ParseContext<'_>, text: &str, parent: 
     list
 }
 
-pub(crate) fn parse_scope_start(ctx: &mut ParseContext<'_>, text: &str, parent: Option<Specificity>) -> Option<SelectorList> {
-    ctx.nesting = parent;
-    ctx.absolute = true;
-    let list = parse_list(ctx, text);
-    ctx.nesting = None;
-    ctx.absolute = false;
-    list.filter(|l| !l.0.iter().any(|c| c.has_pseudo_element))
+pub(crate) fn parse_scope_start(ctx: &mut ParseContext<'_>, text: &str) -> Option<SelectorList> {
+    parse_list(ctx, text).filter(|l| !l.0.iter().any(|c| c.has_pseudo_element))
 }
 
 pub(crate) fn parse_scope_end(ctx: &mut ParseContext<'_>, text: &str) -> Option<SelectorList> {
@@ -230,7 +224,7 @@ fn leading_combinator(p: &mut Parser<'_>) -> Combinator {
 
 fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> Result<Complex, Error> {
     p.skip_whitespace();
-    let nested_rule = flags.depth == 0 && ctx.nesting.is_some() && !ctx.absolute;
+    let nested_rule = flags.depth == 0 && ctx.nesting.is_some();
     let seen_before = ctx.nesting_seen;
     let led = if nested_rule {
         match leading_combinator(p) {

@@ -1307,12 +1307,19 @@ mod cascade {
         assert_eq!(only(&format!("@scope (.b) {{ @scope (.a) {{ span {g} }} }}")), Vec::<usize>::new());
         assert_eq!(only(&format!("@scope (.a) {{ @scope (:scope > .b) {{ span {g} }} }}")), [3]);
         assert_eq!(only(&format!("@scope (.a) {{ @scope (:scope) {{ span {g} }} }}")), [3, 4, 9]);
-        assert_eq!(only(&format!("@scope (.a) to (.b) {{ @scope (div) {{ span {g} }} }}")), [3, 4, 9]);
+        assert_eq!(only(&format!("@scope (.a) to (.b) {{ @scope (div) {{ span {g} }} }}")), [9]);
+        assert_eq!(only(&format!("@scope (.a) {{ @scope (> .b) {{ :scope {g} span {g} }} }}")), [2, 3]);
+        assert_eq!(only(&format!("@scope (.a) {{ @scope (> div > .b) {{ span {g} }} }}")), [9]);
+        assert_eq!(only(&format!(".a {{ @scope (.b) {{ span {g} }} }}")), [3, 9]);
+        assert_eq!(only(&format!(".a {{ @scope (> .b) {{ span {g} }} }}")), [3]);
+        assert_eq!(only(&format!("main > .b {{ @scope {{ span {g} }} }}")), [6]);
         assert_eq!(only(&format!("@scope (.a) to (.b) {{ @scope (.b) {{ span {g} }} }}")), Vec::<usize>::new());
         assert_eq!(only(&format!("@scope (.a) {{ .b {{ span {g} }} }}")), [3, 9]);
         assert_eq!(only(&format!(".a {{ @scope (& > .b) {{ span {g} }} }}")), [3]);
-        let deep = format!("{}span {g}{}", "@scope (.a) { ".repeat(30), " }".repeat(30));
+        let deep = format!("@scope (.a) {{ {}span {g}{} }}", "@scope (:scope) { ".repeat(29), " }".repeat(29));
         assert_eq!(only(&deep), [3, 4, 9]);
+        let never = format!("{}span {g}{}", "@scope (.a) { ".repeat(30), " }".repeat(30));
+        assert_eq!(only(&never), Vec::<usize>::new());
     }
 
     #[test]

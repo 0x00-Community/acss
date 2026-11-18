@@ -338,8 +338,13 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                         Ok::<_, cssparser::ParseError<()>>(i.slice_from(start).to_owned())
                     })?;
                     let mut ctx = ParseContext::with_namespaces(self.atoms, &self.namespaces);
-                    let outer = self.style.as_ref().filter(|s| !s.scoped).map(|s| s.nest.specificity());
-                    let list = if end { parse_scope_end(&mut ctx, &text) } else { parse_scope_start(&mut ctx, &text, outer) };
+                    let list = match (end, &self.style) {
+                        (true, _) => parse_scope_end(&mut ctx, &text),
+                        (false, Some(style)) => {
+                            parse_nested_list(&mut ctx, &text, style.nest.specificity(), style.scoped).filter(|l| !l.0.iter().any(|c| c.has_pseudo_element))
+                        }
+                        (false, None) => parse_scope_start(&mut ctx, &text),
+                    };
                     list.map(Arc::new).ok_or_else(|| cssparser::ParseError::custom(()))
                 };
                 let start = if input.try_parse(|i| i.expect_ident_matching("to")).is_ok() {
@@ -420,7 +425,14 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
             Prelude::Scope(start, end) => {
                 let Some(root) = parse_list(&mut ParseContext::new(self.atoms), ":where(:scope)") else { return invalid() };
                 let root_nest = Arc::new(Nest::new(Arc::new(root), None));
-                let start_nest = self.style.as_ref().filter(|s| !s.scoped).map(|s| s.nest.clone());
+                let start_nest = self.style.as_ref().map(|s| s.nest.clone());
+                let start = match (start, &self.style) {
+                    (None, Some(style)) if !style.scoped => {
+                        let mut ctx = ParseContext::with_namespaces(self.atoms, &self.namespaces);
+                        parse_nested_list(&mut ctx, "&", style.nest.specificity(), false).map(Arc::new)
+                    }
+                    (start, _) => start,
+                };
                 let scope = Arc::new(Scope { start, start_nest, end, root_nest: root_nest.clone(), parent: self.scope.clone() });
                 let style = StyleContext { nest: root_nest, own: false, scoped: true };
                 let rules = self.body_in(input, Some(style), Some(scope)).1;
