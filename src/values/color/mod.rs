@@ -51,7 +51,8 @@ impl AbsoluteColor {
             return *self;
         }
         let (a, b, c) = space::convert(self.space, space, self.values());
-        let mut out = AbsoluteColor { space, c0: a as f32, c1: b as f32, c2: c as f32, alpha: self.alpha, missing: self.missing & MISSING_ALPHA };
+        let f = |v: f64| super::finite(v as f32);
+        let mut out = AbsoluteColor { space, c0: f(a), c1: f(b), c2: f(c), alpha: super::finite(self.alpha), missing: self.missing & MISSING_ALPHA };
         out.mark_powerless();
         out.missing |= carried_missing(self.space, space, self.missing);
         out
@@ -826,6 +827,28 @@ mod tests {
             let c = parse(text).unwrap_or_else(|| panic!("{text} did not parse"));
             assert_eq!(c.css(), *specified, "{text}");
             assert_eq!(c.to_computed(&cx).css(), *computed, "{text}");
+        }
+    }
+
+    #[test]
+    fn computed_components_stay_finite() {
+        let device = Device::default();
+        let cx = cx(&device);
+        for text in [
+            "color-mix(in srgb-linear, color(srgb 1e38 0 0), red)",
+            "color-mix(in oklch, color(srgb 1e38 -1e38 1e38), blue 10%)",
+            "color-mix(in lab, color(xyz 3e38 3e38 3e38), lab(50 1e30 -1e30))",
+            "color(display-p3 calc(infinity) calc(-infinity) calc(NaN))",
+            "lch(50 calc(infinity) calc(infinity))",
+        ] {
+            let c = parse(text).unwrap_or_else(|| panic!("{text} did not parse"));
+            let ComputedColor::Absolute(a) = c.to_computed(&cx) else { panic!("{text}: not absolute") };
+            for v in [a.c0, a.c1, a.c2, a.alpha] {
+                assert!(v.is_finite(), "{text}: {a:?}");
+            }
+            for v in a.to_srgb() {
+                assert!(v.is_finite(), "{text}: {:?}", a.to_srgb());
+            }
         }
     }
 

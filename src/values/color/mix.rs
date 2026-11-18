@@ -291,9 +291,10 @@ fn mix_two(a: &AbsoluteColor, b: &AbsoluteColor, t: f32, hue_method: HueMethod) 
         };
     }
     let [r0, r1, r2] = results;
-    out.c0 = r0;
-    out.c1 = r1;
-    out.c2 = r2;
+    out.c0 = finite(r0);
+    out.c1 = finite(r1);
+    out.c2 = finite(r2);
+    out.alpha = finite(out.alpha);
     out
 }
 
