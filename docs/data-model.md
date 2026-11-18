@@ -158,6 +158,9 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 
 简写 `text-wrap` (2026-11-19): `text-wrap-mode || text-wrap-style`, 写法 `any-order-short` (任意顺序, 序列化省掉初始值, 全是初始值写第一个长写的初始值).
 
+`image-set()` (2026-11-19): 凡是收 `<image>` 的地方都收 (`background-image`、`mask-image`、`list-style-image`、`border-image-source`、`cursor` …), `-webkit-image-set()` 是同一个. 每项是「图或字符串, 分辨率和 `type()` 任意顺序」;
+指定值里没写分辨率的写 `1x`, 字符串写成 `url()`; 计算值的分辨率换成 `dppx` (负的 `calc()` 夹到 0). 项数上限用背景层数那个 (1024). 没做 `light-dark(图, 图)` 和 `image()`.
+
 容器的取值 (2026-11-19): `container-type`、`container-name` 和简写 `container` (`名字 / 类型`). 只有值; `@container` 规则和容器单位在失效那一阶段做.
 
 形状 (2026-11-18, `values/shape.rs`): `clip-path` (`none`、`url()`、基本形状和参考框任意顺序各至多一个)、`shape-outside` (`none`、图、基本形状和框)、`shape-margin`、`shape-image-threshold`.

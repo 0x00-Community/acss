@@ -1,7 +1,7 @@
 use cssparser::{Parser, Token};
 
 use super::calc::{Accept, ComputedLp};
-use super::image::{ComputedImage, Image, ImageOf, parse_url};
+use super::image::{ComputedImage, Image, ImageOf};
 use super::length::{LengthPercentage, Range};
 use super::number::NumberOrCalc;
 use super::{Context, PResult, Parse, ToComputed, ToCss, finite, invalid, resolved_as_computed, write_number};
@@ -150,7 +150,10 @@ fn number(input: &mut Parser) -> PResult<f32> {
 impl Parse for Cursor {
     fn parse(input: &mut Parser) -> PResult<Self> {
         let mut images = Vec::new();
-        while let Ok(image) = input.try_parse(|i| parse_url(i).map(ImageOf::Url)) {
+        while let Ok(image) = input.try_parse(|i| match Image::parse(i)? {
+            image @ (ImageOf::Url(_) | ImageOf::Set(_)) => Ok(image),
+            _ => invalid(),
+        }) {
             if images.len() == limits::CURSOR_IMAGES {
                 return invalid();
             }

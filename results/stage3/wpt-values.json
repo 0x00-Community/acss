@@ -13,7 +13,7 @@
       914
     ],
     "test_valid_value": [
-      7498,
+      7594,
       14807
     ]
   },
@@ -143,7 +143,7 @@
       189
     ],
     "background-image": [
-      1830,
+      1908,
       1956
     ],
     "background-origin": [
@@ -283,7 +283,7 @@
       10
     ],
     "border-image-source": [
-      4,
+      8,
       9
     ],
     "border-image-width": [
@@ -555,7 +555,7 @@
       41
     ],
     "content": [
-      175,
+      187,
       187
     ],
     "content-visibility": [
@@ -575,7 +575,7 @@
       23
     ],
     "cursor": [
-      52,
+      54,
       58
     ],
     "cx": [
@@ -1693,7 +1693,7 @@
     "color-layers()": 153,
     "contrast-color()": 16,
     "display: grid-lanes (tentative)": 6,
-    "other": 445,
+    "other": 349,
     "relative color syntax": 1207,
     "sibling-index() / sibling-count()": 46
   },
@@ -1703,6 +1703,6 @@
     "files with a script error (calls before it still count)": 1,
     "property not in our table": 5211
   },
-  "passed": 13903,
+  "passed": 13999,
   "recorded": 43398
 }

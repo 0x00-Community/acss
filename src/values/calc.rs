@@ -47,7 +47,7 @@ macro_rules! units {
                 }
             }
 
-            fn canonical_factor(self) -> Option<f32> {
+            pub(crate) fn canonical_factor(self) -> Option<f32> {
                 match self {
                     Unit::Number | Unit::Percent => None,
                     $(Unit::$variant => $factor,)*
