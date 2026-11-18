@@ -165,5 +165,14 @@ style trait, taffy 是懒读的, 不存 `taffy::Style`), `stylo_to_parley`、`st
 每个属性比两边引擎给的计算值的字符串 (blitz-dom 的 `resolved_style_value` 对 acss 的 `computed_value`, 都不经过 JS 那层), 差异计数、列出来. 这是 [verification.md](verification.md) 里「stylo」那个裁判的做法: 不动使用方就能在
 真实页面上比两个引擎. 两边的值都一样之后再换使用方 (阶段 6), 那时出的差异多半来自转换的那层.
 
+**现在的做法** (blitz `main` 本地 `5d393ffbf`、`879adc7ce`, 特性 `acss`, 环境变量 `ACSS_SHADOW=1`): 每次 stylo 重算之后 (同一个文档最多每 250 毫秒一次),
+把文档的 UA 和作者样式表 (按 stylo 序列化出来的文字, 按树序, 带 media 和 disabled)、每个元素的 `style` 属性 (stylo 序列化的声明块) 和设备 (视口、设备像素比、
+配色方案、print) 交给 acss, acss 整页重算, 然后对两边都有样式的元素, 逐个比 acss 属性表里的属性: acss 的 `ComputedStyle::longhand_css` 对 stylo 的
+`computed_value_to_string` (解析后的计算值, 不用排版结果). 用 stylo 序列化的文字而不是原始文字, 是为了让 CSSOM 改过的表和 `<link>` 取来的表走同一条路;
+代价是 stylo 解析时丢掉的东西 acss 也看不到, 所以影子模式只说明「同样的输入, 两个引擎算得一样不一样」. 差异按属性计数, 按可能的原因分桶: 不是 HTML 元素
+(UA 样式表开头是 `@namespace`, acss 还没有, 带前缀的规则丢了)、怪异模式、元素有呈现属性 (呈现提示还没接)、有 acss 没加载的 `@import`、其余算「说不清」.
+stylo 问不到的属性 (servo 模式没有 `writing-mode`) 单独计数. 每个文档前 40 条差异写成警告, 文档销毁时写一行总数; `ACSS_SHADOW_LOG=文件` 时这些行也追加到文件里.
+不开 `ACSS_SHADOW` 时重算前只调 `maintain` (阶段 2 的接入不付层叠的代价).
+
 比字符串有比不到的地方, 换使用方时要另外留意: 序列化会抹掉细微的差别 (颜色按 8 位、小数按有限位数); stylo 没有的属性没得比
 (`accent-color`、`field-sizing`…), 它们只有 WPT 和 Chrome 两个裁判.
