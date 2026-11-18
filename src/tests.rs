@@ -2179,6 +2179,18 @@ mod cascade {
     }
 
     #[test]
+    fn family_names_with_generic_words() {
+        let mut b = crate::properties::DeclarationBlock::default();
+        assert!(b.set_property("font-family", "ui-sans-serif,system-ui,sans-serif,Apple Color Emoji,Segoe UI Emoji", ""));
+        assert_eq!(b.property_value("font-family"), "ui-sans-serif, system-ui, sans-serif, Apple Color Emoji, Segoe UI Emoji");
+        assert!(b.set_property("font-family", "\"serif sans\", Noto Serif", ""));
+        assert_eq!(b.property_value("font-family"), "\"serif sans\", Noto Serif");
+        for bad in ["cursive serif", "foo initial", "default bar", "FirstName, Initial, LastName"] {
+            assert!(!b.set_property("font-family", bad, ""), "{bad}");
+        }
+    }
+
+    #[test]
     fn ident_function() {
         let (mut p, ids) = page(
             "div { --n: 7; view-transition-name: ident(\"item-\" var(--n) -x) } p { view-transition-name: ident(5px) } q { view-transition-name: ident(-- myident) }",

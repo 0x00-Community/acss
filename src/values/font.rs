@@ -320,9 +320,16 @@ impl FontFamily {
     }
 }
 
-fn is_reserved_family_word(word: &str) -> bool {
+fn is_generic_family(word: &str) -> bool {
     GENERICS.iter().any(|g| word.eq_ignore_ascii_case(g))
-        || ["inherit", "initial", "unset", "revert", "revert-layer", "revert-rule", "default"].iter().any(|k| word.eq_ignore_ascii_case(k))
+}
+
+fn is_excluded_ident(word: &str) -> bool {
+    ["inherit", "initial", "unset", "revert", "revert-layer", "revert-rule", "default"].iter().any(|k| word.eq_ignore_ascii_case(k))
+}
+
+fn is_reserved_family_word(word: &str) -> bool {
+    is_generic_family(word) || is_excluded_ident(word)
 }
 
 fn plain_ident(word: &str) -> bool {
@@ -349,7 +356,7 @@ impl Parse for FontFamily {
                 if is_reserved_family_word(only) {
                     return invalid();
                 }
-            } else if words.iter().any(|w| is_reserved_family_word(w)) {
+            } else if words.first().is_some_and(|w| is_generic_family(w)) || words.iter().any(|w| is_excluded_ident(w)) {
                 return invalid();
             }
             Ok(Family::Named(Arc::from(words.join(" "))))
@@ -368,8 +375,12 @@ impl ToCss for FontFamily {
                 Family::Generic(g) => dest.push_str(g),
                 Family::Named(name) => {
                     let words: Vec<&str> = name.split(' ').collect();
-                    let as_idents =
-                        !name.is_empty() && words.iter().all(|w| !w.is_empty() && plain_ident(w)) && !(words.len() == 1 && is_reserved_family_word(name));
+                    let reparses = match words.as_slice() {
+                        [only] => !is_reserved_family_word(only),
+                        [first, ..] => !is_generic_family(first) && !words.iter().any(|w| is_excluded_ident(w)),
+                        [] => false,
+                    };
+                    let as_idents = !name.is_empty() && words.iter().all(|w| !w.is_empty() && plain_ident(w)) && reparses;
                     if as_idents {
                         dest.push_str(name);
                     } else {
