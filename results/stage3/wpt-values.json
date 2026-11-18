@@ -13,7 +13,7 @@
       1028
     ],
     "test_valid_value": [
-      8096,
+      8165,
       15176
     ]
   },
@@ -763,7 +763,7 @@
       4
     ],
     "font-palette": [
-      25,
+      94,
       94
     ],
     "font-size": [
@@ -1808,7 +1808,7 @@
     "anchor-size() (anchor positioning)": 4305,
     "color-layers()": 153,
     "display: grid-lanes (tentative)": 6,
-    "other": 315,
+    "other": 246,
     "relative color syntax": 17
   },
   "judged": 23111,
@@ -1817,6 +1817,6 @@
     "files with a script error (calls before it still count)": 1,
     "property not in our table": 4619
   },
-  "passed": 15956,
+  "passed": 16025,
   "recorded": 43398
 }

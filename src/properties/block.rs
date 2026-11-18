@@ -633,6 +633,25 @@ mod tests {
     }
 
     #[test]
+    fn palette_mix() {
+        let mut b = DeclarationBlock::default();
+        for (value, css) in [
+            ("palette-mix(in oklab, 30% light, dark)", "palette-mix(light 30%, dark 70%)"),
+            ("palette-mix(in srgb, light 50%, dark 50%)", "palette-mix(in srgb, light, dark)"),
+            ("palette-mix(in srgb, dark 50%, light, --foo)", "palette-mix(in srgb, dark 50%, light 25%, --foo 25%)"),
+            ("palette-mix(in oklch longer hue, light 10%, dark)", "palette-mix(in oklch longer hue, light 10%, dark 90%)"),
+        ] {
+            assert!(b.set_property("font-palette", value, ""), "{value}");
+            assert_eq!(b.property_value("font-palette"), css);
+        }
+        for bad in
+            ["palette-mix(in oklab, dark -10%, light 40%)", "palette-mix(in oklch hue, dark 60%, light 40%)", "palette-mix(dark 60%, light 40%, in oklab)"]
+        {
+            assert!(!b.set_property("font-palette", bad, ""), "{bad}");
+        }
+    }
+
+    #[test]
     fn mask_border_shorthand() {
         let mut b = DeclarationBlock::default();
         assert!(b.set_property("mask-border", "url(m.png) 30 / 10px round luminance", ""));

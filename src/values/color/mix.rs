@@ -53,7 +53,7 @@ pub enum Pct {
 }
 
 impl Pct {
-    fn parse(input: &mut Parser) -> PResult<Pct> {
+    pub(crate) fn parse(input: &mut Parser) -> PResult<Pct> {
         let token = input.next()?.clone();
         match token {
             Token::Percentage { unit_value, .. } if (0.0..=1.0).contains(&unit_value) => Ok(Pct::Value(unit_value * 100.0)),
@@ -65,7 +65,7 @@ impl Pct {
         }
     }
 
-    fn compute(&self, cx: &Context) -> f32 {
+    pub(crate) fn compute(&self, cx: &Context) -> f32 {
         match self {
             Pct::Value(v) => *v,
             Pct::Calc(c) => match c.compute(cx) {
@@ -120,6 +120,12 @@ pub struct Mix<C, P> {
 
 impl Mix<Color, Pct> {
     pub fn parse(input: &mut Parser) -> PResult<Self> {
+        Mix::parse_with(input, Color::parse)
+    }
+}
+
+impl<C> Mix<C, Pct> {
+    pub fn parse_with(input: &mut Parser, item: fn(&mut Parser) -> PResult<C>) -> PResult<Self> {
         let mut space = Space::Oklab;
         let mut hue = HueMethod::Shorter;
         if let Ok((s, h)) = input.try_parse(parse_interpolation) {
@@ -130,7 +136,7 @@ impl Mix<Color, Pct> {
         let mut items = Vec::new();
         loop {
             let before = input.try_parse(Pct::parse).ok();
-            let color = Color::parse(input)?;
+            let color = item(input)?;
             let pct = match before {
                 Some(p) => Some(p),
                 None => input.try_parse(Pct::parse).ok(),
@@ -143,7 +149,9 @@ impl Mix<Color, Pct> {
         }
         Ok(Mix { space, hue, items })
     }
+}
 
+impl Mix<Color, Pct> {
     pub fn compute(&self, cx: &Context) -> ComputedColor {
         let items: Vec<(ComputedColor, Option<f32>)> = self.items.iter().map(|(c, p)| (c.to_computed(cx), p.as_ref().map(|p| p.compute(cx)))).collect();
         let absolute: Option<Vec<(AbsoluteColor, Option<f32>)>> = items
@@ -169,7 +177,12 @@ impl Mix<ComputedColor, f32> {
 
 impl<C: ToCss, P: Percent> Mix<C, P> {
     pub fn to_css(&self, dest: &mut String) {
-        dest.push_str("color-mix(");
+        self.write_as("color-mix", dest);
+    }
+
+    pub fn write_as(&self, function: &str, dest: &mut String) {
+        dest.push_str(function);
+        dest.push('(');
         if self.space != Space::Oklab || self.hue != HueMethod::Shorter {
             write_interpolation(dest, self.space, self.hue);
             dest.push_str(", ");

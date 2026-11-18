@@ -451,45 +451,63 @@ impl ToComputed for FontSizeAdjust {
 }
 
 #[derive(Clone, PartialEq, Debug)]
-pub enum FontPalette {
+pub enum FontPaletteOf<P> {
     Normal,
     Light,
     Dark,
     Named(Box<str>),
+    Mix(Box<super::color::Mix<FontPaletteOf<P>, P>>),
 }
+
+pub type FontPalette = FontPaletteOf<super::color::Pct>;
+pub type ComputedFontPalette = FontPaletteOf<f32>;
 
 impl Parse for FontPalette {
     fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_function_matching("palette-mix")).is_ok() {
+            return input.parse_nested_block(|i| Ok(FontPaletteOf::Mix(Box::new(super::color::Mix::parse_with(i, FontPalette::parse)?))));
+        }
         let ident = input.expect_ident()?.clone();
         if ident.starts_with("--") {
             return Ok(FontPalette::Named(ident.as_ref().into()));
         }
         Ok(match ident.to_ascii_lowercase().as_str() {
-            "normal" => FontPalette::Normal,
-            "light" => FontPalette::Light,
-            "dark" => FontPalette::Dark,
+            "normal" => FontPaletteOf::Normal,
+            "light" => FontPaletteOf::Light,
+            "dark" => FontPaletteOf::Dark,
             _ => return invalid(),
         })
     }
 }
 
-impl ToCss for FontPalette {
+impl<P: super::color::mix::Percent> ToCss for FontPaletteOf<P> {
     fn to_css(&self, dest: &mut String) {
         match self {
-            FontPalette::Normal => dest.push_str("normal"),
-            FontPalette::Light => dest.push_str("light"),
-            FontPalette::Dark => dest.push_str("dark"),
-            FontPalette::Named(name) => {
+            FontPaletteOf::Normal => dest.push_str("normal"),
+            FontPaletteOf::Light => dest.push_str("light"),
+            FontPaletteOf::Dark => dest.push_str("dark"),
+            FontPaletteOf::Named(name) => {
                 let _ = cssparser::serialize_identifier(name, dest);
             }
+            FontPaletteOf::Mix(m) => m.write_as("palette-mix", dest),
         }
     }
 }
 
 impl ToComputed for FontPalette {
-    type Computed = FontPalette;
-    fn to_computed(&self, _cx: &Context) -> FontPalette {
-        self.clone()
+    type Computed = ComputedFontPalette;
+    fn to_computed(&self, cx: &Context) -> ComputedFontPalette {
+        match self {
+            FontPaletteOf::Normal => FontPaletteOf::Normal,
+            FontPaletteOf::Light => FontPaletteOf::Light,
+            FontPaletteOf::Dark => FontPaletteOf::Dark,
+            FontPaletteOf::Named(name) => FontPaletteOf::Named(name.clone()),
+            FontPaletteOf::Mix(m) => FontPaletteOf::Mix(Box::new(super::color::Mix {
+                space: m.space,
+                hue: m.hue,
+                items: m.items.iter().map(|(p, pct)| (p.to_computed(cx), pct.as_ref().map(|pct| pct.compute(cx)))).collect(),
+            })),
+        }
     }
 }
 
@@ -538,3 +556,4 @@ resolved_as_computed!(
     FontPalette,
     FontLanguageOverride
 );
+super::resolved_as_computed!(ComputedFontPalette);

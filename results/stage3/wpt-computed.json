@@ -21,7 +21,7 @@
       26
     ],
     "test_computed_value": [
-      4686,
+      4757,
       4962
     ],
     "test_pseudo_computed_value": [
@@ -691,7 +691,7 @@
       4
     ],
     "font-palette": [
-      4,
+      75,
       76
     ],
     "font-size": [
@@ -1630,6 +1630,6 @@
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 12624,
+  "passed": 12695,
   "recorded": 16452
 }

@@ -154,14 +154,14 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 (WPT 要 `auto`, webref 是 `over right`, 照 webref, 1 条)、竖排时 `text-emphasis-style: filled` 的形状 (要 `sesame`, 计算时还拿不到书写方向, 2 条)、`sibling-index()` 和容器单位的几条.
 
 字体的尾巴 (2026-11-19, `values/font_features.rs`): `font-feature-settings`、`font-variation-settings` (计算值按标签排序, 同一个标签留最后一个)、`font-variant-ligatures`、`font-variant-east-asian`、
-`font-variant-alternates`、`font-size-adjust`、`font-palette` (没做 `palette-mix()`)、`font-language-override`, 简写 `font-variant` (七个长写各至多一组值, 任意顺序; `normal` / `none` 只能单独写).
+`font-variant-alternates`、`font-size-adjust`、`font-palette` (含 `palette-mix()`, 和 `color-mix()` 共用 `Mix` 的解析和序列化, 项是调色板)、`font-language-override`, 简写 `font-variant` (七个长写各至多一组值, 任意顺序; `normal` / `none` 只能单独写).
 `font` 简写现在也重置它设不了的那些长写 (`font-variant-*`、`font-size-adjust`、`font-kerning`、`font-optical-sizing`、`font-feature-settings`、`font-variation-settings`、`font-language-override`):
 它们在表的 `resets` 里, 哪个不是初始值 `font` 就读不出. `font-variant-numeric` 遇到不认识的关键字停下而不报错 (简写里后面还要接别的长写的值).
 简写 `font-synthesis` (2026-11-19 用户同意加 webref 例外后做的): 四个长写含 `font-synthesis-position` (webref 的长写表里没有它, 文法和 WPT 有),
 `none` 或 `weight || [style | oblique-only] || small-caps || position`, 写了的是 `auto` (`oblique-only` 给 `font-synthesis-style`), 没写的是 `none`; 序列化按这个顺序.
 同一天 `border` 加了重置 `border-image-*` (`resets`), 旧简写 `page-break-before` / `-after` (`always` ↔ `page`, `auto` / `left` / `right` / `avoid` 原样) 和 `page-break-inside` (`auto` / `avoid`),
 新长写的别的值 (`column`、`avoid-page` …) 让旧简写读出空串. 三处的例外在 `properties/webref-exceptions.toml`.
-没做: `palette-mix()` (WPT 约 140 条), `ident()` 函数 (2 条).
+没做: `ident()` 函数 (2 条).
 
 边框图 (2026-11-19, `values/border_image.rs`): `border-image-source`、`-slice`、`-width`、`-outset`、`-repeat` 和简写 `border-image` (序列化省掉初始值, 全是初始值写 `none`; 宽是初始值而外扩不是时写 `切片 / / 外扩`).
 图里渐变的 `currentcolor` 在读解析值时换成元素的颜色 (WPT `border-image-source-computed.sub.html`; 对 `background-image`、`mask-image`、`list-style-image`、`shape-outside` 同样生效); 计算值里仍是 `currentcolor`.
