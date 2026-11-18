@@ -44,6 +44,7 @@ pub(crate) enum Rule {
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ParseStats {
+    pub pseudo_element_selectors: usize,
     pub nested_style_rules: usize,
     pub ignored_at_rules: usize,
     pub invalid_rules: usize,
@@ -203,6 +204,7 @@ impl TopParser<'_> {
         self.stats.nested_style_rules += inner.nested_style_rules;
         self.stats.ignored_at_rules += inner.ignored_at_rules;
         self.stats.invalid_rules += inner.invalid_rules;
+        self.stats.pseudo_element_selectors += inner.pseudo_element_selectors;
         rules
     }
 }
@@ -217,7 +219,10 @@ impl<'i> QualifiedRuleParser<'i> for TopParser<'_> {
         while input.next_including_whitespace_and_comments().is_ok() {}
         let text = input.slice_from(start);
         match parse_list(&mut ParseContext::with_namespaces(self.atoms, &self.namespaces), text) {
-            Some(list) => Ok(Arc::new(list)),
+            Some(list) => {
+                self.stats.pseudo_element_selectors += list.0.iter().filter(|c| c.has_pseudo_element).count();
+                Ok(Arc::new(list))
+            }
             None => invalid(),
         }
     }
@@ -391,7 +396,7 @@ mod tests {
              @layer reset, base.x;
              a, b > c { color: red; margin: 1px !important }
              @media (min-width: 10px) { p { opacity: .5 } @supports (color: red) { q { z-index: 1 } } }
-             @layer { i { color: blue } }
+             @layer { i { color: blue } i::before, i { color: red } }
              @layer base { u { color: green } }
              @keyframes spin { from { opacity: 0 } }
              @import url(late.css);
@@ -401,7 +406,8 @@ mod tests {
             &mut atoms,
             ParseMode::Author,
         );
-        assert_eq!(sheet.style_rule_count(), 6);
+        assert_eq!(sheet.style_rule_count(), 7);
+        assert_eq!(sheet.stats.pseudo_element_selectors, 1);
         assert_eq!(sheet.stats.nested_style_rules, 1);
         assert_eq!(sheet.stats.ignored_at_rules, 1);
         assert!(matches!(sheet.rules.first(), Some(Rule::Import { url }) if url == "a.css"));

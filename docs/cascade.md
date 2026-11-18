@@ -153,7 +153,8 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
 
 - **样式表** (`src/stylesheets/`): 样式规则、`@media`、`@supports` (解析时求值, 含 `selector()`)、`@layer` (块和语句, 匿名的)、`@import` (只记地址,
   宿主还取不来, `Engine::sheet_imports` 列出; 没加载的 `@import` 计数在 `Stylist::skipped_imports`). `@property` 解析成注册 (描述符不全、语法或初始值不合法的整条丢掉),
-  `@keyframes`、`@font-face` 这些解析后忽略并计数. 样式规则里嵌套的规则 (CSS Nesting) 还不做, 计数在 `SheetStats::nested_style_rules`: `&` 当引用的做法 (见上「选择器」) 定了再做.
+  `@keyframes`、`@font-face` 这些解析后忽略并计数. 样式规则里嵌套的规则 (CSS Nesting) 还不做, 计数在 `SheetStats::nested_style_rules`: `&` 当引用的做法 (见上「选择器」) 定了再做. 伪元素 (`::before` 这类) 的规则还不进索引, 选择器个数
+  计在 `SheetStats::pseudo_element_selectors`; 影子模式的总数行把这两个数加起来报, 让「没比到的」看得见.
 - **媒体查询** (`media.rs`): Media Queries 4 的语法 (含范围写法、`not` / `only`、`and` / `or`), 三值逻辑 (认不得的特征是「不知道」, 整条不命中).
   特征见代码里的 `FEATURES`; 长度里的 `em` 按初始字号 16px 算.
 - **规则索引** (`src/stylist.rs`): 现在是每次样式表或设备变了就整个重建 (单条插删在阶段 4). 分桶照上文: 最右一段的 id → class → 属性名 → 标签 → 通用;
