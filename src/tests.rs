@@ -1055,6 +1055,19 @@ mod cascade {
     }
 
     #[test]
+    fn property_rules_follow_layer_order() {
+        let green = "@property --foo { syntax: '<color>'; inherits: false; initial-value: green }";
+        let red = "@property --foo { syntax: '<color>'; inherits: false; initial-value: red }";
+        let spec: &[Spec] = &[("div", None, &[]), ("q", Some(0), &[])];
+        let (mut p, ids) = page(&format!("q {{ color: var(--foo) }} {green} @layer {{ {red} }}"), spec);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        let (mut p, ids) = page(&format!("@layer base, override; q {{ color: var(--foo) }} @layer override {{ {green} }} @layer base {{ {red} }}"), spec);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        let (mut p, ids) = page(&format!("q {{ color: var(--foo) }} @layer a {{ {red} {green} }}"), spec);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+    }
+
+    #[test]
     fn replacing_a_sheet_forgets_its_layer_order() {
         let mut p = Page::new();
         let ids = p.tree(&[("div", None, &[]), ("q", Some(0), &[])]);

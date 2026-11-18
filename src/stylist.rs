@@ -182,7 +182,7 @@ struct Walk<'a> {
     layers: LayerTree,
     registering: bool,
     layer_of_node: Vec<u32>,
-    properties: Vec<(Name, Arc<Registration>)>,
+    properties: Vec<(Name, Arc<Registration>, usize)>,
 }
 
 impl Stylist {
@@ -317,10 +317,12 @@ impl Stylist {
             for sheet in &active {
                 walk.rules(&sheet.sheet.rules, 0, &mut |_, _, _| {}, &mut skipped_imports);
             }
-            for (name, registration) in walk.properties.drain(..) {
+            walk.layer_of_node = walk.layers.ranks();
+            let mut properties = std::mem::take(&mut walk.properties);
+            properties.sort_by_key(|(_, _, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
+            for (name, registration, _) in properties {
                 index.registry.insert(name, registration);
             }
-            walk.layer_of_node = walk.layers.ranks();
             walk.registering = false;
             walk.layers.anonymous = 0;
             let (normal, important) = levels(origin);
@@ -498,7 +500,7 @@ impl Walk<'_> {
                 }
                 Rule::Property { name, registration } => {
                     if self.registering && self.properties.len() < limits::REGISTRATIONS {
-                        self.properties.push((name.clone(), registration.clone()));
+                        self.properties.push((name.clone(), registration.clone(), layer));
                     }
                 }
                 Rule::Ignored => {}

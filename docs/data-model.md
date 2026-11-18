@@ -202,7 +202,7 @@ stylo 生成代码里那种按标签直接读内存的写法, 代价是编译慢
 名字才需要和「没有」分开). `ComputedStyle` 带两张: 继承的 (`custom`, 孩子没有自己的声明时共用父的 `Arc`) 和这个元素自己的「不继承」的注册属性
 (`custom_own`, 没有就是空), 再带算它时用的注册表 (`Arc`). 查一个名字 (`custom_lookup`): 注册成不继承的查自己的那张, 别的查继承的那张, 都没有就用
 注册的初始值. 所以父的「不继承」的值不会经共享的那张表漏给孩子. 注册表 (`src/properties/registry.rs`) 来自生效的样式表里的 `@property` (跟着
-`@media` / `@supports`, 文档顺序后面的赢) 和 `Engine::register_property` (宿主的 `CSS.registerProperty`, 盖过 `@property`; 同名再注册报错).
+`@media` / `@supports`; 同名的几条照 `@layer` 的次序, 不在 layer 里的最优先, 同一个 layer 里文档顺序后面的赢, WPT `css-cascade/layer-property-override.html`) 和 `Engine::register_property` (宿主的 `CSS.registerProperty`, 盖过 `@property`; 同名再注册报错).
 注册的语法字符串照 css-properties-values-api 解析 (`*`, 或 `|` 分开的数据类型名 / 自定义标识符, 带 `+` / `#`); 初始值要是合法的声明值、合语法、
 「计算上独立」(不能用字体相对单位、容器单位、`var()` 这类). 还没有的: 按类型算计算值 (`<length>` 的 `1em` 还是 `1em`, 不是 px)、插值、
 `<transform-*>` 和渐变 `<image>` 的解析、CSSOM 的 `CSSPropertyRule`.
