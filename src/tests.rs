@@ -1612,7 +1612,7 @@ mod cascade {
         let css =
             format!("@property --c {{ syntax: '<color>+'; inherits: true; initial-value: black }} div {{ --c: {reds}; color: green }} p {{ --c: red blue }}");
         let (mut p, ids) = page(&css, &[("div", None, &[]), ("p", Some(0), &[])]);
-        assert_eq!(p.value(ids[0], "--c"), "black");
+        assert_eq!(p.value(ids[0], "--c"), "rgb(0, 0, 0)");
         assert_eq!(p.value(ids[0], "color"), "rgb(0, 128, 0)");
         assert_eq!(p.value(ids[1], "--c"), "rgb(255, 0, 0) rgb(0, 0, 255)");
     }
@@ -1924,7 +1924,7 @@ mod cascade {
         assert_eq!(p.value(ids[1], "--a"), "1px");
         assert_eq!(p.value(ids[1], "--b"), "");
         assert_eq!(p.value(ids[1], "--c"), "");
-        assert_eq!(p.value(ids[1], "--d"), "green");
+        assert_eq!(p.value(ids[1], "--d"), "rgb(0, 128, 0)");
         assert_eq!(p.value(ids[1], "--e"), "");
         assert_eq!(p.value(ids[1], "--f"), "4");
         assert_eq!(p.value(ids[1], "--g"), "");
@@ -2176,6 +2176,42 @@ mod cascade {
         assert_eq!(p.value(ids[2], "font-size"), "20px");
         assert_eq!(p.value(ids[3], "font-size"), "15.6px");
         assert_eq!(p.value(ids[4], "font-size"), "13px");
+    }
+
+    #[test]
+    fn registered_initial_values_are_computed() {
+        let mut p = Page::new();
+        for (name, syntax, initial) in [
+            ("--a", "<length>", "1in"),
+            ("--b", "<length-percentage>", "calc(1in + 10% + 4px)"),
+            ("--c", "<color>", " pink "),
+            ("--d", "<transform-list>", "scale(calc(2 + 1)) translateX(calc(3px + 1px))"),
+            ("--e", "<integer>", "calc(20 + 20 + 10)"),
+            ("--f", "<color>", "currentcolor"),
+        ] {
+            assert!(p.engine.register_property(name, syntax, false, Some(initial)).is_ok(), "{name}");
+        }
+        p.sheet("div { color: blue; --g: var(--f) }");
+        let ids = p.tree(&[("div", None, &[])]);
+        assert_eq!(p.value(ids[0], "--a"), "96px");
+        assert_eq!(p.value(ids[0], "--b"), "calc(10% + 100px)");
+        assert_eq!(p.value(ids[0], "--c"), "rgb(255, 192, 203)");
+        assert_eq!(p.value(ids[0], "--d"), "scale(3) translateX(4px)");
+        assert_eq!(p.value(ids[0], "--e"), "50");
+    }
+
+    #[test]
+    fn registered_images_and_transforms() {
+        let mut p = Page::new();
+        assert!(p.engine.register_property("--t", "<transform-list>", false, Some("scale(1)")).is_ok());
+        assert!(p.engine.register_property("--f", "<transform-function>+", false, Some("scale(1)")).is_ok());
+        assert!(p.engine.register_property("--i", "<image>", false, Some("url(a.png)")).is_ok());
+        assert!(p.engine.register_property("--n", "<image>", false, Some("none")).is_err());
+        p.sheet("div { --t: translateX(1em) rotate(0.5turn); --f: scale(2) rotate(90deg); --i: image(red) }");
+        let ids = p.tree(&[("div", None, &[])]);
+        assert_eq!(p.value(ids[0], "--t"), "translateX(16px) rotate(180deg)");
+        assert_eq!(p.value(ids[0], "--f"), "scale(2) rotate(90deg)");
+        assert_eq!(p.value(ids[0], "--i"), "image(rgb(255, 0, 0))");
     }
 
     #[test]

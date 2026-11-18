@@ -211,7 +211,9 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 注册的自定义属性按类型算 (2026-11-19): 语法不是 `*` 的注册属性, 在声明它的元素上把值换成计算值再存 (`<length>` 成 px、`<length-percentage>` 成计算后的长度百分比、`<number>` / `<integer>` 算掉 `calc()`、
 `<color>` 成解析后的颜色 (`currentcolor` 换成这个元素的 `color`, WPT `registered-property-computation.html`)、`<angle>` 成 `deg`、`<time>` 成 `s`、`<resolution>` 成 `dppx`、`<url>` 按声明所在样式表的地址成绝对地址, 带 `+` / `#` 的逐项算), 所以子元素继承到的、`var()` 换进去的、`getComputedStyle` 读到的都是计算值
 (`--w: 2em` 在 20px 的元素上是 `40px`, 10px 的子元素继承到的还是 `40px`). 时机在字体那几个属性算完之后、其余属性之前 (要用到自己的字号); 字体属性自己引用的注册属性看到的还是原文.
-没做: 注册的初始值没有归一 (照注册时的原文)、`<transform-function>` / `<transform-list>` (语法匹配也还不收)、`<image>` 里的渐变.
+注册的初始值在注册时就按语法算成计算值 (`1in` 存成 `96px`, `calc(1in + 10% + 4px)` 存成 `calc(10% + 100px)`; 初始值规定和元素无关, 所以用根的上下文算),
+提到 `currentcolor` 的留原文 (要按元素算), `url()` 也还是原文 (注册时不知道样式表或文档的地址). `<image>` (不含 `none`, 渐变、`image()` 这些都收)、`<transform-function>`、
+`<transform-list>` (2026-11-19) 用属性那边的值类型解析和计算. WPT 注册语法的裁判 242 / 242.
 
 运动路径 (2026-11-19): `offset-path` (`none`、`url()`、`ray()`、基本形状, 可带参考框; 形状用 `clip-path` 的那套, `path()` 不许写填充规则)、`offset-distance`、`offset-rotate` (计算值把 `reverse` 并进角度: `auto 180deg`)、
 `offset-anchor`、`offset-position` 和简写 `offset`. 只有值.

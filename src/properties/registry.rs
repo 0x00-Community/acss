@@ -263,10 +263,13 @@ fn computed_term(input: &mut Parser, term: &Term, cx: &crate::values::Context, c
         Kind::Time => computed_dimension(input, Base::Time, Accept::Time, cx, "s", out)?,
         Kind::Resolution => computed_dimension(input, Base::Resolution, Accept::Resolution, cx, "dppx", out)?,
         Kind::Color => Color::parse(input)?.to_computed(cx).resolve(color).write(out),
-        Kind::Url | Kind::Image => {
+        Kind::Url => {
             let url = crate::values::image::parse_url(input)?;
             crate::values::image::write_url(out, &crate::values::image::resolve_url(cx, &url));
         }
+        Kind::Image => image(input)?.to_computed(cx).to_css(out),
+        Kind::TransformFunction => crate::values::Transform::parse_one(input)?.to_computed(cx).to_css(out),
+        Kind::TransformList => crate::values::Transform::parse_list(input)?.to_computed(cx).to_css(out),
         Kind::CustomIdent => {
             let ident = input.expect_ident()?.clone();
             if is_reserved_ident(&ident) {
@@ -275,7 +278,6 @@ fn computed_term(input: &mut Parser, term: &Term, cx: &crate::values::Context, c
             let _ = cssparser::serialize_identifier(&ident, out);
         }
         Kind::String => crate::values::write_string(out, input.expect_string()?),
-        Kind::TransformFunction | Kind::TransformList => return invalid(),
     }
     Ok(())
 }
@@ -340,13 +342,22 @@ fn term(input: &mut Parser, term: &Term) -> PResult<()> {
         Kind::Time => dimension(input, Base::Time, Accept::Time),
         Kind::Resolution => dimension(input, Base::Resolution, Accept::Resolution),
         Kind::Color => Color::parse(input).map(|_| ()),
-        Kind::Url | Kind::Image => url(input),
+        Kind::Url => url(input),
+        Kind::Image => image(input).map(|_| ()),
+        Kind::TransformFunction => crate::values::Transform::parse_one(input).map(|_| ()),
+        Kind::TransformList => crate::values::Transform::parse_list(input).map(|_| ()),
         Kind::CustomIdent => {
             let ident = input.expect_ident()?;
             if is_reserved_ident(ident) { invalid() } else { Ok(()) }
         }
         Kind::String => input.expect_string().map(|_| ()).map_err(Into::into),
-        Kind::TransformFunction | Kind::TransformList => invalid(),
+    }
+}
+
+fn image(input: &mut Parser) -> PResult<crate::values::Image> {
+    match crate::values::Image::parse(input)? {
+        crate::values::image::ImageOf::None => invalid(),
+        image => Ok(image),
     }
 }
 
@@ -443,13 +454,42 @@ impl Registration {
                 if !computationally_independent(&mut check, 0) || !syntax.matches(text) {
                     return Err(RegisterError::Syntax);
                 }
-                Some(Arc::from(text.trim_matches(CSS_WHITESPACE)))
+                let text = text.trim_matches(CSS_WHITESPACE);
+                Some(Arc::from(normalized_initial(&syntax, text).as_deref().unwrap_or(text)))
             }
             None if syntax.is_universal() => None,
             None => return Err(RegisterError::Syntax),
         };
         Ok(Registration { syntax, syntax_text: Arc::from(syntax_text), inherits, initial })
     }
+}
+
+fn normalized_initial(syntax: &Syntax, text: &str) -> Option<String> {
+    fn mentions_currentcolor(input: &mut Parser, depth: u8) -> bool {
+        if depth > limits::PARSE_NESTING {
+            return true;
+        }
+        while let Ok(token) = input.next() {
+            match token.clone() {
+                Token::Ident(i) if i.eq_ignore_ascii_case("currentcolor") => return true,
+                Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock
+                    if input.parse_nested_block(|i| Ok::<bool, cssparser::ParseError<()>>(mentions_currentcolor(i, depth + 1))).unwrap_or(true) =>
+                {
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+    let mut scan = Parser::new(text);
+    scan.set_nested_block_limit(limits::PARSE_NESTING);
+    if syntax.is_universal() || mentions_currentcolor(&mut scan, 0) {
+        return None;
+    }
+    let device = crate::values::Device::default();
+    let cx = crate::style::root_context(&device);
+    syntax.compute(text, &cx, &crate::values::AbsoluteColor::BLACK).ok().flatten()
 }
 
 pub type Registry = HashMap<Name, Arc<Registration>>;

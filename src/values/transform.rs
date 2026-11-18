@@ -329,6 +329,25 @@ pub struct TransformOf<F>(pub Vec<F>);
 pub type Transform = TransformOf<Function>;
 pub type ComputedTransform = TransformOf<ComputedFunction>;
 
+impl Transform {
+    pub fn parse_one(input: &mut Parser) -> PResult<Self> {
+        let name = input.expect_function()?.clone();
+        let f = input.parse_nested_block(|i| {
+            let f = function(&name, i)?;
+            i.expect_exhausted()?;
+            Ok::<_, cssparser::ParseError<()>>(f)
+        })?;
+        Ok(TransformOf(vec![f]))
+    }
+
+    pub fn parse_list(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+            return invalid();
+        }
+        Transform::parse(input)
+    }
+}
+
 impl Parse for Transform {
     fn parse(input: &mut Parser) -> PResult<Self> {
         if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
