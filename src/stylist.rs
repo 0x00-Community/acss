@@ -5,7 +5,7 @@ use crate::atom::{Atom, Atoms};
 use crate::engine::Host;
 use crate::limits;
 use crate::properties::DeclarationBlock;
-use crate::selectors::{Complex, Ctx, SelectorList, Simple, matches_one, start_element};
+use crate::selectors::{Complex, Ctx, NthCache, SelectorList, Simple, matches_one, start_element};
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, Stylesheet};
 use crate::tree::{NodeId, Tree};
 use crate::values::Device;
@@ -321,7 +321,7 @@ impl Stylist {
         self.index = Some(index);
     }
 
-    pub fn collect<H: Host>(&mut self, device: &Device, tree: &Tree, atoms: &Atoms, host: &H, node: NodeId) -> Vec<Applied> {
+    pub fn collect<H: Host>(&mut self, device: &Device, tree: &Tree, atoms: &Atoms, host: &H, nth: &mut NthCache, node: NodeId) -> Vec<Applied> {
         self.ensure_index(device);
         let Some(index) = &self.index else { return Vec::new() };
         let Some(e) = tree.get(node) else { return Vec::new() };
@@ -343,7 +343,7 @@ impl Stylist {
         add(index.tags.get(&e.local));
         candidates.sort_unstable();
         candidates.dedup();
-        let mut ctx = Ctx::new(tree, atoms, host, None);
+        let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         start_element(&mut ctx);
         let mut out = Vec::new();
         for id in candidates {

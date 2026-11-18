@@ -6,11 +6,23 @@ use crate::tree::{Element, NodeId, Tree};
 
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 
+#[derive(Default)]
+pub(crate) struct NthCache {
+    indices: std::collections::HashMap<(NodeId, u8), i64>,
+}
+
+impl NthCache {
+    pub fn clear(&mut self) {
+        self.indices.clear();
+    }
+}
+
 pub(crate) struct Ctx<'a, H: Host> {
     pub tree: &'a Tree,
     pub atoms: &'a Atoms,
     pub host: &'a H,
     pub scope: Option<NodeId>,
+    nth: &'a mut NthCache,
     steps: u32,
     has_steps: u32,
     element_steps: u32,
@@ -19,8 +31,8 @@ pub(crate) struct Ctx<'a, H: Host> {
 }
 
 impl<'a, H: Host> Ctx<'a, H> {
-    pub fn new(tree: &'a Tree, atoms: &'a Atoms, host: &'a H, scope: Option<NodeId>) -> Self {
-        Ctx { tree, atoms, host, scope, steps: 0, has_steps: 0, element_steps: 0, over_budget: false, exhausted: false }
+    pub fn new(tree: &'a Tree, atoms: &'a Atoms, host: &'a H, scope: Option<NodeId>, nth: &'a mut NthCache) -> Self {
+        Ctx { tree, atoms, host, scope, nth, steps: 0, has_steps: 0, element_steps: 0, over_budget: false, exhausted: false }
     }
 
     fn give_up(&mut self) -> bool {
@@ -284,31 +296,81 @@ fn matches_nth<H: Host>(ctx: &mut Ctx<'_, H>, nth: &Nth, node: NodeId) -> bool {
     }
     let backwards = matches!(nth.kind, NthKind::LastChild | NthKind::LastOfType);
     let of_type = matches!(nth.kind, NthKind::OfType | NthKind::LastOfType);
-    let mut index: i64 = 1;
-    let mut cursor = if backwards { e.next } else { e.prev };
-    while let Some(sibling_id) = cursor {
-        if !ctx.tick() {
-            return false;
+    let key = match nth.kind {
+        NthKind::Child => 0u8,
+        NthKind::LastChild => 1,
+        NthKind::OfType => 2,
+        NthKind::LastOfType => 3,
+    };
+    let index = if nth.of.is_none() {
+        match ctx.nth.indices.get(&(node, key)).copied() {
+            Some(i) => i,
+            None => match fill_sibling_indices(ctx, node, key, backwards, of_type) {
+                Some(i) => i,
+                None => return false,
+            },
         }
-        let Some(sibling) = ctx.element(sibling_id) else { return false };
-        let counts = if of_type {
-            same_type(sibling, e)
-        } else if let Some(of) = &nth.of {
-            matches_list(ctx, of, sibling_id)
-        } else {
-            true
-        };
-        if counts {
-            index = index.saturating_add(1);
+    } else {
+        let mut counted: i64 = 0;
+        let mut cursor = if backwards { e.next } else { e.prev };
+        while let Some(sibling_id) = cursor {
+            if !ctx.tick() {
+                return false;
+            }
+            let Some(sibling) = ctx.element(sibling_id) else { return false };
+            if let Some(of) = &nth.of
+                && matches_list(ctx, of, sibling_id)
+            {
+                counted = counted.saturating_add(1);
+            }
+            cursor = if backwards { sibling.next } else { sibling.prev };
         }
-        cursor = if backwards { sibling.next } else { sibling.prev };
-    }
+        counted.saturating_add(1)
+    };
     let (a, b) = (i64::from(nth.a), i64::from(nth.b));
     if a == 0 {
         return index == b;
     }
     let diff = index - b;
     diff % a == 0 && diff / a >= 0
+}
+
+fn fill_sibling_indices<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, key: u8, backwards: bool, of_type: bool) -> Option<i64> {
+    let limit = ctx.tree.len();
+    let mut start = node;
+    for _ in 0..=limit {
+        let e = ctx.element(start)?;
+        match if backwards { e.next } else { e.prev } {
+            Some(n) => start = n,
+            None => break,
+        }
+    }
+    let mut counts: std::collections::HashMap<(crate::atom::Atom, crate::atom::Atom), i64> = std::collections::HashMap::new();
+    let mut plain: i64 = 0;
+    let mut cursor = Some(start);
+    let mut found = None;
+    let mut visited = 0usize;
+    while let Some(id) = cursor {
+        visited += 1;
+        if visited > limit {
+            return None;
+        }
+        let e = ctx.element(id)?;
+        let index = if of_type {
+            let c = counts.entry((e.namespace, e.local)).or_insert(0);
+            *c = c.saturating_add(1);
+            *c
+        } else {
+            plain = plain.saturating_add(1);
+            plain
+        };
+        ctx.nth.indices.insert((id, key), index);
+        if id == node {
+            found = Some(index);
+        }
+        cursor = if backwards { e.prev } else { e.next };
+    }
+    found
 }
 
 fn matches_has<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, anchor: NodeId) -> bool {

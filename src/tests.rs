@@ -891,6 +891,30 @@ fn query_budget_is_per_element() {
     assert_eq!(found.last(), items.get(4998));
 }
 
+#[test]
+fn nth_child_over_long_sibling_lists_is_linear() {
+    let mut p = Page::new();
+    let root = p.element("ul");
+    p.set_root(Some(root));
+    let mut items = Vec::new();
+    for _ in 0..100_000 {
+        let li = p.element("li");
+        p.append(root, li);
+        items.push(li);
+    }
+    let started = std::time::Instant::now();
+    let found = p.engine.query_all(&p.dom, &[root], None, "li:nth-child(odd)").unwrap();
+    assert_eq!(found.len(), 50_000);
+    let last = p.engine.query_all(&p.dom, &[root], None, "li:nth-last-of-type(1)").unwrap();
+    assert_eq!(last, vec![*items.last().unwrap()]);
+    p.sheet("li:nth-child(3n) { color: red }");
+    p.engine.restyle(&p.dom);
+    assert_eq!(p.value(items[2], "color"), "rgb(255, 0, 0)");
+    assert_eq!(p.value(items[99_997], "color"), "rgb(0, 0, 0)");
+    assert_eq!(p.value(items[98_999], "color"), "rgb(255, 0, 0)");
+    assert!(started.elapsed().as_secs() < 20, "took {:?}", started.elapsed());
+}
+
 mod cascade {
     use super::*;
     use crate::{Device, Origin, Shared};

@@ -5,7 +5,7 @@ use crate::atom::{Atom, Atoms};
 use crate::cascade::{Inputs, cascade};
 use crate::limits;
 use crate::properties::DeclarationBlock;
-use crate::selectors::{Ctx, ParseContext, SelectorList, matches_element, parse_list};
+use crate::selectors::{Ctx, NthCache, ParseContext, SelectorList, matches_element, parse_list};
 use crate::style::ComputedStyle;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
 use crate::stylist::{SheetId, Stylist};
@@ -179,6 +179,7 @@ pub struct Engine {
     device: Device,
     initial: Option<Arc<ComputedStyle>>,
     stylist: Stylist,
+    nth_cache: NthCache,
 }
 
 impl Default for Engine {
@@ -193,6 +194,7 @@ impl Default for Engine {
             initial: initial_style(&device),
             device,
             stylist: Stylist::default(),
+            nth_cache: NthCache::default(),
         }
     }
 }
@@ -373,6 +375,7 @@ impl Engine {
     }
 
     pub fn style_of_undisplayed(&mut self, host: &impl Host, node: NodeId) -> Option<Arc<ComputedStyle>> {
+        self.nth_cache.clear();
         let element = self.tree.get(node)?;
         if !element.in_document {
             return None;
@@ -412,7 +415,7 @@ impl Engine {
         parent_display: Option<Display>,
     ) -> Option<ComputedStyle> {
         let initial = self.initial.clone()?;
-        let applied = self.stylist.collect(&self.device, &self.tree, &self.atoms, host, node);
+        let applied = self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, node);
         let element = self.tree.get(node);
         let inline = element.and_then(|e| e.inline.clone());
         let hints = element.and_then(|e| e.hints.clone());
@@ -433,6 +436,7 @@ impl Engine {
     }
 
     fn recompute(&mut self, host: &impl Host) {
+        self.nth_cache.clear();
         for element in self.tree.iter_mut() {
             element.style = None;
         }
@@ -698,7 +702,8 @@ impl Engine {
 
     pub fn matches(&mut self, host: &impl Host, node: NodeId, selectors: &str) -> Result<bool, InvalidSelector> {
         let list = self.selector(selectors)?;
-        let mut ctx = Ctx::new(&self.tree, &self.atoms, host, Some(node));
+        let mut nth = NthCache::default();
+        let mut ctx = Ctx::new(&self.tree, &self.atoms, host, Some(node), &mut nth);
         let result = matches_element(&mut ctx, &list, node);
         warn_exhausted(&ctx, selectors);
         Ok(result)
@@ -706,7 +711,8 @@ impl Engine {
 
     pub fn closest(&mut self, host: &impl Host, node: NodeId, selectors: &str) -> Result<Option<NodeId>, InvalidSelector> {
         let list = self.selector(selectors)?;
-        let mut ctx = Ctx::new(&self.tree, &self.atoms, host, Some(node));
+        let mut nth = NthCache::default();
+        let mut ctx = Ctx::new(&self.tree, &self.atoms, host, Some(node), &mut nth);
         let mut cursor = self.tree.get(node).map(|_| node);
         let mut found = None;
         while let Some(current) = cursor {
@@ -730,7 +736,8 @@ impl Engine {
 
     fn query(&mut self, host: &impl Host, roots: &[NodeId], scope: Option<NodeId>, selectors: &str, limit: usize) -> Result<Vec<NodeId>, InvalidSelector> {
         let list = self.selector(selectors)?;
-        let mut ctx = Ctx::new(&self.tree, &self.atoms, host, scope);
+        let mut nth = NthCache::default();
+        let mut ctx = Ctx::new(&self.tree, &self.atoms, host, scope, &mut nth);
         let mut found = Vec::new();
         'roots: for root in roots {
             for node in self.tree.subtree(*root) {
