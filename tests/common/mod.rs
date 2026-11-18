@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod html;
+
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone)]
