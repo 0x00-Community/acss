@@ -124,6 +124,15 @@ SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `
 `drop-shadow` 是「颜色 x y 模糊」三个长度, 没写颜色的是 `currentcolor`. 负的量、带扩展或 `inset` 的 `drop-shadow` 是无效值.
 WPT `filter-computed.html` 剩 13 条不过, 都用了容器单位 `cqw` (还没做).
 
+形状 (2026-11-18, `values/shape.rs`): `clip-path` (`none`、`url()`、基本形状和参考框任意顺序各至多一个)、`shape-outside` (`none`、图、基本形状和框)、`shape-margin`、`shape-image-threshold`.
+基本形状是 `inset()`、`xywh()`、`rect()`、`circle()`、`ellipse()`、`polygon()`、`path()`、`shape()`. 序列化写最短的: 四条边和圆角照 `margin` / `border-radius` 的规矩并, 圆角全 0 不写 `round`,
+`closest-side` 的半径、`nonzero`、`round 0px`、`ccw`、`small`、`rotate 0deg`、和形状连着写的默认框 (`clip-path` 是 `border-box`, `shape-outside` 是 `margin-box`) 都省掉;
+`shape()` 的控制点 `from` 后面是默认锚点的省掉 (`to` 命令默认 `origin`, `by` 命令默认 `start`). 位置用 `<position>` 的写法 (三个值的不收).
+计算值: `xywh()` 和 `rect()` 换成 `inset()` (`rect()` 的 `auto` 是 0%), 关键字位置换成百分比, `hline to left` 这类换成 `0%` / `50%` / `100%`.
+`path()` 的路径 `clip-path` 照原样留相对命令, `shape-outside` 换成绝对命令: 两边的 WPT 期望不一样 (`clip-path-computed.html` 和 `shape-outside-computed.html`), 各照各的.
+`ellipse()` 收一个半径 (`ellipse(3%)`、`ellipse(closest-side)`): WPT 的 `clip-path-valid.html` 要求收, `css-shapes/shape-functions/ellipse-function-invalid.html` 要求不收, 两个文件冲突, 照前者和规范现在的文法 (后者 4 条不过).
+还不过的: `sibling-index()` (2 条)、`image()` (1 条). `offset-path` 和别的 `offset-*` 还没做 (会用这里的基本形状).
+
 遮罩 (2026-11-18): `mask-image`、`mask-mode`、`mask-repeat`、`mask-position`、`mask-clip`、`mask-origin`、`mask-size`、`mask-composite` 和简写 `mask`, 都是按层的列表, 图、平铺、尺寸用背景的类型.
 `mask-position` 照规范和 Chrome 是一个长写 (一串 `<position>`); stylo 把它拆成 `mask-position-x` / `-y`, 影子模式里这一项按名字对不上 (acss 的记在 `stylo_lacks`, stylo 的两个不是初始值时记在「没比到的」).
 简写每层的顺序是「图 位置 / 尺寸 平铺 origin clip 合成 模式」, 省掉初始值, 全是初始值写 `none`; origin 和 clip 相同时只写一个, origin 是 `border-box` 而 clip 是 `no-clip` 时只写 `no-clip`.

@@ -646,7 +646,7 @@ pub fn parse_path(text: &str) -> Option<Vec<PathCommand>> {
     Some(commands)
 }
 
-fn absolute(commands: &[PathCommand]) -> Vec<PathCommand> {
+pub(crate) fn absolute(commands: &[PathCommand]) -> Vec<PathCommand> {
     let (mut cx, mut cy, mut sx, mut sy) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
     let mut out = Vec::with_capacity(commands.len());
     for c in commands {
@@ -729,20 +729,24 @@ impl Parse for PathData {
     }
 }
 
+pub(crate) fn path_text(commands: &[PathCommand]) -> String {
+    let mut text = String::new();
+    for (i, c) in commands.iter().enumerate() {
+        if i > 0 {
+            text.push(' ');
+        }
+        write_command(&mut text, c);
+    }
+    text
+}
+
 impl ToCss for PathData {
     fn to_css(&self, dest: &mut String) {
         match self {
             PathData::None => dest.push_str("none"),
             PathData::Path(commands) => {
-                let mut text = String::new();
-                for (i, c) in commands.iter().enumerate() {
-                    if i > 0 {
-                        text.push(' ');
-                    }
-                    write_command(&mut text, c);
-                }
                 dest.push_str("path(");
-                write_string(dest, &text);
+                write_string(dest, &path_text(commands));
                 dest.push(')');
             }
         }

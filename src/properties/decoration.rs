@@ -56,7 +56,7 @@ pub fn join_text_decoration(texts: &[String], current_color: Option<&str>) -> St
     if parts.is_empty() { "none".to_owned() } else { parts.join(" ") }
 }
 
-fn radii(input: &mut Parser) -> PResult<Vec<LengthPercentage>> {
+pub(crate) fn radii(input: &mut Parser) -> PResult<Vec<LengthPercentage>> {
     let mut values = Vec::new();
     while values.len() < 4 {
         match input.try_parse(|i| LengthPercentage::parse_with(i, Range::NonNegative, true)) {
@@ -70,7 +70,7 @@ fn radii(input: &mut Parser) -> PResult<Vec<LengthPercentage>> {
     Ok(values)
 }
 
-fn four<T: Clone>(values: &[T]) -> Option<[T; 4]> {
+pub(crate) fn four<T: Clone>(values: &[T]) -> Option<[T; 4]> {
     Some(match values {
         [a] => [a.clone(), a.clone(), a.clone(), a.clone()],
         [a, b] => [a.clone(), b.clone(), a.clone(), b.clone()],
@@ -95,7 +95,7 @@ pub fn parse_border_radius(input: &mut Parser) -> PResult<Vec<Declaration>> {
     ])
 }
 
-fn compress(sides: [&str; 4]) -> String {
+pub(crate) fn compress(sides: [&str; 4]) -> String {
     let [t, r, b, l] = sides;
     if r == l { if t == b { if t == r { t.to_owned() } else { format!("{t} {r}") } } else { format!("{t} {r} {b}") } } else { format!("{t} {r} {b} {l}") }
 }

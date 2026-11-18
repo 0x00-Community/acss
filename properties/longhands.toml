@@ -2553,3 +2553,43 @@ group = "effects"
 animation = "interpolate"
 affects = "stacking"
 spec = "https://drafts.csswg.org/filter-effects-2/#propdef-backdrop-filter"
+
+[[longhand]]
+name = "clip-path"
+value = "ClipPath"
+initial = "none"
+inherited = false
+group = "effects"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-clip-path"
+
+[[longhand]]
+name = "shape-outside"
+value = "ShapeOutside"
+initial = "none"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-shapes-1/#propdef-shape-outside"
+
+[[longhand]]
+name = "shape-margin"
+value = "Padding"
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-shapes-1/#propdef-shape-margin"
+
+[[longhand]]
+name = "shape-image-threshold"
+value = "Opacity"
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-shapes-1/#propdef-shape-image-threshold"

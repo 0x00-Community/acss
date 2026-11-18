@@ -426,7 +426,38 @@ fn lp_node(lp: &ComputedLp) -> Node {
     }
 }
 
-fn from_end(offset: &ComputedLp) -> ComputedLp {
+fn parts(lp: &ComputedLp) -> Option<(f32, Option<f32>)> {
+    match lp {
+        ComputedLp::Px(v) => Some((*v, None)),
+        ComputedLp::Percent(p) => Some((0.0, Some(*p))),
+        ComputedLp::Mixed { px, percent } => Some((*px, Some(*percent))),
+        ComputedLp::Tree(_) => None,
+    }
+}
+
+fn from_parts(px: f32, percent: Option<f32>) -> ComputedLp {
+    match percent {
+        None => ComputedLp::Px(super::finite(px)),
+        Some(percent) if px == 0.0 => ComputedLp::Percent(super::finite(percent)),
+        Some(percent) => ComputedLp::Mixed { px: super::finite(px), percent: super::finite(percent) },
+    }
+}
+
+pub(crate) fn lp_add(a: &ComputedLp, b: &ComputedLp) -> ComputedLp {
+    if let (Some((a_px, a_percent)), Some((b_px, b_percent))) = (parts(a), parts(b)) {
+        let percent = match (a_percent, b_percent) {
+            (None, None) => None,
+            (a, b) => Some(a.unwrap_or(0.0) + b.unwrap_or(0.0)),
+        };
+        return from_parts(a_px + b_px, percent);
+    }
+    ComputedLp::from_node(simplify(Node::Sum(vec![lp_node(a), lp_node(b)]), &|l| l))
+}
+
+pub(crate) fn from_end(offset: &ComputedLp) -> ComputedLp {
+    if let Some((px, percent)) = parts(offset) {
+        return from_parts(-px, Some(100.0 - percent.unwrap_or(0.0)));
+    }
     let node = Node::Sum(vec![Node::Leaf(Leaf { value: 100.0, unit: Unit::Percent }), Node::Negate(Box::new(lp_node(offset)))]);
     ComputedLp::from_node(simplify(node, &|l| l))
 }
