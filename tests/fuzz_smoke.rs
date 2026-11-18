@@ -208,5 +208,6 @@ fn cases_found_by_cargo_fuzz() {
     fuzz_props::declaration("--\u{1c}: :".as_bytes());
     fuzz_props::selector(":scoPe".as_bytes());
     fuzz_props::selector(format!(":is(a:{}b", "(".repeat(70)).as_bytes());
+    fuzz_props::selector(&[b":is(idte\n:visite:is(ited\n:vis:".as_slice(), "(".repeat(67).as_bytes(), b"vis\xe9tedisi"].concat());
     fuzz_props::declaration(format!("--x:{}", "(".repeat(70)).as_bytes());
 }
