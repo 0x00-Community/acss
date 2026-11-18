@@ -94,16 +94,75 @@ fn parse_font(input: &mut Parser) -> PResult<Vec<Declaration>> {
     ])
 }
 
+fn parse_line(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    let [w, s, c] = longhands else { return invalid() };
+    let (mut width, mut style, mut color) = (None, None, None);
+    for _ in 0..3 {
+        if width.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(*w, i))
+        {
+            width = Some(d);
+            continue;
+        }
+        if style.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(*s, i))
+        {
+            style = Some(d);
+            continue;
+        }
+        if color.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(*c, i))
+        {
+            color = Some(d);
+            continue;
+        }
+        break;
+    }
+    input.expect_exhausted()?;
+    if width.is_none() && style.is_none() && color.is_none() {
+        return invalid();
+    }
+    Ok(vec![
+        match width {
+            Some(d) => d,
+            None => value(*w, "medium")?,
+        },
+        match style {
+            Some(d) => d,
+            None => value(*s, "none")?,
+        },
+        match color {
+            Some(d) => d,
+            None => value(*c, "currentcolor")?,
+        },
+    ])
+}
+
 pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
-    if id.form() == Form::Font {
-        return parse_font(input);
+    match id.form() {
+        Form::Font => return parse_font(input),
+        Form::Line => return parse_line(input, id.longhands()),
+        Form::LineRepeat => {
+            let longhands = id.longhands();
+            let first: Vec<LonghandId> = longhands.iter().take(3).copied().collect();
+            let line = parse_line(input, &first)?;
+            let mut out = Vec::with_capacity(longhands.len());
+            for (i, long) in longhands.iter().enumerate() {
+                match line.get(i % 3).cloned().and_then(|d| d.retarget(*long)) {
+                    Some(d) => out.push(d),
+                    None => return invalid(),
+                }
+            }
+            return Ok(out);
+        }
+        _ => {}
     }
     let longhands = id.longhands();
     let Some(first) = longhands.first().copied() else { return invalid() };
     let max = match id.form() {
         Form::FourSides => 4,
         Form::Pair => 2,
-        Form::All | Form::Font => return invalid(),
+        Form::All | Form::Font | Form::Line | Form::LineRepeat => return invalid(),
     };
     let mut values = Vec::with_capacity(max);
     while values.len() < max {
@@ -172,6 +231,17 @@ pub fn join(form: Form, texts: &[String]) -> String {
                 format!("{a} {b}")
             }
         }
+        (Form::Line, [width, style, color]) => line_text(width, style, color),
+        (Form::LineRepeat, texts) if !texts.is_empty() && texts.len() % 3 == 0 => {
+            let first = texts.get(0..3).unwrap_or_default();
+            if texts.chunks(3).any(|c| c != first) {
+                return String::new();
+            }
+            match first {
+                [w, s, c] => line_text(w, s, c),
+                _ => String::new(),
+            }
+        }
         (Form::Font, [style, caps, weight, width, size, line_height, family]) => {
             if !matches!(caps.as_str(), "normal" | "small-caps") {
                 return String::new();
@@ -197,4 +267,9 @@ pub fn join(form: Form, texts: &[String]) -> String {
         }
         _ => String::new(),
     }
+}
+
+fn line_text(width: &str, style: &str, color: &str) -> String {
+    let parts: Vec<&str> = [(width, "medium"), (style, "none"), (color, "currentcolor")].iter().filter(|(t, initial)| t != initial).map(|(t, _)| *t).collect();
+    if parts.is_empty() { "none".to_owned() } else { parts.join(" ") }
 }

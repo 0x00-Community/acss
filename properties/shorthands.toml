@@ -72,3 +72,123 @@ name = "font"
 longhands = ["font-style", "font-variant-caps", "font-weight", "font-width", "font-size", "line-height", "font-family"]
 form = "font"
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font"
+
+[[shorthand]]
+name = "border-width"
+longhands = ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"]
+form = "four-sides"
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-width"
+
+[[shorthand]]
+name = "border-block-width"
+longhands = ["border-block-start-width", "border-block-end-width"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-block-width"
+
+[[shorthand]]
+name = "border-inline-width"
+longhands = ["border-inline-start-width", "border-inline-end-width"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline-width"
+
+[[shorthand]]
+name = "border-style"
+longhands = ["border-top-style", "border-right-style", "border-bottom-style", "border-left-style"]
+form = "four-sides"
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-style"
+
+[[shorthand]]
+name = "border-block-style"
+longhands = ["border-block-start-style", "border-block-end-style"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-block-style"
+
+[[shorthand]]
+name = "border-inline-style"
+longhands = ["border-inline-start-style", "border-inline-end-style"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline-style"
+
+[[shorthand]]
+name = "border-color"
+longhands = ["border-top-color", "border-right-color", "border-bottom-color", "border-left-color"]
+form = "four-sides"
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-color"
+
+[[shorthand]]
+name = "border-block-color"
+longhands = ["border-block-start-color", "border-block-end-color"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-block-color"
+
+[[shorthand]]
+name = "border-inline-color"
+longhands = ["border-inline-start-color", "border-inline-end-color"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline-color"
+
+[[shorthand]]
+name = "border-top"
+longhands = ["border-top-width", "border-top-style", "border-top-color"]
+form = "line"
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top"
+
+[[shorthand]]
+name = "border-right"
+longhands = ["border-right-width", "border-right-style", "border-right-color"]
+form = "line"
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-right"
+
+[[shorthand]]
+name = "border-bottom"
+longhands = ["border-bottom-width", "border-bottom-style", "border-bottom-color"]
+form = "line"
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom"
+
+[[shorthand]]
+name = "border-left"
+longhands = ["border-left-width", "border-left-style", "border-left-color"]
+form = "line"
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-left"
+
+[[shorthand]]
+name = "border-block-start"
+longhands = ["border-block-start-width", "border-block-start-style", "border-block-start-color"]
+form = "line"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-block-start"
+
+[[shorthand]]
+name = "border-block-end"
+longhands = ["border-block-end-width", "border-block-end-style", "border-block-end-color"]
+form = "line"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-block-end"
+
+[[shorthand]]
+name = "border-inline-start"
+longhands = ["border-inline-start-width", "border-inline-start-style", "border-inline-start-color"]
+form = "line"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline-start"
+
+[[shorthand]]
+name = "border-inline-end"
+longhands = ["border-inline-end-width", "border-inline-end-style", "border-inline-end-color"]
+form = "line"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline-end"
+
+[[shorthand]]
+name = "border-block"
+longhands = ["border-block-start-width", "border-block-start-style", "border-block-start-color", "border-block-end-width", "border-block-end-style", "border-block-end-color"]
+form = "line-repeat"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-block"
+
+[[shorthand]]
+name = "border-inline"
+longhands = ["border-inline-start-width", "border-inline-start-style", "border-inline-start-color", "border-inline-end-width", "border-inline-end-style", "border-inline-end-color"]
+form = "line-repeat"
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline"
+
+[[shorthand]]
+name = "border"
+longhands = ["border-top-width", "border-top-style", "border-top-color", "border-right-width", "border-right-style", "border-right-color", "border-bottom-width", "border-bottom-style", "border-bottom-color", "border-left-width", "border-left-style", "border-left-color"]
+form = "line-repeat"
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border"

@@ -1,0 +1,78 @@
+use cssparser::Parser;
+
+use super::length::{LengthPercentage, Range};
+use super::{Context, PResult, Parse, ToComputed, ToCss, invalid, resolved_as_computed, write_number};
+
+pub const THIN: f32 = 1.0;
+pub const MEDIUM: f32 = 3.0;
+pub const THICK: f32 = 5.0;
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum LineWidth {
+    Thin,
+    Medium,
+    Thick,
+    Length(LengthPercentage),
+}
+
+impl Parse for LineWidth {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if let Ok(ident) = input.try_parse(|i| i.expect_ident().map(|s| s.to_ascii_lowercase())) {
+            return Ok(match ident.as_str() {
+                "thin" => LineWidth::Thin,
+                "medium" => LineWidth::Medium,
+                "thick" => LineWidth::Thick,
+                _ => return invalid(),
+            });
+        }
+        Ok(LineWidth::Length(LengthPercentage::parse_with(input, Range::NonNegative, false)?))
+    }
+}
+
+impl ToCss for LineWidth {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            LineWidth::Thin => dest.push_str("thin"),
+            LineWidth::Medium => dest.push_str("medium"),
+            LineWidth::Thick => dest.push_str("thick"),
+            LineWidth::Length(l) => l.to_css(dest),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ComputedLineWidth(pub f32);
+
+pub fn snap(px: f32, dppx: f32) -> f32 {
+    let dppx = if dppx > 0.0 { dppx } else { 1.0 };
+    let device = px * dppx;
+    if device <= 0.0 {
+        0.0
+    } else if device < 1.0 {
+        1.0 / dppx
+    } else {
+        device.floor() / dppx
+    }
+}
+
+impl ToComputed for LineWidth {
+    type Computed = ComputedLineWidth;
+    fn to_computed(&self, cx: &Context) -> ComputedLineWidth {
+        let px = match self {
+            LineWidth::Thin => THIN,
+            LineWidth::Medium => MEDIUM,
+            LineWidth::Thick => THICK,
+            LineWidth::Length(l) => l.compute(cx, Range::NonNegative).resolve(0.0),
+        };
+        ComputedLineWidth(snap(super::finite(px).max(0.0), cx.device.dppx))
+    }
+}
+
+impl ToCss for ComputedLineWidth {
+    fn to_css(&self, dest: &mut String) {
+        write_number(dest, self.0);
+        dest.push_str("px");
+    }
+}
+
+resolved_as_computed!(ComputedLineWidth);

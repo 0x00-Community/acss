@@ -758,3 +758,263 @@ animation = "discrete"
 affects = "overflow"
 logical = { group = "overflow", side = "block" }
 spec = "https://drafts.csswg.org/css-overflow-4/#propdef-overflow-block"
+
+[[longhand]]
+name = "border-top-width"
+value = "LineWidth"
+initial = "medium"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "layout"
+physical = { group = "border-width", side = "top" }
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-width"
+
+[[longhand]]
+name = "border-right-width"
+value = "LineWidth"
+initial = "medium"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "layout"
+physical = { group = "border-width", side = "right" }
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-right-width"
+
+[[longhand]]
+name = "border-bottom-width"
+value = "LineWidth"
+initial = "medium"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "layout"
+physical = { group = "border-width", side = "bottom" }
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom-width"
+
+[[longhand]]
+name = "border-left-width"
+value = "LineWidth"
+initial = "medium"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "layout"
+physical = { group = "border-width", side = "left" }
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-left-width"
+
+[[longhand]]
+name = "border-block-start-width"
+value = "LineWidth"
+initial = "medium"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+logical = { group = "border-width", side = "block-start" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-block-start-width"
+
+[[longhand]]
+name = "border-block-end-width"
+value = "LineWidth"
+initial = "medium"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+logical = { group = "border-width", side = "block-end" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-block-end-width"
+
+[[longhand]]
+name = "border-inline-start-width"
+value = "LineWidth"
+initial = "medium"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+logical = { group = "border-width", side = "inline-start" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline-start-width"
+
+[[longhand]]
+name = "border-inline-end-width"
+value = "LineWidth"
+initial = "medium"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+logical = { group = "border-width", side = "inline-end" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline-end-width"
+
+[[longhand]]
+name = "border-top-style"
+keywords = ["none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"]
+keyword_type = "BorderStyle"
+initial = "none"
+inherited = false
+group = "border"
+animation = "discrete"
+affects = "layout"
+physical = { group = "border-style", side = "top" }
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-style"
+
+[[longhand]]
+name = "border-right-style"
+keywords = ["none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"]
+keyword_type = "BorderStyle"
+initial = "none"
+inherited = false
+group = "border"
+animation = "discrete"
+affects = "layout"
+physical = { group = "border-style", side = "right" }
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-right-style"
+
+[[longhand]]
+name = "border-bottom-style"
+keywords = ["none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"]
+keyword_type = "BorderStyle"
+initial = "none"
+inherited = false
+group = "border"
+animation = "discrete"
+affects = "layout"
+physical = { group = "border-style", side = "bottom" }
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom-style"
+
+[[longhand]]
+name = "border-left-style"
+keywords = ["none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"]
+keyword_type = "BorderStyle"
+initial = "none"
+inherited = false
+group = "border"
+animation = "discrete"
+affects = "layout"
+physical = { group = "border-style", side = "left" }
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-left-style"
+
+[[longhand]]
+name = "border-block-start-style"
+keywords = ["none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"]
+keyword_type = "BorderStyle"
+initial = "none"
+inherited = false
+animation = "discrete"
+affects = "layout"
+logical = { group = "border-style", side = "block-start" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-block-start-style"
+
+[[longhand]]
+name = "border-block-end-style"
+keywords = ["none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"]
+keyword_type = "BorderStyle"
+initial = "none"
+inherited = false
+animation = "discrete"
+affects = "layout"
+logical = { group = "border-style", side = "block-end" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-block-end-style"
+
+[[longhand]]
+name = "border-inline-start-style"
+keywords = ["none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"]
+keyword_type = "BorderStyle"
+initial = "none"
+inherited = false
+animation = "discrete"
+affects = "layout"
+logical = { group = "border-style", side = "inline-start" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline-start-style"
+
+[[longhand]]
+name = "border-inline-end-style"
+keywords = ["none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"]
+keyword_type = "BorderStyle"
+initial = "none"
+inherited = false
+animation = "discrete"
+affects = "layout"
+logical = { group = "border-style", side = "inline-end" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline-end-style"
+
+[[longhand]]
+name = "border-top-color"
+value = "Color"
+initial = "currentcolor"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+physical = { group = "border-color", side = "top" }
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-color"
+
+[[longhand]]
+name = "border-right-color"
+value = "Color"
+initial = "currentcolor"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+physical = { group = "border-color", side = "right" }
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-right-color"
+
+[[longhand]]
+name = "border-bottom-color"
+value = "Color"
+initial = "currentcolor"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+physical = { group = "border-color", side = "bottom" }
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom-color"
+
+[[longhand]]
+name = "border-left-color"
+value = "Color"
+initial = "currentcolor"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+physical = { group = "border-color", side = "left" }
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-left-color"
+
+[[longhand]]
+name = "border-block-start-color"
+value = "Color"
+initial = "currentcolor"
+inherited = false
+animation = "interpolate"
+affects = "repaint"
+logical = { group = "border-color", side = "block-start" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-block-start-color"
+
+[[longhand]]
+name = "border-block-end-color"
+value = "Color"
+initial = "currentcolor"
+inherited = false
+animation = "interpolate"
+affects = "repaint"
+logical = { group = "border-color", side = "block-end" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-block-end-color"
+
+[[longhand]]
+name = "border-inline-start-color"
+value = "Color"
+initial = "currentcolor"
+inherited = false
+animation = "interpolate"
+affects = "repaint"
+logical = { group = "border-color", side = "inline-start" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline-start-color"
+
+[[longhand]]
+name = "border-inline-end-color"
+value = "Color"
+initial = "currentcolor"
+inherited = false
+animation = "interpolate"
+affects = "repaint"
+logical = { group = "border-color", side = "inline-end" }
+spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline-end-color"

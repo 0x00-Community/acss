@@ -148,6 +148,8 @@ pub enum Form {
     Pair,
     All,
     Font,
+    Line,
+    LineRepeat,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]

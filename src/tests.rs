@@ -1090,6 +1090,30 @@ mod cascade {
     }
 
     #[test]
+    fn borders() {
+        let (mut p, ids) = page(
+            "div { border: 2px solid red; font-size: 40px } p { border-top: thin dotted; border-bottom-width: 0.5em; border-inline-start: 3.7px dashed blue } q { border-width: 9px }",
+            &[("div", None, &[]), ("p", Some(0), &[]), ("q", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[0], "border-left-width"), "2px");
+        assert_eq!(p.value(ids[0], "border-top-color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[0], "border"), "2px solid rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[1], "border-top-width"), "1px");
+        assert_eq!(p.value(ids[1], "border-bottom-width"), "0px");
+        assert_eq!(p.value(ids[1], "border-left-width"), "3px");
+        assert_eq!(p.value(ids[1], "border-left-color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[2], "border-top-width"), "0px");
+        let mut block = crate::properties::DeclarationBlock::default();
+        assert!(block.set_property("border", "green double thin", ""));
+        assert_eq!(block.property_value("border"), "thin double green");
+        assert_eq!(block.property_value("border-top"), "thin double green");
+        assert!(block.set_property("border-left-style", "solid", ""));
+        assert_eq!(block.property_value("border"), "");
+        assert!(block.set_property("border-right", "double", ""));
+        assert_eq!(block.property_value("border-right"), "double");
+    }
+
+    #[test]
     fn monospace_keyword_sizes() {
         let (mut p, ids) = page(
             "code { font-family: monospace } .px { font-size: 20px } .big { font-size: large }",

@@ -65,12 +65,25 @@ fn table_agrees_with_webref() {
             differences.push((name.into(), "logical-group".into(), format!("ours {ours:?}, webref {:?}", w.logical_property_group)));
         }
     }
+    let expand = |names: &[String]| -> Vec<String> {
+        let mut out = Vec::new();
+        let mut stack: Vec<String> = names.iter().rev().cloned().collect();
+        while let Some(n) = stack.pop() {
+            match by_name.get(n.as_str()).and_then(|w| w.longhands.clone()) {
+                Some(sub) => stack.extend(sub.into_iter().rev()),
+                None => out.push(n),
+            }
+        }
+        out.sort();
+        out
+    };
     for id in ShorthandId::ALL {
         let name = id.name();
-        let ours: Vec<String> = id.longhands().iter().map(|l| l.name().to_owned()).collect();
-        match by_name.get(name).and_then(|w| w.longhands.clone()) {
+        let mut ours: Vec<String> = id.longhands().iter().map(|l| l.name().to_owned()).collect();
+        ours.sort();
+        match by_name.get(name).and_then(|w| w.longhands.clone()).map(|l| expand(&l)) {
             Some(theirs) if theirs == ours => {}
-            other => differences.push((name.into(), "longhands".into(), format!("ours {ours:?}, webref {other:?}"))),
+            other => differences.push((name.into(), "longhands".into(), format!("ours {ours:?}, webref (sub-shorthands expanded) {other:?}"))),
         }
     }
 

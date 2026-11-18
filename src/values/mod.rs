@@ -1,3 +1,4 @@
+pub mod border;
 pub mod calc;
 pub mod color;
 pub mod display;
@@ -9,6 +10,7 @@ use std::cell::Cell;
 
 use cssparser::{ParseError, Parser};
 
+pub use border::LineWidth;
 pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};
 pub use display::Display;
 pub use font::{FontFamily, FontSize, FontStyle, FontWeight, FontWidth, LineHeight};
