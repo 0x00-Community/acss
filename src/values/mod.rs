@@ -44,7 +44,7 @@ pub use border_image::{BorderImageOutset, BorderImageRepeat, BorderImageSlice, B
 pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};
 pub use columns::{ColumnCount, ColumnWidth, PositiveInteger};
 pub use content::{Content, CounterIncrement, CounterReset, CounterSet, Quotes};
-pub use decoration::{Corner, DecorationLine, Thickness};
+pub use decoration::{Corner, CornerShape, DecorationLine, Thickness};
 pub use display::Display;
 pub use effects::{BoxShadow, ClipRect, Contain, Filter, ScrollbarColor, ScrollbarGutter, TextShadow};
 pub use flex::{AspectRatio, FlexBasis, FlexWrap, Gap, Integer, NonNegativeNumber};

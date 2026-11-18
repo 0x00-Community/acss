@@ -180,6 +180,10 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 `text-justify` (`distribute` 算成 `inter-character`)、`text-decoration-inset`、`view-transition-name`、`view-transition-class` (2026-11-19): 只有值. 整轮 `css/` 对照里 stylo 有而表里没有的属性剩下: `offset-path`、四个 `corner-*-shape`、锚点定位的两个 (`position-area`、`position-try-fallbacks`)、`math-depth`、`animation-range-start` / `-end`、blitz 自己的 `flex-line-count`、`-moz-min-font-size-ratio`、`-webkit-text-security`.
 
 逻辑圆角 (2026-11-19): `border-start-start-radius`、`border-start-end-radius`、`border-end-start-radius`、`border-end-end-radius`. 逻辑映射原来只按边, 加了按角 (块方向的边和行方向的边各映射一次, 合成一个角). 页面集的调试日志里看到 Mantine 在用, 之前整条声明被丢掉. webref 例外因此少了 4 条 (四个物理圆角的逻辑组), 现在 5 条.
+角的形状 (2026-11-19, css-borders-4, `values/decoration.rs` 的 `CornerShape`): 八个长写 `corner-{top-left,…}-shape` 和逻辑的 `corner-{start-start,…}-shape` (逻辑组 `corner-shape`),
+简写 `corner-shape` (1 到 4 个值) 和每边的 `corner-top-shape` / `corner-block-start-shape` 这类 (1 到 2 个值). 值是 `round` / `scoop` / `bevel` / `notch` / `square` / `squircle` 或
+`superellipse(<数> | infinity | -infinity)`, 声明里保留关键字, 计算值都写成 `superellipse(n)` (round 1、scoop -1、bevel 0、notch -infinity、square infinity、squircle 2).
+带圆角半径的简写 `corner` / `corner-top-left` 这类不在 webref 8.7.9 里, 做的话要加例外, 没做.
 
 注册的自定义属性按类型算 (2026-11-19): 语法不是 `*` 的注册属性, 在声明它的元素上把值换成计算值再存 (`<length>` 成 px、`<length-percentage>` 成计算后的长度百分比、`<number>` / `<integer>` 算掉 `calc()`、
 `<color>` 成解析后的颜色 (`currentcolor` 换成这个元素的 `color`, WPT `registered-property-computation.html`)、`<angle>` 成 `deg`、`<time>` 成 `s`、`<resolution>` 成 `dppx`、`<url>` 按声明所在样式表的地址成绝对地址, 带 `+` / `#` 的逐项算), 所以子元素继承到的、`var()` 换进去的、`getComputedStyle` 读到的都是计算值

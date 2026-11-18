@@ -468,3 +468,57 @@ longhands = ["break-inside"]
 legacy = true
 form = "legacy-break"
 spec = "https://drafts.csswg.org/css-break-4/#page-break-properties"
+
+[[shorthand]]
+name = "corner-shape"
+longhands = ["corner-top-left-shape", "corner-top-right-shape", "corner-bottom-right-shape", "corner-bottom-left-shape"]
+form = "four-sides"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-shape"
+
+[[shorthand]]
+name = "corner-top-shape"
+longhands = ["corner-top-left-shape", "corner-top-right-shape"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-top-shape"
+
+[[shorthand]]
+name = "corner-right-shape"
+longhands = ["corner-top-right-shape", "corner-bottom-right-shape"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-right-shape"
+
+[[shorthand]]
+name = "corner-bottom-shape"
+longhands = ["corner-bottom-left-shape", "corner-bottom-right-shape"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-bottom-shape"
+
+[[shorthand]]
+name = "corner-left-shape"
+longhands = ["corner-top-left-shape", "corner-bottom-left-shape"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-left-shape"
+
+[[shorthand]]
+name = "corner-block-start-shape"
+longhands = ["corner-start-start-shape", "corner-start-end-shape"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-block-start-shape"
+
+[[shorthand]]
+name = "corner-block-end-shape"
+longhands = ["corner-end-start-shape", "corner-end-end-shape"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-block-end-shape"
+
+[[shorthand]]
+name = "corner-inline-start-shape"
+longhands = ["corner-start-start-shape", "corner-end-start-shape"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-inline-start-shape"
+
+[[shorthand]]
+name = "corner-inline-end-shape"
+longhands = ["corner-start-end-shape", "corner-end-end-shape"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-inline-end-shape"

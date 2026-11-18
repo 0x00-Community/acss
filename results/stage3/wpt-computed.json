@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      4590,
-      4924
+      4628,
+      4962
     ],
     "test_pseudo_computed_value": [
       64,
@@ -505,6 +505,58 @@
     "content-visibility": [
       5,
       5
+    ],
+    "corner-block-end-shape": [
+      2,
+      2
+    ],
+    "corner-block-start-shape": [
+      1,
+      1
+    ],
+    "corner-bottom-left-shape": [
+      1,
+      1
+    ],
+    "corner-bottom-right-shape": [
+      1,
+      1
+    ],
+    "corner-bottom-shape": [
+      1,
+      1
+    ],
+    "corner-inline-end-shape": [
+      1,
+      1
+    ],
+    "corner-inline-start-shape": [
+      2,
+      2
+    ],
+    "corner-left-shape": [
+      1,
+      1
+    ],
+    "corner-right-shape": [
+      2,
+      2
+    ],
+    "corner-shape": [
+      12,
+      12
+    ],
+    "corner-top-left-shape": [
+      10,
+      10
+    ],
+    "corner-top-right-shape": [
+      2,
+      2
+    ],
+    "corner-top-shape": [
+      2,
+      2
     ],
     "counter-increment": [
       10,
@@ -1545,15 +1597,15 @@
     "judged": 970,
     "passed": 969
   },
-  "judged": 12901,
+  "judged": 12939,
   "not_judged": {
     "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 1759,
+    "property not in our table": 1721,
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 10829,
+  "passed": 10867,
   "recorded": 16452
 }

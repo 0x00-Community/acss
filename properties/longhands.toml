@@ -3824,3 +3824,87 @@ group = "transform"
 animation = "interpolate"
 affects = "stacking"
 spec = "https://drafts.csswg.org/motion-1/#propdef-offset-position"
+
+[[longhand]]
+name = "corner-top-left-shape"
+value = "CornerShape"
+physical = { group = "corner-shape", side = "top-left" }
+initial = "round"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-top-left-shape"
+
+[[longhand]]
+name = "corner-top-right-shape"
+value = "CornerShape"
+physical = { group = "corner-shape", side = "top-right" }
+initial = "round"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-top-right-shape"
+
+[[longhand]]
+name = "corner-bottom-right-shape"
+value = "CornerShape"
+physical = { group = "corner-shape", side = "bottom-right" }
+initial = "round"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-bottom-right-shape"
+
+[[longhand]]
+name = "corner-bottom-left-shape"
+value = "CornerShape"
+physical = { group = "corner-shape", side = "bottom-left" }
+initial = "round"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-bottom-left-shape"
+
+[[longhand]]
+name = "corner-start-start-shape"
+value = "CornerShape"
+initial = "round"
+inherited = false
+animation = "interpolate"
+affects = "repaint"
+logical = { group = "corner-shape", side = "start-start" }
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-start-start-shape"
+
+[[longhand]]
+name = "corner-start-end-shape"
+value = "CornerShape"
+initial = "round"
+inherited = false
+animation = "interpolate"
+affects = "repaint"
+logical = { group = "corner-shape", side = "start-end" }
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-start-end-shape"
+
+[[longhand]]
+name = "corner-end-start-shape"
+value = "CornerShape"
+initial = "round"
+inherited = false
+animation = "interpolate"
+affects = "repaint"
+logical = { group = "corner-shape", side = "end-start" }
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-end-start-shape"
+
+[[longhand]]
+name = "corner-end-end-shape"
+value = "CornerShape"
+initial = "round"
+inherited = false
+animation = "interpolate"
+affects = "repaint"
+logical = { group = "corner-shape", side = "end-end" }
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-end-end-shape"

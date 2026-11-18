@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      4830,
-      4837
+      4901,
+      4908
     ],
     "test_shorthand_value": [
-      860,
-      932
+      956,
+      1028
     ],
     "test_valid_value": [
-      7817,
-      15031
+      7962,
+      15176
     ]
   },
   "by_property": {
@@ -561,6 +561,74 @@
     "content-visibility": [
       8,
       8
+    ],
+    "corner-block-end-shape": [
+      19,
+      19
+    ],
+    "corner-block-start-shape": [
+      19,
+      19
+    ],
+    "corner-bottom-left-shape": [
+      17,
+      17
+    ],
+    "corner-bottom-right-shape": [
+      17,
+      17
+    ],
+    "corner-bottom-shape": [
+      19,
+      19
+    ],
+    "corner-end-end-shape": [
+      17,
+      17
+    ],
+    "corner-end-start-shape": [
+      17,
+      17
+    ],
+    "corner-inline-end-shape": [
+      19,
+      19
+    ],
+    "corner-inline-start-shape": [
+      19,
+      19
+    ],
+    "corner-left-shape": [
+      19,
+      19
+    ],
+    "corner-right-shape": [
+      19,
+      19
+    ],
+    "corner-shape": [
+      24,
+      24
+    ],
+    "corner-start-end-shape": [
+      17,
+      17
+    ],
+    "corner-start-start-shape": [
+      17,
+      17
+    ],
+    "corner-top-left-shape": [
+      17,
+      17
+    ],
+    "corner-top-right-shape": [
+      17,
+      17
+    ],
+    "corner-top-shape": [
+      19,
+      19
     ],
     "counter-increment": [
       23,
@@ -1745,12 +1813,12 @@
     "relative color syntax": 1207,
     "sibling-index() / sibling-count()": 46
   },
-  "judged": 22799,
+  "judged": 23111,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16452,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 4867
+    "property not in our table": 4619
   },
-  "passed": 14371,
+  "passed": 14683,
   "recorded": 43398
 }
