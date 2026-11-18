@@ -154,12 +154,17 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
 
 - **样式表** (`src/stylesheets/`): 样式规则、`@media`、`@supports` (解析时求值, 含 `selector()`)、`@layer` (块和语句, 匿名的)、`@import` (只记地址,
   宿主还取不来, `Engine::sheet_imports` 列出; 没加载的 `@import` 计数在 `Stylist::skipped_imports`). `@property` 解析成注册 (描述符不全、语法或初始值不合法的整条丢掉),
-  `@keyframes`、`@font-face` 这些解析后忽略并计数. 样式规则里嵌套的规则 (CSS Nesting) 还不做, 计数在 `SheetStats::nested_style_rules`: `&` 当引用的做法 (见上「选择器」) 定了再做. 伪元素 (`::before` 这类) 的规则还不进索引, 选择器个数
+  `@keyframes`、`@font-face` 这些解析后忽略并计数. 样式规则里嵌套的规则 (CSS Nesting) 还不做, 计数在 `SheetStats::nested_style_rules`: `&` 当引用的做法 (见上「选择器」) 定了再做. 伪元素里 `::before` / `::after` 的规则进索引 (各一个桶, 见下「伪元素」); 别的伪元素 (`::marker`、`::placeholder` …) 的规则还不进, 选择器个数
   计在 `SheetStats::pseudo_element_selectors`; 影子模式的总数行把这两个数加起来报, 让「没比到的」看得见.
 - **媒体查询** (`media.rs`): Media Queries 4 的语法 (含范围写法、`not` / `only`、`and` / `or`), 三值逻辑 (认不得的特征是「不知道」, 整条不命中).
   特征见代码里的 `FEATURES`; 长度里的 `em` 按初始字号 16px 算.
 - **规则索引** (`src/stylist.rs`): 现在是每次样式表或设备变了就整个重建 (单条插删在阶段 4). 分桶照上文: 最右一段的 id → class → 属性名 → 标签 → 通用;
-  类型和属性选择器按小写和原样两个原子各放一份 (HTML 元素存的是小写, 别的元素原样). 没有 bloom filter. 带伪元素的选择器不进索引 (伪元素的样式还没做).
+  类型和属性选择器按小写和原样两个原子各放一份 (HTML 元素存的是小写, 别的元素原样). 没有 bloom filter. 带 `::before` / `::after` 的选择器各进自己的一个桶, 不进元素的桶, 所以元素的匹配不受影响; 别的伪元素的选择器不进索引.
+
+**伪元素** (2026-11-18, 第一片: `::before`、`::after`, 即 blitz 从 stylo 取样式的那两个). 选择器最右边的复合选择器以这个伪元素结尾 (后面再跟伪类的, 比如 `::before:hover`, 还不支持, 当不匹配并计数)
+时, 规则归这个伪元素. 元素算完自己的样式后 (`display: none` 的不算), 对索引里有规则的每个伪元素: 拿它桶里的规则对这个元素匹配 (伪元素那一段当匹配), 有命中的就以元素的样式为父做一次层叠
+(没有内联样式和呈现提示), 结果存在元素上 (`Engine::pseudo_style(node, Pseudo)`, `pseudo_computed_value`); 没有规则命中就没有这个伪元素的样式. `content: normal` 在伪元素上算成 `none`.
+伪元素不进元素表 (宿主建的伪元素节点不报给 acss).
 - **层叠** (`src/cascade.rs`): 层叠的级别从低到高: UA 普通、用户普通、呈现提示、作者普通、内联普通、作者 important、内联 important、用户 important、
   UA important. 同级内比 layer (important 时 layer 反过来)、特异性、出现顺序. layer 的先后按第一次出现建树, 后序编号: 子 layer 在父 layer 自己的规则之前,
   不在任何 layer 里的规则最后. `revert` 退到更低的来源 (UA 里的 `revert` 等于 `unset`), `revert-layer` 退到同一来源里声明得更早的 layer (不分是不是 `!important`: 带 `!important` 的 `revert-layer` 也是回到更早的 layer 的规则里去挑, 而不是回到 `!important` 次序里排在它下面的更晚的 layer; WPT `css-cascade/revert-layer-005.html`), 再往下是更低的来源; 内联样式排在所有 layer 之上, 呈现提示在所有 layer 之下.

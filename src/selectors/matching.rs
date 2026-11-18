@@ -1,4 +1,4 @@
-use super::{AttrOp, CASE_INSENSITIVE_ATTRIBUTES, CaseFlag, Combinator, Complex, Compound, NsMatch, Nth, NthKind, SelectorList, Simple, Structural};
+use super::{AttrOp, CASE_INSENSITIVE_ATTRIBUTES, CaseFlag, Combinator, Complex, Compound, NsMatch, Nth, NthKind, Pseudo, SelectorList, Simple, Structural};
 use crate::atom::Atoms;
 use crate::engine::Host;
 use crate::limits;
@@ -28,11 +28,12 @@ pub(crate) struct Ctx<'a, H: Host> {
     element_steps: u32,
     over_budget: bool,
     pub exhausted: bool,
+    pseudo: bool,
 }
 
 impl<'a, H: Host> Ctx<'a, H> {
     pub fn new(tree: &'a Tree, atoms: &'a Atoms, host: &'a H, scope: Option<NodeId>, nth: &'a mut NthCache) -> Self {
-        Ctx { tree, atoms, host, scope, nth, steps: 0, has_steps: 0, element_steps: 0, over_budget: false, exhausted: false }
+        Ctx { tree, atoms, host, scope, nth, steps: 0, has_steps: 0, element_steps: 0, over_budget: false, exhausted: false, pseudo: false }
     }
 
     fn give_up(&mut self) -> bool {
@@ -83,6 +84,22 @@ pub(crate) fn matches_one<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node
     ctx.steps = 0;
     ctx.over_budget = false;
     let matched = !complex.has_pseudo_element && matches_complex(ctx, complex, node, None);
+    matched && !ctx.over_budget
+}
+
+pub(crate) fn matches_pseudo<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node: NodeId, pseudo: Pseudo) -> bool {
+    if complex.pseudo != Some(pseudo) {
+        return false;
+    }
+    if ctx.element_steps > limits::ELEMENT_MATCH_STEPS {
+        ctx.exhausted = true;
+        return false;
+    }
+    ctx.steps = 0;
+    ctx.over_budget = false;
+    ctx.pseudo = true;
+    let matched = matches_complex(ctx, complex, node, None);
+    ctx.pseudo = false;
     matched && !ctx.over_budget
 }
 
@@ -219,7 +236,8 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
             let level = ctx.atoms.name(e.local).and_then(|n| n.strip_prefix('h')).and_then(|d| d.parse::<i32>().ok()).filter(|l| (1..=6).contains(l));
             e.html && level.is_some_and(|l| levels.is_empty() || levels.contains(&l))
         }
-        Simple::Never(_) | Simple::Unmatchable | Simple::Unparsed(_) | Simple::PseudoElement(_) => false,
+        Simple::PseudoElement(_) => ctx.pseudo,
+        Simple::Never(_) | Simple::Unmatchable | Simple::Unparsed(_) => false,
     }
 }
 

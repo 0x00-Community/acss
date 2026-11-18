@@ -4,7 +4,7 @@ use super::serialize::compound_to_string;
 
 use super::{
     Attr, AttrOp, CaseFlag, Combinator, Complex, Compound, LEGACY_PSEUDO_ELEMENTS, NEVER_PSEUDO_CLASSES, Name, Namespaces, NsMatch, Nth, NthKind,
-    PSEUDO_ELEMENTS, STATE_PSEUDO_CLASSES, SelectorList, Simple, Specificity, Structural,
+    PSEUDO_ELEMENTS, Pseudo, STATE_PSEUDO_CLASSES, SelectorList, Simple, Specificity, Structural,
 };
 use crate::atom::{Atom, Atoms};
 use crate::limits;
@@ -170,6 +170,7 @@ fn selector_list<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flag
                             relative: None,
                             specificity: Specificity::default(),
                             has_pseudo_element: false,
+                            pseudo: None,
                         });
                     }
                 }
@@ -237,7 +238,11 @@ fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> 
     combinators.reverse();
     let specificity = compounds.iter().flat_map(|c| c.0.iter()).fold(Specificity::default(), |acc, s| acc.add(specificity(s)));
     let has_pseudo_element = compounds.first().is_some_and(|c| c.0.iter().any(|s| matches!(s, Simple::PseudoElement(_))));
-    Ok(Complex { compounds, combinators, relative, specificity, has_pseudo_element })
+    let pseudo = compounds.first().and_then(|c| match c.0.last() {
+        Some(Simple::PseudoElement(text)) if c.0.iter().filter(|s| matches!(s, Simple::PseudoElement(_))).count() == 1 => Pseudo::parse(text),
+        _ => None,
+    });
+    Ok(Complex { compounds, combinators, relative, specificity, has_pseudo_element, pseudo })
 }
 
 fn count<'i>(ctx: &mut ParseContext<'_>, p: &Parser<'i>) -> Result<(), Error> {

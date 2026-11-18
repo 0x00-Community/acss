@@ -7,7 +7,7 @@ use crate::limits;
 use crate::properties::DeclarationBlock;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration, Registry};
-use crate::selectors::{Complex, Ctx, NthCache, SelectorList, Simple, matches_one, start_element};
+use crate::selectors::{Complex, Ctx, NthCache, Pseudo, SelectorList, Simple, matches_one, matches_pseudo, start_element};
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, Stylesheet};
 use crate::tree::{NodeId, Tree};
 use crate::values::Device;
@@ -83,6 +83,7 @@ struct Index {
     attrs: HashMap<Atom, Vec<u32>>,
     tags: HashMap<Atom, Vec<u32>>,
     universal: Vec<u32>,
+    pseudo: [Vec<u32>; 2],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -336,7 +337,7 @@ impl Stylist {
                             return;
                         }
                         for (i, complex) in selectors.0.iter().enumerate() {
-                            if complex.has_pseudo_element {
+                            if complex.has_pseudo_element && complex.pseudo.is_none() {
                                 continue;
                             }
                             let s = complex.specificity;
@@ -353,7 +354,14 @@ impl Stylist {
                             };
                             let id = index.entries.len() as u32;
                             index.entries.push(entry);
-                            index.bucket(complex, id);
+                            match complex.pseudo {
+                                Some(pseudo) => {
+                                    if let Some(list) = index.pseudo.get_mut(pseudo.index()) {
+                                        list.push(id);
+                                    }
+                                }
+                                None => index.bucket(complex, id),
+                            }
                         }
                         order = order.saturating_add(1);
                     },
@@ -369,35 +377,49 @@ impl Stylist {
         self.index = Some(index);
     }
 
-    pub fn collect<H: Host>(&mut self, device: &Device, tree: &Tree, atoms: &Atoms, host: &H, nth: &mut NthCache, node: NodeId) -> Vec<Applied> {
+    pub fn collect<H: Host>(&mut self, device: &Device, tree: &Tree, atoms: &Atoms, host: &H, nth: &mut NthCache, subject: Subject) -> Vec<Applied> {
         self.ensure_index(device);
         let Some(index) = &self.index else { return Vec::new() };
+        let (node, pseudo) = match subject {
+            Subject::Element(node) => (node, None),
+            Subject::Pseudo(node, pseudo) => (node, Some(pseudo)),
+        };
         let Some(e) = tree.get(node) else { return Vec::new() };
-        let mut candidates: Vec<u32> = index.universal.clone();
-        let mut add = |list: Option<&Vec<u32>>| {
-            if let Some(list) = list {
-                candidates.extend_from_slice(list);
+        let candidates: Vec<u32> = match pseudo {
+            Some(pseudo) => index.pseudo.get(pseudo.index()).cloned().unwrap_or_default(),
+            None => {
+                let mut candidates: Vec<u32> = index.universal.clone();
+                let mut add = |list: Option<&Vec<u32>>| {
+                    if let Some(list) = list {
+                        candidates.extend_from_slice(list);
+                    }
+                };
+                if let Some(id) = e.dom_id {
+                    add(index.ids.get(&id));
+                }
+                for class in &e.classes {
+                    add(index.classes.get(class));
+                }
+                for (_, local) in &e.attributes {
+                    add(index.attrs.get(local));
+                }
+                add(index.tags.get(&e.local));
+                candidates.sort_unstable();
+                candidates.dedup();
+                candidates
             }
         };
-        if let Some(id) = e.dom_id {
-            add(index.ids.get(&id));
-        }
-        for class in &e.classes {
-            add(index.classes.get(class));
-        }
-        for (_, local) in &e.attributes {
-            add(index.attrs.get(local));
-        }
-        add(index.tags.get(&e.local));
-        candidates.sort_unstable();
-        candidates.dedup();
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         start_element(&mut ctx);
         let mut out = Vec::new();
         for id in candidates {
             let Some(entry) = index.entries.get(id as usize) else { continue };
             let Some(complex) = entry.selectors.0.get(entry.complex) else { continue };
-            if !matches_one(&mut ctx, complex, node) {
+            let matched = match pseudo {
+                Some(pseudo) => matches_pseudo(&mut ctx, complex, node, pseudo),
+                None => matches_one(&mut ctx, complex, node),
+            };
+            if !matched {
                 continue;
             }
             out.push(Applied {
@@ -420,6 +442,17 @@ impl Stylist {
         }
         out
     }
+
+    pub fn has_pseudo_rules(&mut self, device: &Device, pseudo: Pseudo) -> bool {
+        self.ensure_index(device);
+        self.index.as_ref().and_then(|i| i.pseudo.get(pseudo.index())).is_some_and(|list| !list.is_empty())
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Subject {
+    Element(NodeId),
+    Pseudo(NodeId, Pseudo),
 }
 
 impl Index {

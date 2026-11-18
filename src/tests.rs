@@ -1055,6 +1055,30 @@ mod cascade {
     }
 
     #[test]
+    fn before_and_after_get_their_own_styles() {
+        use crate::Pseudo;
+        let css = "q { color: blue; font-size: 20px } q::before { content: 'x'; color: red; margin-left: 1em } q:after { color: inherit } \
+                   p::before:hover { color: red } div::before { color: red !important; color: green }";
+        let (mut p, ids) = page(css, &[("div", None, &[]), ("q", Some(0), &[]), ("p", Some(0), &[])]);
+        p.engine.restyle(&p.dom);
+        let value = |p: &Page, node: NodeId, pseudo: Pseudo, name: &str| p.engine.pseudo_style(node, pseudo).and_then(|s| s.value(name));
+        assert_eq!(value(&p, ids[1], Pseudo::Before, "color").as_deref(), Some("rgb(255, 0, 0)"));
+        assert_eq!(value(&p, ids[1], Pseudo::Before, "content").as_deref(), Some("\"x\""));
+        assert_eq!(value(&p, ids[1], Pseudo::Before, "font-size").as_deref(), Some("20px"));
+        assert_eq!(value(&p, ids[1], Pseudo::Before, "margin-left").as_deref(), Some("20px"));
+        assert_eq!(value(&p, ids[1], Pseudo::After, "color").as_deref(), Some("rgb(0, 0, 255)"));
+        assert_eq!(value(&p, ids[1], Pseudo::After, "content").as_deref(), Some("none"));
+        assert_eq!(value(&p, ids[0], Pseudo::Before, "color").as_deref(), Some("rgb(255, 0, 0)"));
+        assert!(p.engine.pseudo_style(ids[2], Pseudo::Before).is_none());
+        assert!(p.engine.pseudo_style(ids[0], Pseudo::After).is_none());
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[1], "content"), "normal");
+        let (mut p, ids) = page("q { display: none } q::before { content: 'x' }", &[("div", None, &[]), ("q", Some(0), &[])]);
+        p.engine.restyle(&p.dom);
+        assert!(p.engine.pseudo_style(ids[1], Pseudo::Before).is_none());
+    }
+
+    #[test]
     fn property_rules_follow_layer_order() {
         let green = "@property --foo { syntax: '<color>'; inherits: false; initial-value: green }";
         let red = "@property --foo { syntax: '<color>'; inherits: false; initial-value: red }";

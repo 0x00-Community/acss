@@ -30,6 +30,7 @@ pub(crate) struct Inputs<'a> {
     pub attr: &'a dyn Fn(&str) -> Option<String>,
     pub registry: Option<&'a Arc<Registry>>,
     pub base: Option<&'a Arc<url::Url>>,
+    pub pseudo: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -526,6 +527,9 @@ fn fixup_outline(groups: &mut Groups) {
 }
 
 fn fixup(groups: &mut Groups, inputs: &Inputs) {
+    if inputs.pseudo && *groups.content() == crate::values::content::ContentOf::Normal {
+        Arc::make_mut(&mut groups.content).content = crate::values::content::ContentOf::None;
+    }
     fixup_overflow(groups);
     fixup_outline(groups);
     fixup_text_align(groups, inputs);

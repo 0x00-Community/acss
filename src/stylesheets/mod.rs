@@ -220,7 +220,7 @@ impl<'i> QualifiedRuleParser<'i> for TopParser<'_> {
         let text = input.slice_from(start);
         match parse_list(&mut ParseContext::with_namespaces(self.atoms, &self.namespaces), text) {
             Some(list) => {
-                self.stats.pseudo_element_selectors += list.0.iter().filter(|c| c.has_pseudo_element).count();
+                self.stats.pseudo_element_selectors += list.0.iter().filter(|c| c.has_pseudo_element && c.pseudo.is_none()).count();
                 Ok(Arc::new(list))
             }
             None => invalid(),
@@ -396,7 +396,7 @@ mod tests {
              @layer reset, base.x;
              a, b > c { color: red; margin: 1px !important }
              @media (min-width: 10px) { p { opacity: .5 } @supports (color: red) { q { z-index: 1 } } }
-             @layer { i { color: blue } i::before, i { color: red } }
+             @layer { i { color: blue } i::before, i::marker, i { color: red } }
              @layer base { u { color: green } }
              @keyframes spin { from { opacity: 0 } }
              @import url(late.css);

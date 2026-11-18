@@ -101,6 +101,7 @@ pub struct Element {
     pub text_children: u32,
     pub in_document: bool,
     pub style: Option<Arc<ComputedStyle>>,
+    pub pseudo_styles: [Option<Arc<ComputedStyle>>; 2],
     pub inline: Option<Arc<DeclarationBlock>>,
     pub hints: Option<Arc<DeclarationBlock>>,
 }

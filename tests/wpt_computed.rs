@@ -365,6 +365,34 @@ fn computed_value(page: &mut Page, target: NodeId, property: &str, specified: &s
     Ok(())
 }
 
+fn pseudo_value(page: &mut Page, target: NodeId, pseudo: acss::Pseudo, property: &str, specified: &str, expected: Vec<String>) -> Result<(), String> {
+    if !page.supports(property, specified) {
+        return Err(format!("CSS.supports({property}, {specified:?}) is false"));
+    }
+    let read_with = |page: &mut Page, value: &str| {
+        let mut engine = std::mem::take(&mut page.dom.engine);
+        let sheet = engine.add_sheet(&format!("#target{} {{ {property}: {value} }}", pseudo.selector()), Origin::Author, "", None);
+        engine.restyle(&page.dom);
+        let read = engine.pseudo_computed_value(target, pseudo, property);
+        if let Some(sheet) = sheet {
+            engine.remove_sheet(sheet);
+        }
+        page.dom.engine = engine;
+        read
+    };
+    let Some(read) = read_with(page, specified) else { return Err(format!("no {} style", pseudo.selector())) };
+    if !expected.contains(&read) {
+        return Err(format!("{specified:?} computed to {read:?} in {}, expected {expected:?}", pseudo.selector()));
+    }
+    if read != specified {
+        let again = read_with(page, &read);
+        if again.as_deref() != Some(read.as_str()) {
+            return Err(format!("{specified:?}: computed {read:?} did not round-trip in {} (got {again:?})", pseudo.selector()));
+        }
+    }
+    Ok(())
+}
+
 fn initial(page: &mut Page, target: NodeId, property: &str, initial: &[String]) -> Result<(), String> {
     page.set(target, property, "initial");
     let read = page.computed(target, property);
@@ -515,7 +543,14 @@ fn judge(page: &mut Page, call: &Call, file: &str, tainted: bool, reads: &Reads,
     let Some(target) = page.by_id("target") else { return report.bucket("no #target element") };
     match call.helper.as_str() {
         "test_computed_value" | "fuzzy_test_computed_color_property" | "fuzzy_test_computed_color" | "assert_inherited" | "assert_not_inherited" => {}
-        "test_pseudo_computed_value" => return report.bucket("pseudo-element styles (not built yet)"),
+        "test_pseudo_computed_value" => {
+            let pseudo = call.args.first().and_then(Value::as_str).and_then(acss::Pseudo::parse);
+            let Some(pseudo) = pseudo else { return report.bucket("pseudo-element other than ::before and ::after (not built yet)") };
+            let Some(specified) = text(2) else { return report.bucket("value is not a string") };
+            let expected = expected_or(call.args.get(3), &specified);
+            let outcome = pseudo_value(page, target, pseudo, &property, &specified, expected);
+            return report.verdict(&call.helper, &property, file, outcome);
+        }
         _ => return report.bucket("other helper"),
     }
     let mut from_reads = false;

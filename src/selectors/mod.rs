@@ -2,7 +2,7 @@ mod matching;
 mod parse;
 mod serialize;
 
-pub(crate) use matching::{Ctx, NthCache, matches_element, matches_one, start_element};
+pub(crate) use matching::{Ctx, NthCache, matches_element, matches_one, matches_pseudo, start_element};
 pub(crate) use parse::{ParseContext, parse_list};
 
 use crate::atom::Atom;
@@ -18,6 +18,36 @@ pub(crate) struct Complex {
     pub relative: Option<Combinator>,
     pub specificity: Specificity,
     pub has_pseudo_element: bool,
+    pub pseudo: Option<Pseudo>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pseudo {
+    Before,
+    After,
+}
+
+impl Pseudo {
+    pub const ALL: [Pseudo; 2] = [Pseudo::Before, Pseudo::After];
+
+    pub fn index(self) -> usize {
+        match self {
+            Pseudo::Before => 0,
+            Pseudo::After => 1,
+        }
+    }
+
+    pub fn selector(self) -> &'static str {
+        match self {
+            Pseudo::Before => "::before",
+            Pseudo::After => "::after",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Pseudo> {
+        let name = text.trim_start_matches(':');
+        Pseudo::ALL.into_iter().find(|p| p.selector().trim_start_matches(':').eq_ignore_ascii_case(name))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
