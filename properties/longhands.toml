@@ -3920,3 +3920,63 @@ animation = "interpolate"
 affects = "repaint"
 logical = { group = "corner-shape", side = "end-end" }
 spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-end-end-shape"
+
+[[longhand]]
+name = "mask-border-source"
+value = "Image"
+initial = "none"
+inherited = false
+group = "mask"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-border-source"
+
+[[longhand]]
+name = "mask-border-slice"
+value = "BorderImageSlice"
+initial = "0"
+inherited = false
+group = "mask"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-border-slice"
+
+[[longhand]]
+name = "mask-border-width"
+value = "BorderImageWidth"
+initial = "auto"
+inherited = false
+group = "mask"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-border-width"
+
+[[longhand]]
+name = "mask-border-outset"
+value = "BorderImageOutset"
+initial = "0"
+inherited = false
+group = "mask"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-border-outset"
+
+[[longhand]]
+name = "mask-border-repeat"
+value = "BorderImageRepeat"
+initial = "stretch"
+inherited = false
+group = "mask"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-border-repeat"
+
+[[longhand]]
+name = "mask-border-mode"
+keywords = ["luminance", "alpha"]
+initial = "alpha"
+inherited = false
+group = "mask"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-border-mode"

@@ -633,6 +633,22 @@ mod tests {
     }
 
     #[test]
+    fn mask_border_shorthand() {
+        let mut b = DeclarationBlock::default();
+        assert!(b.set_property("mask-border", "url(m.png) 30 / 10px round luminance", ""));
+        assert_eq!(b.property_value("mask-border-mode"), "luminance");
+        assert_eq!(b.property_value("mask-border-outset"), "0");
+        assert_eq!(b.property_value("mask-border"), "url(\"m.png\") 30 / 10px round luminance");
+        assert!(b.set_property("mask-border-mode", "alpha", ""));
+        assert_eq!(b.property_value("mask-border"), "url(\"m.png\") 30 / 10px round");
+        let mut b = DeclarationBlock::default();
+        assert!(b.set_property("mask-border", "alpha", ""));
+        assert_eq!(b.property_value("mask-border-slice"), "0");
+        assert_eq!(b.property_value("mask-border-width"), "auto");
+        assert!(!b.set_property("border-image", "url(a.png) luminance", ""));
+    }
+
+    #[test]
     fn border_resets_border_image() {
         let mut b = DeclarationBlock::default();
         assert!(b.set_property("border-image", "url(a.png) 10 / 2 round", ""));

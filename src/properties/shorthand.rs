@@ -226,9 +226,13 @@ fn parse_any_order(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<
 }
 
 fn parse_border_image(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
-    let [source, slice, width, outset, repeat] = longhands else { return invalid() };
-    let (mut s, mut sl, mut w, mut o, mut r) = (None, None, None, None, None);
-    for _ in 0..3 {
+    let (source, slice, width, outset, repeat, mode) = match longhands {
+        [source, slice, width, outset, repeat] => (source, slice, width, outset, repeat, None),
+        [source, slice, width, outset, repeat, mode] => (source, slice, width, outset, repeat, Some(mode)),
+        _ => return invalid(),
+    };
+    let (mut s, mut sl, mut w, mut o, mut r, mut m) = (None, None, None, None, None, None);
+    for _ in 0..4 {
         if s.is_none()
             && let Ok(d) = input.try_parse(|i| parse_longhand_value(*source, i))
         {
@@ -255,13 +259,24 @@ fn parse_border_image(input: &mut Parser, longhands: &[LonghandId]) -> PResult<V
             r = Some(d);
             continue;
         }
+        if let Some(mode) = mode
+            && m.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(*mode, i))
+        {
+            m = Some(d);
+            continue;
+        }
         break;
     }
     input.expect_exhausted()?;
-    if s.is_none() && sl.is_none() && r.is_none() {
+    if s.is_none() && sl.is_none() && r.is_none() && m.is_none() {
         return invalid();
     }
-    [(s, source), (sl, slice), (w, width), (o, outset), (r, repeat)]
+    let mut parts = vec![(s, source), (sl, slice), (w, width), (o, outset), (r, repeat)];
+    if let Some(mode) = mode {
+        parts.push((m, mode));
+    }
+    parts
         .into_iter()
         .map(|(found, long)| match found {
             Some(d) => Ok(d),
@@ -847,7 +862,7 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
                 _ => String::new(),
             }
         }
-        (Form::BorderImage, [source, slice, width, outset, repeat]) => {
+        (Form::BorderImage, [source, slice, width, outset, repeat, mode @ ..]) => {
             let mut parts: Vec<String> = Vec::new();
             if source != initial(0) {
                 parts.push(source.clone());
@@ -864,6 +879,11 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
             }
             if repeat != initial(4) {
                 parts.push(repeat.clone());
+            }
+            if let [mode] = mode
+                && mode != initial(5)
+            {
+                parts.push(mode.clone());
             }
             if parts.is_empty() { initial(0).to_owned() } else { parts.join(" ") }
         }

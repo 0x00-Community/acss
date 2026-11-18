@@ -189,6 +189,9 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 简写 `corner-shape` (1 到 4 个值) 和每边的 `corner-top-shape` / `corner-block-start-shape` 这类 (1 到 2 个值). 值是 `round` / `scoop` / `bevel` / `notch` / `square` / `squircle` 或
 `superellipse(<数> | infinity | -infinity)`, 声明里保留关键字, 计算值都写成 `superellipse(n)` (round 1、scoop -1、bevel 0、notch -infinity、square infinity、squircle 2).
 带圆角半径的简写 `corner` / `corner-top-left` 这类不在 webref 8.7.9 里, 做的话要加例外, 没做.
+遮罩边框 (2026-11-19, css-masking-1): `mask-border-source` / `-slice` (初始 `0`) / `-width` (初始 `auto`) / `-outset` / `-repeat` 用 `border-image-*` 的值类型,
+加 `mask-border-mode` (`luminance` / `alpha`); 简写 `mask-border` 和 `border-image` 同一个写法, 多一个任意位置的 mode. 规范说 `mask` 简写也重置 `mask-border-*`
+(WPT `mask-shorthand-subproperties-reset.html`), webref 的 `mask` 长写表里没有, 要加例外, 没做.
 树计数函数 (2026-11-19, css-values-5): `sibling-index()`、`sibling-count()` 是没有参数的数学函数 (calc 的 `Func`, 类型是整数), 单独写和在 `calc()` 里都行
 (`calc(sibling-index())` 写回成 `sibling-index()`). 解析时留着, 计算值时按元素在兄弟里的位置换成数: `Context::siblings` 是个用到才算的回调, 走选择器那份 nth 缓存
 (一个父元素的兄弟一次走完, 两个方向的序号都记下), 所以没用到的元素不花钱. 用到的样式记 `Uses::SIBLINGS`, 阶段 4 做增量时兄弟增删要让这些元素重算.
