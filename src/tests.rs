@@ -2179,6 +2179,24 @@ mod cascade {
     }
 
     #[test]
+    fn attr_with_a_namespace_prefix() {
+        let mut p = Page::new();
+        p.sheet(
+            "@namespace color \"http://www.example.com/\"; div { --c: attr(color|myAttr type(*), red); background-color: attr(color|myAttr type(*), red) }
+             p { background-color: attr(foo|bar type(*), green) } q { background-color: attr(|plain type(*), red) }",
+        );
+        let ids = p.tree(&[("div", None, &[("plain", "blue")]), ("p", Some(0), &[]), ("q", Some(0), &[("plain", "blue")])]);
+        p.dom.node_mut(ids[0]).attributes.push(("http://www.example.com/".into(), "myAttr".into(), "green".into()));
+        p.engine.attribute_changed(ids[0], "http://www.example.com/", "myAttr", None, Some("green")).unwrap();
+        assert_eq!(p.value(ids[0], "background-color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[0], "--c"), "green");
+        assert_eq!(p.value(ids[1], "background-color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[2], "background-color"), "rgb(0, 0, 255)");
+        let mut block = crate::properties::DeclarationBlock::default();
+        assert!(block.set_property("background-color", "attr(*|bar type(*))", ""));
+    }
+
+    #[test]
     fn percentages_in_comparisons_stay_unfolded() {
         let (mut p, ids) = page(
             "p { text-indent: min(3%, 2%, 1%); background-position: min(0%, 100%) max(0%, 100%); margin-left: min(1%) } q { opacity: clamp(50%, 0%, 70%) }",

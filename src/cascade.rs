@@ -28,7 +28,7 @@ pub(crate) struct Inputs<'a> {
     pub device: &'a Device,
     pub is_root: bool,
     pub parent_display: Option<Display>,
-    pub attr: &'a dyn Fn(&str) -> Option<String>,
+    pub attr: &'a dyn Fn(&str, &str) -> Option<String>,
     pub registry: Option<&'a Arc<Registry>>,
     pub base: Option<&'a Arc<url::Url>>,
     pub pseudo: Option<crate::selectors::Pseudo>,
@@ -264,7 +264,8 @@ impl Applier<'_> {
 
     fn substitute_all(&mut self, unparsed: &Unparsed, declared: LonghandId) -> Option<Vec<Declaration>> {
         let scope = scope(self.inputs);
-        let mut sub = Substitution::new(&self.customs.inherited, self.customs.own.as_deref(), &scope, self.budget, self.customs.taint.as_deref());
+        let mut sub = Substitution::new(&self.customs.inherited, self.customs.own.as_deref(), &scope, self.budget, self.customs.taint.as_deref())
+            .with_namespaces(unparsed.namespaces.as_deref());
         let text = sub.run(&unparsed.css);
         self.budget = sub.budget;
         let text = text?;
@@ -424,7 +425,7 @@ fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Cu
             }
             match pick.get() {
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) if v.references => {
-                    pending.push(((*name).clone(), v.css.clone()));
+                    pending.push(((*name).clone(), v.css.clone(), v.namespaces.clone()));
                 }
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => {
                     if scope.accepts(name, &v.css, budget) {

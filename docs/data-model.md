@@ -179,6 +179,8 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 `image()` 的单色 `image(<颜色>)` 与 `image(<网址>)` 两种写法 (颜色的计算值照颜色算, 读出时 `currentcolor` 换成当前颜色). 没做 `image()` 的其他写法和 `cross-fade()`.
 
 `attr()` 的类型 (2026-11-19, css-values-5): `attr(名字 类型?, 后备?)`. 不写类型或 `raw-string` 给属性值的字符串, 属性不存在又没后备时是空串 (`content: attr(x)` 这种, 整轮 `css/` 对照里看出来的: 以前当无效);
+名字可以带命名空间前缀 (`attr(color|myAttr)`, 2026-11-19): 前缀按声明所在样式表的 `@namespace` 查 (解析样式表时, 值里有 `attr(` 的声明带上这张表:
+`Unparsed::namespaces` / `CustomValue::namespaces`), 查不到的前缀当属性不存在 (用后备, WPT `attr-namespace-non-existing.html`), `|名字` 是不带命名空间, `*|` 不合法; 内联样式没有前缀表.
 `number` 和单位 (`px`、`%` …) 把属性值当数字再接上单位; `type(<语法>)` 用 `@property` 的语法检查属性值 (里面有 `var()` / `attr()` 这类的不收), 合语法就原样换进去, 否则用后备, 没后备就在计算值时无效.
 来自属性的值不能变成地址 (css-values-5 的 attr 污染): (1) 带类型的 `attr()`, 属性值里有 `url()`、`src()`、`image-set()`、`image()`、`cross-fade()` 的不收; (2) `attr()` 出现在这些函数里面时整条声明在计算值时无效
 (`image-set(attr(data-u))`); (3) 自定义属性的值是经 `attr()` 来的 (含经 `var()` / `inherit()` 传下去的), 它的名字记进元素的污染名单 (`ComputedStyle::custom_taint`, 随继承走, 重新声明成普通值就摘掉),

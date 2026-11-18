@@ -113,6 +113,7 @@ pub struct Unparsed {
     pub css: String,
     pub shorthand: Option<ShorthandId>,
     pub mode: ParseMode,
+    pub(crate) namespaces: Option<std::sync::Arc<crate::selectors::Namespaces>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

@@ -7,6 +7,7 @@ use super::CssWide;
 use super::custom::{Name, trim_css};
 use super::registry::{Registration, Registry};
 use crate::limits;
+use crate::selectors::Namespaces;
 use crate::style::{CustomMap, custom_lookup};
 
 pub struct Scope<'a> {
@@ -14,7 +15,7 @@ pub struct Scope<'a> {
     pub parent_own: Option<&'a CustomMap>,
     pub parent_taint: Option<&'a Taint>,
     pub registry: Option<&'a Registry>,
-    pub attr: &'a dyn Fn(&str) -> Option<String>,
+    pub attr: &'a dyn Fn(&str, &str) -> Option<String>,
 }
 
 impl Scope<'_> {
@@ -76,7 +77,10 @@ pub type Taint = std::collections::BTreeSet<Name>;
 
 const URL_FUNCTIONS: [&str; 7] = ["url", "src", "image-set", "-webkit-image-set", "image", "cross-fade", "-webkit-cross-fade"];
 
+pub(crate) type Pending = (Name, Arc<str>, Option<Arc<Namespaces>>);
+
 pub struct Substitution<'a> {
+    pub(crate) namespaces: Option<&'a Namespaces>,
     pub customs: &'a CustomMap,
     pub own: Option<&'a CustomMap>,
     pub scope: &'a Scope<'a>,
@@ -88,7 +92,12 @@ pub struct Substitution<'a> {
 
 impl<'a> Substitution<'a> {
     pub fn new(customs: &'a CustomMap, own: Option<&'a CustomMap>, scope: &'a Scope<'a>, budget: usize, taint: Option<&'a Taint>) -> Self {
-        Substitution { customs, own, scope, budget, taint, tainted: false, url_depth: 0 }
+        Substitution { namespaces: None, customs, own, scope, budget, taint, tainted: false, url_depth: 0 }
+    }
+
+    pub(crate) fn with_namespaces(mut self, namespaces: Option<&'a Namespaces>) -> Self {
+        self.namespaces = namespaces;
+        self
     }
 
     fn taint_from_attribute(&mut self) -> Result<(), ()> {
@@ -251,8 +260,12 @@ impl Substitution<'_> {
                 }
             }
             "attr" => {
-                let Some((attribute, kind)) = attr_spec(name) else { return Err(()) };
-                let value = (self.scope.attr)(&attribute).filter(|v| v.len() <= limits::VAR_VALUE);
+                let Some((prefix, attribute, kind)) = attr_spec(name) else { return Err(()) };
+                let namespace = match prefix.as_deref() {
+                    None | Some("") => Some(""),
+                    Some(p) => self.namespaces.and_then(|n| n.prefixes.get(p)).map(|(_, url)| &**url),
+                };
+                let value = namespace.and_then(|ns| (self.scope.attr)(ns, &attribute)).filter(|v| v.len() <= limits::VAR_VALUE);
                 let substituted = match (kind, value) {
                     (AttrKind::Raw, Some(v)) => Some(quoted(&v)),
                     (AttrKind::Raw, None) if !has_fallback => Some(quoted("")),
@@ -311,12 +324,35 @@ fn quoted(text: &str) -> String {
     s
 }
 
-fn attr_spec(text: &str) -> Option<(String, AttrKind)> {
+fn attr_name(parser: &mut Parser) -> Option<(Option<String>, String)> {
+    let first = match parser.next().ok()?.clone() {
+        cssparser::Token::Ident(i) => Some(i.as_ref().to_owned()),
+        cssparser::Token::Delim('|') => {
+            let local = parser.next_including_whitespace().ok()?.clone();
+            return match local {
+                cssparser::Token::Ident(l) => Some((Some(String::new()), l.as_ref().to_owned())),
+                _ => None,
+            };
+        }
+        _ => None,
+    }?;
+    let state = parser.state();
+    if matches!(parser.next_including_whitespace(), Ok(cssparser::Token::Delim('|'))) {
+        return match parser.next_including_whitespace().ok()?.clone() {
+            cssparser::Token::Ident(l) => Some((Some(first), l.as_ref().to_owned())),
+            _ => None,
+        };
+    }
+    parser.reset(&state);
+    Some((None, first))
+}
+
+fn attr_spec(text: &str) -> Option<(Option<String>, String, AttrKind)> {
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
-    let name = parser.expect_ident().ok()?.as_ref().to_owned();
+    let (prefix, name) = attr_name(&mut parser)?;
     if parser.is_exhausted() {
-        return Some((name, AttrKind::Raw));
+        return Some((prefix, name, AttrKind::Raw));
     }
     let token = parser.next().ok()?.clone();
     let kind = match token {
@@ -337,7 +373,7 @@ fn attr_spec(text: &str) -> Option<(String, AttrKind)> {
         cssparser::Token::Ident(_) => AttrKind::Syntax(None),
         _ => return None,
     };
-    parser.is_exhausted().then_some((name, kind))
+    parser.is_exhausted().then_some((prefix, name, kind))
 }
 
 fn unsafe_in_attribute(text: &str) -> bool {
@@ -439,10 +475,10 @@ pub fn lone_wide_keyword(text: &str) -> Option<CssWide> {
     Some(wide)
 }
 
-pub fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<(Name, Arc<str>)>, budget: &mut usize, taint: &mut Taint) -> Vec<(Name, CssWide)> {
+pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<Pending>, budget: &mut usize, taint: &mut Taint) -> Vec<(Name, CssWide)> {
     let mut reverted = Vec::new();
-    let index: HashMap<Name, usize> = pending.iter().enumerate().map(|(i, (n, _))| (n.clone(), i)).collect();
-    let edges: Vec<Vec<usize>> = pending.iter().map(|(_, v)| references(v).iter().filter_map(|r| index.get(r).copied()).collect()).collect();
+    let index: HashMap<Name, usize> = pending.iter().enumerate().map(|(i, (n, _, _))| (n.clone(), i)).collect();
+    let edges: Vec<Vec<usize>> = pending.iter().map(|(_, v, _)| references(v).iter().filter_map(|r| index.get(r).copied()).collect()).collect();
     let n = pending.len();
     let mut order = vec![usize::MAX; n];
     let mut low = vec![0usize; n];
@@ -508,13 +544,13 @@ pub fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<(Name, A
     for scc in sccs {
         let cyclic = scc.len() > 1 || scc.first().is_some_and(|v| edges.get(*v).is_some_and(|e| e.contains(v)));
         for v in scc {
-            let Some((name, value)) = pending.get(v) else { continue };
+            let Some((name, value, namespaces)) = pending.get(v) else { continue };
             if cyclic {
                 scope.invalid_at_computed_value_time(map, name);
                 continue;
             }
             let (result, tainted) = {
-                let mut sub = Substitution::new(map, None, scope, *budget, Some(&*taint));
+                let mut sub = Substitution::new(map, None, scope, *budget, Some(&*taint)).with_namespaces(namespaces.as_deref());
                 let result = sub.run(value);
                 *budget = sub.budget;
                 (result, sub.tainted)
@@ -567,7 +603,7 @@ mod tests {
     }
 
     fn run(text: &str, customs: &CustomMap) -> Option<String> {
-        let attr = |n: &str| (n == "data-x").then(|| "hi".to_owned());
+        let attr = |ns: &str, n: &str| (ns.is_empty() && n == "data-x").then(|| "hi".to_owned());
         let scope = Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &attr };
         Substitution::new(customs, None, &scope, limits::VAR_ELEMENT, None).run(text)
     }
@@ -598,11 +634,14 @@ mod tests {
             (Name::new("--z"), Arc::from("var(--base) var(--base)")),
             (Name::new("--w"), Arc::from("var(--x, 5px)")),
             (Name::new("--self"), Arc::from("var(--self)")),
-        ];
+        ]
+        .into_iter()
+        .map(|(n, v)| (n, v, None))
+        .collect();
         let mut budget = limits::VAR_ELEMENT;
         resolve_customs(
             &mut m,
-            &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_| None },
+            &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None },
             pending,
             &mut budget,
             &mut Taint::new(),
@@ -617,12 +656,12 @@ mod tests {
     #[test]
     fn long_chains_do_not_recurse() {
         let mut m = CustomMap::new();
-        let pending: Vec<(Name, Arc<str>)> = (0..50_000).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{})", i + 1).as_str()))).collect();
+        let pending: Vec<Pending> = (0..50_000).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{})", i + 1).as_str()), None)).collect();
         m.insert(Name::new("--v50000"), Some(Arc::from("7")));
         let mut budget = limits::VAR_ELEMENT;
         resolve_customs(
             &mut m,
-            &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_| None },
+            &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None },
             pending,
             &mut budget,
             &mut Taint::new(),
@@ -633,12 +672,12 @@ mod tests {
     #[test]
     fn exponential_growth_is_cut_off() {
         let mut m = map(&[("--v0", "xxxxxxxxxxxxxxxx")]);
-        let pending: Vec<(Name, Arc<str>)> =
-            (1..40).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{p}) var(--v{p})", p = i - 1).as_str()))).collect();
+        let pending: Vec<Pending> =
+            (1..40).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{p}) var(--v{p})", p = i - 1).as_str()), None)).collect();
         let mut budget = limits::VAR_ELEMENT;
         resolve_customs(
             &mut m,
-            &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_| None },
+            &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None },
             pending,
             &mut budget,
             &mut Taint::new(),

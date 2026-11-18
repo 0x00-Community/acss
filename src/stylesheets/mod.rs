@@ -7,6 +7,7 @@ use cssparser::{AtRuleParser, CowRcStr, Parser, ParserState, QualifiedRuleParser
 
 use crate::atom::Atoms;
 use crate::limits;
+use crate::properties::Declaration;
 use crate::properties::block::parse_declaration;
 use crate::properties::custom::Name;
 use crate::properties::registry::Registration;
@@ -145,6 +146,35 @@ impl<'i> RuleBodyItemParser<'i, (), ()> for Descriptors {
     fn parse_qualified(&self) -> bool {
         false
     }
+}
+
+fn mentions_attr(css: &str) -> bool {
+    css.as_bytes().windows(5).any(|w| w.eq_ignore_ascii_case(b"attr("))
+}
+
+fn with_namespaces(decls: Vec<Declaration>, namespaces: &Arc<Namespaces>) -> Vec<Declaration> {
+    use crate::properties::custom::{CustomDeclaration, CustomValue};
+    let mut last: Option<(*const crate::properties::Unparsed, Arc<crate::properties::Unparsed>)> = None;
+    decls
+        .into_iter()
+        .map(|decl| match decl {
+            Declaration::Unparsed(long, u) if mentions_attr(&u.css) => {
+                let shared = match &last {
+                    Some((key, done)) if std::ptr::eq(*key, Arc::as_ptr(&u)) => done.clone(),
+                    _ => {
+                        let done = Arc::new(crate::properties::Unparsed { namespaces: Some(namespaces.clone()), ..(*u).clone() });
+                        last = Some((Arc::as_ptr(&u), done.clone()));
+                        done
+                    }
+                };
+                Declaration::Unparsed(long, shared)
+            }
+            Declaration::Custom(name, CustomDeclaration::Value(v)) if mentions_attr(&v.css) => {
+                Declaration::Custom(name, CustomDeclaration::Value(Arc::new(CustomValue { namespaces: Some(namespaces.clone()), ..(*v).clone() })))
+            }
+            other => other,
+        })
+        .collect()
 }
 
 fn property_descriptors(input: &mut Parser) -> Option<Registration> {
@@ -463,6 +493,7 @@ impl<'i> cssparser::DeclarationParser<'i> for TopParser<'_> {
     fn parse_value(&mut self, name: CowRcStr<'i>, input: &mut Parser<'i>, _start: &ParserState) -> PResult<Option<Rule>> {
         let Some(own) = self.style.as_ref().map(|s| s.own) else { return invalid() };
         let (decls, important) = parse_declaration(&name, input, self.mode)?;
+        let decls = if self.namespaces.prefixes.is_empty() { decls } else { with_namespaces(decls, &self.namespaces) };
         let block = if own && !self.seen_rule { &mut self.lead } else { &mut self.pending };
         for decl in decls {
             block.push_parsed(decl, important);

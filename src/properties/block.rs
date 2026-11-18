@@ -90,7 +90,7 @@ pub fn parse_property_value(id: &PropertyId, input: &mut Parser, mode: ParseMode
             PropertyId::Shorthand(s) => Some(*s),
             _ => None,
         };
-        let unparsed = Arc::new(Unparsed { css, shorthand, mode });
+        let unparsed = Arc::new(Unparsed { css, shorthand, mode, namespaces: None });
         return Ok(longhands.into_iter().map(|l| Declaration::Unparsed(l, unparsed.clone())).collect());
     }
     input.reset(&state);

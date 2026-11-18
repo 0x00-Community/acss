@@ -43,7 +43,7 @@
     `attr()` 带命名空间 (没做). 最新代码的整轮 (`shadow-css7`, acss `e256985`, 不含 corner-shape 之后的提交) 结果补在这里.
 
 还没做 (阶段 3 算完之前): 用户挑的页面集 (B 组); 要加 webref 例外所以没做的: `mask` 简写重置 `mask-border-*`、带圆角半径的 `corner` / `corner-top-left` 简写 (都不在 webref 8.7.9 里);
-`attr()` 的命名空间前缀 (要像样式表地址那样给每条声明带上 `@namespace` 表)、`lh` 遇到 `line-height: normal` (要宿主给字体的行距量度)、css-gaps 的列表写法、`image()` 的其他写法和 `cross-fade()`、
+`lh` 遇到 `line-height: normal` (要宿主给字体的行距量度)、css-gaps 的列表写法、`image()` 的其他写法和 `cross-fade()`、
 嵌套规则和 `@scope` 的 CSSOM. 锚点定位、动画和过渡的值、`@container` 和容器单位在后面的阶段.
 
 阶段 1 的数字都在 `results/stage1/` 和记分板上. 还欠的 (`results/stage1/scoreboard.json` 的 `pending`): 用户挑的页面集、acde-dopame 桌面进页面集.

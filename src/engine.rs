@@ -489,7 +489,7 @@ impl Engine {
         let inline = element.and_then(|e| e.inline.clone());
         let hints = element.and_then(|e| e.hints.clone());
         let is_root = pseudo.is_none() && self.tree.document_element == Some(node);
-        let attr = |name: &str| host.attr(node, Some(""), name).map(str::to_owned);
+        let attr = |namespace: &str, name: &str| host.attr(node, Some(namespace), name).map(str::to_owned);
         let metrics = |face: &FontFace, size: f32| host.font_metrics(face, size);
         let registry = self.stylist.registry(&self.device);
         let nth = std::cell::RefCell::new(&mut self.nth_cache);
