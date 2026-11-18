@@ -1,3 +1,4 @@
+pub(crate) mod animation;
 pub(crate) mod background;
 pub mod block;
 pub mod custom;
@@ -166,6 +167,8 @@ pub enum Form {
     Flex,
     FlexFlow,
     VerticalAlign,
+    Transition,
+    Animation,
     Place,
     WhiteSpace,
     BgPosition,

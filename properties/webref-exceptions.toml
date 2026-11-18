@@ -40,3 +40,8 @@ reason = "webref puts the corner radii in the border-radius logical group with b
 property = "border-bottom-left-radius"
 field = "logical-group"
 reason = "webref puts the corner radii in the border-radius logical group with border-start-start-radius and the other logical corners, which our table does not have yet (logical mapping is by side, not by corner)"
+
+[[exception]]
+property = "animation"
+field = "longhands"
+reason = "webref follows the css-animations-2 draft that splits animation-delay into animation-delay-start and animation-delay-end; WPT (css-animations/parsing/animation-shorthand.html) and the browsers treat animation-delay as one longhand, and so does our table"

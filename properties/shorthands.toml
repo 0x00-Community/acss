@@ -283,3 +283,15 @@ name = "vertical-align"
 longhands = ["baseline-source", "alignment-baseline", "baseline-shift"]
 form = "vertical-align"
 spec = "https://drafts.csswg.org/css-inline-3/#propdef-vertical-align"
+
+[[shorthand]]
+name = "transition"
+longhands = ["transition-property", "transition-duration", "transition-timing-function", "transition-delay", "transition-behavior"]
+form = "transition"
+spec = "https://drafts.csswg.org/css-transitions-2/#propdef-transition"
+
+[[shorthand]]
+name = "animation"
+longhands = ["animation-name", "animation-duration", "animation-timing-function", "animation-delay", "animation-iteration-count", "animation-direction", "animation-fill-mode", "animation-play-state", "animation-timeline"]
+form = "animation"
+spec = "https://drafts.csswg.org/css-animations-2/#propdef-animation"

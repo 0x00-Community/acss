@@ -5,12 +5,12 @@
       55
     ],
     "assert_initial": [
-      156,
-      156
+      168,
+      168
     ],
     "assert_not_inherited": [
-      102,
-      102
+      114,
+      114
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      2883,
-      3074
+      3033,
+      3229
     ]
   },
   "by_property": {
@@ -41,6 +41,46 @@
     "alignment-baseline": [
       11,
       11
+    ],
+    "animation": [
+      13,
+      13
+    ],
+    "animation-composition": [
+      1,
+      1
+    ],
+    "animation-delay": [
+      5,
+      6
+    ],
+    "animation-direction": [
+      3,
+      3
+    ],
+    "animation-duration": [
+      8,
+      9
+    ],
+    "animation-fill-mode": [
+      3,
+      3
+    ],
+    "animation-iteration-count": [
+      3,
+      4
+    ],
+    "animation-name": [
+      29,
+      29
+    ],
+    "animation-play-state": [
+      3,
+      3
+    ],
+    "animation-timing-function": [
+      41,
+      41
     ],
     "appearance": [
       2,
@@ -714,6 +754,30 @@
       2,
       2
     ],
+    "transition": [
+      20,
+      20
+    ],
+    "transition-behavior": [
+      2,
+      2
+    ],
+    "transition-delay": [
+      3,
+      3
+    ],
+    "transition-duration": [
+      5,
+      5
+    ],
+    "transition-property": [
+      13,
+      13
+    ],
+    "transition-timing-function": [
+      22,
+      24
+    ],
     "translate": [
       21,
       21
@@ -809,15 +873,15 @@
     "judged": 964,
     "passed": 963
   },
-  "judged": 10709,
+  "judged": 10888,
   "not_judged": {
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
-    "other helper": 15,
-    "property not in our table": 4160,
-    "pseudo-element styles (not built yet)": 26,
+    "other helper": 24,
+    "property not in our table": 3968,
+    "pseudo-element styles (not built yet)": 42,
     "resolved value needs layout (not judged)": 423,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 8783,
+  "passed": 8957,
   "recorded": 16452
 }

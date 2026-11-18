@@ -105,6 +105,16 @@ SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `
 `scale` (百分比算成数; 能省的分量省掉), `perspective`、`perspective-origin` (一个 `<position>`). `transform`、`transform-origin`、`perspective-origin` 的解析值要排版 (`resolved = "layout"`):
 `getComputedStyle` 给的是矩阵和 px, 本地裁判不判, 影子模式比的是计算值. WPT `transform-valid.html` 有 10 条期望函数名是小写的 `scalex` / `skewx`, Chrome、Firefox、Safari 都不这样 (wpt.fyi 上三家这 10 条都是 FAIL), 我们照浏览器, 这 10 条算失败.
 
+过渡和动画这一批 (2026-11-18, 只有值: 解析、计算、序列化; 动画本身是阶段 5): `transition-property` (`none` 或一串 `all` / 标识符, 标识符原样留着)、`transition-duration`、
+`transition-timing-function`、`transition-delay`、`transition-behavior` 和简写 `transition`; `animation-name` (标识符或字符串; 字符串能写成标识符的写成标识符, 和关键字撞名的
+(`"none"`、`"initial"` …) 留成字符串)、`animation-duration` (`auto` 或时间; `getComputedStyle` 把 `auto` 给成 `0s`)、`animation-timing-function`、`animation-delay`、
+`animation-iteration-count`、`animation-direction`、`animation-fill-mode`、`animation-play-state`、`animation-composition`、`animation-timeline` (`auto`、`none`、带 `--` 的名字;
+`scroll()` / `view()` 还没有) 和简写 `animation`. 都是逗号分隔的列表 (项数上限同背景的层数). 时间的计算值是秒. 缓动函数: 关键字、`cubic-bezier()` (x 要在 0 到 1)、
+`steps()` (`step-start` 写成 `steps(1, start)`, `end` / `jump-end` 省掉; 计算值把个数钳到至少 1, `jump-none` 至少 2)、`linear()` (计算值把每个点的位置补全: 头是 0%、尾是 100%、
+中间没写的按前后均分、不许往回走; 位置用双精度算、最多 6 位小数, 百分比直接读原文的数字, 不然 `33.333333%` 过一遍单精度就变了). 两个简写每项里各部分任意顺序,
+序列化省掉初始值: `transition` 是「属性 时长 缓动 延迟 行为」, `animation` 是「时长 缓动 延迟 次数 方向 填充 状态 名字」; `animation` 还把 `animation-timeline` 重置成 `auto`,
+时间线不是 `auto` 时读不出简写. 没做的: `animation-range-*` (WPT 的简写测试里 6 条因此不过)、`sibling-index()` 这类 (9 条)、解析时就能算出常数的 `calc()` 的范围检查 (2 条).
+
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
 影响什么、标记是我们的设计, 手写. 不看 stylo 的属性表 (AGENTS.md 硬规矩).

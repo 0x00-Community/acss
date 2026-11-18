@@ -104,6 +104,9 @@ impl ComputedStyle {
             let current = crate::values::ToCss::css(self.color());
             return crate::properties::decoration::join_text_decoration(&texts, Some(&current));
         }
+        if id.form() == crate::properties::Form::Animation {
+            return crate::properties::animation::join_animation(&texts, true);
+        }
         crate::properties::shorthand::join(id, &texts)
     }
 

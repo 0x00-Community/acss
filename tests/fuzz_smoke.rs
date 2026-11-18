@@ -34,6 +34,13 @@ fn seed(default: u64) -> Rng {
 }
 
 const TOKENS: &[&str] = &[
+    "linear(0, 1e38 50% 1e30%, 1)",
+    "steps(4, jump-none)",
+    "cubic-bezier(0, 3e38, 1, -3e38)",
+    "allow-discrete",
+    "infinite",
+    "paused",
+    "\"none\"",
     "translate(1px, 2%)",
     "rotate3d(1, 0, 0, 1turn)",
     "matrix(1, 0, 0, 1, 3e38, -3e38)",

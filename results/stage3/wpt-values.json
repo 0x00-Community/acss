@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      2734,
-      2736
+      2934,
+      2937
     ],
     "test_shorthand_value": [
-      404,
-      422
+      452,
+      476
     ],
     "test_valid_value": [
-      5486,
-      12613
+      5662,
+      12797
     ]
   },
   "by_property": {
@@ -37,6 +37,46 @@
     "all": [
       10,
       10
+    ],
+    "animation": [
+      50,
+      56
+    ],
+    "animation-composition": [
+      8,
+      8
+    ],
+    "animation-delay": [
+      10,
+      10
+    ],
+    "animation-direction": [
+      9,
+      9
+    ],
+    "animation-duration": [
+      12,
+      17
+    ],
+    "animation-fill-mode": [
+      9,
+      9
+    ],
+    "animation-iteration-count": [
+      10,
+      10
+    ],
+    "animation-name": [
+      36,
+      36
+    ],
+    "animation-play-state": [
+      7,
+      7
+    ],
+    "animation-timing-function": [
+      82,
+      85
     ],
     "aspect-ratio": [
       25,
@@ -946,6 +986,30 @@
       26,
       26
     ],
+    "transition": [
+      47,
+      47
+    ],
+    "transition-behavior": [
+      2,
+      2
+    ],
+    "transition-delay": [
+      10,
+      10
+    ],
+    "transition-duration": [
+      9,
+      9
+    ],
+    "transition-property": [
+      77,
+      77
+    ],
+    "transition-timing-function": [
+      46,
+      47
+    ],
     "translate": [
       26,
       26
@@ -1013,16 +1077,16 @@
     "color-layers()": 153,
     "contrast-color()": 16,
     "display: grid-lanes (tentative)": 6,
-    "other": 201,
+    "other": 209,
     "relative color syntax": 1207,
-    "sibling-index() / sibling-count()": 35
+    "sibling-index() / sibling-count()": 42
   },
-  "judged": 17770,
+  "judged": 18209,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16452,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 9498
+    "property not in our table": 9107
   },
-  "passed": 9488,
+  "passed": 9912,
   "recorded": 43398
 }

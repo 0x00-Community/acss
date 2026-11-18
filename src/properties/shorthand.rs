@@ -351,6 +351,8 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         Form::Flex => return parse_flex(input),
         Form::FlexFlow => return parse_flex_flow(input),
         Form::VerticalAlign => return parse_vertical_align(input),
+        Form::Transition => return super::animation::parse_transition(input),
+        Form::Animation => return super::animation::parse_animation(input),
         Form::Place => return parse_place(input, id.longhands()),
         Form::Font => return parse_font(input),
         Form::Line => return parse_line(input, id.longhands()),
@@ -382,6 +384,8 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         | Form::Flex
         | Form::FlexFlow
         | Form::VerticalAlign
+        | Form::Transition
+        | Form::Animation
         | Form::Place
         | Form::WhiteSpace
         | Form::BgPosition
@@ -473,6 +477,8 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
         }
         (Form::Line, [width, style, color]) => line_text([width, style, color], [initial(0), initial(1), initial(2)]),
         (Form::Flex, [grow, shrink, basis]) => format!("{grow} {shrink} {basis}"),
+        (Form::Transition, texts) => super::animation::join_transition(texts),
+        (Form::Animation, texts) => super::animation::join_animation(texts, false),
         (Form::VerticalAlign, [source, alignment, shift]) => {
             let parts: Vec<&str> = [(source.as_str(), "auto"), (alignment.as_str(), "baseline"), (shift.as_str(), "0px")]
                 .iter()

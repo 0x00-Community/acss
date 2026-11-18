@@ -1,5 +1,6 @@
 pub mod align;
 pub mod angle;
+pub mod animation;
 pub mod background;
 pub mod border;
 pub mod calc;
@@ -24,6 +25,10 @@ use std::cell::Cell;
 use cssparser::{ParseError, Parser};
 
 pub use align::{AlignContent, AlignItems, AlignSelf, JustifyContent, JustifyItems, JustifySelf};
+pub use animation::{
+    AnimationDurations, AnimationNames, Compositions, Delays, Directions, Durations, Easings, FillModes, IterationCounts, PlayStates, Timelines,
+    TransitionBehaviors, TransitionProperties,
+};
 pub use background::{Attachments, BlendModes, Clips, Origins, PositionsX, PositionsY, Repeats, Sizes};
 pub use border::LineWidth;
 pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};

@@ -2081,3 +2081,153 @@ group = "transform"
 animation = "discrete"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-transforms-2/#propdef-backface-visibility"
+
+[[longhand]]
+name = "transition-property"
+value = "TransitionProperties"
+initial = "all"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-transitions-1/#propdef-transition-property"
+
+[[longhand]]
+name = "transition-duration"
+value = "Durations"
+initial = "0s"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-transitions-1/#propdef-transition-duration"
+
+[[longhand]]
+name = "transition-timing-function"
+value = "Easings"
+initial = "ease"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-transitions-1/#propdef-transition-timing-function"
+
+[[longhand]]
+name = "transition-delay"
+value = "Delays"
+initial = "0s"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-transitions-1/#propdef-transition-delay"
+
+[[longhand]]
+name = "transition-behavior"
+value = "TransitionBehaviors"
+initial = "normal"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-transitions-2/#propdef-transition-behavior"
+
+[[longhand]]
+name = "animation-name"
+value = "AnimationNames"
+initial = "none"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-animations-1/#propdef-animation-name"
+
+[[longhand]]
+name = "animation-duration"
+value = "AnimationDurations"
+initial = "auto"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-animations-2/#propdef-animation-duration"
+
+[[longhand]]
+name = "animation-timing-function"
+value = "Easings"
+initial = "ease"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-animations-1/#propdef-animation-timing-function"
+
+[[longhand]]
+name = "animation-delay"
+value = "Delays"
+initial = "0s"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-animations-2/#propdef-animation-delay"
+
+[[longhand]]
+name = "animation-iteration-count"
+value = "IterationCounts"
+initial = "1"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-animations-1/#propdef-animation-iteration-count"
+
+[[longhand]]
+name = "animation-direction"
+value = "Directions"
+initial = "normal"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-animations-1/#propdef-animation-direction"
+
+[[longhand]]
+name = "animation-fill-mode"
+value = "FillModes"
+initial = "none"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-animations-1/#propdef-animation-fill-mode"
+
+[[longhand]]
+name = "animation-play-state"
+value = "PlayStates"
+initial = "running"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-animations-1/#propdef-animation-play-state"
+
+[[longhand]]
+name = "animation-composition"
+value = "Compositions"
+initial = "replace"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-animations-2/#propdef-animation-composition"
+
+[[longhand]]
+name = "animation-timeline"
+value = "Timelines"
+initial = "auto"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-animations-2/#propdef-animation-timeline"

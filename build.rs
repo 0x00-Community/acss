@@ -100,6 +100,8 @@ const FORMS: &[(&str, &str)] = &[
     ("flex", "Flex"),
     ("flex-flow", "FlexFlow"),
     ("vertical-align", "VerticalAlign"),
+    ("transition", "Transition"),
+    ("animation", "Animation"),
     ("place", "Place"),
     ("white-space", "WhiteSpace"),
     ("bg-position", "BgPosition"),
