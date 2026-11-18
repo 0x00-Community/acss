@@ -20,7 +20,7 @@ pub enum PaintOf<C> {
     ContextFill,
     ContextStroke,
     Color(C),
-    Url(String, Option<Fallback<C>>),
+    Url(super::image::Url, Option<Fallback<C>>),
 }
 
 pub type Paint = PaintOf<Color>;
@@ -110,7 +110,7 @@ impl ToResolved for ComputedPaint {
 #[derive(Clone, PartialEq, Debug)]
 pub enum UrlOrNone {
     None,
-    Url(String),
+    Url(super::image::Url),
 }
 
 impl Parse for UrlOrNone {

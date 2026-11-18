@@ -633,6 +633,22 @@ mod tests {
     }
 
     #[test]
+    fn url_request_modifiers() {
+        let mut b = DeclarationBlock::default();
+        assert!(b.set_property("background-image", "url(\"a.png\" referrer-policy(no-referrer) integrity(\"sha384-x\") cross-origin(anonymous))", ""));
+        assert_eq!(b.property_value("background-image"), "url(\"a.png\" cross-origin(anonymous) integrity(\"sha384-x\") referrer-policy(no-referrer))");
+        for bad in [
+            "url(\"a.png\" cross-origin())",
+            "url(\"a.png\" cross-origin(anonymous) cross-origin(use-credentials))",
+            "url(\"a.png\" integrity(\"x\",))",
+            "url(\"a.png\" referrer-policy(nope))",
+            "url(cross-origin(anonymous) \"a.png\")",
+        ] {
+            assert!(!b.set_property("background-image", bad, ""), "{bad}");
+        }
+    }
+
+    #[test]
     fn object_fit_and_hairline() {
         let mut b = DeclarationBlock::default();
         for (value, css) in [("contain scale-down", "scale-down"), ("scale-down cover", "cover scale-down"), ("scale-down", "scale-down"), ("fill", "fill")] {

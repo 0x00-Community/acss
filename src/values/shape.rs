@@ -766,7 +766,7 @@ fn write_boxed<S: ToCss>(dest: &mut String, shape: &Option<Box<S>>, reference: &
 #[derive(Clone, PartialEq, Debug)]
 pub enum ClipPathOf<S> {
     None,
-    Url(String),
+    Url(super::image::Url),
     Shape(Option<Box<S>>, Option<GeometryBox>),
 }
 

@@ -502,7 +502,7 @@ pub enum FilterFunction {
     Amount(AmountKind, Option<Amount>),
     HueRotate(Option<super::angle::AnglePercentage>),
     DropShadow(Shadow),
-    Url(String),
+    Url(super::image::Url),
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -511,7 +511,7 @@ pub enum ComputedFilterFunction {
     Amount(AmountKind, f32),
     HueRotate(super::angle::ComputedAngle),
     DropShadow(ComputedShadow),
-    Url(String),
+    Url(super::image::Url),
 }
 
 fn amount(input: &mut Parser, kind: AmountKind) -> PResult<Amount> {

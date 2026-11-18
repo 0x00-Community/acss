@@ -8,11 +8,11 @@ use super::{Context, PResult, Parse, ToComputed, ToCss, Uses, invalid, write_str
 #[derive(Clone, PartialEq, Debug)]
 pub enum ImageOf<G, C> {
     None,
-    Url(String),
+    Url(Url),
     Gradient(Box<G>),
     Set(Vec<SetOption<G, C>>),
     Solid(C),
-    Src(String),
+    Src(Url),
     LightDark(Box<ImageOf<G, C>>, Box<ImageOf<G, C>>),
 }
 
@@ -47,7 +47,7 @@ fn set_resolution(input: &mut Parser) -> PResult<SetResolution> {
 
 fn set_option(input: &mut Parser) -> PResult<SetOption<Gradient, Color>> {
     let image = if let Ok(text) = input.try_parse(|i| i.expect_string().map(|s| s.as_ref().to_owned())) {
-        ImageOf::Url(text)
+        ImageOf::Url(Url::plain(text))
     } else if let Ok(url) = input.try_parse(parse_url) {
         ImageOf::Url(url)
     } else {
@@ -133,27 +133,97 @@ fn parse_light_dark(input: &mut Parser) -> PResult<Image> {
     })
 }
 
-pub fn parse_url(input: &mut Parser) -> PResult<String> {
+#[derive(Clone, PartialEq, Debug)]
+pub struct Url {
+    pub href: String,
+    pub modifiers: Option<Box<str>>,
+}
+
+impl Url {
+    pub fn plain(href: String) -> Url {
+        Url { href, modifiers: None }
+    }
+}
+
+const REFERRER_POLICIES: &[&str] = &[
+    "no-referrer",
+    "no-referrer-when-downgrade",
+    "same-origin",
+    "origin",
+    "strict-origin",
+    "origin-when-cross-origin",
+    "strict-origin-when-cross-origin",
+    "unsafe-url",
+];
+
+fn url_modifiers(input: &mut Parser) -> PResult<Option<Box<str>>> {
+    let (mut cross_origin, mut integrity, mut referrer) = (None, None, None);
+    while !input.is_exhausted() {
+        let name = input.expect_function()?.to_ascii_lowercase();
+        input.parse_nested_block(|i| {
+            match name.as_str() {
+                "cross-origin" if cross_origin.is_none() => {
+                    let word = i.expect_ident()?.to_ascii_lowercase();
+                    if word != "anonymous" && word != "use-credentials" {
+                        return invalid();
+                    }
+                    cross_origin = Some(word);
+                }
+                "integrity" if integrity.is_none() => integrity = Some(i.expect_string()?.as_ref().to_owned()),
+                "referrer-policy" if referrer.is_none() => {
+                    let word = i.expect_ident()?.to_ascii_lowercase();
+                    match REFERRER_POLICIES.iter().find(|p| **p == word) {
+                        Some(policy) => referrer = Some(*policy),
+                        None => return invalid(),
+                    }
+                }
+                _ => return invalid(),
+            }
+            i.expect_exhausted()?;
+            Ok(())
+        })?;
+    }
+    let mut text = String::new();
+    if let Some(c) = cross_origin {
+        text.push_str(&format!(" cross-origin({c})"));
+    }
+    if let Some(s) = integrity {
+        text.push_str(" integrity(");
+        write_string(&mut text, &s);
+        text.push(')');
+    }
+    if let Some(r) = referrer {
+        text.push_str(&format!(" referrer-policy({r})"));
+    }
+    Ok(if text.is_empty() { None } else { Some(text.into()) })
+}
+
+pub fn parse_url(input: &mut Parser) -> PResult<Url> {
     let token = input.next()?.clone();
     match token {
-        Token::UnquotedUrl(url) => Ok(url.as_ref().to_owned()),
-        Token::Function(ref name) if name.eq_ignore_ascii_case("url") || name.eq_ignore_ascii_case("src") => {
-            input.parse_nested_block(|i| Ok(i.expect_string()?.as_ref().to_owned()))
-        }
+        Token::UnquotedUrl(url) => Ok(Url::plain(url.as_ref().to_owned())),
+        Token::Function(ref name) if name.eq_ignore_ascii_case("url") || name.eq_ignore_ascii_case("src") => input.parse_nested_block(|i| {
+            let href = i.expect_string()?.as_ref().to_owned();
+            Ok(Url { href, modifiers: url_modifiers(i)? })
+        }),
         _ => invalid(),
     }
 }
 
-pub fn resolve_url(cx: &Context, url: &str) -> String {
-    match cx.base.get() {
-        Some(base) if !url.is_empty() => base.join(url).map_or_else(|_| url.to_owned(), String::from),
-        _ => url.to_owned(),
-    }
+pub fn resolve_url(cx: &Context, url: &Url) -> Url {
+    let href = match cx.base.get() {
+        Some(base) if !url.href.is_empty() => base.join(&url.href).map_or_else(|_| url.href.clone(), String::from),
+        _ => url.href.clone(),
+    };
+    Url { href, modifiers: url.modifiers.clone() }
 }
 
-pub fn write_url(dest: &mut String, url: &str) {
+pub fn write_url(dest: &mut String, url: &Url) {
     dest.push_str("url(");
-    write_string(dest, url);
+    write_string(dest, &url.href);
+    if let Some(m) = &url.modifiers {
+        dest.push_str(m);
+    }
     dest.push(')');
 }
 

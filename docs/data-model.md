@@ -194,6 +194,8 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 简写 `corner-shape` (1 到 4 个值) 和每边的 `corner-top-shape` / `corner-block-start-shape` 这类 (1 到 2 个值). 值是 `round` / `scoop` / `bevel` / `notch` / `square` / `squircle` 或
 `superellipse(<数> | infinity | -infinity)`, 声明里保留关键字, 计算值都写成 `superellipse(n)` (round 1、scoop -1、bevel 0、notch -infinity、square infinity、squircle 2).
 带圆角半径的简写 `corner` / `corner-top-left` 这类不在 webref 8.7.9 里, 做的话要加例外, 没做.
+`url()` 的请求修饰 (css-values-5, 2026-11-19): 带引号的 `url("…" cross-origin(anonymous | use-credentials) integrity("…") referrer-policy(…))`, 每种至多一个, 序列化按这个顺序;
+地址和修饰一起存在 `image::Url` 里, 所有收网址的属性 (图片、`clip-path`、`filter`、SVG 的填充和标记、注册属性的 `<url>`) 都一样. 不带引号的 `url(…)` 不能带修饰.
 线宽的 `hairline` (css-borders-4, 一个设备像素, 计算值是 `1 / dppx` px) 和 `object-fit` 的 `[contain | cover] || scale-down` (`contain scale-down` 写成 `scale-down`) 2026-11-19 加了.
 遮罩边框 (2026-11-19, css-masking-1): `mask-border-source` / `-slice` (初始 `0`) / `-width` (初始 `auto`) / `-outset` / `-repeat` 用 `border-image-*` 的值类型,
 加 `mask-border-mode` (`luminance` / `alpha`); 简写 `mask-border` 和 `border-image` 同一个写法, 多一个任意位置的 mode. 规范说 `mask` 简写也重置 `mask-border-*`

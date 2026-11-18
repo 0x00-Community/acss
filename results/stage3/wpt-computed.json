@@ -21,7 +21,7 @@
       26
     ],
     "test_computed_value": [
-      4779,
+      4801,
       4969
     ],
     "test_pseudo_computed_value": [
@@ -135,7 +135,7 @@
       56
     ],
     "background-image": [
-      131,
+      153,
       160
     ],
     "background-origin": [
@@ -1634,6 +1634,6 @@
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 12717,
+  "passed": 12739,
   "recorded": 16452
 }
