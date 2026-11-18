@@ -162,7 +162,8 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 `none` 或 `weight || [style | oblique-only] || small-caps || position`, 写了的是 `auto` (`oblique-only` 给 `font-synthesis-style`), 没写的是 `none`; 序列化按这个顺序.
 同一天 `border` 加了重置 `border-image-*` (`resets`), 旧简写 `page-break-before` / `-after` (`always` ↔ `page`, `auto` / `left` / `right` / `avoid` 原样) 和 `page-break-inside` (`auto` / `avoid`),
 新长写的别的值 (`column`、`avoid-page` …) 让旧简写读出空串. 三处的例外在 `properties/webref-exceptions.toml`.
-没做: `ident()` 函数 (2 条).
+`ident()` (css-values-5, 2026-11-19): 和 `var()` 一样是「任意替换函数」, 解析时只看形状 (不能空、顶层不能有逗号、`{}`、`!`、`;`), 计算值时把参数里的字符串、标识符、
+非负整数 (含能直接算出整数的 `calc()`) 接成一个标识符, 别的就在计算值时无效. 要元素上下文才算得出的 `calc()` (`sign(1em - 1px)`) 替换那一步拿不到, 算无效 (WPT 两处因此不过).
 
 边框图 (2026-11-19, `values/border_image.rs`): `border-image-source`、`-slice`、`-width`、`-outset`、`-repeat` 和简写 `border-image` (序列化省掉初始值, 全是初始值写 `none`; 宽是初始值而外扩不是时写 `切片 / / 外扩`).
 图里渐变的 `currentcolor` 在读解析值时换成元素的颜色 (WPT `border-image-source-computed.sub.html`; 对 `background-image`、`mask-image`、`list-style-image`、`shape-outside` 同样生效); 计算值里仍是 `currentcolor`.

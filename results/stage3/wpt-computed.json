@@ -21,7 +21,7 @@
       26
     ],
     "test_computed_value": [
-      4765,
+      4779,
       4969
     ],
     "test_pseudo_computed_value": [
@@ -1511,7 +1511,7 @@
       11
     ],
     "view-transition-name": [
-      10,
+      24,
       25
     ],
     "visibility": [
@@ -1634,6 +1634,6 @@
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 12703,
+  "passed": 12717,
   "recorded": 16452
 }

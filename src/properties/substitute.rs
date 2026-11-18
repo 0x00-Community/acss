@@ -221,6 +221,10 @@ impl Substitution<'_> {
     }
 
     fn reference(&mut self, input: &mut Parser, function: &str, depth: u8) -> Result<String, ()> {
+        if function == "ident" {
+            let text = self.argument(input, depth)?;
+            return ident_from(&text).ok_or(());
+        }
         if !super::custom::has_reference_arguments(function) {
             return Err(());
         }
@@ -409,6 +413,34 @@ fn unsafe_in_attribute(text: &str) -> bool {
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     walk(&mut parser, 0)
+}
+
+fn ident_from(text: &str) -> Option<String> {
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    let mut joined = String::new();
+    while let Ok(token) = parser.next() {
+        match token {
+            Token::Ident(i) | Token::QuotedString(i) => joined.push_str(i),
+            Token::Number { int_value: Some(n), has_sign: false, .. } => joined.push_str(&n.to_string()),
+            Token::Function(name) if crate::values::calc::is_math_function(name) => {
+                let name = name.to_string();
+                let calc = crate::values::calc::parse_math_function(&mut parser, &name, crate::values::calc::Accept::Integer).ok()?;
+                let leaf = calc.numeric().filter(|l| l.unit == crate::values::calc::Unit::Number && l.value.is_finite())?;
+                joined.push_str(&crate::values::number::round_to_i32(leaf.value).to_string());
+            }
+            _ => return None,
+        }
+        if joined.len() > limits::VAR_VALUE {
+            return None;
+        }
+    }
+    if joined.is_empty() {
+        return None;
+    }
+    let mut out = String::new();
+    cssparser::serialize_identifier(&joined, &mut out).ok()?;
+    Some(out)
 }
 
 fn custom_name(text: &str) -> Result<Option<Name>, ()> {

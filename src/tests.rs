@@ -2179,6 +2179,23 @@ mod cascade {
     }
 
     #[test]
+    fn ident_function() {
+        let (mut p, ids) = page(
+            "div { --n: 7; view-transition-name: ident(\"item-\" var(--n) -x) } p { view-transition-name: ident(5px) } q { view-transition-name: ident(-- myident) }",
+            &[("div", None, &[]), ("p", Some(0), &[]), ("q", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[0], "view-transition-name"), "item-7-x");
+        assert_eq!(p.value(ids[1], "view-transition-name"), "none");
+        assert_eq!(p.value(ids[2], "view-transition-name"), "--myident");
+        let mut block = crate::properties::DeclarationBlock::default();
+        assert!(block.set_property("view-transition-name", "ident( myident)", ""));
+        assert_eq!(block.property_value("view-transition-name"), "ident( myident)");
+        for bad in ["ident()", "ident( )", "ident({})", "ident(a, b)"] {
+            assert!(!block.set_property("view-transition-name", bad, ""), "{bad}");
+        }
+    }
+
+    #[test]
     fn attr_with_a_namespace_prefix() {
         let mut p = Page::new();
         p.sheet(

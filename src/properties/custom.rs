@@ -51,7 +51,11 @@ pub fn is_custom_name(name: &str) -> bool {
 }
 
 pub fn is_reference_function(name: &str) -> bool {
-    has_reference_arguments(name) || name.eq_ignore_ascii_case("if") || name.eq_ignore_ascii_case("random-item") || name.starts_with("--")
+    has_reference_arguments(name)
+        || name.eq_ignore_ascii_case("if")
+        || name.eq_ignore_ascii_case("random-item")
+        || name.eq_ignore_ascii_case("ident")
+        || name.starts_with("--")
 }
 
 pub fn has_reference_arguments(name: &str) -> bool {
@@ -110,6 +114,9 @@ fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan, top: bool) -> PRes
                 } else if name.starts_with("--") {
                     out.references = true;
                     input.parse_nested_block(|i| scan_dashed_arguments(i, depth.saturating_add(1), out))?;
+                } else if name.eq_ignore_ascii_case("ident") {
+                    out.references = true;
+                    input.parse_nested_block(|i| scan_ident_arguments(i, depth.saturating_add(1), out))?;
                 } else if name.eq_ignore_ascii_case("random-item") {
                     out.references = true;
                     input.parse_nested_block(|i| scan_random_item(i, depth.saturating_add(1), out))?;
@@ -135,6 +142,22 @@ fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan, top: bool) -> PRes
         }
     }
     Ok(shape)
+}
+
+fn scan_ident_arguments(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<()> {
+    let start = input.state();
+    let mut any = false;
+    while let Ok(token) = input.next() {
+        match token {
+            Token::Comma | Token::Semicolon | Token::Delim('!') | Token::CurlyBracketBlock => return invalid(),
+            _ => any = true,
+        }
+    }
+    if !any {
+        return invalid();
+    }
+    input.reset(&start);
+    scan_value(input, depth, out, Level::Nested)
 }
 
 fn scan_random_item(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<()> {
