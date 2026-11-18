@@ -2179,6 +2179,35 @@ mod cascade {
     }
 
     #[test]
+    fn math_depth_and_math_font_size() {
+        let (mut p, ids) = page(
+            ".s11 { math-depth: 11 } .ini { math-depth: initial } .auto { math-depth: auto-add } .compact { math-style: compact }
+             .add10 { math-depth: add(10) } .bad { math-depth: 3.14 } .badadd { math-depth: add(3,4) } .calc { math-depth: add(calc(3*4 - 5)) }
+             .big { font-size: 200px } .m1 { math-depth: add(1); font-size: math } .m-1 { math-depth: add(-1); font-size: math }",
+            &[
+                ("div", None, &[]),
+                ("p", Some(0), &[("class", "s11")]),
+                ("p", Some(1), &[("class", "ini")]),
+                ("p", Some(1), &[]),
+                ("p", Some(1), &[("class", "auto")]),
+                ("p", Some(1), &[("class", "compact")]),
+                ("p", Some(5), &[("class", "auto")]),
+                ("p", Some(1), &[("class", "add10")]),
+                ("p", Some(1), &[("class", "bad")]),
+                ("p", Some(1), &[("class", "badadd")]),
+                ("p", Some(1), &[("class", "calc")]),
+                ("p", Some(0), &[("class", "big")]),
+                ("p", Some(11), &[("class", "m1")]),
+                ("p", Some(11), &[("class", "m-1")]),
+            ],
+        );
+        let depth: Vec<String> = ids[..11].iter().map(|id| p.value(*id, "math-depth")).collect();
+        assert_eq!(depth, ["0", "11", "0", "11", "11", "11", "12", "21", "11", "11", "18"]);
+        assert_eq!(p.value(ids[12], "font-size"), "142px");
+        assert_eq!(p.value(ids[13], "font-size"), "281.69px");
+    }
+
+    #[test]
     fn relative_sizes_of_a_keyword_follow_the_own_family() {
         let (mut p, ids) = page(
             ".em { font-family: monospace; font-size: 1.5em } .pc { font-family: monospace; font-size: 100% } .rem { font-family: monospace; font-size: 1rem }
@@ -2198,7 +2227,6 @@ mod cascade {
         assert_eq!(p.value(ids[4], "font-size"), "48px");
         assert_eq!(p.value(ids[5], "font-size"), "15.6px");
     }
-
 
     #[test]
     fn logical_properties_follow_writing_mode() {

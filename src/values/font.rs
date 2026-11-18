@@ -15,11 +15,14 @@ pub struct FontContext {
     pub parent_weight: f32,
     pub parent_keyword: Option<(AbsoluteSize, f32)>,
     pub monospace: bool,
+    pub parent_math_depth: i32,
+    pub parent_math_compact: bool,
+    pub math_depth: i32,
 }
 
 impl Default for FontContext {
     fn default() -> Self {
-        FontContext { parent_weight: 400.0, parent_keyword: None, monospace: false }
+        FontContext { parent_weight: 400.0, parent_keyword: None, monospace: false, parent_math_depth: 0, parent_math_compact: false, math_depth: 0 }
     }
 }
 #[derive(Clone, PartialEq, Debug)]
@@ -150,7 +153,10 @@ impl ToComputed for FontSize {
             FontSize::Absolute(a) => (a.px(cx.font.monospace), Some((*a, 1.0))),
             FontSize::Larger => (parent * LARGER, scaled(LARGER)),
             FontSize::Smaller => (parent / LARGER, scaled(1.0 / LARGER)),
-            FontSize::Math => (parent, cx.font.parent_keyword),
+            FontSize::Math => {
+                let factor = math_scale(cx.font.parent_math_depth, cx.font.math_depth);
+                (parent * factor, scaled(factor))
+            }
             FontSize::Lp(lp) => {
                 cx.note(super::Uses::FONT);
                 let keyword = match lp {
@@ -668,3 +674,61 @@ impl ToCss for ComputedFontWidth {
 }
 
 resolved_as_computed!(ComputedFontWidth);
+
+pub const MATH_SCALE_DOWN: f32 = 0.71;
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum MathDepth {
+    AutoAdd,
+    Add(super::number::IntegerOrCalc),
+    Set(super::number::IntegerOrCalc),
+}
+
+impl Parse for MathDepth {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("auto-add")).is_ok() {
+            return Ok(MathDepth::AutoAdd);
+        }
+        if input.try_parse(|i| i.expect_function_matching("add")).is_ok() {
+            return input.parse_nested_block(|i| {
+                let n = super::number::IntegerOrCalc::parse(i)?;
+                i.expect_exhausted()?;
+                Ok(MathDepth::Add(n))
+            });
+        }
+        Ok(MathDepth::Set(super::number::IntegerOrCalc::parse(input)?))
+    }
+}
+
+impl ToCss for MathDepth {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            MathDepth::AutoAdd => dest.push_str("auto-add"),
+            MathDepth::Add(n) => {
+                dest.push_str("add(");
+                n.to_css(dest);
+                dest.push(')');
+            }
+            MathDepth::Set(n) => n.to_css(dest),
+        }
+    }
+}
+
+impl ToComputed for MathDepth {
+    type Computed = super::flex::ComputedInteger;
+    fn to_computed(&self, cx: &Context) -> super::flex::ComputedInteger {
+        let parent = cx.font.parent_math_depth;
+        super::flex::ComputedInteger(match self {
+            MathDepth::AutoAdd if cx.font.parent_math_compact => parent.saturating_add(1),
+            MathDepth::AutoAdd => parent,
+            MathDepth::Add(n) => parent.saturating_add(n.compute(cx)),
+            MathDepth::Set(n) => n.compute(cx),
+        })
+    }
+}
+
+pub fn math_scale(parent_depth: i32, depth: i32) -> f32 {
+    let steps = i64::from(depth) - i64::from(parent_depth);
+    let exponent = steps.clamp(-i64::from(i16::MAX), i64::from(i16::MAX)) as i32;
+    super::finite(MATH_SCALE_DOWN.powi(exponent))
+}

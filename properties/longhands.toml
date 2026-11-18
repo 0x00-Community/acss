@@ -80,6 +80,38 @@ affects = "layout"
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-caps"
 
 [[longhand]]
+name = "math-style"
+keywords = ["normal", "compact"]
+initial = "normal"
+inherited = true
+group = "font"
+animation = "discrete"
+affects = "layout"
+early = true
+spec = "https://w3c.github.io/mathml-core/#propdef-math-style"
+
+[[longhand]]
+name = "math-depth"
+value = "MathDepth"
+initial = "0"
+inherited = true
+group = "font"
+animation = "interpolate"
+affects = "layout"
+early = true
+spec = "https://w3c.github.io/mathml-core/#propdef-math-depth"
+
+[[longhand]]
+name = "math-shift"
+keywords = ["normal", "compact"]
+initial = "normal"
+inherited = true
+group = "font"
+animation = "discrete"
+affects = "layout"
+spec = "https://w3c.github.io/mathml-core/#propdef-math-shift"
+
+[[longhand]]
 name = "font-size"
 value = "FontSize"
 initial = "medium"
@@ -2975,26 +3007,6 @@ group = "font"
 animation = "discrete"
 affects = "layout"
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-position"
-
-[[longhand]]
-name = "math-shift"
-keywords = ["normal", "compact"]
-initial = "normal"
-inherited = true
-group = "font"
-animation = "discrete"
-affects = "layout"
-spec = "https://w3c.github.io/mathml-core/#propdef-math-shift"
-
-[[longhand]]
-name = "math-style"
-keywords = ["normal", "compact"]
-initial = "normal"
-inherited = true
-group = "font"
-animation = "discrete"
-affects = "layout"
-spec = "https://w3c.github.io/mathml-core/#propdef-math-style"
 
 [[longhand]]
 name = "overscroll-behavior-x"
