@@ -194,8 +194,7 @@ impl Substitution<'_> {
             })
             .map_err(|_| ())?;
         let name = strip_braces(trim_css(&name));
-        let fallback =
-            if input.try_parse(|i| i.expect_comma()).is_ok() { Some(strip_braces(trim_css(&self.argument(input, depth)?)).to_owned()) } else { None };
+        let has_fallback = input.try_parse(|i| i.expect_comma()).is_ok();
         let found: Option<String> = match function {
             "var" => {
                 if !name.starts_with("--") || name.contains(char::is_whitespace) {
@@ -229,10 +228,13 @@ impl Substitution<'_> {
             }
             _ => None,
         };
-        match (found, fallback) {
-            (Some(v), _) => Ok(v),
-            (None, Some(f)) => Ok(f),
-            (None, None) => Err(()),
+        match found {
+            Some(v) => {
+                while input.next_including_whitespace_and_comments().is_ok() {}
+                Ok(v)
+            }
+            None if has_fallback => Ok(strip_braces(trim_css(&self.argument(input, depth)?)).to_owned()),
+            None => Err(()),
         }
     }
 
@@ -422,6 +424,9 @@ mod tests {
         assert_eq!(run("var(--missing)", &m), None);
         assert_eq!(run("var(--missing, 3px)", &m).as_deref(), Some("3px"));
         assert_eq!(run("var(--missing, var(--c))", &m).as_deref(), Some("red"));
+        assert_eq!(run("var(--a, var(--missing))", &m).as_deref(), Some("10px"));
+        assert_eq!(run("var(--x, var(--y, var(--a, var(--missing))))", &m).as_deref(), Some("10px"));
+        assert_eq!(run("var(--x, var(--missing))", &m), None);
         assert_eq!(run("var({--a})", &m).as_deref(), Some("10px"));
         assert_eq!(run("env(safe-area-inset-top)", &m).as_deref(), Some("0px"));
         assert_eq!(run("attr(data-x)", &m).as_deref(), Some("\"hi\""));
