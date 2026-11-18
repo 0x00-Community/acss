@@ -129,6 +129,8 @@ impl Page {
     fn load(wpt: &Path, file: &Path, ua: Option<&Shared>) -> Option<Page> {
         let text = std::fs::read_to_string(file).ok()?;
         let mut dom = Dom::load_with(parse_html(&text), ua.map_or_else(Engine::new, Engine::with_shared));
+        let served = file.strip_prefix(wpt).ok().map(|p| format!("http://web-platform.test:8000/{}", p.to_string_lossy()));
+        dom.engine.set_base_url(served.as_deref());
         let root = dom.document_element().map(index)?;
         let mut all = vec![root];
         dom.descendants(root, &mut all);

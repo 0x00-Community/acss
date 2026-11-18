@@ -111,11 +111,24 @@ function resolveSrc(file: string, src: string): string | null {
   return join(file, '..', src.split('?')[0]!)
 }
 
+// wptserve fills these templates in `.sub.` files before serving them; the values are its defaults (web-platform.test, port 8000)
+const SUBSTITUTIONS: [RegExp, string][] = [
+  [/\{\{host\}\}/g, 'web-platform.test'],
+  [/\{\{hosts\[\]\[\]\}\}/g, 'web-platform.test'],
+  [/\{\{ports\[http\]\[0\]\}\}/g, '8000'],
+  [/\{\{ports\[https\]\[0\]\}\}/g, '8443'],
+]
+
+function served(file: string, text: string): string {
+  if (!/\.sub\./.test(file)) return text
+  return SUBSTITUTIONS.reduce((t, [re, value]) => t.replace(re, value), text)
+}
+
 function run(file: string): FileResult {
   writes = []
   callCount = 0
   const result: FileResult = { file: relative(wpt, file), calls: [], errors: [], writes: [] }
-  const html = readFileSync(file, 'utf8')
+  const html = served(file, readFileSync(file, 'utf8'))
   const record = (helper: string) =>
     (...args: unknown[]) => {
       const options = args.find((a) => a && typeof a === 'object' && !Array.isArray(a) && 'comparisonFunction' in (a as object))
