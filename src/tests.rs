@@ -1243,6 +1243,165 @@ mod cascade {
         assert_eq!(p.value(ids[0], "will-change"), "auto");
     }
 
+    fn greens(css: &str, spec: &[Spec]) -> Vec<bool> {
+        let (mut p, ids) = page(&format!(":where(*) {{ background-color: black }} {css}"), spec);
+        ids.iter().map(|id| p.value(*id, "background-color") == "rgb(0, 128, 0)").collect()
+    }
+
+    #[test]
+    fn scope_roots_and_limits() {
+        let g = "{ background-color: green }";
+        let a_span: &[Spec] = &[("div", None, &[("class", "a")]), ("span", Some(0), &[])];
+        assert_eq!(greens(&format!("@scope (.a) {{ span {g} }}"), a_span), [false, true]);
+        assert_eq!(greens(&format!("@scope (.a) {{ .a {g} }}"), a_span), [false, false]);
+        assert_eq!(greens(&format!("@scope (.a) {{ :scope {g} }}"), a_span), [true, false]);
+        assert_eq!(greens(&format!("@scope (.a) {{ > span {g} }}"), a_span), [false, true]);
+        assert_eq!(greens(&format!("@scope (.a) {{ & > span {g} }}"), a_span), [false, true]);
+        assert_eq!(greens("@scope (.a) { background-color: green }", a_span), [true, false]);
+        assert_eq!(greens(&format!("@scope (.a) {{ @media all {{ span {g} }} }}"), a_span), [false, true]);
+        assert_eq!(greens(&format!("@scope (.zz) {{ span {g} }}"), a_span), [false, false]);
+        let limited: &[Spec] = &[
+            ("div", None, &[("class", "a")]),
+            ("div", Some(0), &[("class", "b")]),
+            ("span", Some(1), &[]),
+            ("div", Some(0), &[("class", "c")]),
+            ("span", Some(3), &[]),
+        ];
+        assert_eq!(greens(&format!("@scope (.a) to (.c) {{ span {g} }}"), limited), [false, false, true, false, false]);
+        assert_eq!(greens(&format!("@scope (.a) to (.b, .c) {{ * {g} }}"), limited), [false, false, false, false, false]);
+        assert_eq!(greens(&format!("@scope (.a) to (:scope > .b) {{ * {g} }}"), limited), [false, false, false, true, true]);
+        assert_eq!(greens(&format!("@scope (.a) to (> .b) {{ * {g} }}"), limited), [false, false, false, true, true]);
+        assert_eq!(greens(&format!("@scope (.a) to (:scope) {{ * {g} }}"), limited), [false, false, false, false, false]);
+        assert_eq!(greens(&format!("@scope (.a) to (.b > *) {{ * {g} }}"), limited), [false, true, false, true, true]);
+        let two_roots: &[Spec] = &[
+            ("div", None, &[("class", "a")]),
+            ("div", Some(0), &[]),
+            ("div", Some(1), &[("class", "a")]),
+            ("div", Some(2), &[("class", "b")]),
+            ("div", Some(3), &[("class", "c")]),
+        ];
+        assert_eq!(greens(&format!("@scope (.a) to (:scope > .b) {{ .c {g} }}"), two_roots), [false, false, false, false, true]);
+        assert_eq!(greens(&format!("@scope (.a) to (.b) {{ .c {g} }}"), two_roots), [false, false, false, false, false]);
+        let siblings: &[Spec] = &[("div", None, &[("class", "a")]), ("div", Some(0), &[("class", "a")]), ("div", Some(0), &[("class", "c")])];
+        assert_eq!(greens(&format!("@scope (.a) {{ :scope + .c {g} }}"), siblings), [false, false, false]);
+        assert_eq!(greens(&format!("@scope (.a) {{ :scope > :scope {g} }}"), siblings), [false, false, false]);
+    }
+
+    #[test]
+    fn nested_scopes() {
+        let g = "{ background-color: green }";
+        let spec: &[Spec] = &[
+            ("main", None, &[]),
+            ("div", Some(0), &[("class", "a")]),
+            ("div", Some(1), &[("class", "b")]),
+            ("span", Some(2), &[]),
+            ("span", Some(1), &[]),
+            ("div", Some(0), &[("class", "b")]),
+            ("span", Some(5), &[]),
+            ("div", Some(1), &[]),
+            ("div", Some(7), &[("class", "b")]),
+            ("span", Some(8), &[]),
+        ];
+        let only = |css: &str| greens(css, spec).iter().enumerate().filter(|(_, g)| **g).map(|(i, _)| i).collect::<Vec<_>>();
+        assert_eq!(only(&format!("@scope (.a) {{ @scope (.b) {{ span {g} }} }}")), [3, 9]);
+        assert_eq!(only(&format!("@scope (.b) {{ @scope (.a) {{ span {g} }} }}")), Vec::<usize>::new());
+        assert_eq!(only(&format!("@scope (.a) {{ @scope (:scope > .b) {{ span {g} }} }}")), [3]);
+        assert_eq!(only(&format!("@scope (.a) {{ @scope (:scope) {{ span {g} }} }}")), [3, 4, 9]);
+        assert_eq!(only(&format!("@scope (.a) to (.b) {{ @scope (div) {{ span {g} }} }}")), [3, 4, 9]);
+        assert_eq!(only(&format!("@scope (.a) to (.b) {{ @scope (.b) {{ span {g} }} }}")), Vec::<usize>::new());
+        assert_eq!(only(&format!("@scope (.a) {{ .b {{ span {g} }} }}")), [3, 9]);
+        assert_eq!(only(&format!(".a {{ @scope (& > .b) {{ span {g} }} }}")), [3]);
+        let deep = format!("{}span {g}{}", "@scope (.a) { ".repeat(30), " }".repeat(30));
+        assert_eq!(only(&deep), [3, 4, 9]);
+    }
+
+    #[test]
+    fn scope_proximity_and_specificity() {
+        let spec: &[Spec] = &[
+            ("div", None, &[("class", "light")]),
+            ("p", Some(0), &[("id", "i1")]),
+            ("div", Some(1), &[("class", "dark")]),
+            ("p", Some(2), &[("id", "i2")]),
+            ("div", Some(3), &[("class", "light")]),
+            ("p", Some(4), &[("id", "i3")]),
+        ];
+        let css = "@scope (.light) { [id] { z-index: 1 } } @scope (.dark) { [id] { z-index: 2 } }";
+        let (mut p, ids) = page(css, spec);
+        assert_eq!([p.value(ids[1], "z-index"), p.value(ids[3], "z-index"), p.value(ids[5], "z-index")], ["1", "2", "1"]);
+        let one: &[Spec] = &[("div", None, &[("class", "a"), ("id", "m")]), ("div", Some(0), &[("class", "b")]), ("span", Some(1), &[("id", "item")])];
+        let z = |css: &str, node: usize| {
+            let (mut p, ids) = page(css, one);
+            p.value(ids[node], "z-index")
+        };
+        assert_eq!(z("@scope (.b) { [id] { z-index: 1 } } @scope (.a) { [id] { z-index: 2 } }", 2), "1");
+        assert_eq!(z("@scope (.a) { span[id] { z-index: 1 } } @scope (.b) { [id] { z-index: 2 } }", 2), "1");
+        assert_eq!(z("@scope (#m) { .b { z-index: 1 } } .b { z-index: 2 }", 1), "1");
+        assert_eq!(z(".b { z-index: 2 } @scope (#m) { .b { z-index: 1 } }", 1), "1");
+        assert_eq!(z("div.b { z-index: 2 } @scope (#m) { .b { z-index: 1 } }", 1), "2");
+        assert_eq!(z("@scope (#m) { & .b { z-index: 1 } } :where(#m) .b { z-index: 2 }", 1), "1");
+        assert_eq!(z("@scope (#m) { :scope .b { z-index: 1 } } .a .b { z-index: 2 }", 1), "1");
+        assert_eq!(z("@scope (#m) { :scope .b { z-index: 1 } } div.a .b { z-index: 2 }", 1), "2");
+        assert_eq!(z("@scope (#m) { > .b { z-index: 1 } } :where(#m) > .b { z-index: 2 }", 1), "1");
+        assert_eq!(z("@layer x { .b { z-index: 2 } } @layer y { @scope (#m) { .b { z-index: 1 !important } } } .b { z-index: 3 }", 1), "1");
+    }
+
+    #[test]
+    fn scope_without_a_start_and_bad_preludes() {
+        let spec: &[Spec] = &[("html", None, &[]), ("div", Some(0), &[("class", "a")]), ("span", Some(1), &[]), ("div", Some(0), &[]), ("span", Some(3), &[])];
+        let mut p = Page::new();
+        let sheet = p.sheet("@scope { span { z-index: 1 } } @scope to (.a) { div { z-index: 2 } }");
+        let ids = p.tree(spec);
+        assert_eq!([p.value(ids[2], "z-index"), p.value(ids[4], "z-index")], ["1", "1"]);
+        assert_eq!([p.value(ids[1], "z-index"), p.value(ids[3], "z-index")], ["auto", "2"]);
+        assert!(p.engine.set_sheet_scope_root(sheet, Some(ids[1])));
+        assert_eq!([p.value(ids[2], "z-index"), p.value(ids[4], "z-index")], ["1", "auto"]);
+        for bad in [
+            "@scope ()",
+            "@scope to ()",
+            "@scope (.c <> .d)",
+            "@scope (.a, .c <> .d)",
+            "@scope (div::before)",
+            "@scope (.a) to (div::before)",
+            "@scope div",
+            "@scope (.a) unknown (.c)",
+            "@scope (.a) to unknown (.c)",
+            "@scope 1px",
+            "@scope to",
+            "@scope (.a) from (.c)",
+        ] {
+            let (mut p, ids) = page(&format!("{bad} {{ span {{ z-index: 1 }} }} span {{ color: green }}"), spec);
+            assert_eq!(p.value(ids[2], "z-index"), "auto", "{bad}");
+            assert_eq!(p.value(ids[2], "color"), "rgb(0, 128, 0)", "{bad}");
+        }
+        for good in [
+            "@scope (.a)",
+            "@scope (.a + .b)",
+            "@scope (.a:hover, #b, div)",
+            "@scope (.a)to (.b)",
+            "@scope",
+            "@scope to (.zz)",
+            "@scope (.a) to (&)",
+            "@scope (.a) to (> .b)",
+        ] {
+            let mut p = Page::new();
+            let sheet = p.sheet(&format!("{good} {{ span {{ z-index: 1 }} }}"));
+            assert_eq!(p.engine.sheet_stats(sheet).map(|s| (s.invalid_rules, s.ignored_at_rules)), Some((0, 0)), "{good}");
+        }
+    }
+
+    #[test]
+    fn nested_scopes_on_a_deep_tree_run_into_the_match_budget() {
+        let mut spec: Vec<Spec> = vec![("div", None, &[])];
+        for i in 0..400usize {
+            spec.push(("div", Some(i), &[]));
+        }
+        let css = format!("{}* {{ z-index: 1 }}{}", "@scope (div) to (:scope div div div) { ".repeat(12), " }".repeat(12));
+        let start = std::time::Instant::now();
+        let (mut p, ids) = page(&css, &spec);
+        let _ = p.value(ids[400], "z-index");
+        assert!(start.elapsed() < std::time::Duration::from_secs(30), "took {:?}", start.elapsed());
+    }
+
     #[test]
     fn nesting_selector_edge_cases() {
         let spec: &[Spec] = &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("q", Some(1), &[("class", "c")])];

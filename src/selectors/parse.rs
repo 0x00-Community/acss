@@ -15,15 +15,17 @@ pub(crate) struct ParseContext<'a> {
     namespaces: Option<&'a Namespaces>,
     nesting: Option<Specificity>,
     nesting_seen: usize,
+    scoped: bool,
+    absolute: bool,
 }
 
 impl<'a> ParseContext<'a> {
     pub fn new(atoms: &'a mut Atoms) -> Self {
-        ParseContext { atoms, components: 0, namespaces: None, nesting: None, nesting_seen: 0 }
+        ParseContext { atoms, components: 0, namespaces: None, nesting: None, nesting_seen: 0, scoped: false, absolute: false }
     }
 
     pub fn with_namespaces(atoms: &'a mut Atoms, namespaces: &'a Namespaces) -> Self {
-        ParseContext { atoms, components: 0, namespaces: Some(namespaces), nesting: None, nesting_seen: 0 }
+        ParseContext { atoms, components: 0, namespaces: Some(namespaces), nesting: None, nesting_seen: 0, scoped: false, absolute: false }
     }
 
     fn prefixed(&self, prefix: &str) -> Option<NsMatch> {
@@ -148,11 +150,26 @@ pub(crate) fn parse_list(ctx: &mut ParseContext<'_>, text: &str) -> Option<Selec
     if list.0.is_empty() { None } else { Some(list) }
 }
 
-pub(crate) fn parse_nested_list(ctx: &mut ParseContext<'_>, text: &str, parent: Specificity) -> Option<SelectorList> {
+pub(crate) fn parse_nested_list(ctx: &mut ParseContext<'_>, text: &str, parent: Specificity, scoped: bool) -> Option<SelectorList> {
     ctx.nesting = Some(parent);
+    ctx.scoped = scoped;
     let list = parse_list(ctx, text);
     ctx.nesting = None;
+    ctx.scoped = false;
     list
+}
+
+pub(crate) fn parse_scope_start(ctx: &mut ParseContext<'_>, text: &str, parent: Option<Specificity>) -> Option<SelectorList> {
+    ctx.nesting = parent;
+    ctx.absolute = true;
+    let list = parse_list(ctx, text);
+    ctx.nesting = None;
+    ctx.absolute = false;
+    list.filter(|l| !l.0.iter().any(|c| c.has_pseudo_element))
+}
+
+pub(crate) fn parse_scope_end(ctx: &mut ParseContext<'_>, text: &str) -> Option<SelectorList> {
+    parse_nested_list(ctx, text, Specificity::default(), true).filter(|l| !l.0.iter().any(|c| c.has_pseudo_element))
 }
 
 fn invalid(_: &Parser<'_>) -> Error {
@@ -213,7 +230,7 @@ fn leading_combinator(p: &mut Parser<'_>) -> Combinator {
 
 fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> Result<Complex, Error> {
     p.skip_whitespace();
-    let nested_rule = flags.depth == 0 && ctx.nesting.is_some();
+    let nested_rule = flags.depth == 0 && ctx.nesting.is_some() && !ctx.absolute;
     let seen_before = ctx.nesting_seen;
     let led = if nested_rule {
         match leading_combinator(p) {
@@ -476,7 +493,12 @@ fn pseudo<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> R
             let structural = match lower.as_str() {
                 "root" => Some(Structural::Root),
                 "empty" => Some(Structural::Empty),
-                "scope" => Some(Structural::Scope),
+                "scope" => {
+                    if ctx.scoped {
+                        ctx.nesting_seen = ctx.nesting_seen.saturating_add(1);
+                    }
+                    Some(Structural::Scope)
+                }
                 "first-child" => Some(Structural::FirstChild),
                 "last-child" => Some(Structural::LastChild),
                 "only-child" => Some(Structural::OnlyChild),

@@ -7,7 +7,7 @@ use crate::limits;
 use crate::properties::DeclarationBlock;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration, Registry};
-use crate::selectors::{Complex, Ctx, Nest, NthCache, Pseudo, SelectorList, Simple, matches_one, matches_pseudo, start_element};
+use crate::selectors::{Complex, Ctx, Nest, NthCache, Pseudo, Scope, SelectorList, Simple, matches_one, matches_pseudo, matches_scoped, start_element};
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, StyleRule, Stylesheet};
 use crate::tree::{NodeId, Tree};
 use crate::values::Device;
@@ -33,6 +33,7 @@ pub(crate) struct Sheet {
     pub disabled: bool,
     pub bytes: usize,
     pub base: Option<Arc<url::Url>>,
+    pub owner: Option<NodeId>,
 }
 
 pub(crate) const LEVEL_UA_NORMAL: u8 = 0;
@@ -72,6 +73,8 @@ struct IndexEntry {
     block: Arc<DeclarationBlock>,
     base: Option<Arc<url::Url>>,
     nest: Option<Arc<Nest>>,
+    scope: Option<Arc<Scope>>,
+    owner: Option<NodeId>,
 }
 
 #[derive(Default)]
@@ -92,6 +95,7 @@ pub(crate) struct Priority {
     pub level: u8,
     pub layer: u32,
     pub specificity: u64,
+    pub proximity: u32,
     pub order: u32,
 }
 
@@ -202,7 +206,7 @@ impl Stylist {
         }
         let id = SheetId(self.next_id);
         self.next_id += 1;
-        let entry = Sheet { id, origin, sheet: Arc::new(sheet), media, disabled: false, bytes, base: None };
+        let entry = Sheet { id, origin, sheet: Arc::new(sheet), media, disabled: false, bytes, base: None, owner: None };
         match before.and_then(|b| self.sheets.iter().position(|s| s.id == b)) {
             Some(i) => self.sheets.insert(i, entry),
             None => self.sheets.push(entry),
@@ -279,6 +283,15 @@ impl Stylist {
         true
     }
 
+    pub fn set_owner(&mut self, id: SheetId, owner: Option<NodeId>) -> bool {
+        let Some(sheet) = self.sheets.iter_mut().find(|s| s.id == id) else { return false };
+        if sheet.owner != owner {
+            sheet.owner = owner;
+            self.index = None;
+        }
+        true
+    }
+
     pub fn sheet_origin(&self, id: SheetId) -> Option<Origin> {
         self.sheets.iter().find(|s| s.id == id).map(|s| s.origin)
     }
@@ -297,9 +310,16 @@ impl Stylist {
                 match r {
                     Rule::Style(s) => {
                         s.selectors.atoms(out);
+                        let mut scope = s.scope.as_deref();
+                        while let Some(current) = scope {
+                            for list in [&current.start, &current.end].into_iter().flatten() {
+                                list.atoms(out);
+                            }
+                            scope = current.parent.as_deref();
+                        }
                         walk(&s.nested, out);
                     }
-                    Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } => walk(rules, out),
+                    Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } | Rule::Scope { rules } => walk(rules, out),
                     _ => {}
                 }
             }
@@ -333,6 +353,7 @@ impl Stylist {
             let (normal, important) = levels(origin);
             for sheet in &active {
                 let base = sheet.base.clone();
+                let owner = sheet.owner;
                 walk.rules(
                     &sheet.sheet.rules,
                     0,
@@ -360,6 +381,8 @@ impl Stylist {
                                 block: block.clone(),
                                 base: base.clone(),
                                 nest: rule.nest.clone(),
+                                scope: rule.scope.clone(),
+                                owner,
                             };
                             let id = index.entries.len() as u32;
                             index.entries.push(entry);
@@ -425,22 +448,31 @@ impl Stylist {
             let Some(entry) = index.entries.get(id as usize) else { continue };
             let Some(complex) = entry.selectors.0.get(entry.complex) else { continue };
             ctx.nesting = entry.nest.as_deref();
-            let matched = match pseudo {
-                Some(pseudo) => matches_pseudo(&mut ctx, complex, node, pseudo),
-                None => matches_one(&mut ctx, complex, node),
+            let proximity = match &entry.scope {
+                Some(scope) => match matches_scoped(&mut ctx, scope, entry.owner, complex, node, pseudo) {
+                    Some(distance) => u32::MAX - distance,
+                    None => continue,
+                },
+                None => {
+                    let matched = match pseudo {
+                        Some(pseudo) => matches_pseudo(&mut ctx, complex, node, pseudo),
+                        None => matches_one(&mut ctx, complex, node),
+                    };
+                    if !matched {
+                        continue;
+                    }
+                    0
+                }
             };
-            if !matched {
-                continue;
-            }
             out.push(Applied {
-                priority: Priority { level: entry.normal, layer: entry.layer, specificity: entry.specificity, order: entry.order },
+                priority: Priority { level: entry.normal, layer: entry.layer, specificity: entry.specificity, proximity, order: entry.order },
                 important: false,
                 block: entry.block.clone(),
                 base: entry.base.clone(),
             });
             if entry.block.has_important() {
                 out.push(Applied {
-                    priority: Priority { level: entry.important, layer: u32::MAX - entry.layer, specificity: entry.specificity, order: entry.order },
+                    priority: Priority { level: entry.important, layer: u32::MAX - entry.layer, specificity: entry.specificity, proximity, order: entry.order },
                     important: true,
                     block: entry.block.clone(),
                     base: entry.base.clone(),
@@ -525,6 +557,7 @@ impl Walk<'_> {
                         self.rules(rules, layer, emit, skipped_imports);
                     }
                 }
+                Rule::Scope { rules } => self.rules(rules, layer, emit, skipped_imports),
                 Rule::LayerBlock { name, rules } => {
                     let node = match name {
                         Some(n) => self.layers.path(layer, n),

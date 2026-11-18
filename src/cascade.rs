@@ -391,7 +391,7 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Customs {
 pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     if let Some(h) = inputs.hints {
         inputs.applied.push(Applied {
-            priority: Priority { level: LEVEL_HINTS, layer: 0, specificity: 0, order: 0 },
+            priority: Priority { level: LEVEL_HINTS, layer: 0, specificity: 0, proximity: 0, order: 0 },
             important: false,
             block: h.clone(),
             base: None,
@@ -399,14 +399,14 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     }
     if let Some(i) = inputs.inline {
         inputs.applied.push(Applied {
-            priority: Priority { level: LEVEL_INLINE_NORMAL, layer: 0, specificity: 0, order: 0 },
+            priority: Priority { level: LEVEL_INLINE_NORMAL, layer: 0, specificity: 0, proximity: 0, order: 0 },
             important: false,
             block: i.clone(),
             base: None,
         });
         if i.has_important() {
             inputs.applied.push(Applied {
-                priority: Priority { level: LEVEL_INLINE_IMPORTANT, layer: 0, specificity: 0, order: 0 },
+                priority: Priority { level: LEVEL_INLINE_IMPORTANT, layer: 0, specificity: 0, proximity: 0, order: 0 },
                 important: true,
                 block: i.clone(),
                 base: None,

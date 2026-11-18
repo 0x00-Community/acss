@@ -2,8 +2,8 @@ mod matching;
 mod parse;
 mod serialize;
 
-pub(crate) use matching::{Ctx, NthCache, matches_element, matches_one, matches_pseudo, start_element};
-pub(crate) use parse::{ParseContext, parse_list, parse_nested_list};
+pub(crate) use matching::{Ctx, NthCache, matches_element, matches_one, matches_pseudo, matches_scoped, start_element};
+pub(crate) use parse::{ParseContext, parse_list, parse_nested_list, parse_scope_end, parse_scope_start};
 
 use crate::atom::Atom;
 use crate::tree::State;
@@ -26,6 +26,15 @@ pub(crate) struct Nest {
     pub list: std::sync::Arc<SelectorList>,
     pub parent: Option<std::sync::Arc<Nest>>,
     pub has: bool,
+}
+
+#[derive(Debug)]
+pub(crate) struct Scope {
+    pub start: Option<std::sync::Arc<SelectorList>>,
+    pub start_nest: Option<std::sync::Arc<Nest>>,
+    pub end: Option<std::sync::Arc<SelectorList>>,
+    pub root_nest: std::sync::Arc<Nest>,
+    pub parent: Option<std::sync::Arc<Scope>>,
 }
 
 impl SelectorList {

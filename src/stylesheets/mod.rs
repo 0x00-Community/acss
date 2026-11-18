@@ -11,7 +11,7 @@ use crate::properties::block::parse_declaration;
 use crate::properties::custom::Name;
 use crate::properties::registry::Registration;
 use crate::properties::{DeclarationBlock, ParseMode};
-use crate::selectors::{Namespaces, Nest, ParseContext, SelectorList, parse_list, parse_nested_list};
+use crate::selectors::{Namespaces, Nest, ParseContext, Scope, SelectorList, parse_list, parse_nested_list, parse_scope_end, parse_scope_start};
 use crate::values::{PResult, invalid};
 pub use media::MediaList;
 
@@ -29,6 +29,7 @@ pub(crate) struct StyleRule {
     pub selectors: Arc<SelectorList>,
     pub block: Arc<DeclarationBlock>,
     pub nest: Option<Arc<Nest>>,
+    pub scope: Option<Arc<Scope>>,
     pub nested: Vec<Rule>,
 }
 
@@ -38,6 +39,7 @@ pub(crate) enum Rule {
     Media { media: MediaList, rules: Vec<Rule> },
     Supports { enabled: bool, rules: Vec<Rule> },
     LayerBlock { name: Option<LayerName>, rules: Vec<Rule> },
+    Scope { rules: Vec<Rule> },
     LayerStatement(Vec<LayerName>),
     Import { url: String },
     Property { name: Name, registration: Arc<Registration> },
@@ -65,7 +67,6 @@ const IGNORED_AT_RULES: &[&str] = &[
     "counter-style",
     "page",
     "container",
-    "scope",
     "starting-style",
     "font-feature-values",
     "font-palette-values",
@@ -80,6 +81,7 @@ enum Prelude {
     Import(String),
     Namespace(Option<String>, String),
     Property(Name),
+    Scope(Option<Arc<SelectorList>>, Option<Arc<SelectorList>>),
     Ignored,
 }
 
@@ -154,6 +156,7 @@ fn property_descriptors(input: &mut Parser) -> Option<Registration> {
 struct StyleContext {
     nest: Arc<Nest>,
     own: bool,
+    scoped: bool,
 }
 
 struct TopParser<'a> {
@@ -164,6 +167,7 @@ struct TopParser<'a> {
     nested: bool,
     namespaces: Arc<Namespaces>,
     style: Option<StyleContext>,
+    scope: Option<Arc<Scope>>,
     lead: DeclarationBlock,
     pending: DeclarationBlock,
     seen_rule: bool,
@@ -200,6 +204,7 @@ impl TopParser<'_> {
             selectors: style.nest.list.clone(),
             block: Arc::new(block),
             nest: style.nest.parent.clone(),
+            scope: self.scope.clone(),
             nested: Vec::new(),
         }));
     }
@@ -211,6 +216,11 @@ impl TopParser<'_> {
     }
 
     fn body(&mut self, input: &mut Parser, style: Option<StyleContext>) -> (DeclarationBlock, Vec<Rule>) {
+        let scope = self.scope.clone();
+        self.body_in(input, style, scope)
+    }
+
+    fn body_in(&mut self, input: &mut Parser, style: Option<StyleContext>, scope: Option<Arc<Scope>>) -> (DeclarationBlock, Vec<Rule>) {
         let mut nested = TopParser {
             atoms: &mut *self.atoms,
             mode: self.mode,
@@ -219,6 +229,7 @@ impl TopParser<'_> {
             nested: true,
             namespaces: Arc::clone(&self.namespaces),
             style,
+            scope,
             lead: DeclarationBlock::default(),
             pending: DeclarationBlock::default(),
             seen_rule: false,
@@ -245,7 +256,7 @@ impl TopParser<'_> {
     }
 
     fn rules_in(&mut self, input: &mut Parser) -> Vec<Rule> {
-        let style = self.style.as_ref().map(|s| StyleContext { nest: s.nest.clone(), own: false });
+        let style = self.style.as_ref().map(|s| StyleContext { nest: s.nest.clone(), own: false, scoped: s.scoped });
         self.body(input, style).1
     }
 }
@@ -261,7 +272,7 @@ impl<'i> QualifiedRuleParser<'i> for TopParser<'_> {
         let text = input.slice_from(start);
         let mut ctx = ParseContext::with_namespaces(self.atoms, &self.namespaces);
         let list = match &self.style {
-            Some(style) => parse_nested_list(&mut ctx, text, style.nest.specificity()),
+            Some(style) => parse_nested_list(&mut ctx, text, style.nest.specificity(), style.scoped),
             None => parse_list(&mut ctx, text),
         };
         match list {
@@ -277,8 +288,8 @@ impl<'i> QualifiedRuleParser<'i> for TopParser<'_> {
         self.seen_other = true;
         let chain = self.style.as_ref().map(|s| s.nest.clone());
         let nest = Arc::new(Nest::new(prelude.clone(), chain.clone()));
-        let (block, nested) = self.body(input, Some(StyleContext { nest, own: true }));
-        self.emit(Rule::Style(StyleRule { selectors: prelude, block: Arc::new(block), nest: chain, nested }));
+        let (block, nested) = self.body(input, Some(StyleContext { nest, own: true, scoped: false }));
+        self.emit(Rule::Style(StyleRule { selectors: prelude, block: Arc::new(block), nest: chain, scope: self.scope.clone(), nested }));
         Ok(None)
     }
 }
@@ -317,6 +328,35 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 let url = input.expect_url_or_string()?.as_ref().to_owned();
                 while input.next().is_ok() {}
                 Ok(Prelude::Import(url))
+            }
+            "scope" => {
+                let mut selectors = |input: &mut Parser<'i>, end: bool| -> PResult<Arc<SelectorList>> {
+                    input.expect_parenthesis_block()?;
+                    let text = input.parse_nested_block(|i| {
+                        let start = i.position();
+                        while i.next_including_whitespace_and_comments().is_ok() {}
+                        Ok::<_, cssparser::ParseError<()>>(i.slice_from(start).to_owned())
+                    })?;
+                    let mut ctx = ParseContext::with_namespaces(self.atoms, &self.namespaces);
+                    let outer = self.style.as_ref().filter(|s| !s.scoped).map(|s| s.nest.specificity());
+                    let list = if end { parse_scope_end(&mut ctx, &text) } else { parse_scope_start(&mut ctx, &text, outer) };
+                    list.map(Arc::new).ok_or_else(|| cssparser::ParseError::custom(()))
+                };
+                let start = if input.try_parse(|i| i.expect_ident_matching("to")).is_ok() {
+                    None
+                } else if input.is_exhausted() {
+                    return Ok(Prelude::Scope(None, None));
+                } else {
+                    let start = selectors(input, false)?;
+                    if input.is_exhausted() {
+                        return Ok(Prelude::Scope(Some(start), None));
+                    }
+                    input.expect_ident_matching("to")?;
+                    Some(start)
+                };
+                let end = selectors(input, true)?;
+                input.expect_exhausted()?;
+                Ok(Prelude::Scope(start, Some(end)))
             }
             "property" => {
                 let name = input.expect_ident()?.clone();
@@ -377,6 +417,15 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 let rules = self.rules_in(input);
                 self.emit(Rule::LayerBlock { name: names.pop(), rules });
             }
+            Prelude::Scope(start, end) => {
+                let Some(root) = parse_list(&mut ParseContext::new(self.atoms), ":where(:scope)") else { return invalid() };
+                let root_nest = Arc::new(Nest::new(Arc::new(root), None));
+                let start_nest = self.style.as_ref().filter(|s| !s.scoped).map(|s| s.nest.clone());
+                let scope = Arc::new(Scope { start, start_nest, end, root_nest: root_nest.clone(), parent: self.scope.clone() });
+                let style = StyleContext { nest: root_nest, own: false, scoped: true };
+                let rules = self.body_in(input, Some(style), Some(scope)).1;
+                self.emit(Rule::Scope { rules });
+            }
             Prelude::Property(name) => match property_descriptors(input) {
                 Some(registration) => self.emit(Rule::Property { name, registration: Arc::new(registration) }),
                 None => return invalid(),
@@ -429,6 +478,7 @@ impl Stylesheet {
             nested: false,
             namespaces: Arc::new(Namespaces::default()),
             style: None,
+            scope: None,
             lead: DeclarationBlock::default(),
             pending: DeclarationBlock::default(),
             seen_rule: false,

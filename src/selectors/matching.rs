@@ -1,5 +1,5 @@
 use super::{
-    AttrOp, CASE_INSENSITIVE_ATTRIBUTES, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth, NthKind, Pseudo, SelectorList, Simple, Structural,
+    AttrOp, CASE_INSENSITIVE_ATTRIBUTES, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth, NthKind, Pseudo, Scope, SelectorList, Simple, Structural,
 };
 use crate::atom::Atoms;
 use crate::engine::Host;
@@ -119,6 +119,97 @@ pub(crate) fn matches_pseudo<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, n
     let matched = matches_complex(ctx, complex, node, None);
     ctx.pseudo = false;
     matched && !ctx.over_budget
+}
+
+fn scoped_list<'a, H: Host>(ctx: &mut Ctx<'a, H>, list: &SelectorList, node: NodeId, root: Option<NodeId>, nest: Option<&'a Nest>) -> bool {
+    let outer = (ctx.scope, ctx.nesting, std::mem::replace(&mut ctx.pseudo, false));
+    ctx.scope = root;
+    ctx.nesting = nest;
+    let matched = matches_list(ctx, list, node);
+    (ctx.scope, ctx.nesting, ctx.pseudo) = outer;
+    matched
+}
+
+fn outside_limit<'a, H: Host>(ctx: &mut Ctx<'a, H>, scope: &'a Scope, root: NodeId, node: NodeId) -> bool {
+    let Some(end) = &scope.end else { return true };
+    let mut cursor = Some(node);
+    while let Some(current) = cursor {
+        if !ctx.tick() {
+            return false;
+        }
+        if scoped_list(ctx, end, current, Some(root), Some(&scope.root_nest)) {
+            return false;
+        }
+        if current == root {
+            return true;
+        }
+        cursor = ctx.element(current).and_then(|e| e.parent);
+    }
+    true
+}
+
+fn is_scope_root<'a, H: Host>(ctx: &mut Ctx<'a, H>, scope: &'a Scope, owner: Option<NodeId>, candidate: NodeId, depth: u8) -> bool {
+    if depth > limits::PARSE_NESTING {
+        return false;
+    }
+    let Some(start) = &scope.start else {
+        return match owner {
+            Some(owner) => owner == candidate,
+            None => ctx.tree.document_element == Some(candidate),
+        };
+    };
+    let nest = scope.start_nest.as_deref();
+    let Some(parent) = &scope.parent else {
+        return scoped_list(ctx, start, candidate, None, nest);
+    };
+    let mut cursor = Some(candidate);
+    while let Some(outer) = cursor {
+        if !ctx.tick() {
+            return false;
+        }
+        if is_scope_root(ctx, parent, owner, outer, depth.saturating_add(1))
+            && outside_limit(ctx, parent, outer, candidate)
+            && scoped_list(ctx, start, candidate, Some(outer), nest)
+        {
+            return true;
+        }
+        cursor = ctx.element(outer).and_then(|e| e.parent);
+    }
+    false
+}
+
+pub(crate) fn matches_scoped<'a, H: Host>(
+    ctx: &mut Ctx<'a, H>,
+    scope: &'a Scope,
+    owner: Option<NodeId>,
+    complex: &Complex,
+    node: NodeId,
+    pseudo: Option<Pseudo>,
+) -> Option<u32> {
+    let outer = ctx.scope;
+    let mut cursor = Some(node);
+    let mut distance = 0u32;
+    let mut found = None;
+    while let Some(candidate) = cursor {
+        if !ctx.tick() {
+            break;
+        }
+        if is_scope_root(ctx, scope, owner, candidate, 0) && outside_limit(ctx, scope, candidate, node) {
+            ctx.scope = Some(candidate);
+            let matched = match pseudo {
+                Some(pseudo) => matches_pseudo(ctx, complex, node, pseudo),
+                None => matches_one(ctx, complex, node),
+            };
+            ctx.scope = outer;
+            if matched {
+                found = Some(distance);
+                break;
+            }
+        }
+        cursor = ctx.element(candidate).and_then(|e| e.parent);
+        distance = distance.saturating_add(1);
+    }
+    found
 }
 
 fn matches_list<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, node: NodeId) -> bool {

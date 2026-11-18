@@ -337,6 +337,11 @@ impl Engine {
         self.stylist.set_base(id, parsed)
     }
 
+    pub fn set_sheet_scope_root(&mut self, id: SheetId, root: Option<NodeId>) -> bool {
+        self.dirty = true;
+        self.stylist.set_owner(id, root)
+    }
+
     pub fn sheet_stats(&self, id: SheetId) -> Option<SheetStats> {
         self.stylist.sheet(id).map(|s| SheetStats {
             style_rules: s.style_rule_count(),
