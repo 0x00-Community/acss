@@ -1,4 +1,8 @@
+use std::sync::Arc;
+
 use crate::atom::Atom;
+use crate::properties::DeclarationBlock;
+use crate::style::ComputedStyle;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct NodeId(u64);
@@ -96,6 +100,9 @@ pub struct Element {
     pub state: State,
     pub text_children: u32,
     pub in_document: bool,
+    pub style: Option<Arc<ComputedStyle>>,
+    pub inline: Option<Arc<DeclarationBlock>>,
+    pub hints: Option<Arc<DeclarationBlock>>,
 }
 
 #[derive(Default)]
@@ -149,6 +156,10 @@ impl Tree {
 
     pub fn len(&self) -> usize {
         self.len
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Element> {
+        self.slots.iter_mut().filter_map(|s| s.as_mut())
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Element> {

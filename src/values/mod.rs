@@ -48,12 +48,28 @@ pub trait ToResolved {
 pub struct Device {
     pub width: f32,
     pub height: f32,
+    pub dppx: f32,
     pub dark: bool,
+    pub reduced_motion: bool,
+    pub more_contrast: bool,
+    pub print: bool,
+    pub hover: bool,
+    pub fine_pointer: bool,
 }
 
 impl Default for Device {
     fn default() -> Self {
-        Device { width: 800.0, height: 600.0, dark: false }
+        Device {
+            width: 800.0,
+            height: 600.0,
+            dppx: 1.0,
+            dark: false,
+            reduced_motion: false,
+            more_contrast: false,
+            print: false,
+            hover: true,
+            fine_pointer: true,
+        }
     }
 }
 

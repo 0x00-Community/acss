@@ -105,7 +105,10 @@ pub fn parse_property_value(id: &PropertyId, input: &mut Parser) -> PResult<Vec<
     }
 }
 
-struct BlockParser;
+struct BlockParser {
+    rules: bool,
+    nested_rules: usize,
+}
 
 impl<'i> DeclarationParser<'i> for BlockParser {
     type Declaration = (Vec<Declaration>, bool);
@@ -124,12 +127,40 @@ impl<'i> cssparser::AtRuleParser<'i> for BlockParser {
     type Prelude = ();
     type AtRule = (Vec<Declaration>, bool);
     type Error = ();
+
+    fn parse_prelude(&mut self, _name: CowRcStr<'i>, input: &mut Parser<'i>) -> PResult<()> {
+        if !self.rules {
+            return invalid();
+        }
+        while input.next().is_ok() {}
+        Ok(())
+    }
+
+    fn rule_without_block(&mut self, _prelude: (), _start: &ParserState) -> Result<(Vec<Declaration>, bool), ()> {
+        self.nested_rules += 1;
+        Ok((Vec::new(), false))
+    }
+
+    fn parse_block(&mut self, _prelude: (), _start: &ParserState, _input: &mut Parser<'i>) -> PResult<(Vec<Declaration>, bool)> {
+        self.nested_rules += 1;
+        Ok((Vec::new(), false))
+    }
 }
 
 impl<'i> cssparser::QualifiedRuleParser<'i> for BlockParser {
     type Prelude = ();
     type QualifiedRule = (Vec<Declaration>, bool);
     type Error = ();
+
+    fn parse_prelude(&mut self, input: &mut Parser<'i>) -> PResult<()> {
+        while input.next().is_ok() {}
+        Ok(())
+    }
+
+    fn parse_block(&mut self, _prelude: (), _start: &ParserState, _input: &mut Parser<'i>) -> PResult<(Vec<Declaration>, bool)> {
+        self.nested_rules += 1;
+        Ok((Vec::new(), false))
+    }
 }
 
 impl<'i> RuleBodyItemParser<'i, (Vec<Declaration>, bool), ()> for BlockParser {
@@ -138,19 +169,30 @@ impl<'i> RuleBodyItemParser<'i, (Vec<Declaration>, bool), ()> for BlockParser {
     }
 
     fn parse_qualified(&self) -> bool {
-        false
+        self.rules
     }
 }
 
-pub fn parse_declarations(input: &mut Parser, block: &mut DeclarationBlock) {
+fn parse_body(input: &mut Parser, block: &mut DeclarationBlock, rules: bool) -> usize {
     input.set_nested_block_limit(limits::PARSE_NESTING);
-    let mut parser = BlockParser;
-    let body = RuleBodyParser::new(input, &mut parser);
-    for (decls, important) in body.flatten() {
-        for decl in decls {
-            block.push_parsed(decl, important);
+    let mut parser = BlockParser { rules, nested_rules: 0 };
+    {
+        let body = RuleBodyParser::new(input, &mut parser);
+        for (decls, important) in body.flatten() {
+            for decl in decls {
+                block.push_parsed(decl, important);
+            }
         }
     }
+    parser.nested_rules
+}
+
+pub fn parse_declarations(input: &mut Parser, block: &mut DeclarationBlock) {
+    parse_body(input, block, false);
+}
+
+pub fn parse_rule_body(input: &mut Parser, block: &mut DeclarationBlock) -> usize {
+    parse_body(input, block, true)
 }
 
 impl DeclarationBlock {

@@ -2,7 +2,7 @@ mod matching;
 mod parse;
 mod serialize;
 
-pub(crate) use matching::{Ctx, matches_element};
+pub(crate) use matching::{Ctx, matches_element, matches_one};
 pub(crate) use parse::{ParseContext, parse_list};
 
 use crate::atom::Atom;

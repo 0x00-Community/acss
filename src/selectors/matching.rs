@@ -56,6 +56,13 @@ pub(crate) fn matches_element<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList
     matched && !ctx.over_budget
 }
 
+pub(crate) fn matches_one<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node: NodeId) -> bool {
+    ctx.steps = 0;
+    ctx.over_budget = false;
+    let matched = !complex.has_pseudo_element && matches_complex(ctx, complex, node, None);
+    matched && !ctx.over_budget
+}
+
 fn matches_list<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, node: NodeId) -> bool {
     list.0.iter().any(|c| !c.has_pseudo_element && matches_complex(ctx, c, node, None))
 }

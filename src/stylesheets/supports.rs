@@ -1,0 +1,122 @@
+use cssparser::{Parser, Token};
+
+use crate::limits;
+use crate::properties::PropertyId;
+use crate::properties::block::parse_property_value;
+use crate::values::{PResult, invalid};
+
+pub type SelectorCheck<'a> = &'a mut dyn FnMut(&str) -> bool;
+
+pub fn declaration_supported(name: &str, value: &str) -> bool {
+    let Some(id) = PropertyId::parse(name) else { return false };
+    let mut parser = Parser::new(value);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    parser
+        .parse_entirely(|p| {
+            let decls = p.parse_until_before(cssparser::Delimiter::Bang, |i| parse_property_value(&id, i))?;
+            let _ = p.try_parse(cssparser::parse_important);
+            Ok::<_, cssparser::ParseError<()>>(decls)
+        })
+        .is_ok()
+}
+
+fn in_parens(input: &mut Parser, depth: u8, selector: SelectorCheck) -> PResult<bool> {
+    if depth > limits::PARSE_NESTING {
+        return invalid();
+    }
+    let token = input.next()?.clone();
+    match token {
+        Token::ParenthesisBlock => input.parse_nested_block(|i| {
+            if let Ok(v) = i.try_parse(|i| condition(i, depth + 1, &mut *selector)) {
+                return Ok(v);
+            }
+            if let Ok(name) = i.try_parse(|i| {
+                let name = i.expect_ident()?.clone();
+                i.expect_colon()?;
+                Ok::<_, cssparser::ParseError<()>>(name)
+            }) {
+                let value_start = i.position();
+                while i.next_including_whitespace_and_comments().is_ok() {}
+                let value = i.slice_from(value_start);
+                return Ok(declaration_supported(&name, value));
+            }
+            while i.next().is_ok() {}
+            Ok(false)
+        }),
+        Token::Function(ref name) => {
+            let lower = name.to_ascii_lowercase();
+            input.parse_nested_block(|i| {
+                let start = i.position();
+                while i.next_including_whitespace_and_comments().is_ok() {}
+                let text = i.slice_from(start).trim().to_owned();
+                Ok(match lower.as_str() {
+                    "selector" => selector(&text),
+                    _ => false,
+                })
+            })
+        }
+        _ => invalid(),
+    }
+}
+
+pub fn condition(input: &mut Parser, depth: u8, selector: SelectorCheck) -> PResult<bool> {
+    if depth > limits::PARSE_NESTING {
+        return invalid();
+    }
+    if input.try_parse(|i| i.expect_ident_matching("not")).is_ok() {
+        return Ok(!in_parens(input, depth + 1, selector)?);
+    }
+    let mut value = in_parens(input, depth + 1, &mut *selector)?;
+    let mut joiner: Option<bool> = None;
+    loop {
+        let state = input.state();
+        let is_and = match input.next() {
+            Ok(Token::Ident(w)) if w.eq_ignore_ascii_case("and") => true,
+            Ok(Token::Ident(w)) if w.eq_ignore_ascii_case("or") => false,
+            _ => {
+                input.reset(&state);
+                break;
+            }
+        };
+        if joiner.is_some_and(|j| j != is_and) {
+            return invalid();
+        }
+        joiner = Some(is_and);
+        let next = in_parens(input, depth + 1, &mut *selector)?;
+        value = if is_and { value && next } else { value || next };
+    }
+    Ok(value)
+}
+
+pub fn parse_condition_text(text: &str, selector: SelectorCheck) -> Option<bool> {
+    let mut parser = Parser::new(text);
+    parser.parse_entirely(|p| condition(p, 0, selector)).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn check(text: &str) -> Option<bool> {
+        parse_condition_text(text, &mut |s| s == "a > b")
+    }
+
+    #[test]
+    fn conditions() {
+        assert_eq!(check("(color: red)"), Some(true));
+        assert_eq!(check("(color: bogus)"), Some(false));
+        assert_eq!(check("(bogus-prop: 1)"), Some(false));
+        assert_eq!(check("not (color: bogus)"), Some(true));
+        assert_eq!(check("(color: red) and (opacity: 0.5)"), Some(true));
+        assert_eq!(check("(color: red) and (opacity: x)"), Some(false));
+        assert_eq!(check("(color: x) or (opacity: 1)"), Some(true));
+        assert_eq!(check("(color: red) and (opacity: 1) or (width: 1px)"), None);
+        assert_eq!(check("selector(a > b)"), Some(true));
+        assert_eq!(check("selector(a + b)"), Some(false));
+        assert_eq!(check("((color: red))"), Some(true));
+        assert_eq!(check("(color: red !important)"), Some(true));
+        assert_eq!(check("(--x: anything)"), Some(true));
+        assert_eq!(check("font-tech(color-COLRv1)"), Some(false));
+        assert_eq!(check("color: red"), None);
+    }
+}

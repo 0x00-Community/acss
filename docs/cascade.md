@@ -137,3 +137,27 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
    没有用字号相关单位之类), 由计算值上的标记判断.
 3. **兄弟共享.** 连匹配也省: 和刚算过的兄弟比, 标签、class、id、状态、属性、父样式都一样, 并且那些「看兄弟位置、看属性值」的选择器对两者的
    结果一样, 就直接用兄弟的样式. 这是 stylo 的 sharing cache; 判断条件多, 容易错, 所以排最后, 而且要有「开和关结果一样」的测试.
+
+## 现在的实现 (阶段 3 第一批, 2026-11-18)
+
+整页重算: 任何改动 (元素表、样式表、内联样式、设备) 之后的下一次 `restyle` 把文档里的元素按先序全算一遍; 阶段 4 只换掉这个遍历, 单个元素的
+`compute` (收集 → 层叠) 不变. `display: none` 的元素自己有样式, 它的后代不算不存; `computed_value` / `style_of_undisplayed` 从最近的有样式的祖先往下现算,
+不存 (有测试保证和正常遍历算出的一样).
+
+- **样式表** (`src/stylesheets/`): 样式规则、`@media`、`@supports` (解析时求值, 含 `selector()`)、`@layer` (块和语句, 匿名的)、`@import` (只记地址,
+  宿主还取不来, `Engine::sheet_imports` 列出; 没加载的 `@import` 计数在 `Stylist::skipped_imports`). `@keyframes`、`@font-face`、`@property` 这些解析后
+  忽略并计数. 样式规则里嵌套的规则 (CSS Nesting) 还不做, 计数在 `SheetStats::nested_style_rules`: `&` 当引用的做法 (见上「选择器」) 定了再做.
+- **媒体查询** (`media.rs`): Media Queries 4 的语法 (含范围写法、`not` / `only`、`and` / `or`), 三值逻辑 (认不得的特征是「不知道」, 整条不命中).
+  特征见代码里的 `FEATURES`; 长度里的 `em` 按初始字号 16px 算.
+- **规则索引** (`src/stylist.rs`): 现在是每次样式表或设备变了就整个重建 (单条插删在阶段 4). 分桶照上文: 最右一段的 id → class → 属性名 → 标签 → 通用;
+  类型和属性选择器按小写和原样两个原子各放一份 (HTML 元素存的是小写, 别的元素原样). 没有 bloom filter. 带伪元素的选择器不进索引 (伪元素的样式还没做).
+- **层叠** (`src/cascade.rs`): 层叠的级别从低到高: UA 普通、用户普通、呈现提示、作者普通、内联普通、作者 important、内联 important、用户 important、
+  UA important. 同级内比 layer (important 时 layer 反过来)、特异性、出现顺序. layer 的先后按第一次出现建树, 后序编号: 子 layer 在父 layer 自己的规则之前,
+  不在任何 layer 里的规则最后. `revert` 退到更低的来源 (UA 里的 `revert` 等于 `unset`), `revert-layer` 退到更低的 (级别, layer).
+  自定义属性先层叠, 然后在一个元素里按引用关系求 (Tarjan 找强连通分量, 显式栈; 成环的全部无效), 替换的长度受上限管. 先算的属性按属性表的顺序算
+  (表里的顺序就是依赖顺序: 书写模式、方向、字号、行高、颜色), 再按算出的书写模式把逻辑属性换成物理属性, 同一个物理属性先见到的赢.
+  带 `var()` 的值替换后按属性的语法再解析, 不合法就当 `unset`. 最后修正: 根元素、绝对 / 固定定位、浮动、弹性和网格的子项 blockify (`inline-block` 变 `block`),
+  绝对定位时 `float` 变 `none`.
+- **UA 样式表** 由宿主给文字 (`Shared::new(文字)`), 每个文档用自己的原子表解析一遍 (原子还没有「进程共享」那一层). 影子模式里 acss 拿到的必须是 blitz 给
+  stylo 的同一份 UA 文字, 两边才只差在引擎上.
+- 还没有: 命中列表去重存表、三层缓存、bloom filter、伪元素、动画、`@container`、`@scope`、`@starting-style`.

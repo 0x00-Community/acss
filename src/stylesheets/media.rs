@@ -1,0 +1,727 @@
+use cssparser::{Parser, Token};
+
+use crate::limits;
+use crate::values::calc::{Accept, Node, Unit, is_math_function, parse_math_function};
+use crate::values::length::{LengthPercentage, Range};
+use crate::values::{Context, Device, PResult, ToCss, invalid, write_number};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kleene {
+    True,
+    False,
+    Unknown,
+}
+
+impl Kleene {
+    fn from_bool(b: bool) -> Kleene {
+        if b { Kleene::True } else { Kleene::False }
+    }
+
+    fn not(self) -> Kleene {
+        match self {
+            Kleene::True => Kleene::False,
+            Kleene::False => Kleene::True,
+            Kleene::Unknown => Kleene::Unknown,
+        }
+    }
+
+    fn and(self, other: Kleene) -> Kleene {
+        match (self, other) {
+            (Kleene::False, _) | (_, Kleene::False) => Kleene::False,
+            (Kleene::True, Kleene::True) => Kleene::True,
+            _ => Kleene::Unknown,
+        }
+    }
+
+    fn or(self, other: Kleene) -> Kleene {
+        match (self, other) {
+            (Kleene::True, _) | (_, Kleene::True) => Kleene::True,
+            (Kleene::False, Kleene::False) => Kleene::False,
+            _ => Kleene::Unknown,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Cmp {
+    Lt,
+    Le,
+    Eq,
+    Ge,
+    Gt,
+}
+
+impl Cmp {
+    fn flip(self) -> Cmp {
+        match self {
+            Cmp::Lt => Cmp::Gt,
+            Cmp::Le => Cmp::Ge,
+            Cmp::Eq => Cmp::Eq,
+            Cmp::Ge => Cmp::Le,
+            Cmp::Gt => Cmp::Lt,
+        }
+    }
+
+    fn holds(self, a: f64, b: f64) -> bool {
+        match self {
+            Cmp::Lt => a < b,
+            Cmp::Le => a <= b,
+            Cmp::Eq => a == b,
+            Cmp::Ge => a >= b,
+            Cmp::Gt => a > b,
+        }
+    }
+
+    fn text(self) -> &'static str {
+        match self {
+            Cmp::Lt => "<",
+            Cmp::Le => "<=",
+            Cmp::Eq => "=",
+            Cmp::Ge => ">=",
+            Cmp::Gt => ">",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Kind {
+    Length,
+    Ratio,
+    Resolution,
+    Integer,
+    Keywords(&'static [&'static str]),
+}
+
+struct Feature {
+    name: &'static str,
+    kind: Kind,
+    range: bool,
+}
+
+const FEATURES: &[Feature] = &[
+    Feature { name: "width", kind: Kind::Length, range: true },
+    Feature { name: "height", kind: Kind::Length, range: true },
+    Feature { name: "device-width", kind: Kind::Length, range: true },
+    Feature { name: "device-height", kind: Kind::Length, range: true },
+    Feature { name: "aspect-ratio", kind: Kind::Ratio, range: true },
+    Feature { name: "device-aspect-ratio", kind: Kind::Ratio, range: true },
+    Feature { name: "resolution", kind: Kind::Resolution, range: true },
+    Feature { name: "color", kind: Kind::Integer, range: true },
+    Feature { name: "color-index", kind: Kind::Integer, range: true },
+    Feature { name: "monochrome", kind: Kind::Integer, range: true },
+    Feature { name: "grid", kind: Kind::Integer, range: false },
+    Feature { name: "orientation", kind: Kind::Keywords(&["portrait", "landscape"]), range: false },
+    Feature { name: "prefers-color-scheme", kind: Kind::Keywords(&["light", "dark"]), range: false },
+    Feature { name: "prefers-reduced-motion", kind: Kind::Keywords(&["no-preference", "reduce"]), range: false },
+    Feature { name: "prefers-reduced-transparency", kind: Kind::Keywords(&["no-preference", "reduce"]), range: false },
+    Feature { name: "prefers-reduced-data", kind: Kind::Keywords(&["no-preference", "reduce"]), range: false },
+    Feature { name: "prefers-contrast", kind: Kind::Keywords(&["no-preference", "less", "more", "custom"]), range: false },
+    Feature { name: "forced-colors", kind: Kind::Keywords(&["none", "active"]), range: false },
+    Feature { name: "inverted-colors", kind: Kind::Keywords(&["none", "inverted"]), range: false },
+    Feature { name: "hover", kind: Kind::Keywords(&["none", "hover"]), range: false },
+    Feature { name: "any-hover", kind: Kind::Keywords(&["none", "hover"]), range: false },
+    Feature { name: "pointer", kind: Kind::Keywords(&["none", "coarse", "fine"]), range: false },
+    Feature { name: "any-pointer", kind: Kind::Keywords(&["none", "coarse", "fine"]), range: false },
+    Feature { name: "scripting", kind: Kind::Keywords(&["none", "initial-only", "enabled"]), range: false },
+    Feature { name: "update", kind: Kind::Keywords(&["none", "slow", "fast"]), range: false },
+    Feature { name: "overflow-block", kind: Kind::Keywords(&["none", "scroll", "paged"]), range: false },
+    Feature { name: "overflow-inline", kind: Kind::Keywords(&["none", "scroll"]), range: false },
+    Feature { name: "color-gamut", kind: Kind::Keywords(&["srgb", "p3", "rec2020"]), range: false },
+    Feature { name: "dynamic-range", kind: Kind::Keywords(&["standard", "high"]), range: false },
+    Feature { name: "video-dynamic-range", kind: Kind::Keywords(&["standard", "high"]), range: false },
+    Feature { name: "display-mode", kind: Kind::Keywords(&["fullscreen", "standalone", "minimal-ui", "browser", "picture-in-picture"]), range: false },
+];
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Value {
+    Length(LengthPercentage),
+    Number(f64),
+    Ratio(f64, f64),
+    Resolution(f64, Unit),
+    Ident(String),
+}
+
+impl Value {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            Value::Length(l) => l.to_css(dest),
+            Value::Number(n) => write_number(dest, *n as f32),
+            Value::Ratio(a, b) => {
+                write_number(dest, *a as f32);
+                dest.push_str(" / ");
+                write_number(dest, *b as f32);
+            }
+            Value::Resolution(v, u) => {
+                write_number(dest, *v as f32);
+                dest.push_str(u.name());
+            }
+            Value::Ident(i) => dest.push_str(i),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Condition {
+    Feature { name: &'static str, prefix: Option<Cmp>, value: Option<Value> },
+    Range { name: &'static str, low: Option<(Value, Cmp)>, high: Option<(Cmp, Value)> },
+    Not(Box<Condition>),
+    And(Vec<Condition>),
+    Or(Vec<Condition>),
+    Unknown(String),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Qualifier {
+    Not,
+    Only,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct MediaQuery {
+    pub qualifier: Option<Qualifier>,
+    pub media_type: Option<String>,
+    pub condition: Option<Condition>,
+    pub never: bool,
+}
+
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct MediaList(pub Vec<MediaQuery>);
+
+fn feature(name: &str) -> Option<(&'static Feature, Option<Cmp>)> {
+    let lower = name.to_ascii_lowercase();
+    let (prefix, bare) = if let Some(rest) = lower.strip_prefix("min-") {
+        (Some(Cmp::Ge), rest.to_owned())
+    } else if let Some(rest) = lower.strip_prefix("max-") {
+        (Some(Cmp::Le), rest.to_owned())
+    } else {
+        (None, lower)
+    };
+    let f = FEATURES.iter().find(|f| f.name == bare)?;
+    if prefix.is_some() && !f.range {
+        return None;
+    }
+    Some((f, prefix))
+}
+
+fn parse_value(input: &mut Parser, kind: Kind) -> PResult<Value> {
+    match kind {
+        Kind::Length => Ok(Value::Length(LengthPercentage::parse_with(input, Range::All, false)?)),
+        Kind::Integer => {
+            let token = input.next()?.clone();
+            match token {
+                Token::Number { int_value: Some(v), .. } => Ok(Value::Number(f64::from(v))),
+                Token::Function(ref name) if is_math_function(name) => {
+                    let name = name.to_string();
+                    let c = parse_math_function(input, &name, Accept::Integer)?;
+                    match c.numeric() {
+                        Some(l) => Ok(Value::Number(f64::from(l.value).round())),
+                        None => invalid(),
+                    }
+                }
+                _ => invalid(),
+            }
+        }
+        Kind::Ratio => {
+            let a = number(input)?;
+            let b = if input.try_parse(|i| i.expect_delim('/')).is_ok() { number(input)? } else { 1.0 };
+            if a < 0.0 || b < 0.0 {
+                return invalid();
+            }
+            Ok(Value::Ratio(a, b))
+        }
+        Kind::Resolution => {
+            let token = input.next()?.clone();
+            match token {
+                Token::Dimension { value, ref unit, .. } if value >= 0.0 => match Unit::from_name(unit) {
+                    Some(u) if u.base() == Some(crate::values::calc::Base::Resolution) => Ok(Value::Resolution(f64::from(value), u)),
+                    _ => invalid(),
+                },
+                _ => invalid(),
+            }
+        }
+        Kind::Keywords(words) => {
+            let ident = input.expect_ident()?.to_ascii_lowercase();
+            if words.contains(&ident.as_str()) { Ok(Value::Ident(ident)) } else { invalid() }
+        }
+    }
+}
+
+fn number(input: &mut Parser) -> PResult<f64> {
+    let token = input.next()?.clone();
+    match token {
+        Token::Number { value, .. } => Ok(f64::from(value)),
+        Token::Function(ref name) if is_math_function(name) => {
+            let name = name.to_string();
+            let c = parse_math_function(input, &name, Accept::Number)?;
+            match c.node {
+                Node::Leaf(l) => Ok(f64::from(l.value)),
+                _ => invalid(),
+            }
+        }
+        _ => invalid(),
+    }
+}
+
+fn comparison(input: &mut Parser) -> PResult<Cmp> {
+    let first = input.next()?.clone();
+    let base = match first {
+        Token::Delim('<') => Cmp::Lt,
+        Token::Delim('>') => Cmp::Gt,
+        Token::Delim('=') => return Ok(Cmp::Eq),
+        _ => return invalid(),
+    };
+    let state = input.state();
+    if let Ok(Token::Delim('=')) = input.next_including_whitespace() {
+        return Ok(match base {
+            Cmp::Lt => Cmp::Le,
+            _ => Cmp::Ge,
+        });
+    }
+    input.reset(&state);
+    Ok(base)
+}
+
+fn parse_in_parens(input: &mut Parser, depth: u8) -> PResult<Condition> {
+    if depth > limits::PARSE_NESTING {
+        return invalid();
+    }
+    let start = input.position();
+    let token = input.next()?.clone();
+    match token {
+        Token::ParenthesisBlock => {
+            let inner = input.parse_nested_block(|i| {
+                if let Ok(c) = i.try_parse(|i| parse_condition(i, depth + 1, true)) {
+                    return Ok(c);
+                }
+                if let Ok(c) = i.try_parse(parse_feature) {
+                    return Ok(c);
+                }
+                while i.next().is_ok() {}
+                invalid()
+            });
+            match inner {
+                Ok(c) => Ok(c),
+                Err(_) => Ok(Condition::Unknown(input.slice_from(start).trim().to_owned())),
+            }
+        }
+        Token::Function(_) => {
+            input.parse_nested_block(|i| {
+                while i.next().is_ok() {}
+                Ok::<(), cssparser::ParseError<()>>(())
+            })?;
+            Ok(Condition::Unknown(input.slice_from(start).trim().to_owned()))
+        }
+        _ => invalid(),
+    }
+}
+
+fn parse_feature(input: &mut Parser) -> PResult<Condition> {
+    if let Ok(c) = input.try_parse(|i| {
+        let name = i.expect_ident()?.clone();
+        let (f, prefix) = feature(&name).ok_or_else(|| cssparser::ParseError::<()>::custom(()))?;
+        if i.is_exhausted() {
+            if prefix.is_some() {
+                return invalid();
+            }
+            return Ok(Condition::Feature { name: f.name, prefix: None, value: None });
+        }
+        i.expect_colon()?;
+        let value = parse_value(i, f.kind)?;
+        i.expect_exhausted()?;
+        Ok(Condition::Feature { name: f.name, prefix, value: Some(value) })
+    }) {
+        return Ok(c);
+    }
+    if let Ok(c) = input.try_parse(|i| {
+        let name = i.expect_ident()?.clone();
+        let (f, prefix) = feature(&name).ok_or_else(|| cssparser::ParseError::<()>::custom(()))?;
+        if prefix.is_some() || !f.range {
+            return invalid();
+        }
+        let cmp = comparison(i)?;
+        let value = parse_value(i, f.kind)?;
+        i.expect_exhausted()?;
+        Ok(Condition::Range { name: f.name, low: None, high: Some((cmp, value)) })
+    }) {
+        return Ok(c);
+    }
+    let mut kinds = FEATURES.iter().filter(|f| f.range).map(|f| f.kind).collect::<Vec<_>>();
+    kinds.dedup();
+    for kind in kinds {
+        if let Ok(c) = input.try_parse(|i| {
+            let low = parse_value(i, kind)?;
+            let c1 = comparison(i)?;
+            let name = i.expect_ident()?.clone();
+            let (f, prefix) = feature(&name).ok_or_else(|| cssparser::ParseError::<()>::custom(()))?;
+            if prefix.is_some() || !f.range || f.kind != kind {
+                return invalid();
+            }
+            if i.is_exhausted() {
+                return Ok(Condition::Range { name: f.name, low: Some((low, c1)), high: None });
+            }
+            let c2 = comparison(i)?;
+            let same_direction = matches!((c1, c2), (Cmp::Lt | Cmp::Le, Cmp::Lt | Cmp::Le) | (Cmp::Gt | Cmp::Ge, Cmp::Gt | Cmp::Ge));
+            if !same_direction {
+                return invalid();
+            }
+            let high = parse_value(i, kind)?;
+            i.expect_exhausted()?;
+            Ok(Condition::Range { name: f.name, low: Some((low, c1)), high: Some((c2, high)) })
+        }) {
+            return Ok(c);
+        }
+    }
+    invalid()
+}
+
+fn parse_condition(input: &mut Parser, depth: u8, allow_or: bool) -> PResult<Condition> {
+    if depth > limits::PARSE_NESTING {
+        return invalid();
+    }
+    if input.try_parse(|i| i.expect_ident_matching("not")).is_ok() {
+        let inner = parse_in_parens(input, depth + 1)?;
+        return Ok(Condition::Not(Box::new(inner)));
+    }
+    let first = parse_in_parens(input, depth + 1)?;
+    let mut items = vec![first];
+    let mut joiner: Option<bool> = None;
+    loop {
+        let state = input.state();
+        let word = match input.next() {
+            Ok(Token::Ident(w)) => w.to_ascii_lowercase(),
+            _ => {
+                input.reset(&state);
+                break;
+            }
+        };
+        let is_and = match word.as_str() {
+            "and" => true,
+            "or" if allow_or => false,
+            _ => {
+                input.reset(&state);
+                break;
+            }
+        };
+        if joiner.is_some_and(|j| j != is_and) {
+            return invalid();
+        }
+        joiner = Some(is_and);
+        items.push(parse_in_parens(input, depth + 1)?);
+    }
+    Ok(match (joiner, items.len()) {
+        (_, 1) => items.pop().unwrap_or(Condition::Unknown(String::new())),
+        (Some(false), _) => Condition::Or(items),
+        _ => Condition::And(items),
+    })
+}
+
+fn parse_query(input: &mut Parser) -> PResult<MediaQuery> {
+    if let Ok(condition) = input.try_parse(|i| {
+        let c = parse_condition(i, 0, true)?;
+        i.expect_exhausted()?;
+        Ok::<_, cssparser::ParseError<()>>(c)
+    }) {
+        return Ok(MediaQuery { qualifier: None, media_type: None, condition: Some(condition), never: false });
+    }
+    let mut qualifier = None;
+    if input.try_parse(|i| i.expect_ident_matching("not")).is_ok() {
+        qualifier = Some(Qualifier::Not);
+    } else if input.try_parse(|i| i.expect_ident_matching("only")).is_ok() {
+        qualifier = Some(Qualifier::Only);
+    }
+    let media_type = input.expect_ident()?.to_ascii_lowercase();
+    if matches!(media_type.as_str(), "not" | "and" | "or" | "only" | "layer") {
+        return invalid();
+    }
+    let condition = if input.try_parse(|i| i.expect_ident_matching("and")).is_ok() { Some(parse_condition(input, 0, false)?) } else { None };
+    input.expect_exhausted()?;
+    Ok(MediaQuery { qualifier, media_type: Some(media_type), condition, never: false })
+}
+
+impl MediaList {
+    pub fn parse(input: &mut Parser) -> MediaList {
+        let mut queries = Vec::new();
+        loop {
+            let q = input.parse_until_before(cssparser::Delimiter::Comma, |i| {
+                if i.is_exhausted() {
+                    return invalid();
+                }
+                parse_query(i)
+            });
+            match q {
+                Ok(q) => queries.push(q),
+                Err(_) => queries.push(MediaQuery { qualifier: Some(Qualifier::Not), media_type: Some("all".into()), condition: None, never: true }),
+            }
+            if input.try_parse(|i| i.expect_comma()).is_err() {
+                break;
+            }
+        }
+        MediaList(queries)
+    }
+
+    pub fn parse_text(text: &str) -> MediaList {
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return MediaList::default();
+        }
+        let mut parser = Parser::new(trimmed);
+        MediaList::parse(&mut parser)
+    }
+
+    pub fn matches(&self, device: &Device) -> bool {
+        self.0.is_empty() || self.0.iter().any(|q| q.matches(device))
+    }
+
+    pub fn to_css(&self) -> String {
+        let mut out = Vec::new();
+        for q in &self.0 {
+            let mut s = String::new();
+            q.to_css(&mut s);
+            out.push(s);
+        }
+        out.join(", ")
+    }
+}
+
+impl MediaQuery {
+    fn matches(&self, device: &Device) -> bool {
+        if self.never {
+            return false;
+        }
+        let type_ok = match self.media_type.as_deref() {
+            None | Some("all") => true,
+            Some("screen") => !device.print,
+            Some("print") => device.print,
+            Some(_) => false,
+        };
+        let cond = self.condition.as_ref().map_or(Kleene::True, |c| c.evaluate(device));
+        let result = Kleene::from_bool(type_ok).and(cond);
+        match self.qualifier {
+            Some(Qualifier::Not) => result.not() == Kleene::True,
+            _ => result == Kleene::True,
+        }
+    }
+
+    fn to_css(&self, dest: &mut String) {
+        if self.never {
+            dest.push_str("not all");
+            return;
+        }
+        match self.qualifier {
+            Some(Qualifier::Not) => dest.push_str("not "),
+            Some(Qualifier::Only) => dest.push_str("only "),
+            None => {}
+        }
+        if let Some(t) = &self.media_type {
+            dest.push_str(t);
+            if let Some(c) = &self.condition {
+                dest.push_str(" and ");
+                c.to_css(dest);
+            }
+        } else if let Some(c) = &self.condition {
+            c.to_css(dest);
+        }
+    }
+}
+
+fn length_px(l: &LengthPercentage, device: &Device) -> f64 {
+    let cx = Context {
+        device,
+        font_size: crate::values::font::MEDIUM,
+        parent_font_size: crate::values::font::MEDIUM,
+        root_font_size: crate::values::font::MEDIUM,
+        line_height: crate::values::font::MEDIUM * crate::values::font::NORMAL_LINE_HEIGHT,
+        parent_line_height: crate::values::font::MEDIUM * crate::values::font::NORMAL_LINE_HEIGHT,
+        root_line_height: crate::values::font::MEDIUM * crate::values::font::NORMAL_LINE_HEIGHT,
+        for_font_size: false,
+        for_line_height: false,
+        dark: device.dark,
+        parent_color: crate::values::AbsoluteColor::BLACK,
+        uses: Default::default(),
+    };
+    f64::from(l.compute(&cx, Range::All).resolve(0.0))
+}
+
+fn actual(name: &str, device: &Device) -> Option<Value> {
+    Some(match name {
+        "width" | "device-width" => Value::Number(f64::from(device.width)),
+        "height" | "device-height" => Value::Number(f64::from(device.height)),
+        "aspect-ratio" | "device-aspect-ratio" => Value::Ratio(f64::from(device.width), f64::from(device.height)),
+        "resolution" => Value::Number(f64::from(device.dppx)),
+        "color" => Value::Number(8.0),
+        "color-index" | "monochrome" | "grid" => Value::Number(0.0),
+        "orientation" => Value::Ident(if device.height >= device.width { "portrait" } else { "landscape" }.into()),
+        "prefers-color-scheme" => Value::Ident(if device.dark { "dark" } else { "light" }.into()),
+        "prefers-reduced-motion" => Value::Ident(if device.reduced_motion { "reduce" } else { "no-preference" }.into()),
+        "prefers-reduced-transparency" | "prefers-reduced-data" => Value::Ident("no-preference".into()),
+        "prefers-contrast" => Value::Ident(if device.more_contrast { "more" } else { "no-preference" }.into()),
+        "forced-colors" | "inverted-colors" => Value::Ident("none".into()),
+        "hover" | "any-hover" => Value::Ident(if device.hover { "hover" } else { "none" }.into()),
+        "pointer" | "any-pointer" => Value::Ident(if device.fine_pointer { "fine" } else { "coarse" }.into()),
+        "scripting" => Value::Ident("enabled".into()),
+        "update" => Value::Ident(if device.print { "none" } else { "fast" }.into()),
+        "overflow-block" => Value::Ident(if device.print { "paged" } else { "scroll" }.into()),
+        "overflow-inline" => Value::Ident("scroll".into()),
+        "color-gamut" => Value::Ident("srgb".into()),
+        "dynamic-range" | "video-dynamic-range" => Value::Ident("standard".into()),
+        "display-mode" => Value::Ident("browser".into()),
+        _ => return None,
+    })
+}
+
+fn numeric(v: &Value, device: &Device) -> Option<f64> {
+    match v {
+        Value::Length(l) => Some(length_px(l, device)),
+        Value::Number(n) => Some(*n),
+        Value::Ratio(a, b) => Some(if *b == 0.0 { f64::INFINITY } else { a / b }),
+        Value::Resolution(v, u) => Some(match u {
+            Unit::Dpi => v / 96.0,
+            Unit::Dpcm => v * 2.54 / 96.0,
+            _ => *v,
+        }),
+        Value::Ident(_) => None,
+    }
+}
+
+impl Condition {
+    fn evaluate(&self, device: &Device) -> Kleene {
+        match self {
+            Condition::Unknown(_) => Kleene::Unknown,
+            Condition::Not(c) => c.evaluate(device).not(),
+            Condition::And(items) => items.iter().fold(Kleene::True, |acc, c| acc.and(c.evaluate(device))),
+            Condition::Or(items) => items.iter().fold(Kleene::False, |acc, c| acc.or(c.evaluate(device))),
+            Condition::Feature { name, prefix, value } => {
+                let Some(actual) = actual(name, device) else { return Kleene::Unknown };
+                match value {
+                    None => Kleene::from_bool(match &actual {
+                        Value::Ident(i) => !matches!(i.as_str(), "none" | "no-preference"),
+                        other => numeric(other, device).is_some_and(|n| n != 0.0),
+                    }),
+                    Some(v) => match (&actual, v) {
+                        (Value::Ident(a), Value::Ident(b)) => Kleene::from_bool(a == b),
+                        _ => match (numeric(&actual, device), numeric(v, device)) {
+                            (Some(a), Some(b)) => Kleene::from_bool(prefix.unwrap_or(Cmp::Eq).holds(a, b)),
+                            _ => Kleene::Unknown,
+                        },
+                    },
+                }
+            }
+            Condition::Range { name, low, high } => {
+                let Some(a) = actual(name, device).and_then(|v| numeric(&v, device)) else { return Kleene::Unknown };
+                let mut ok = true;
+                if let Some((v, cmp)) = low {
+                    ok &= numeric(v, device).is_some_and(|b| cmp.flip().holds(a, b));
+                }
+                if let Some((cmp, v)) = high {
+                    ok &= numeric(v, device).is_some_and(|b| cmp.holds(a, b));
+                }
+                Kleene::from_bool(ok)
+            }
+        }
+    }
+
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            Condition::Unknown(text) => dest.push_str(text),
+            Condition::Not(c) => {
+                dest.push_str("not ");
+                c.to_css_in_parens(dest);
+            }
+            Condition::And(items) | Condition::Or(items) => {
+                let joiner = if matches!(self, Condition::And(_)) { " and " } else { " or " };
+                for (i, c) in items.iter().enumerate() {
+                    if i > 0 {
+                        dest.push_str(joiner);
+                    }
+                    c.to_css_in_parens(dest);
+                }
+            }
+            Condition::Feature { name, prefix, value } => {
+                dest.push('(');
+                match prefix {
+                    Some(Cmp::Ge) => dest.push_str("min-"),
+                    Some(Cmp::Le) => dest.push_str("max-"),
+                    _ => {}
+                }
+                dest.push_str(name);
+                if let Some(v) = value {
+                    dest.push_str(": ");
+                    v.to_css(dest);
+                }
+                dest.push(')');
+            }
+            Condition::Range { name, low, high } => {
+                dest.push('(');
+                if let Some((v, cmp)) = low {
+                    v.to_css(dest);
+                    dest.push(' ');
+                    dest.push_str(cmp.text());
+                    dest.push(' ');
+                }
+                dest.push_str(name);
+                if let Some((cmp, v)) = high {
+                    dest.push(' ');
+                    dest.push_str(cmp.text());
+                    dest.push(' ');
+                    v.to_css(dest);
+                }
+                dest.push(')');
+            }
+        }
+    }
+
+    fn to_css_in_parens(&self, dest: &mut String) {
+        match self {
+            Condition::And(_) | Condition::Or(_) | Condition::Not(_) => {
+                dest.push('(');
+                self.to_css(dest);
+                dest.push(')');
+            }
+            other => other.to_css(dest),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn holds(text: &str, device: &Device) -> bool {
+        MediaList::parse_text(text).matches(device)
+    }
+
+    #[test]
+    fn evaluates() {
+        let d = Device { width: 800.0, height: 600.0, ..Device::default() };
+        assert!(holds("", &d));
+        assert!(holds("all", &d));
+        assert!(holds("screen", &d));
+        assert!(!holds("print", &d));
+        assert!(holds("(min-width: 600px)", &d));
+        assert!(!holds("(max-width: 600px)", &d));
+        assert!(holds("(width >= 600px)", &d));
+        assert!(holds("(400px <= width <= 900px)", &d));
+        assert!(!holds("(900px < width)", &d));
+        assert!(holds("screen and (orientation: landscape)", &d));
+        assert!(holds("not print", &d));
+        assert!(!holds("not screen", &d));
+        assert!(holds("(prefers-color-scheme: light)", &d));
+        assert!(!holds("(prefers-reduced-motion: reduce)", &d));
+        assert!(holds("(min-width: 30em)", &d));
+        assert!(holds("(min-width: 1000px), (hover)", &d));
+        assert!(!holds("(unknown-feature)", &d));
+        assert!(!holds("not (unknown-feature)", &d));
+        assert!(!holds("(min-orientation: portrait)", &d));
+        assert!(holds("((width > 1px) and (height > 1px)) or (color)", &d));
+        assert!(!holds("(width > 1px) and (height > 1px) or (color)", &d));
+        assert!(holds("(aspect-ratio: 4/3)", &d));
+        assert!(holds("(resolution: 96dpi)", &d));
+    }
+
+    #[test]
+    fn serializes() {
+        assert_eq!(MediaList::parse_text("screen   and (min-width:100px)").to_css(), "screen and (min-width: 100px)");
+        assert_eq!(MediaList::parse_text("(400px<=width<=700px)").to_css(), "(400px <= width <= 700px)");
+        assert_eq!(MediaList::parse_text("print, 100px").to_css(), "print, not all");
+    }
+}

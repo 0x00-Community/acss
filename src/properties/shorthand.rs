@@ -58,7 +58,11 @@ pub fn serialize(id: ShorthandId, decls: &[&Declaration]) -> String {
             s
         })
         .collect();
-    match (id.form(), texts.as_slice()) {
+    join(id.form(), &texts)
+}
+
+pub fn join(form: Form, texts: &[String]) -> String {
+    match (form, texts) {
         (Form::FourSides, [t, r, b, l]) => {
             if r == l {
                 if t == b { if t == r { t.clone() } else { format!("{t} {r}") } } else { format!("{t} {r} {b}") }

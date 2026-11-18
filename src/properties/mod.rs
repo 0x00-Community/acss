@@ -1,6 +1,7 @@
 pub mod block;
 pub mod custom;
-mod shorthand;
+pub(crate) mod shorthand;
+pub mod substitute;
 
 pub mod keywords {
     include!(concat!(env!("OUT_DIR"), "/keywords.rs"));

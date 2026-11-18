@@ -1,0 +1,447 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use crate::atom::{Atom, Atoms};
+use crate::engine::Host;
+use crate::limits;
+use crate::properties::DeclarationBlock;
+use crate::selectors::{Complex, Ctx, SelectorList, Simple, matches_one};
+use crate::stylesheets::{LayerName, MediaList, Origin, Rule, Stylesheet};
+use crate::tree::{NodeId, Tree};
+use crate::values::Device;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct SheetId(u64);
+
+impl SheetId {
+    pub const fn as_u64(self) -> u64 {
+        self.0
+    }
+
+    pub const fn from_u64(v: u64) -> SheetId {
+        SheetId(v)
+    }
+}
+
+pub(crate) struct Sheet {
+    pub id: SheetId,
+    pub origin: Origin,
+    pub sheet: Arc<Stylesheet>,
+    pub media: MediaList,
+    pub disabled: bool,
+    pub bytes: usize,
+}
+
+pub(crate) const LEVEL_UA_NORMAL: u8 = 0;
+pub(crate) const LEVEL_USER_NORMAL: u8 = 1;
+pub(crate) const LEVEL_HINTS: u8 = 2;
+pub(crate) const LEVEL_AUTHOR_NORMAL: u8 = 3;
+pub(crate) const LEVEL_INLINE_NORMAL: u8 = 4;
+pub(crate) const LEVEL_AUTHOR_IMPORTANT: u8 = 5;
+pub(crate) const LEVEL_INLINE_IMPORTANT: u8 = 6;
+pub(crate) const LEVEL_USER_IMPORTANT: u8 = 7;
+pub(crate) const LEVEL_UA_IMPORTANT: u8 = 8;
+
+pub(crate) fn origin_of(level: u8) -> Origin {
+    match level {
+        LEVEL_UA_NORMAL | LEVEL_UA_IMPORTANT => Origin::UserAgent,
+        LEVEL_USER_NORMAL | LEVEL_USER_IMPORTANT => Origin::User,
+        _ => Origin::Author,
+    }
+}
+
+fn levels(origin: Origin) -> (u8, u8) {
+    match origin {
+        Origin::UserAgent => (LEVEL_UA_NORMAL, LEVEL_UA_IMPORTANT),
+        Origin::User => (LEVEL_USER_NORMAL, LEVEL_USER_IMPORTANT),
+        Origin::Author => (LEVEL_AUTHOR_NORMAL, LEVEL_AUTHOR_IMPORTANT),
+    }
+}
+
+struct IndexEntry {
+    selectors: Arc<SelectorList>,
+    complex: usize,
+    specificity: u64,
+    normal: u8,
+    important: u8,
+    layer: u32,
+    order: u32,
+    block: Arc<DeclarationBlock>,
+}
+
+#[derive(Default)]
+struct Index {
+    entries: Vec<IndexEntry>,
+    ids: HashMap<Atom, Vec<u32>>,
+    classes: HashMap<Atom, Vec<u32>>,
+    attrs: HashMap<Atom, Vec<u32>>,
+    tags: HashMap<Atom, Vec<u32>>,
+    universal: Vec<u32>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) struct Priority {
+    pub level: u8,
+    pub layer: u32,
+    pub specificity: u64,
+    pub order: u32,
+}
+
+#[derive(Clone)]
+pub(crate) struct Applied {
+    pub priority: Priority,
+    pub important: bool,
+    pub block: Arc<DeclarationBlock>,
+}
+
+#[derive(Default)]
+struct LayerTree {
+    names: Vec<Vec<(Box<str>, usize)>>,
+    anonymous: usize,
+}
+
+impl LayerTree {
+    fn new() -> LayerTree {
+        LayerTree { names: vec![Vec::new()], anonymous: 0 }
+    }
+
+    fn child(&mut self, parent: usize, segment: &str) -> usize {
+        if let Some((_, idx)) = self.names.get(parent).and_then(|c| c.iter().find(|(n, _)| &**n == segment)) {
+            return *idx;
+        }
+        if self.names.len() >= limits::LAYERS {
+            return parent;
+        }
+        let idx = self.names.len();
+        self.names.push(Vec::new());
+        if let Some(children) = self.names.get_mut(parent) {
+            children.push((Box::from(segment), idx));
+        }
+        idx
+    }
+
+    fn path(&mut self, parent: usize, name: &LayerName) -> usize {
+        let mut node = parent;
+        for segment in name {
+            node = self.child(node, segment);
+        }
+        node
+    }
+
+    fn anonymous(&mut self, parent: usize) -> usize {
+        self.anonymous += 1;
+        let segment = format!("\u{0}{}", self.anonymous);
+        self.child(parent, &segment)
+    }
+
+    fn ranks(&self) -> Vec<u32> {
+        let mut ranks = vec![0u32; self.names.len()];
+        let mut counter = 0u32;
+        let mut stack: Vec<(usize, usize)> = vec![(0, 0)];
+        while let Some((node, next)) = stack.pop() {
+            let children = self.names.get(node).map(Vec::as_slice).unwrap_or(&[]);
+            if let Some((_, child)) = children.get(next) {
+                stack.push((node, next + 1));
+                stack.push((*child, 0));
+            } else {
+                if let Some(r) = ranks.get_mut(node) {
+                    *r = counter;
+                }
+                counter = counter.saturating_add(1);
+            }
+        }
+        ranks
+    }
+}
+
+pub(crate) struct Stylist {
+    sheets: Vec<Sheet>,
+    next_id: u64,
+    index: Option<Index>,
+    pub skipped_imports: usize,
+}
+
+impl Default for Stylist {
+    fn default() -> Self {
+        Stylist { sheets: Vec::new(), next_id: 1, index: None, skipped_imports: 0 }
+    }
+}
+
+type Emit<'e> = dyn FnMut(&Arc<SelectorList>, &Arc<DeclarationBlock>, u32) + 'e;
+
+struct Walk<'a> {
+    device: &'a Device,
+    layers: LayerTree,
+    registering: bool,
+    layer_of_node: Vec<u32>,
+}
+
+impl Stylist {
+    pub fn add(&mut self, sheet: Stylesheet, origin: Origin, media: MediaList, bytes: usize, before: Option<SheetId>) -> Option<SheetId> {
+        if self.sheets.len() >= limits::SHEETS {
+            return None;
+        }
+        let total: usize = self.sheets.iter().map(|s| s.bytes).sum();
+        if total.saturating_add(bytes) > limits::SHEET_BYTES {
+            return None;
+        }
+        let id = SheetId(self.next_id);
+        self.next_id += 1;
+        let entry = Sheet { id, origin, sheet: Arc::new(sheet), media, disabled: false, bytes };
+        match before.and_then(|b| self.sheets.iter().position(|s| s.id == b)) {
+            Some(i) => self.sheets.insert(i, entry),
+            None => self.sheets.push(entry),
+        }
+        self.index = None;
+        Some(id)
+    }
+
+    pub fn remove(&mut self, id: SheetId) -> bool {
+        let before = self.sheets.len();
+        self.sheets.retain(|s| s.id != id);
+        self.index = None;
+        before != self.sheets.len()
+    }
+
+    pub fn replace(&mut self, id: SheetId, sheet: Stylesheet, bytes: usize) -> bool {
+        match self.sheets.iter_mut().find(|s| s.id == id) {
+            Some(s) => {
+                s.sheet = Arc::new(sheet);
+                s.bytes = bytes;
+                self.index = None;
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn set_media(&mut self, id: SheetId, media: MediaList) -> bool {
+        match self.sheets.iter_mut().find(|s| s.id == id) {
+            Some(s) => {
+                s.media = media;
+                self.index = None;
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn set_disabled(&mut self, id: SheetId, disabled: bool) -> bool {
+        match self.sheets.iter_mut().find(|s| s.id == id) {
+            Some(s) => {
+                s.disabled = disabled;
+                self.index = None;
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn sheet(&self, id: SheetId) -> Option<&Stylesheet> {
+        self.sheets.iter().find(|s| s.id == id).map(|s| &*s.sheet)
+    }
+
+    pub fn invalidate(&mut self) {
+        self.index = None;
+    }
+
+    pub fn atoms(&self, out: &mut Vec<Atom>) {
+        fn walk(rules: &[Rule], out: &mut Vec<Atom>) {
+            for r in rules {
+                match r {
+                    Rule::Style(s) => s.selectors.atoms(out),
+                    Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } => walk(rules, out),
+                    _ => {}
+                }
+            }
+        }
+        for s in &self.sheets {
+            walk(&s.sheet.rules, out);
+        }
+    }
+
+    fn ensure_index(&mut self, device: &Device) {
+        if self.index.is_some() {
+            return;
+        }
+        let mut index = Index::default();
+        let mut order = 0u32;
+        let mut skipped_imports = 0;
+        for origin in [Origin::UserAgent, Origin::User, Origin::Author] {
+            let active: Vec<&Sheet> = self.sheets.iter().filter(|s| s.origin == origin && !s.disabled && s.media.matches(device)).collect();
+            let mut walk = Walk { device, layers: LayerTree::new(), registering: true, layer_of_node: Vec::new() };
+            for sheet in &active {
+                walk.rules(&sheet.sheet.rules, 0, &mut |_, _, _| {}, &mut skipped_imports);
+            }
+            walk.layer_of_node = walk.layers.ranks();
+            walk.registering = false;
+            walk.layers.anonymous = 0;
+            let (normal, important) = levels(origin);
+            for sheet in &active {
+                walk.rules(
+                    &sheet.sheet.rules,
+                    0,
+                    &mut |selectors: &Arc<SelectorList>, block: &Arc<DeclarationBlock>, layer: u32| {
+                        if index.entries.len() >= limits::RULES {
+                            return;
+                        }
+                        for (i, complex) in selectors.0.iter().enumerate() {
+                            if complex.has_pseudo_element {
+                                continue;
+                            }
+                            let s = complex.specificity;
+                            let entry = IndexEntry {
+                                selectors: selectors.clone(),
+                                complex: i,
+                                specificity: (u64::from(s.ids) << 32) | (u64::from(s.classes) << 16) | u64::from(s.types),
+                                normal,
+                                important,
+                                layer,
+                                order,
+                                block: block.clone(),
+                            };
+                            let id = index.entries.len() as u32;
+                            index.entries.push(entry);
+                            index.bucket(complex, id);
+                        }
+                        order = order.saturating_add(1);
+                    },
+                    &mut 0,
+                );
+            }
+        }
+        self.skipped_imports = skipped_imports;
+        self.index = Some(index);
+    }
+
+    pub fn collect<H: Host>(&mut self, device: &Device, tree: &Tree, atoms: &Atoms, host: &H, node: NodeId) -> Vec<Applied> {
+        self.ensure_index(device);
+        let Some(index) = &self.index else { return Vec::new() };
+        let Some(e) = tree.get(node) else { return Vec::new() };
+        let mut candidates: Vec<u32> = index.universal.clone();
+        let mut add = |list: Option<&Vec<u32>>| {
+            if let Some(list) = list {
+                candidates.extend_from_slice(list);
+            }
+        };
+        if let Some(id) = e.dom_id {
+            add(index.ids.get(&id));
+        }
+        for class in &e.classes {
+            add(index.classes.get(class));
+        }
+        for (_, local) in &e.attributes {
+            add(index.attrs.get(local));
+        }
+        add(index.tags.get(&e.local));
+        candidates.sort_unstable();
+        candidates.dedup();
+        let mut ctx = Ctx::new(tree, atoms, host, None);
+        let mut out = Vec::new();
+        for id in candidates {
+            let Some(entry) = index.entries.get(id as usize) else { continue };
+            let Some(complex) = entry.selectors.0.get(entry.complex) else { continue };
+            if !matches_one(&mut ctx, complex, node) {
+                continue;
+            }
+            out.push(Applied {
+                priority: Priority { level: entry.normal, layer: entry.layer, specificity: entry.specificity, order: entry.order },
+                important: false,
+                block: entry.block.clone(),
+            });
+            if entry.block.has_important() {
+                out.push(Applied {
+                    priority: Priority { level: entry.important, layer: u32::MAX - entry.layer, specificity: entry.specificity, order: entry.order },
+                    important: true,
+                    block: entry.block.clone(),
+                });
+            }
+        }
+        if ctx.exhausted {
+            log::warn!("acss: selector matching ran out of steps on an element; some rules were treated as not matching");
+        }
+        out
+    }
+}
+
+impl Index {
+    fn bucket(&mut self, complex: &Complex, id: u32) {
+        let Some(rightmost) = complex.compounds.first() else {
+            self.universal.push(id);
+            return;
+        };
+        let mut id_key = None;
+        let mut class_key = None;
+        let mut attr_keys = None;
+        let mut tag_keys = None;
+        for simple in &rightmost.0 {
+            match simple {
+                Simple::Id(atom, _) => id_key = Some(*atom),
+                Simple::Class(atom, _) if class_key.is_none() => class_key = Some(*atom),
+                Simple::Attr(attr) if attr_keys.is_none() => attr_keys = Some((attr.name.lower, attr.name.original)),
+                Simple::Type(_, name) => tag_keys = Some((name.lower, name.original)),
+                _ => {}
+            }
+        }
+        let push_two = |map: &mut HashMap<Atom, Vec<u32>>, (a, b): (Atom, Atom)| {
+            map.entry(a).or_default().push(id);
+            if a != b {
+                map.entry(b).or_default().push(id);
+            }
+        };
+        if let Some(k) = id_key {
+            self.ids.entry(k).or_default().push(id);
+        } else if let Some(k) = class_key {
+            self.classes.entry(k).or_default().push(id);
+        } else if let Some(k) = attr_keys {
+            push_two(&mut self.attrs, k);
+        } else if let Some(k) = tag_keys {
+            push_two(&mut self.tags, k);
+        } else {
+            self.universal.push(id);
+        }
+    }
+}
+
+impl Walk<'_> {
+    fn rules(&mut self, rules: &[Rule], layer: usize, emit: &mut Emit, skipped_imports: &mut usize) {
+        for rule in rules {
+            match rule {
+                Rule::Style(s) => {
+                    if !self.registering {
+                        let rank = self.layer_of_node.get(layer).copied().unwrap_or(0);
+                        emit(&s.selectors, &s.block, rank);
+                    }
+                }
+                Rule::Media { media, rules } => {
+                    if media.matches(self.device) {
+                        self.rules(rules, layer, emit, skipped_imports);
+                    }
+                }
+                Rule::Supports { enabled, rules, .. } => {
+                    if *enabled {
+                        self.rules(rules, layer, emit, skipped_imports);
+                    }
+                }
+                Rule::LayerBlock { name, rules } => {
+                    let node = match name {
+                        Some(n) => self.layers.path(layer, n),
+                        None => self.layers.anonymous(layer),
+                    };
+                    self.rules(rules, node, emit, skipped_imports);
+                }
+                Rule::LayerStatement(names) => {
+                    for n in names {
+                        self.layers.path(layer, n);
+                    }
+                }
+                Rule::Import { .. } => {
+                    if self.registering {
+                        *skipped_imports += 1;
+                    }
+                }
+                Rule::Ignored => {}
+            }
+        }
+    }
+}

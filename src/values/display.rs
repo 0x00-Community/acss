@@ -79,6 +79,7 @@ impl Display {
 
     pub fn blockified(self, root: bool) -> Display {
         match self {
+            Display::Pair { outside: Outside::Inline, inside: Inside::FlowRoot, list_item: false } => Display::BLOCK,
             Display::Pair { inside, list_item, .. } => Display::Pair { outside: Outside::Block, inside, list_item },
             Display::Internal(_) => Display::BLOCK,
             Display::Contents if root => Display::BLOCK,

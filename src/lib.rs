@@ -1,13 +1,21 @@
 mod atom;
+mod cascade;
 mod engine;
 mod limits;
 pub mod properties;
 mod selectors;
+pub mod style;
+mod stylesheets;
+mod stylist;
 mod tree;
 pub mod values;
 
-pub use engine::{Audit, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Host, InvalidSelector, Mismatch};
+pub use engine::{Audit, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Host, InvalidSelector, Mismatch, Shared, SheetStats};
+pub use style::ComputedStyle;
+pub use stylesheets::Origin;
+pub use stylist::SheetId;
 pub use tree::{NodeId, State};
+pub use values::Device;
 
 #[cfg(test)]
 mod tests;

@@ -2,9 +2,15 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use crate::atom::{Atom, Atoms};
+use crate::cascade::{Inputs, cascade};
 use crate::limits;
+use crate::properties::DeclarationBlock;
 use crate::selectors::{Ctx, ParseContext, SelectorList, matches_element, parse_list};
+use crate::style::ComputedStyle;
+use crate::stylesheets::{MediaList, Origin, Stylesheet};
+use crate::stylist::{SheetId, Stylist};
 use crate::tree::{Element, NodeId, State, Tree};
+use crate::values::{Device, Display};
 
 pub const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
 
@@ -164,17 +170,312 @@ impl Audit {
     }
 }
 
-#[derive(Default)]
 pub struct Engine {
     atoms: Atoms,
     tree: Tree,
     selectors: SelectorCache,
     broken: bool,
+    dirty: bool,
+    device: Device,
+    initial: Option<Arc<ComputedStyle>>,
+    stylist: Stylist,
+}
+
+impl Default for Engine {
+    fn default() -> Self {
+        let device = Device::default();
+        Engine {
+            atoms: Atoms::default(),
+            tree: Tree::default(),
+            selectors: SelectorCache::default(),
+            broken: false,
+            dirty: true,
+            initial: initial_style(&device),
+            device,
+            stylist: Stylist::default(),
+        }
+    }
+}
+
+fn initial_style(device: &Device) -> Option<Arc<ComputedStyle>> {
+    let style = ComputedStyle::initial(device).map(Arc::new);
+    if style.is_none() {
+        log::error!("acss: an initial value in the property table does not parse; no styles will be computed");
+    }
+    style
+}
+
+type ElementBlocks = (Option<Arc<DeclarationBlock>>, Option<Arc<DeclarationBlock>>);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct SheetStats {
+    pub style_rules: usize,
+    pub nested_style_rules: usize,
+    pub ignored_at_rules: usize,
+    pub invalid_rules: usize,
+}
+
+fn effective_display(own: Display, parent: Option<Display>) -> Display {
+    if own == Display::Contents { parent.unwrap_or(own) } else { own }
+}
+
+pub struct Shared {
+    ua: Arc<str>,
+}
+
+impl Shared {
+    pub fn new(ua_sheet: &str) -> Arc<Shared> {
+        Arc::new(Shared { ua: Arc::from(ua_sheet) })
+    }
 }
 
 impl Engine {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_shared(shared: &Shared) -> Self {
+        let mut engine = Self::default();
+        engine.add_sheet(&shared.ua, Origin::UserAgent, "", None);
+        engine
+    }
+
+    pub fn set_device(&mut self, device: Device) {
+        if device != self.device {
+            self.device = device;
+            self.initial = initial_style(&self.device);
+            self.stylist.invalidate();
+            self.dirty = true;
+        }
+    }
+
+    pub fn device(&self) -> &Device {
+        &self.device
+    }
+
+    pub fn add_sheet(&mut self, text: &str, origin: Origin, media: &str, before: Option<SheetId>) -> Option<SheetId> {
+        let sheet = Stylesheet::parse(text, &mut self.atoms);
+        self.dirty = true;
+        self.stylist.add(sheet, origin, MediaList::parse_text(media), text.len(), before)
+    }
+
+    pub fn remove_sheet(&mut self, id: SheetId) -> bool {
+        self.dirty = true;
+        self.stylist.remove(id)
+    }
+
+    pub fn set_sheet_text(&mut self, id: SheetId, text: &str) -> bool {
+        let sheet = Stylesheet::parse(text, &mut self.atoms);
+        self.dirty = true;
+        self.stylist.replace(id, sheet, text.len())
+    }
+
+    pub fn set_sheet_media(&mut self, id: SheetId, media: &str) -> bool {
+        self.dirty = true;
+        self.stylist.set_media(id, MediaList::parse_text(media))
+    }
+
+    pub fn set_sheet_disabled(&mut self, id: SheetId, disabled: bool) -> bool {
+        self.dirty = true;
+        self.stylist.set_disabled(id, disabled)
+    }
+
+    pub fn sheet_stats(&self, id: SheetId) -> Option<SheetStats> {
+        self.stylist.sheet(id).map(|s| SheetStats {
+            style_rules: s.style_rule_count(),
+            nested_style_rules: s.stats.nested_style_rules,
+            ignored_at_rules: s.stats.ignored_at_rules,
+            invalid_rules: s.stats.invalid_rules,
+        })
+    }
+
+    pub fn sheet_imports(&self, id: SheetId) -> Vec<String> {
+        self.stylist.sheet(id).map(Stylesheet::imports).unwrap_or_default()
+    }
+
+    pub fn supports(&mut self, condition: &str) -> bool {
+        let atoms = &mut self.atoms;
+        crate::stylesheets::supports::parse_condition_text(condition, &mut |text| parse_list(&mut ParseContext::new(atoms), text).is_some()).unwrap_or(false)
+    }
+
+    pub fn supports_declaration(&self, name: &str, value: &str) -> bool {
+        crate::stylesheets::supports::declaration_supported(name, value)
+    }
+
+    pub fn media_matches(&self, query: &str) -> bool {
+        MediaList::parse_text(query).matches(&self.device)
+    }
+
+    pub fn media_text(&self, query: &str) -> String {
+        MediaList::parse_text(query).to_css()
+    }
+
+    pub fn set_inline_style(&mut self, node: NodeId, text: Option<&str>) -> Result<(), Error> {
+        self.dirty = true;
+        let block = text.map(|t| Arc::new(DeclarationBlock::parse(t)));
+        let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
+        element.inline = block.filter(|b| !b.is_empty());
+        Ok(())
+    }
+
+    pub fn inline_style(&self, node: NodeId) -> Option<&DeclarationBlock> {
+        self.tree.get(node).and_then(|e| e.inline.as_deref())
+    }
+
+    pub fn set_inline_property(&mut self, node: NodeId, name: &str, value: &str, priority: &str) -> Result<bool, Error> {
+        let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
+        let mut block = element.inline.as_deref().cloned().unwrap_or_default();
+        let changed = block.set_property(name, value, priority);
+        if changed {
+            element.inline = if block.is_empty() { None } else { Some(Arc::new(block)) };
+            self.dirty = true;
+        }
+        Ok(changed)
+    }
+
+    pub fn remove_inline_property(&mut self, node: NodeId, name: &str) -> Result<String, Error> {
+        let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
+        let Some(current) = element.inline.as_deref() else { return Ok(String::new()) };
+        let mut block = current.clone();
+        let old = block.remove_property(name);
+        if block.len() != current.len() {
+            element.inline = if block.is_empty() { None } else { Some(Arc::new(block)) };
+            self.dirty = true;
+        }
+        Ok(old)
+    }
+
+    pub fn set_hints(&mut self, node: NodeId, declarations: Option<&str>) -> Result<(), Error> {
+        self.dirty = true;
+        let block = declarations.map(|t| Arc::new(DeclarationBlock::parse(t)));
+        let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
+        element.hints = block.filter(|b| !b.is_empty());
+        Ok(())
+    }
+
+    pub fn style(&self, node: NodeId) -> Option<Arc<ComputedStyle>> {
+        self.tree.get(node).and_then(|e| e.style.clone())
+    }
+
+    pub fn computed_value(&mut self, host: &impl Host, node: NodeId, name: &str) -> Option<String> {
+        if let Some(style) = self.tree.get(node).and_then(|e| e.style.clone()) {
+            return style.value(name);
+        }
+        self.style_of_undisplayed(host, node)?.value(name)
+    }
+
+    pub fn style_of_undisplayed(&mut self, host: &impl Host, node: NodeId) -> Option<Arc<ComputedStyle>> {
+        let element = self.tree.get(node)?;
+        if !element.in_document {
+            return None;
+        }
+        if let Some(style) = &element.style {
+            return Some(style.clone());
+        }
+        let mut chain = vec![node];
+        let mut cursor = element.parent;
+        let mut base: Option<Arc<ComputedStyle>> = None;
+        while let Some(current) = cursor {
+            let e = self.tree.get(current)?;
+            if let Some(style) = &e.style {
+                base = Some(style.clone());
+                break;
+            }
+            chain.push(current);
+            cursor = e.parent;
+        }
+        let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
+        let mut parent = base;
+        let mut parent_display = parent.as_ref().map(|p| *p.groups.display());
+        while let Some(current) = chain.pop() {
+            let style = Arc::new(self.compute(host, current, parent.as_deref(), root.as_deref(), parent_display)?);
+            parent_display = Some(effective_display(*style.groups.display(), parent_display));
+            parent = Some(style);
+        }
+        parent
+    }
+
+    fn compute(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        parent: Option<&ComputedStyle>,
+        root: Option<&ComputedStyle>,
+        parent_display: Option<Display>,
+    ) -> Option<ComputedStyle> {
+        let initial = self.initial.clone()?;
+        let applied = self.stylist.collect(&self.device, &self.tree, &self.atoms, host, node);
+        let element = self.tree.get(node);
+        let inline = element.and_then(|e| e.inline.clone());
+        let hints = element.and_then(|e| e.hints.clone());
+        let is_root = self.tree.document_element == Some(node);
+        let attr = |name: &str| host.attr(node, Some(""), name).map(str::to_owned);
+        Some(cascade(Inputs {
+            applied,
+            inline: inline.as_ref(),
+            hints: hints.as_ref(),
+            parent,
+            root: if is_root { None } else { root },
+            initial: &initial,
+            device: &self.device,
+            is_root,
+            parent_display,
+            attr: &attr,
+        }))
+    }
+
+    fn recompute(&mut self, host: &impl Host) {
+        for element in self.tree.iter_mut() {
+            element.style = None;
+        }
+        let Some(root) = self.tree.document_element else { return };
+        let mut cursor = Some(root);
+        let mut root_style: Option<Arc<ComputedStyle>> = None;
+        while let Some(node) = cursor {
+            let parent = self.tree.get(node).and_then(|e| e.parent);
+            let parent_style = parent.and_then(|p| self.tree.get(p)).and_then(|e| e.style.clone());
+            let parent_display = self.parent_display(parent);
+            let Some(style) = self.compute(host, node, parent_style.as_deref(), root_style.as_deref(), parent_display) else { return };
+            let style = Arc::new(style);
+            if Some(node) == self.tree.document_element {
+                root_style = Some(style.clone());
+            }
+            let skip_children = style.is_display_none();
+            if let Some(e) = self.tree.get_mut(node) {
+                e.style = Some(style);
+            }
+            cursor = self.next_in_walk(node, root, skip_children);
+        }
+    }
+
+    fn parent_display(&self, mut parent: Option<NodeId>) -> Option<Display> {
+        while let Some(p) = parent {
+            let e = self.tree.get(p)?;
+            let d = *e.style.as_ref()?.groups.display();
+            if d != Display::Contents {
+                return Some(d);
+            }
+            parent = e.parent;
+        }
+        None
+    }
+
+    fn next_in_walk(&self, node: NodeId, root: NodeId, skip_children: bool) -> Option<NodeId> {
+        let e = self.tree.get(node)?;
+        if !skip_children && let Some(child) = e.first_child {
+            return Some(child);
+        }
+        let mut current = node;
+        loop {
+            if current == root {
+                return None;
+            }
+            let c = self.tree.get(current)?;
+            if let Some(next) = c.next {
+                return Some(next);
+            }
+            current = c.parent?;
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -202,6 +503,7 @@ impl Engine {
     }
 
     pub fn create(&mut self, node: NodeId, namespace: &str, local: &str) -> Result<(), Error> {
+        self.dirty = true;
         if self.tree.slot_taken(node) {
             return Err(Error::SlotTaken);
         }
@@ -224,11 +526,15 @@ impl Engine {
             state: State::empty(),
             text_children: 0,
             in_document: false,
+            style: None,
+            inline: None,
+            hints: None,
         });
         Ok(())
     }
 
     pub fn insert(&mut self, node: NodeId, parent: NodeId, before: Option<NodeId>) -> Result<(), Error> {
+        self.dirty = true;
         let child = self.tree.get(node).ok_or(Error::UnknownNode)?;
         if child.parent.is_some() || self.tree.document_element == Some(node) {
             return Err(Error::HasParent);
@@ -256,6 +562,7 @@ impl Engine {
     }
 
     pub fn remove(&mut self, node: NodeId) -> Result<(), Error> {
+        self.dirty = true;
         let element = self.tree.get(node).ok_or(Error::UnknownNode)?;
         if element.parent.is_none() {
             return Err(Error::NoParent);
@@ -269,6 +576,7 @@ impl Engine {
     }
 
     pub fn destroy(&mut self, node: NodeId) -> Result<(), Error> {
+        self.dirty = true;
         let element = self.tree.get(node).ok_or(Error::UnknownNode)?;
         if element.parent.is_some() {
             self.remove(node)?;
@@ -287,6 +595,7 @@ impl Engine {
     }
 
     pub fn set_document_element(&mut self, node: Option<NodeId>) -> Result<(), Error> {
+        self.dirty = true;
         if let Some(root) = node {
             let element = self.tree.get(root).ok_or(Error::UnknownNode)?;
             if element.parent.is_some() {
@@ -304,6 +613,7 @@ impl Engine {
     }
 
     pub fn set_id(&mut self, node: NodeId, id: Option<&str>) -> Result<(), Error> {
+        self.dirty = true;
         self.tree.get(node).ok_or(Error::UnknownNode)?;
         let atom = id.filter(|s| !s.is_empty()).map(|s| self.atoms.intern(s));
         if let Some(element) = self.tree.get_mut(node) {
@@ -313,6 +623,7 @@ impl Engine {
     }
 
     pub fn set_classes(&mut self, node: NodeId, class: Option<&str>) -> Result<(), Error> {
+        self.dirty = true;
         self.tree.get(node).ok_or(Error::UnknownNode)?;
         let classes = class_atoms(&mut self.atoms, class);
         if let Some(element) = self.tree.get_mut(node) {
@@ -322,6 +633,7 @@ impl Engine {
     }
 
     pub fn attribute_changed(&mut self, node: NodeId, namespace: &str, local: &str, _old: Option<&str>, new: Option<&str>) -> Result<(), Error> {
+        self.dirty = true;
         let html = self.tree.get(node).ok_or(Error::UnknownNode)?.html;
         let name = (self.atoms.intern(namespace), self.intern_name(html && namespace.is_empty(), local));
         if let Some(element) = self.tree.get_mut(node) {
@@ -337,18 +649,21 @@ impl Engine {
     }
 
     pub fn set_state(&mut self, node: NodeId, state: State, on: bool) -> Result<(), Error> {
+        self.dirty = true;
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         element.state.set(state, on);
         Ok(())
     }
 
     pub fn replace_state(&mut self, node: NodeId, state: State) -> Result<(), Error> {
+        self.dirty = true;
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         element.state = state;
         Ok(())
     }
 
     pub fn set_text_children(&mut self, node: NodeId, count: u32) -> Result<(), Error> {
+        self.dirty = true;
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         element.text_children = count;
         Ok(())
@@ -430,6 +745,10 @@ impl Engine {
         if self.atoms.needs_sweep() {
             self.sweep_atoms();
         }
+        if self.dirty {
+            self.recompute(host);
+            self.dirty = false;
+        }
     }
 
     pub fn audit(&self, host: &impl Host) -> Audit {
@@ -462,6 +781,9 @@ impl Engine {
     }
 
     pub fn rebuild(&mut self, host: &impl Host) {
+        self.dirty = true;
+        let kept: HashMap<NodeId, ElementBlocks> =
+            self.tree.iter().filter(|e| e.inline.is_some() || e.hints.is_some()).map(|e| (e.id, (e.inline.clone(), e.hints.clone()))).collect();
         self.tree.clear();
         let tree = HostTree::read(host);
         for &node in &tree.nodes {
@@ -489,6 +811,9 @@ impl Engine {
                 state: facts.state,
                 text_children: facts.text_children,
                 in_document: false,
+                style: None,
+                inline: kept.get(&node).and_then(|k| k.0.clone()),
+                hints: kept.get(&node).and_then(|k| k.1.clone()),
             });
         }
         self.tree.document_element = tree.root.filter(|n| self.tree.get(*n).is_some());
@@ -626,6 +951,7 @@ impl Engine {
         for list in self.selectors.parsed.values() {
             list.atoms(&mut held);
         }
+        self.stylist.atoms(&mut held);
         live.extend(held);
         let before = self.atoms.len();
         self.atoms.sweep(&live);

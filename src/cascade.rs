@@ -1,0 +1,330 @@
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use crate::limits;
+use crate::properties::block::parse_property_value;
+use crate::properties::custom::{CustomDeclaration, Name};
+use crate::properties::keywords::{Float, Position};
+use crate::properties::substitute::{Substitution, resolve_customs};
+use crate::properties::{CssWide, Declaration, DeclarationBlock, Groups, LonghandId, LonghandSet, PropertyId, Unparsed, WritingAxes, apply, copy};
+use crate::style::{ComputedStyle, CustomMap};
+use crate::stylesheets::Origin;
+use crate::stylist::{Applied, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, Priority, origin_of};
+use crate::values::display::Inside;
+use crate::values::{Context, Device, Display, Uses};
+
+pub(crate) struct Inputs<'a> {
+    pub applied: Vec<Applied>,
+    pub inline: Option<&'a Arc<DeclarationBlock>>,
+    pub hints: Option<&'a Arc<DeclarationBlock>>,
+    pub parent: Option<&'a ComputedStyle>,
+    pub root: Option<&'a ComputedStyle>,
+    pub initial: &'a ComputedStyle,
+    pub device: &'a Device,
+    pub is_root: bool,
+    pub parent_display: Option<Display>,
+    pub attr: &'a dyn Fn(&str) -> Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Floor {
+    Open,
+    BelowOrigin(Origin),
+    BelowLayer(u8, u32),
+}
+
+impl Floor {
+    fn accepts(self, p: &Priority) -> bool {
+        match self {
+            Floor::Open => true,
+            Floor::BelowOrigin(o) => origin_of(p.level) < o,
+            Floor::BelowLayer(level, layer) => (p.level, p.layer) < (level, layer),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Pick<'a> {
+    Undecided(Floor),
+    Decided(&'a Declaration),
+    Unset,
+}
+
+impl<'a> Pick<'a> {
+    fn offer(&mut self, decl: &'a Declaration, p: &Priority) {
+        let Pick::Undecided(floor) = *self else { return };
+        if !floor.accepts(p) {
+            return;
+        }
+        match decl {
+            Declaration::Wide(_, CssWide::Revert) | Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Revert)) => {
+                let origin = origin_of(p.level);
+                *self = if origin == Origin::UserAgent { Pick::Unset } else { Pick::Undecided(Floor::BelowOrigin(origin)) };
+            }
+            Declaration::Wide(_, CssWide::RevertLayer) | Declaration::Custom(_, CustomDeclaration::Wide(CssWide::RevertLayer)) => {
+                *self = Pick::Undecided(Floor::BelowLayer(p.level, p.layer));
+            }
+            other => *self = Pick::Decided(other),
+        }
+    }
+
+    fn get(self) -> Option<&'a Declaration> {
+        match self {
+            Pick::Decided(d) => Some(d),
+            _ => None,
+        }
+    }
+}
+
+struct Sequence<'a> {
+    items: Vec<(&'a Declaration, Priority)>,
+}
+
+impl<'a> Sequence<'a> {
+    fn new(applied: &'a [Applied]) -> Sequence<'a> {
+        let mut items = Vec::new();
+        for a in applied {
+            for entry in a.block.entries().iter().rev() {
+                if entry.important == a.important {
+                    items.push((&entry.decl, a.priority));
+                }
+            }
+        }
+        Sequence { items }
+    }
+}
+
+fn context<'a>(device: &'a Device, groups: &Groups, parent: Option<&ComputedStyle>, root: Option<&ComputedStyle>, is_root: bool) -> Context<'a> {
+    let parent_font = parent.map_or(crate::values::font::MEDIUM, ComputedStyle::font_size);
+    let parent_lh = parent.map_or(crate::values::font::MEDIUM * crate::values::font::NORMAL_LINE_HEIGHT, ComputedStyle::line_height_px);
+    let font = groups.font_size().0;
+    let lh = groups.line_height().px(font);
+    let (root_font, root_lh) = match (is_root, root) {
+        (true, _) | (false, None) => (font, lh),
+        (false, Some(r)) => (r.font_size(), r.line_height_px()),
+    };
+    Context {
+        device,
+        font_size: font,
+        parent_font_size: parent_font,
+        root_font_size: root_font,
+        line_height: lh,
+        parent_line_height: parent_lh,
+        root_line_height: root_lh,
+        for_font_size: false,
+        for_line_height: false,
+        dark: device.dark,
+        parent_color: parent.map_or(crate::values::AbsoluteColor::BLACK, |p| *p.color()),
+        uses: Cell::new(Uses::default()),
+    }
+}
+
+struct Applier<'a> {
+    inputs: &'a Inputs<'a>,
+    customs: &'a CustomMap,
+    budget: usize,
+    uses: Uses,
+}
+
+impl Applier<'_> {
+    fn wide(&self, groups: &mut Groups, target: LonghandId, wide: CssWide) {
+        let inherit = match wide {
+            CssWide::Inherit => true,
+            CssWide::Initial => false,
+            _ => target.inherited(),
+        };
+        let from = if inherit { self.inputs.parent.unwrap_or(self.inputs.initial) } else { self.inputs.initial };
+        copy(groups, target, &from.groups);
+    }
+
+    fn substitute(&mut self, unparsed: &Unparsed, declared: LonghandId) -> Option<Declaration> {
+        let mut sub = Substitution { customs: self.customs, attr: self.inputs.attr, budget: self.budget };
+        let text = sub.run(&unparsed.css);
+        self.budget = sub.budget;
+        let text = text?;
+        let id = match unparsed.shorthand {
+            Some(s) => PropertyId::Shorthand(s),
+            None => PropertyId::Longhand(declared),
+        };
+        let mut parser = cssparser::Parser::new(&text);
+        parser.set_nested_block_limit(limits::PARSE_NESTING);
+        let decls = parser.parse_entirely(|p| parse_property_value(&id, p)).ok()?;
+        decls.into_iter().find(|d| d.longhand() == Some(declared))
+    }
+
+    fn apply(&mut self, groups: &mut Groups, target: LonghandId, decl: &Declaration, cx: &Context) {
+        match decl {
+            Declaration::Wide(_, w) => self.wide(groups, target, *w),
+            Declaration::Unparsed(declared, u) => match self.substitute(u, *declared) {
+                Some(Declaration::Wide(_, w)) => self.wide(groups, target, w),
+                Some(Declaration::Unparsed(..)) | None => self.wide(groups, target, CssWide::Unset),
+                Some(d) => apply(groups, target, &d, cx),
+            },
+            Declaration::Custom(..) => {}
+            typed => apply(groups, target, typed, cx),
+        }
+        self.uses = self.uses.union(cx.uses.get());
+    }
+}
+
+fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Arc<CustomMap> {
+    let mut picks: HashMap<&Name, Pick> = HashMap::new();
+    let mut order: Vec<&Name> = Vec::new();
+    for (decl, p) in &seq.items {
+        if let Declaration::Custom(name, _) = decl {
+            let pick = picks.entry(name).or_insert_with(|| {
+                order.push(name);
+                Pick::Undecided(Floor::Open)
+            });
+            pick.offer(decl, p);
+        }
+    }
+    let parent_map = inputs.parent.map(|p| p.custom.clone()).unwrap_or_default();
+    if order.is_empty() {
+        return parent_map;
+    }
+    let mut map: CustomMap = (*parent_map).clone();
+    let mut pending = Vec::new();
+    for name in order {
+        let Some(pick) = picks.get(name) else { continue };
+        let inherited = parent_map.get(name).cloned();
+        match pick.get() {
+            Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => {
+                if v.references {
+                    pending.push((name.clone(), Arc::from(v.css.as_str())));
+                } else {
+                    map.insert(name.clone(), Arc::from(v.css.as_str()));
+                }
+            }
+            Some(Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Initial))) => {
+                map.remove(name);
+            }
+            _ => match inherited {
+                Some(v) => {
+                    map.insert(name.clone(), v);
+                }
+                None => {
+                    map.remove(name);
+                }
+            },
+        }
+    }
+    resolve_customs(&mut map, pending, inputs.attr, budget);
+    Arc::new(map)
+}
+
+pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
+    if let Some(h) = inputs.hints {
+        inputs.applied.push(Applied { priority: Priority { level: LEVEL_HINTS, layer: 0, specificity: 0, order: 0 }, important: false, block: h.clone() });
+    }
+    if let Some(i) = inputs.inline {
+        inputs.applied.push(Applied {
+            priority: Priority { level: LEVEL_INLINE_NORMAL, layer: 0, specificity: 0, order: 0 },
+            important: false,
+            block: i.clone(),
+        });
+        if i.has_important() {
+            inputs.applied.push(Applied {
+                priority: Priority { level: LEVEL_INLINE_IMPORTANT, layer: 0, specificity: 0, order: 0 },
+                important: true,
+                block: i.clone(),
+            });
+        }
+    }
+    let mut applied = std::mem::take(&mut inputs.applied);
+    applied.sort_by_key(|a| std::cmp::Reverse(a.priority));
+    let seq = Sequence::new(&applied);
+    let mut budget = limits::VAR_ELEMENT;
+    let custom = customs(&seq, &inputs, &mut budget);
+
+    let mut groups = inputs.initial.groups.clone();
+    groups.inherit_from(&inputs.parent.unwrap_or(inputs.initial).groups, &inputs.initial.groups);
+
+    let mut early: [Pick; LonghandId::COUNT] = [Pick::Undecided(Floor::Open); LonghandId::COUNT];
+    for (decl, p) in &seq.items {
+        if let Some(id) = decl.longhand()
+            && LonghandSet::EARLY.contains(id)
+            && let Some(slot) = early.get_mut(id.index())
+        {
+            slot.offer(decl, p);
+        }
+    }
+    let mut applier = Applier { inputs: &inputs, customs: &custom, budget, uses: Uses::default() };
+    for id in LonghandId::ALL.into_iter().filter(|id| LonghandSet::EARLY.contains(*id)) {
+        let pick = early.get(id.index()).copied().unwrap_or(Pick::Unset);
+        let Some(decl) = pick.get() else {
+            if matches!(pick, Pick::Unset) {
+                applier.wide(&mut groups, id, CssWide::Unset);
+            }
+            continue;
+        };
+        let mut cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root);
+        if id == LonghandId::FontSize {
+            cx.for_font_size = true;
+            cx.font_size = cx.parent_font_size;
+        }
+        if id == LonghandId::LineHeight {
+            cx.for_line_height = true;
+        }
+        applier.apply(&mut groups, id, decl, &cx);
+    }
+    let axes = WritingAxes::new(*groups.writing_mode(), *groups.direction());
+
+    let mut rest: [Pick; LonghandId::COUNT] = [Pick::Undecided(Floor::Open); LonghandId::COUNT];
+    let mut declared_as: [Option<LonghandId>; LonghandId::COUNT] = [None; LonghandId::COUNT];
+    for (decl, p) in &seq.items {
+        let Some(id) = decl.longhand() else { continue };
+        if LonghandSet::EARLY.contains(id) {
+            continue;
+        }
+        let target = axes.to_physical(id);
+        if let Some(slot) = rest.get_mut(target.index()) {
+            let before = matches!(slot, Pick::Decided(_));
+            slot.offer(decl, p);
+            if !before
+                && matches!(slot, Pick::Decided(_))
+                && let Some(d) = declared_as.get_mut(target.index())
+            {
+                *d = Some(id);
+            }
+        }
+    }
+    let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root);
+    for id in LonghandId::ALL {
+        if LonghandSet::EARLY.contains(id) || LonghandSet::LOGICAL.contains(id) {
+            continue;
+        }
+        let pick = rest.get(id.index()).copied().unwrap_or(Pick::Unset);
+        match pick.get() {
+            Some(decl) => {
+                cx.uses.set(Uses::default());
+                applier.apply(&mut groups, id, decl, &cx);
+            }
+            None if matches!(pick, Pick::Unset) => applier.wide(&mut groups, id, CssWide::Unset),
+            None => {}
+        }
+    }
+    let uses = applier.uses;
+
+    fixup(&mut groups, &inputs);
+    ComputedStyle { groups, custom, axes, uses }
+}
+
+fn fixup(groups: &mut Groups, inputs: &Inputs) {
+    let display = *groups.display();
+    let position = *groups.position();
+    let float = *groups.r#float();
+    let out_of_flow = matches!(position, Position::Absolute | Position::Fixed);
+    if out_of_flow && float != Float::None {
+        Arc::make_mut(&mut groups.flow).r#float = Float::None;
+    }
+    let item = matches!(inputs.parent_display, Some(Display::Pair { inside: Inside::Flex | Inside::Grid, .. }));
+    let blockify = inputs.is_root || out_of_flow || (float != Float::None && !out_of_flow) || item;
+    if blockify {
+        let new = display.blockified(inputs.is_root);
+        if new != display {
+            Arc::make_mut(&mut groups.flow).display = new;
+        }
+    }
+}

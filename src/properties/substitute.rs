@@ -1,0 +1,370 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use cssparser::{Parser, Token, TokenSerializationType};
+
+use super::custom::Name;
+use crate::limits;
+use crate::style::CustomMap;
+
+pub struct Substitution<'a> {
+    pub customs: &'a CustomMap,
+    pub attr: &'a dyn Fn(&str) -> Option<String>,
+    pub budget: usize,
+}
+
+struct Out {
+    text: String,
+    last: TokenSerializationType,
+}
+
+impl Out {
+    fn push_token_text(&mut self, text: &str, first: TokenSerializationType, last: TokenSerializationType) {
+        if self.last.needs_separator_when_before(first) {
+            self.text.push_str("/**/");
+        }
+        self.text.push_str(text);
+        self.last = last;
+    }
+}
+
+fn token_types(text: &str) -> Option<(TokenSerializationType, TokenSerializationType)> {
+    let mut parser = Parser::new(text);
+    let mut first = None;
+    let mut last = TokenSerializationType::Nothing;
+    while let Ok(t) = parser.next_including_whitespace_and_comments() {
+        let ty = t.serialization_type();
+        if first.is_none() {
+            first = Some(ty);
+        }
+        last = ty;
+    }
+    first.map(|f| (f, last))
+}
+
+fn env_value(name: &str) -> Option<&'static str> {
+    match name {
+        "safe-area-inset-top" | "safe-area-inset-right" | "safe-area-inset-bottom" | "safe-area-inset-left" => Some("0px"),
+        "safe-area-max-inset-top" | "safe-area-max-inset-right" | "safe-area-max-inset-bottom" | "safe-area-max-inset-left" => Some("0px"),
+        "keyboard-inset-top" | "keyboard-inset-right" | "keyboard-inset-bottom" | "keyboard-inset-left" | "keyboard-inset-width" | "keyboard-inset-height" => {
+            Some("0px")
+        }
+        "titlebar-area-x" | "titlebar-area-y" | "titlebar-area-width" | "titlebar-area-height" => Some("0px"),
+        "preferred-text-scale" => Some("1"),
+        _ => None,
+    }
+}
+
+impl Substitution<'_> {
+    fn insert(&mut self, out: &mut Out, value: &str) -> Result<(), ()> {
+        if value.len() > limits::VAR_VALUE || self.budget < value.len() {
+            return Err(());
+        }
+        self.budget -= value.len();
+        if let Some((first, last)) = token_types(value) {
+            out.push_token_text(value, first, last);
+        }
+        Ok(())
+    }
+
+    fn walk(&mut self, input: &mut Parser, out: &mut Out, depth: u8) -> Result<(), ()> {
+        if depth > limits::PARSE_NESTING {
+            return Err(());
+        }
+        loop {
+            let start = input.position();
+            let token = match input.next_including_whitespace_and_comments() {
+                Ok(t) => t.clone(),
+                Err(_) => return Ok(()),
+            };
+            let ty = token.serialization_type();
+            match token {
+                Token::Function(ref name) if super::custom::is_reference_function(name) => {
+                    let lower = name.to_ascii_lowercase();
+                    let replaced = input.parse_nested_block(|i| self.reference(i, &lower, depth + 1).map_err(|()| cssparser::ParseError::<()>::custom(())));
+                    let Ok(value) = replaced else { return Err(()) };
+                    self.insert(out, &value)?;
+                }
+                Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock => {
+                    let close = match token {
+                        Token::SquareBracketBlock => "]",
+                        Token::CurlyBracketBlock => "}",
+                        _ => ")",
+                    };
+                    let opening = input.slice_from(start).to_owned();
+                    out.push_token_text(&opening, ty, TokenSerializationType::Nothing);
+                    let inner = input.parse_nested_block(|i| self.walk(i, out, depth + 1).map_err(|()| cssparser::ParseError::<()>::custom(())));
+                    if inner.is_err() {
+                        return Err(());
+                    }
+                    out.text.push_str(close);
+                    out.last = TokenSerializationType::Nothing;
+                }
+                _ => {
+                    let text = input.slice_from(start).to_owned();
+                    out.push_token_text(&text, ty, ty);
+                }
+            }
+            if out.text.len() > limits::VAR_VALUE {
+                return Err(());
+            }
+        }
+    }
+
+    fn argument(&mut self, input: &mut Parser, depth: u8) -> Result<String, ()> {
+        let mut out = Out { text: String::new(), last: TokenSerializationType::Nothing };
+        self.walk(input, &mut out, depth)?;
+        Ok(out.text)
+    }
+
+    fn reference(&mut self, input: &mut Parser, function: &str, depth: u8) -> Result<String, ()> {
+        let name = input
+            .parse_until_before(cssparser::Delimiter::Comma, |i| {
+                let mut out = Out { text: String::new(), last: TokenSerializationType::Nothing };
+                self.walk(i, &mut out, depth).map_err(|()| cssparser::ParseError::<()>::custom(()))?;
+                Ok::<_, cssparser::ParseError<()>>(out.text)
+            })
+            .map_err(|_| ())?;
+        let name = strip_braces(name.trim());
+        let fallback = if input.try_parse(|i| i.expect_comma()).is_ok() { Some(strip_braces(self.argument(input, depth)?.trim()).to_owned()) } else { None };
+        let found: Option<String> = match function {
+            "var" => {
+                if !name.starts_with("--") || name.contains(char::is_whitespace) {
+                    return Err(());
+                }
+                self.customs.get(&Name::new(name)).map(|v| v.to_string())
+            }
+            "env" => {
+                let mut parts = name.split_whitespace();
+                match (parts.next(), parts.next()) {
+                    (Some(n), None) => env_value(n).map(str::to_owned),
+                    _ => None,
+                }
+            }
+            _ => {
+                let mut parts = name.split_whitespace();
+                match (parts.next(), parts.next()) {
+                    (Some(n), None) => (self.attr)(n).map(|v| {
+                        let mut s = String::new();
+                        crate::values::write_string(&mut s, &v);
+                        s
+                    }),
+                    _ => None,
+                }
+            }
+        };
+        match (found, fallback) {
+            (Some(v), _) => Ok(v),
+            (None, Some(f)) => Ok(f),
+            (None, None) => Err(()),
+        }
+    }
+
+    pub fn run(&mut self, text: &str) -> Option<String> {
+        let mut parser = Parser::new(text);
+        parser.set_nested_block_limit(limits::PARSE_NESTING);
+        let mut out = Out { text: String::new(), last: TokenSerializationType::Nothing };
+        self.walk(&mut parser, &mut out, 0).ok()?;
+        Some(out.text)
+    }
+}
+
+fn strip_braces(text: &str) -> &str {
+    match text.strip_prefix('{').and_then(|t| t.strip_suffix('}')) {
+        Some(inner) => inner.trim(),
+        None => text,
+    }
+}
+
+pub fn references(text: &str) -> Vec<Name> {
+    let mut found = Vec::new();
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    collect(&mut parser, &mut found, 0);
+    found
+}
+
+fn collect(input: &mut Parser, found: &mut Vec<Name>, depth: u8) {
+    if depth > limits::PARSE_NESTING {
+        return;
+    }
+    while let Ok(token) = input.next_including_whitespace_and_comments() {
+        let token = token.clone();
+        match token {
+            Token::Function(ref name) if name.eq_ignore_ascii_case("var") => {
+                let _ = input.parse_nested_block(|i| {
+                    i.skip_whitespace();
+                    if let Ok(Token::Ident(n)) = i.next().cloned()
+                        && n.starts_with("--")
+                    {
+                        found.push(Name::new(&n));
+                    }
+                    collect(i, found, depth + 1);
+                    Ok::<(), cssparser::ParseError<()>>(())
+                });
+            }
+            Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock => {
+                let _ = input.parse_nested_block(|i| {
+                    collect(i, found, depth + 1);
+                    Ok::<(), cssparser::ParseError<()>>(())
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
+pub fn resolve_customs(map: &mut CustomMap, pending: Vec<(Name, Arc<str>)>, attr: &dyn Fn(&str) -> Option<String>, budget: &mut usize) {
+    let index: HashMap<Name, usize> = pending.iter().enumerate().map(|(i, (n, _))| (n.clone(), i)).collect();
+    let edges: Vec<Vec<usize>> = pending.iter().map(|(_, v)| references(v).iter().filter_map(|r| index.get(r).copied()).collect()).collect();
+    let n = pending.len();
+    let mut order = vec![usize::MAX; n];
+    let mut low = vec![0usize; n];
+    let mut on_stack = vec![false; n];
+    let mut stack: Vec<usize> = Vec::new();
+    let mut counter = 0usize;
+    let mut sccs: Vec<Vec<usize>> = Vec::new();
+    for root in 0..n {
+        if order.get(root).copied() != Some(usize::MAX) {
+            continue;
+        }
+        let mut work: Vec<(usize, usize)> = vec![(root, 0)];
+        while let Some((v, next_edge)) = work.pop() {
+            if next_edge == 0 {
+                if let Some(o) = order.get_mut(v) {
+                    *o = counter;
+                }
+                if let Some(l) = low.get_mut(v) {
+                    *l = counter;
+                }
+                counter += 1;
+                stack.push(v);
+                if let Some(s) = on_stack.get_mut(v) {
+                    *s = true;
+                }
+            }
+            let targets = edges.get(v).map(Vec::as_slice).unwrap_or(&[]);
+            if let Some(&w) = targets.get(next_edge) {
+                work.push((v, next_edge + 1));
+                if order.get(w).copied() == Some(usize::MAX) {
+                    work.push((w, 0));
+                } else if on_stack.get(w).copied().unwrap_or(false) {
+                    let ow = order.get(w).copied().unwrap_or(0);
+                    if let Some(lv) = low.get_mut(v) {
+                        *lv = (*lv).min(ow);
+                    }
+                }
+                continue;
+            }
+            for &w in targets {
+                if on_stack.get(w).copied().unwrap_or(false) {
+                    let lw = low.get(w).copied().unwrap_or(0);
+                    if let Some(lv) = low.get_mut(v) {
+                        *lv = (*lv).min(lw);
+                    }
+                }
+            }
+            if low.get(v) == order.get(v) {
+                let mut scc = Vec::new();
+                while let Some(w) = stack.pop() {
+                    if let Some(s) = on_stack.get_mut(w) {
+                        *s = false;
+                    }
+                    scc.push(w);
+                    if w == v {
+                        break;
+                    }
+                }
+                sccs.push(scc);
+            }
+        }
+    }
+    for scc in sccs {
+        let cyclic = scc.len() > 1 || scc.first().is_some_and(|v| edges.get(*v).is_some_and(|e| e.contains(v)));
+        for v in scc {
+            let Some((name, value)) = pending.get(v) else { continue };
+            if cyclic {
+                map.remove(name);
+                continue;
+            }
+            let mut sub = Substitution { customs: map, attr, budget: *budget };
+            let result = sub.run(value);
+            *budget = sub.budget;
+            match result {
+                Some(text) => {
+                    map.insert(name.clone(), Arc::from(text.trim()));
+                }
+                None => {
+                    map.remove(name);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn map(pairs: &[(&str, &str)]) -> CustomMap {
+        pairs.iter().map(|(k, v)| (Name::new(k), Arc::from(*v))).collect()
+    }
+
+    fn run(text: &str, customs: &CustomMap) -> Option<String> {
+        Substitution { customs, attr: &|n| (n == "data-x").then(|| "hi".to_owned()), budget: limits::VAR_ELEMENT }.run(text)
+    }
+
+    #[test]
+    fn substitutes() {
+        let m = map(&[("--a", "10px"), ("--b", "1"), ("--c", "red")]);
+        assert_eq!(run("var(--a)", &m).as_deref(), Some("10px"));
+        assert_eq!(run("calc(var(--a) + 2px)", &m).as_deref(), Some("calc(10px + 2px)"));
+        assert_eq!(run("var(--b)px", &m).as_deref(), Some("1/**/px"));
+        assert_eq!(run("var(--missing)", &m), None);
+        assert_eq!(run("var(--missing, 3px)", &m).as_deref(), Some("3px"));
+        assert_eq!(run("var(--missing, var(--c))", &m).as_deref(), Some("red"));
+        assert_eq!(run("var({--a})", &m).as_deref(), Some("10px"));
+        assert_eq!(run("env(safe-area-inset-top)", &m).as_deref(), Some("0px"));
+        assert_eq!(run("attr(data-x)", &m).as_deref(), Some("\"hi\""));
+    }
+
+    #[test]
+    fn cycles_become_invalid() {
+        let mut m = map(&[("--base", "1px")]);
+        let pending = vec![
+            (Name::new("--x"), Arc::from("var(--y)")),
+            (Name::new("--y"), Arc::from("var(--x)")),
+            (Name::new("--z"), Arc::from("var(--base) var(--base)")),
+            (Name::new("--w"), Arc::from("var(--x, 5px)")),
+            (Name::new("--self"), Arc::from("var(--self)")),
+        ];
+        let mut budget = limits::VAR_ELEMENT;
+        resolve_customs(&mut m, pending, &|_| None, &mut budget);
+        assert!(!m.contains_key(&Name::new("--x")));
+        assert!(!m.contains_key(&Name::new("--y")));
+        assert!(!m.contains_key(&Name::new("--self")));
+        assert_eq!(m.get(&Name::new("--z")).map(|v| v.to_string()).as_deref(), Some("1px 1px"));
+        assert_eq!(m.get(&Name::new("--w")).map(|v| v.to_string()).as_deref(), Some("5px"));
+    }
+
+    #[test]
+    fn long_chains_do_not_recurse() {
+        let mut m = CustomMap::new();
+        let pending: Vec<(Name, Arc<str>)> = (0..50_000).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{})", i + 1).as_str()))).collect();
+        m.insert(Name::new("--v50000"), Arc::from("7"));
+        let mut budget = limits::VAR_ELEMENT;
+        resolve_customs(&mut m, pending, &|_| None, &mut budget);
+        assert_eq!(m.get(&Name::new("--v0")).map(|v| v.to_string()).as_deref(), Some("7"));
+    }
+
+    #[test]
+    fn exponential_growth_is_cut_off() {
+        let mut m = map(&[("--v0", "xxxxxxxxxxxxxxxx")]);
+        let pending: Vec<(Name, Arc<str>)> =
+            (1..40).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{p}) var(--v{p})", p = i - 1).as_str()))).collect();
+        let mut budget = limits::VAR_ELEMENT;
+        resolve_customs(&mut m, pending, &|_| None, &mut budget);
+        assert!(!m.contains_key(&Name::new("--v39")));
+        assert!(m.values().all(|v| v.len() <= limits::VAR_VALUE));
+    }
+}

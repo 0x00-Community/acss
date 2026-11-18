@@ -18,8 +18,15 @@
 
 ## 现在
 
-阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). 阶段 3 里不靠宿主的部分已经开始: 选择器 (`src/selectors/`) 做完了,
-用两个从 WPT 抽出来的裁判在开发机上验 ([verification.md](verification.md)「不用宿主就能跑的 WPT 裁判」); 下一步是属性表.
+阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). 已经做了 (都只在本地, 没推):
+
+- 选择器 (`src/selectors/`), 两个从 WPT 抽出来的裁判.
+- 属性表第一批 (23 个属性, 每种层叠机制一个) 和生成的代码、值类型 (`calc()`、长度、颜色 Color 4/5…)、声明块 (`el.style` 的读写).
+  裁判: webref 对照 (`tests/webref.rs`), WPT 的解析类调用 (`tests/wpt_values.rs`, 表中属性 3005 / 5931 过, 没过的全在还没做的功能上).
+- 样式表、媒体查询、`@supports`、`@layer`、规则索引、层叠、计算值、整页重算 (见 [cascade.md](cascade.md)「现在的实现」).
+
+下一步: 用 WPT 的计算值类调用 (`test_computed_value` 这些, 16165 次) 当裁判 B (每个测试文件用 html5ever 读进来, 它自己的样式表也喂给 acss); 然后在 blitz
+里接影子模式 (`.234` 上跑); 再按 blitz 读的约 205 个属性扩表.
 
 阶段 1 的数字都在 `results/stage1/` 和记分板上. 还欠的 (`results/stage1/scoreboard.json` 的 `pending`): 用户挑的页面集、acde-dopame 桌面进页面集.
 阶段 1 的基线是在删 `web/` 之前的版本上跑的 (`.234` 上 `~/acde-test/acss-base`: acdert `352c012`、blitz `96e852f`、acdebin-dbg `0a0ac4c6`).

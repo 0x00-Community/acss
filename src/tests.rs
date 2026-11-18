@@ -101,6 +101,8 @@ impl Host for Dom {
     }
 }
 
+type Spec<'a> = (&'a str, Option<usize>, &'a [(&'a str, &'a str)]);
+
 struct Page {
     dom: Dom,
     engine: Engine,
@@ -205,6 +207,34 @@ impl Page {
     fn set_root(&mut self, root: Option<NodeId>) {
         self.dom.document = root;
         self.engine.set_document_element(root).unwrap();
+    }
+
+    fn value(&mut self, node: NodeId, property: &str) -> String {
+        self.engine.restyle(&self.dom);
+        self.engine.computed_value(&self.dom, node, property).unwrap_or_else(|| panic!("no value for {property}"))
+    }
+
+    fn sheet(&mut self, css: &str) -> crate::SheetId {
+        self.engine.add_sheet(css, crate::Origin::Author, "", None).unwrap()
+    }
+
+    fn tree(&mut self, spec: &[Spec]) -> Vec<NodeId> {
+        let mut ids = Vec::new();
+        for (local, parent, attrs) in spec {
+            let id = self.element(local);
+            for (k, v) in *attrs {
+                self.set_attr(id, k, Some(v));
+            }
+            match parent {
+                Some(p) => {
+                    let parent = ids[*p];
+                    self.append(parent, id);
+                }
+                None => self.set_root(Some(id)),
+            }
+            ids.push(id);
+        }
+        ids
     }
 
     fn assert_clean(&self) {
@@ -842,5 +872,196 @@ mod selectors {
         let deep = format!("{}a", "a ".repeat(40));
         assert_eq!(page.engine.query_all(&page.dom, &[root], None, &deep).unwrap().len(), 2001 - 40);
         assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+    }
+}
+
+mod cascade {
+    use super::*;
+    use crate::{Device, Origin, Shared};
+
+    fn page(css: &str, spec: &[Spec]) -> (Page, Vec<NodeId>) {
+        let mut p = Page::new();
+        p.sheet(css);
+        let ids = p.tree(spec);
+        (p, ids)
+    }
+
+    #[test]
+    fn specificity_order_and_importance() {
+        let (mut p, ids) = page(
+            "#x { color: green } .a { color: blue } div { color: red } span { color: red !important } span { color: blue }",
+            &[("div", None, &[("id", "x"), ("class", "a")]), ("span", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[1], "color"), "rgb(255, 0, 0)");
+        p.engine.set_inline_style(ids[0], Some("color: purple")).unwrap();
+        assert_eq!(p.value(ids[0], "color"), "rgb(128, 0, 128)");
+        p.sheet(".a { color: orange !important }");
+        assert_eq!(p.value(ids[0], "color"), "rgb(255, 165, 0)");
+        p.engine.set_inline_style(ids[0], Some("color: teal !important")).unwrap();
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 128, 128)");
+    }
+
+    #[test]
+    fn inheritance_and_currentcolor() {
+        let (mut p, ids) = page(
+            "div { color: red; margin-top: 5px } span { background-color: currentcolor } i { color: currentcolor } b { color: inherit; margin-top: inherit }",
+            &[("div", None, &[]), ("span", Some(0), &[]), ("i", Some(0), &[]), ("b", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[1], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[1], "margin-top"), "0px");
+        assert_eq!(p.value(ids[1], "background-color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[3], "margin-top"), "5px");
+        assert_eq!(p.value(ids[0], "background-color"), "rgba(0, 0, 0, 0)");
+    }
+
+    #[test]
+    fn font_relative_units() {
+        let (mut p, ids) = page(
+            "html { font-size: 20px } body { font-size: 2em; margin-top: 1rem; margin-left: 1em; line-height: 1.5 } p { font-size: 50%; width: calc(10% + 1em) }",
+            &[("html", None, &[]), ("body", Some(0), &[]), ("p", Some(1), &[])],
+        );
+        assert_eq!(p.value(ids[1], "font-size"), "40px");
+        assert_eq!(p.value(ids[1], "margin-top"), "20px");
+        assert_eq!(p.value(ids[1], "margin-left"), "40px");
+        assert_eq!(p.value(ids[1], "line-height"), "60px");
+        assert_eq!(p.value(ids[2], "font-size"), "20px");
+        assert_eq!(p.value(ids[2], "line-height"), "30px");
+        assert_eq!(p.value(ids[2], "width"), "calc(10% + 20px)");
+    }
+
+    #[test]
+    fn layers() {
+        let (mut p, ids) = page(
+            "@layer a, b; @layer b { p { color: red } } @layer a { p { color: blue } }
+             @layer a { q { color: blue !important } } q { color: red !important }
+             s { color: green } @layer z { s { color: red } }
+             @layer outer { u { color: red } @layer inner { u { color: blue } } }",
+            &[("div", None, &[]), ("p", Some(0), &[]), ("q", Some(0), &[]), ("s", Some(0), &[]), ("u", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[1], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[3], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[4], "color"), "rgb(255, 0, 0)");
+    }
+
+    #[test]
+    fn revert_and_revert_layer() {
+        let shared = Shared::new("p { color: green } q { margin-top: 3px }");
+        let mut p = Page::new();
+        p.engine = Engine::with_shared(&shared);
+        p.sheet("p { color: red } p.x { color: revert } @layer l1 { q { margin-top: 7px } } @layer l2 { q { margin-top: revert-layer } } q.y { margin-top: revert }");
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[("class", "x")]), ("q", Some(0), &[]), ("q", Some(0), &[("class", "y")])]);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[2], "margin-top"), "7px");
+        assert_eq!(p.value(ids[3], "margin-top"), "3px");
+    }
+
+    #[test]
+    fn custom_properties() {
+        let (mut p, ids) = page(
+            "div { --c: red; --m: 4px; --loop1: var(--loop2); --loop2: var(--loop1); color: blue }
+             span { color: var(--c); margin-top: calc(var(--m) * 2); background-color: var(--missing, green) }
+             i { color: var(--loop1) } b { margin: var(--m) 1px }",
+            &[("div", None, &[]), ("span", Some(0), &[]), ("i", Some(0), &[]), ("b", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[1], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[1], "margin-top"), "8px");
+        assert_eq!(p.value(ids[1], "background-color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[1], "--m"), "4px");
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[2], "--loop1"), "");
+        assert_eq!(p.value(ids[3], "margin-top"), "4px");
+        assert_eq!(p.value(ids[3], "margin-left"), "1px");
+    }
+
+    #[test]
+    fn logical_properties_follow_writing_mode() {
+        let (mut p, ids) = page(
+            "p { margin-inline-start: 5px; margin-block-start: 6px } .rtl { direction: rtl } .v { writing-mode: vertical-rl }
+             q { margin-left: 1px; margin-inline-start: 2px } s { margin-inline-start: 2px; margin-left: 1px }",
+            &[
+                ("div", None, &[]),
+                ("p", Some(0), &[]),
+                ("p", Some(0), &[("class", "rtl")]),
+                ("p", Some(0), &[("class", "v")]),
+                ("q", Some(0), &[]),
+                ("s", Some(0), &[]),
+            ],
+        );
+        assert_eq!(p.value(ids[1], "margin-left"), "5px");
+        assert_eq!(p.value(ids[1], "margin-top"), "6px");
+        assert_eq!(p.value(ids[2], "margin-right"), "5px");
+        assert_eq!(p.value(ids[3], "margin-top"), "5px");
+        assert_eq!(p.value(ids[3], "margin-right"), "6px");
+        assert_eq!(p.value(ids[3], "margin-block-start"), "6px");
+        assert_eq!(p.value(ids[4], "margin-left"), "2px");
+        assert_eq!(p.value(ids[5], "margin-left"), "1px");
+    }
+
+    #[test]
+    fn blockification() {
+        let (mut p, ids) = page(
+            "span { display: inline } .abs { position: absolute; float: left } .fl { float: right } .flex { display: flex } .ib { display: inline-block }",
+            &[
+                ("span", None, &[]),
+                ("span", Some(0), &[("class", "abs")]),
+                ("span", Some(0), &[("class", "fl")]),
+                ("div", Some(0), &[("class", "flex")]),
+                ("span", Some(3), &[("class", "ib")]),
+                ("span", Some(0), &[]),
+            ],
+        );
+        assert_eq!(p.value(ids[0], "display"), "block");
+        assert_eq!(p.value(ids[1], "display"), "block");
+        assert_eq!(p.value(ids[1], "float"), "none");
+        assert_eq!(p.value(ids[2], "display"), "block");
+        assert_eq!(p.value(ids[4], "display"), "block");
+        assert_eq!(p.value(ids[5], "display"), "inline");
+    }
+
+    #[test]
+    fn undisplayed_subtrees_compute_on_demand() {
+        let (mut p, ids) = page(
+            "div { color: red } .none { display: none } span { margin-top: 2em; font-size: 10px }",
+            &[("div", None, &[]), ("p", Some(0), &[("class", "none")]), ("span", Some(1), &[])],
+        );
+        p.engine.restyle(&p.dom);
+        assert!(p.engine.style(ids[1]).is_some());
+        assert!(p.engine.style(ids[2]).is_none());
+        assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[2], "margin-top"), "20px");
+        let on_demand = p.engine.style_of_undisplayed(&p.dom, ids[2]).unwrap();
+        p.engine.set_inline_style(ids[1], Some("display: block")).unwrap();
+        p.engine.restyle(&p.dom);
+        assert_eq!(*p.engine.style(ids[2]).unwrap(), *on_demand);
+    }
+
+    #[test]
+    fn media_and_supports() {
+        let (mut p, ids) = page(
+            "@media (min-width: 1000px) { p { color: red } } @supports (display: flex) { q { color: blue } } @supports (display: bogus) { q { color: red } }",
+            &[("div", None, &[]), ("p", Some(0), &[]), ("q", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 0)");
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 255)");
+        p.engine.set_device(Device { width: 1200.0, ..Device::default() });
+        assert_eq!(p.value(ids[1], "color"), "rgb(255, 0, 0)");
+        assert!(p.engine.media_matches("(min-width: 1100px)"));
+        assert!(p.engine.supports("(color: red) and selector(a > b)"));
+        assert!(!p.engine.supports("(color: nope)"));
+    }
+
+    #[test]
+    fn user_agent_sheet_is_lowest() {
+        let shared = Shared::new("div { display: block; margin-top: 8px !important } p { color: green }");
+        let mut p = Page::new();
+        p.engine = Engine::with_shared(&shared);
+        p.engine.add_sheet("div { display: flex; margin-top: 1px !important }", Origin::Author, "", None);
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[])]);
+        assert_eq!(p.value(ids[0], "display"), "flex");
+        assert_eq!(p.value(ids[0], "margin-top"), "8px");
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
     }
 }
