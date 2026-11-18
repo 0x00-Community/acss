@@ -541,14 +541,25 @@ impl ToComputed for Gradient {
             StopPosition::Length(l) => ComputedStopPosition::Length(l.compute(cx, Range::All)),
             StopPosition::Angle(a) => ComputedStopPosition::Angle(a.compute(cx)),
         };
-        let stops = self
-            .stops
-            .iter()
-            .map(|s| match s {
-                Stop::Color(c, positions) => Stop::Color(c.to_computed(cx), positions.iter().map(stop_position).collect()),
-                Stop::Hint(p) => Stop::Hint(stop_position(p)),
-            })
-            .collect();
+        let mut stops = Vec::with_capacity(self.stops.len());
+        for stop in &self.stops {
+            match stop {
+                Stop::Color(c, positions) => {
+                    let color = c.to_computed(cx);
+                    match positions.as_slice() {
+                        [] => stops.push(Stop::Color(color, Vec::new())),
+                        [only] => stops.push(Stop::Color(color, vec![stop_position(only)])),
+                        [first, rest @ ..] => {
+                            stops.push(Stop::Color(color.clone(), vec![stop_position(first)]));
+                            for p in rest {
+                                stops.push(Stop::Color(color.clone(), vec![stop_position(p)]));
+                            }
+                        }
+                    }
+                }
+                Stop::Hint(p) => stops.push(Stop::Hint(stop_position(p))),
+            }
+        }
         GradientOf { repeating: self.repeating, kind, method: self.method, stops }
     }
 }

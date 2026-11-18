@@ -294,6 +294,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         Form::WhiteSpace => return parse_white_space(input),
         Form::Background => return super::background::parse_background(input),
         Form::BgPosition => return super::background::parse_position(input),
+        Form::ListStyle => return super::list::parse_list_style(input),
         Form::Flex => return parse_flex(input),
         Form::FlexFlow => return parse_flex_flow(input),
         Form::Place => return parse_place(input, id.longhands()),
@@ -328,7 +329,8 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         | Form::Place
         | Form::WhiteSpace
         | Form::BgPosition
-        | Form::Background => {
+        | Form::Background
+        | Form::ListStyle => {
             return invalid();
         }
     };
@@ -387,6 +389,7 @@ pub fn join(form: Form, texts: &[String]) -> String {
     match (form, texts) {
         (Form::BgPosition, [x, y]) => super::background::join_position(x, y),
         (Form::Background, texts) => super::background::join_background(texts),
+        (Form::ListStyle, [position, image, kind]) => super::list::join_list_style(position, image, kind),
         (Form::FourSides, [t, r, b, l]) => {
             if r == l {
                 if t == b { if t == r { t.clone() } else { format!("{t} {r}") } } else { format!("{t} {r} {b}") }

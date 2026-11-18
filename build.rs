@@ -102,6 +102,7 @@ const FORMS: &[(&str, &str)] = &[
     ("white-space", "WhiteSpace"),
     ("bg-position", "BgPosition"),
     ("background", "Background"),
+    ("list-style", "ListStyle"),
 ];
 const NOT_IN_ALL: &[&str] = &["direction", "unicode-bidi"];
 

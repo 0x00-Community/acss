@@ -247,3 +247,9 @@ name = "background"
 longhands = ["background-image", "background-position-x", "background-position-y", "background-size", "background-repeat", "background-attachment", "background-origin", "background-clip", "background-color"]
 form = "background"
 spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background"
+
+[[shorthand]]
+name = "list-style"
+longhands = ["list-style-position", "list-style-image", "list-style-type"]
+form = "list-style"
+spec = "https://drafts.csswg.org/css-lists-3/#propdef-list-style"

@@ -1,12 +1,12 @@
 {
   "by_helper": {
     "assert_inherited": [
-      22,
-      22
+      24,
+      24
     ],
     "assert_initial": [
-      88,
-      88
+      90,
+      90
     ],
     "assert_not_inherited": [
       72,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      2262,
-      3382
+      2305,
+      3425
     ]
   },
   "by_property": {
@@ -346,9 +346,21 @@
       18,
       21
     ],
+    "list-style": [
+      5,
+      5
+    ],
+    "list-style-image": [
+      13,
+      13
+    ],
     "list-style-position": [
       4,
       4
+    ],
+    "list-style-type": [
+      29,
+      29
     ],
     "object-fit": [
       7,
@@ -459,15 +471,15 @@
       8
     ]
   },
-  "judged": 10886,
+  "judged": 10933,
   "not_judged": {
     "expected value read from the page at run time (not judged)": 14,
     "other helper": 1,
-    "property not in our table": 4701,
-    "pseudo-element styles (not built yet)": 19,
+    "property not in our table": 4653,
+    "pseudo-element styles (not built yet)": 22,
     "resolved value needs layout (not judged)": 318,
     "script changed the DOM outside a test (not replayable)": 314
   },
-  "passed": 8031,
+  "passed": 8078,
   "recorded": 16165
 }

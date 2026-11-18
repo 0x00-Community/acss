@@ -19,6 +19,7 @@ pub const REGISTRATIONS: usize = 65_535;
 pub const BACKGROUND_LAYERS: usize = 1024;
 pub const GRADIENT_STOPS: usize = 1024;
 pub const NAMESPACES: usize = 1024;
+pub const LIST_SYMBOLS: usize = 1024;
 pub const SHEETS: usize = 65_535;
 pub const RULES: usize = 1_048_576;
 pub const SHEET_BYTES: usize = 256 * 1024 * 1024;

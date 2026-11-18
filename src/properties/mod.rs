@@ -1,6 +1,7 @@
 pub(crate) mod background;
 pub mod block;
 pub mod custom;
+pub(crate) mod list;
 pub mod registry;
 pub(crate) mod shorthand;
 pub mod substitute;
@@ -166,6 +167,7 @@ pub enum Form {
     WhiteSpace,
     BgPosition,
     Background,
+    ListStyle,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]

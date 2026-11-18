@@ -758,6 +758,26 @@ affects = "layout"
 spec = "https://drafts.csswg.org/css-lists-3/#propdef-list-style-position"
 
 [[longhand]]
+name = "list-style-image"
+value = "Image"
+initial = "none"
+inherited = true
+group = "inherited_box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-lists-3/#propdef-list-style-image"
+
+[[longhand]]
+name = "list-style-type"
+value = "ListStyleType"
+initial = "disc"
+inherited = true
+group = "inherited_box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-lists-3/#propdef-list-style-type"
+
+[[longhand]]
 name = "object-fit"
 keywords = ["fill", "contain", "cover", "none", "scale-down"]
 initial = "fill"

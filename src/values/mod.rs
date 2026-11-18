@@ -10,6 +10,7 @@ pub mod font;
 pub mod gradient;
 pub mod image;
 pub mod length;
+pub mod list;
 pub mod number;
 pub mod text;
 
@@ -24,8 +25,9 @@ pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};
 pub use display::Display;
 pub use flex::{AspectRatio, FlexBasis, Gap, Integer, NonNegativeNumber};
 pub use font::{FontFamily, FontSize, FontStyle, FontWeight, FontWidth, LineHeight};
-pub use image::Images;
+pub use image::{Image, Images};
 pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};
+pub use list::ListStyleType;
 pub use number::{Opacity, ZIndex};
 pub use text::{LetterSpacing, TextIndent, TextOverflow, TextTransform, WordSpacing};
 

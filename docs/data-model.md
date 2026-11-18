@@ -85,7 +85,9 @@ SVG 的那些值还没有)、`text-overflow`, 简写 `white-space` (还没有 `w
 `text`)、`background-blend-mode`, 简写 `background-position` 和 `background`. 这些是按层的列表, 计算值保持写的个数 (WPT 的期望), 层数上限见
 [stability.md](stability.md). 简写 `background` 序列化时每层只写不是初始值的部分 (顺序: 图、位置 / 尺寸、平铺、附着、origin、clip, 最后一层再加颜色),
 全是初始值的层写 `none`; 一个轴写成「关键字 + 偏移」时另一个轴也写成关键字形式 (`right 10px top 0%`), 照 WPT `background-shorthand-serialization.html`.
-WPT 自己有一处矛盾: `background-position-x: x-start` 期望算成 `x-start`, 同一个文件里列表 `0.5em, x-start, x-end` 又期望 `20px, 0%, 100%`, 两个不能都对, 现在过前者. 几个属性共用一组关键字时写 `keyword_type = "名字"`, 生成一个共用的枚举 (逻辑组里的属性值类型必须一样). 自定义属性不在表里, 按名字的 `--` 认.
+第九批是列表: `list-style-type` (预定义的计数器样式名不分大小写、算成小写, 别的名字照原样; 字符串; `symbols()` 只收字符串, 和 Chrome 一样不收图片)、
+`list-style-image`, 简写 `list-style` (`none` 设给没另外写的那一个或两个; 序列化按位置、图、类型只写不是初始值的, 全是初始值写 `outside`, 类型名正好是
+`inside` / `outside` 时位置也写上). 渐变的计算值把有两个位置的色标拆成两个色标 (WPT `list-style-image-computed.sub.html`). WPT 自己有一处矛盾: `background-position-x: x-start` 期望算成 `x-start`, 同一个文件里列表 `0.5em, x-start, x-end` 又期望 `20px, 0%, 100%`, 两个不能都对, 现在过前者. 几个属性共用一组关键字时写 `keyword_type = "名字"`, 生成一个共用的枚举 (逻辑组里的属性值类型必须一样). 自定义属性不在表里, 按名字的 `--` 认.
 
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
