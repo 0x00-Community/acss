@@ -15,7 +15,7 @@
 | **webref** (W3C 的规范数据) | 属性表对不对、全不全 | 和它不一致的条数; 它的 822 个属性里我们做了多少 ([data-model.md](data-model.md)「属性表」) |
 | **稳定性** | 会不会崩、卡、内存涨 | 模糊测试跑了多久、崩了几次 (目标见 [stability.md](stability.md)); 同一组操作重复几万轮后的内存; 真实桌面连续跑几天的崩溃数 |
 
-- WPT 用 acdert 现成的设施 (`scripts/wpt/`, 说明在 acdert `docs/dev/testing.md`): acdebin-dbg 编进 acss 的那一版, `wpt.sh run --dirs css`.
+- WPT 用 libacde 现成的设施 (`scripts/wpt/`, 说明在 libacde `docs/dev/testing.md`): acdev 编进 acss 的那一版 (`--features libacde/acss`), `wpt.sh run --dirs css`.
 - 参照不用自己跑 (用户定 2026-11-17): WPT 钉在 wpt.fyi 四家都有结果的 `a17acfbc8a`, `wpt.sh fyi` 导入 Chrome、Firefox、Safari、Servo 的结果.
   Servo (stylo servo 模式) 是只测样式的那些测试的 stylo 基线, Firefox (stylo gecko 模式) 是 stylo 功能全开的水平. reftest 主要看排版, 用 acdert
   CI 的 `baseline` (stylo 0.22 版跑的全量, 生成期望文件时本来就跑) 当基线.
@@ -138,7 +138,7 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
 冻结丢掉的东西 (`freeze.json` 里记着每页的情况): 脚本插进去的规则 (`insertRule`、`adoptedStyleSheets`, CSS-in-JS 的生产模式), `<canvas>` 和 `<iframe>` 的内容,
 别的源上的资源, hover / focus 这类状态.
 
-**性能** 的规则: 要用带 `phase-times` 特性的运行时 (acdev 里 `cargo build --release -p acdev --features acdert/phase-times`), 它每次重算往 stdout 打一行
+**性能** 的规则: 要用带 `phase-times` 特性的运行时 (acdev 里 `cargo build --release -p acdev --features libacde/phase-times`; 钉住的旧版本里是 `acdert/phase-times`), 它每次重算往 stdout 打一行
 `Resolve(文档): … (style: …, …)`. `perf.ts` 在一次操作前后各记一下日志的位置, 把中间那些行的 `style` 加起来除以操作数. 这个计时器 10 以上只打两位有效数字, 所以单个数
 最多有 5% 的取整误差. 合成页 (5000 个元素 1500 条规则、300 个动画元素) 由脚本用固定的种子生成, 每次一样. 汇报写中位数、最小和最大, 加机器和当时的负载. 中途失败时脚本报是哪次启动的哪一项, 带运行时日志的最后 40 行.
 

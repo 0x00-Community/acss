@@ -18,14 +18,14 @@
 
 ## 现在
 
-阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). 2026-11-18 已经做了 (都只在本地, 没推):
+阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). 2026-11-18 已经做了 (acss 推到了 `fe6203f`, 0.0.1 发到了 cargo 源 ac; 之后的提交看 `git log origin/main..`):
 
 - 选择器 (`src/selectors/`, 含 `@namespace` 和带前缀的选择器), 两个从 WPT 抽出来的裁判.
 - 属性表 125 个长写、42 个简写 (见 [data-model.md](data-model.md)「现在表里有的」: 盒模型、字体、边框、弹性和对齐、文字、背景和渐变、列表…),
   `@property` 和 `register_property` (注册、初始值、继承与否、计算值时无效; 按类型算计算值还没做), `url()` 按样式表或文档的地址解析.
 - 样式表、媒体查询、`@supports`、`@layer`、规则索引、层叠 (含 `var()` 替换出的全局关键字)、计算值、整页重算 (见 [cascade.md](cascade.md)「现在的实现」).
-- 裁判 (数字在 `results/stage3/`): webref 对照 (例外 4 条); WPT 解析类调用 8100 / 16360 过、计算值类 8078 / 10933 过 (没过的大多是还没做的功能:
-  锚点定位、相对颜色、`image-set()`…; 计算值类里有 932 次是录制造成的假失败, 见 [verification.md](verification.md)); `@property` 语法 226 / 242;
+- 裁判 (数字在 `results/stage3/`): webref 对照 (例外 4 条); WPT 解析类调用 8812 / 17078 过、计算值类 8306 / 10233 过 (没过的大多是还没做的功能:
+  锚点定位、相对颜色、`image-set()`…), 另有 964 次的期望值是测试现场从引擎自己读出来再拼的 (单列, 963 过; 以前录成空串算失败的 932 次在这里, 见 [verification.md](verification.md)); `@property` 语法 226 / 242;
   模糊测试三个目标 (冒烟版每次 `cargo test` 跑, cargo-fuzz 版在 `.234` 上长跑, 找到的都进了 `cases_found_by_cargo_fuzz`).
 - 影子模式 (blitz `main` 本地, [host-interface.md](host-interface.md)「影子模式」): 每次重算都比; 带 `var()` 的简写自己写回原文; 呈现提示、基地址都给 acss;
   总数行还报「没比到的」: acss 表里没有、而 stylo 的值不是初始值的属性, 和跳过的伪元素选择器、嵌套规则.
@@ -57,8 +57,9 @@
   子测试数的浮动, 基线两遍之间也有. 所以看不出系统性的变化; 反过来说, 比噪声小的变化这个办法看不出来.
 - 对账那轮少了 730 个子测试, 全在 71 个动画插值的测试里 (用时差不多翻倍), 是对账拖慢了对时间敏感的测试, 所以结果一致看不对账那轮 (事先定的规则).
 
-接入的改动在 blitz `main` (本地, 没推): `16ec32579`、`11eee89a8` (这一轮验的), 之后 `ed43b5600`、`d3f448241` 跟着 acss 的接口加了属性值和状态位.
-acdert 要加特性 `acss = ["blitz-dom/acss"]`, 等 blitz 推上去、子模块指过去再提交. 推和发布要用户同意 (2026-11-18 用户说暂时不发布、不推).
+接入的改动在 blitz `main`: `16ec32579`、`11eee89a8` (这一轮验的), 之后 `ed43b5600`、`d3f448241` 跟着 acss 的接口加了属性值和状态位.
+2026-11-18 晚用户同意后: acss 0.0.1 发到了 cargo 源 ac, blitz `main` 推到了 `85036510a` (含锁文件里的 acss). libacde 的特性
+`acss = ["blitz-dom/acss"]`、子模块指到 `85036510a`、锁文件和 `docs/graphics/vendor.md` 的说明在本地提交 `d1ba47f`, 还没推 (推要用户同意).
 
 ### 阶段 3: 影子模式里列出的差异
 
@@ -84,6 +85,14 @@ acdert 要加特性 `acss = ["blitz-dom/acss"]`, 等 blitz 推上去、子模块
 
 ### 宿主
 
+2026-11-18 运行时从 acdev 的 `acdert/` 拆成了独立仓库 libacde, blitz 是它的子模块. 新布局的测试环境在 `.234` 的 `~/acde-test/acss-lib`
+(`libacde`、`acdev`、`acss` 并排; `build.sh` 编两份: `acdev/target` 是上游原样带 `--locked`, `acdev/target-acss` 加 `--features libacde/acss`;
+acss 的包和索引条目拷进了那台机器的 cargo 缓存, 没有搬令牌), WPT 状态在 `~/acde-test/acss-lib-wpt` (`run.sh plain|hooked|shadow`, wptserve 18500).
+2026-11-18 在 acdev `14b4f85f` 上验过: 两份都编得过, acdev 的锁文件不用改; 静态页面两份都能启动, 带 acss 的那份影子对比在跑.
+**WPT 和页面集在新布局上还跑不了, 不是 acss 的原因**: 这一版的驱动问 `webs` 得不到回答 (两份都一样), 单应用启动器也不起应用的后端
+(测试应用的页面是后端发的, 运行时报 `acde.backend: this app has no backend`). 所以影子模式的整轮对比仍然在下面这个钉住的旧版本上跑,
+等上游把 dev 通道和后端接回来再换到新布局.
+
 阶段 2 钉在 acdev `47138168` 上 (用户 2026-11-17 定在 acdev 的新版本上做; 这是能跑 WPT 的最后一版). acde-dom 和页面胶水在这一版取回成了
 `acdert/js` 打进运行时 (`8ddf5f29`、`47138168`); 之后的 `32ac183d` 用单应用启动器换掉了管理中枢, 提交里说在系统的管理器接手之前桌面、dev 通道和
 WPT 都暂时没有, 所以更新的版本跑不了 WPT. `.234` 上: `~/acde-test/acdev-head` (这一版, 不带 acss, 当参照, 不在里面重编)、`~/acde-test/acss-stage2`
@@ -93,4 +102,5 @@ WPT 都暂时没有, 所以更新的版本跑不了 WPT. `.234` 上: `~/acde-tes
 
 - acdev 的 `Cargo.lock` 没跟上 blitz 子模块 (锁里还是 acgpu, blitz `c9047cf` 要 detour-gpu), `--locked` 编不过; 测试机上不带 `--locked` 编.
 - 管理中枢 `broker.js` 用 `ACDE_APP` 借删 `web/` 之前的 acde-host `dist` (acdert `352c012` 就是删之前那一版, `acdert/js` 从同一份源码取回).
-- acss 还没发到 cargo 源 ac, `.234` 上也没有源的 token: `acss-stage2` 里 blitz 的 `acss` 依赖改成指向 `~/acde-test/acss-src` 的路径.
+- `.234` 上没有 cargo 源的 token, `acss-stage2` 建的时候 acss 也还没发布: 它里面 blitz 的 `acss` 依赖改成指向 `~/acde-test/acss-src` 的路径
+  (边改 acss 边测也要这样, 发布的 0.0.1 是固定的).

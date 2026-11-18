@@ -1,12 +1,13 @@
 # acss
 
 acss 是 acde (Dopame 的桌面基座) 自己的 CSS 样式引擎: 解析样式表、匹配选择器、层叠 (cascade)、算出每个元素的计算值、DOM 变了只重算该重算的
-(失效)、CSS 动画和过渡的值. 不管 DOM 的存储、排版和绘制. 用它的是 Blitz fork (acdert 的 `vendor/blitz` 子模块, Gitea `AC/blitz`) 里的
-blitz-dom, 换掉现在的 stylo 0.22 (crates.io 原版, servo 模式). acdert 在 2026-11-17 并进了 Gitea `AC/acdev` 的 `acdert/` 目录; 文档里写
-「acdert 的某路径」的, 现在在 acdev 的 `acdert/` 下面.
+(失效)、CSS 动画和过渡的值. 不管 DOM 的存储、排版和绘制. 用它的是 Blitz fork (libacde 的 `vendor/blitz` 子模块, Gitea `AC/blitz`) 里的
+blitz-dom, 换掉现在的 stylo 0.22 (crates.io 原版, servo 模式). 运行时库原来叫 acdert, 2026-11-18 起是独立仓库 Gitea `AC/libacde`
+(中间在 `AC/acdev` 的 `acdert/` 目录里待过一天), 和 acdev (宿主窗口、命令行) 并排检出. 文档里写「acdert 的某路径」的, 现在是 libacde 仓库根下的同一路径;
+历史记录里的 acdert 提交号不改.
 
 ```
-页面 JS (V8) → acdert src/render → blitz-dom (DOM 树) ⇄ acss (样式) → taffy (排版) → blitz-paint (绘制)
+页面 JS (V8) → libacde src/render → blitz-dom (DOM 树) ⇄ acss (样式) → taffy (排版) → blitz-paint (绘制)
 ```
 
 没有 README, 子目录不放 AGENTS.md. `CLAUDE.md` 是指向本文件的软链.
@@ -51,8 +52,10 @@ blitz-dom, 换掉现在的 stylo 0.22 (crates.io 原版, servo 模式). acdert �
 
 ## 协作规则
 
-- 闭源: 自己的代码是专有的 (根目录 `LICENSE`), Cargo.toml 不写 `license`, 只发到 cargo 源 ac (`publish = ["ac"]`, 源的配置和发法照 acdert
-  `docs/dev/release.md`「cargo 源 ac」). 仓库不公开.
+- 闭源: 自己的代码是专有的 (根目录 `LICENSE`), Cargo.toml 不写 `license`, 只发到 cargo 源 ac (`publish = ["ac"]`, 源的配置在 `.cargo/config.toml`, 发法照 libacde
+  `docs/dev/release.md`「cargo 源 ac」: 从已推送的提交导出干净副本再 `cargo publish --registry ac`, 令牌要有写包权限). 仓库不公开.
+  包里只有库编译要的文件 (`Cargo.toml` 的 `include`). blitz 写的是 `acss = "0.0.1"`: 改了 blitz 要用的接口就升版本号、发布, 再改 blitz 的版本号和锁文件
+  (0.0.1 发于 2026-11-18, 提交 `3481b6c`).
 - Rust 代码不写注释, 要说明的写进 `docs/` 里对应的文件. derive 要读的文字写成属性.
 - 提交在 `main` 上, 一个提交一件事. 提交信息英文, Conventional Commits, 每行不超过 72 字符, 正文写原因和验证情况, 不加 Co-Authored-By.
   几个会话共用工作区: 提交一律 `git commit -- <自己的路径>`. 不 force push, 不 amend / rebase 已推送的提交.
