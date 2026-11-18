@@ -4,8 +4,10 @@
 use acss::properties::{DeclarationBlock, LonghandId};
 use acss::{ElementFacts, Engine, HTML_NAMESPACE, Host, NodeId, Origin, State};
 
+type Spec = (&'static str, Option<usize>, Vec<(&'static str, String)>);
+
 pub struct Tree {
-    nodes: Vec<(&'static str, Option<usize>, Vec<(&'static str, String)>)>,
+    nodes: Vec<Spec>,
 }
 
 fn id(i: usize) -> NodeId {
@@ -30,21 +32,22 @@ impl Tree {
     pub fn engine(&self) -> Engine {
         let mut e = Engine::new();
         for (i, (local, _, attrs)) in self.nodes.iter().enumerate() {
-            e.create(id(i), HTML_NAMESPACE, local).unwrap();
+            assert!(e.create(id(i), HTML_NAMESPACE, local).is_ok());
             for (name, value) in attrs {
-                e.attribute_changed(id(i), "", name, None, Some(value)).unwrap();
+                assert!(e.attribute_changed(id(i), "", name, None, Some(value)).is_ok());
                 match *name {
-                    "id" => e.set_id(id(i), Some(value)).unwrap(),
-                    "class" => e.set_classes(id(i), Some(value)).unwrap(),
+                    "id" => assert!(e.set_id(id(i), Some(value)).is_ok()),
+                    "class" => assert!(e.set_classes(id(i), Some(value)).is_ok()),
                     _ => {}
                 }
             }
         }
         for (i, (_, parent, _)) in self.nodes.iter().enumerate() {
-            match parent {
-                Some(p) => e.insert(id(i), id(*p), None).unwrap(),
-                None => e.set_document_element(Some(id(i))).unwrap(),
-            }
+            let linked = match parent {
+                Some(p) => e.insert(id(i), id(*p), None),
+                None => e.set_document_element(Some(id(i))),
+            };
+            assert!(linked.is_ok());
         }
         e
     }
