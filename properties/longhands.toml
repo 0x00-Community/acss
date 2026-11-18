@@ -1800,6 +1800,16 @@ affects = "repaint"
 spec = "https://drafts.csswg.org/css-masking-1/#propdef-clip-rule"
 
 [[longhand]]
+name = "baseline-source"
+keywords = ["auto", "first", "last"]
+initial = "auto"
+inherited = false
+group = "svg"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-inline-3/#propdef-baseline-source"
+
+[[longhand]]
 name = "alignment-baseline"
 keywords = ["baseline", "text-bottom", "alphabetic", "ideographic", "middle", "central", "mathematical", "hanging", "text-top"]
 initial = "baseline"

@@ -99,6 +99,7 @@ const FORMS: &[(&str, &str)] = &[
     ("line-repeat", "LineRepeat"),
     ("flex", "Flex"),
     ("flex-flow", "FlexFlow"),
+    ("vertical-align", "VerticalAlign"),
     ("place", "Place"),
     ("white-space", "WhiteSpace"),
     ("bg-position", "BgPosition"),

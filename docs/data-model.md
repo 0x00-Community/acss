@@ -96,7 +96,8 @@ SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `
 `color-interpolation`、`color-interpolation-filters`、`shape-rendering`、`text-rendering`、`image-rendering` (含 SVG 的旧写法 `optimizespeed` / `optimizequality`)、
 `text-anchor`、`dominant-baseline`、`clip-rule`; 不继承的 `alignment-baseline`、`baseline-shift`、`vector-effect`、`mask-type`、`stop-color`、`stop-opacity`、
 `flood-color`、`flood-opacity`、`lighting-color`, 几何属性 `cx`、`cy`、`r`、`rx`、`ry`、`x`、`y`, 和路径 `d` (`path("…")`: 指定值把数字和空白规整、保留相对命令,
-计算值全换成绝对命令; 路径数据不合语法时整条声明无效). `pointer-events` 补上了 SVG 的取值 (序列化成小写). 关键字里带大写的 (`optimizeSpeed`) 表里写小写, 解析不分大小写.
+计算值全换成绝对命令; 路径数据不合语法时整条声明无效). `vertical-align` 照 css-inline-3 是简写 (`baseline-source`、`alignment-baseline`、`baseline-shift`, 任意顺序各一次; 序列化省掉初始值, 全是初始值写 `baseline`):
+页面上的 `vertical-align: middle` 在 stylo 里就是 `alignment-baseline: middle`. `pointer-events` 补上了 SVG 的取值 (序列化成小写). 关键字里带大写的 (`optimizeSpeed`) 表里写小写, 解析不分大小写.
 
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、

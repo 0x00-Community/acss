@@ -165,6 +165,7 @@ pub enum Form {
     LineRepeat,
     Flex,
     FlexFlow,
+    VerticalAlign,
     Place,
     WhiteSpace,
     BgPosition,

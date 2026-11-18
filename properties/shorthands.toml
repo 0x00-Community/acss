@@ -277,3 +277,9 @@ name = "marker"
 longhands = ["marker-start", "marker-mid", "marker-end"]
 form = "same"
 spec = "https://w3c.github.io/svgwg/svg2-draft/painting.html#MarkerProperty"
+
+[[shorthand]]
+name = "vertical-align"
+longhands = ["baseline-source", "alignment-baseline", "baseline-shift"]
+form = "vertical-align"
+spec = "https://drafts.csswg.org/css-inline-3/#propdef-vertical-align"

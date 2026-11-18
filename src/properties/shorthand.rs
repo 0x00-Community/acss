@@ -186,6 +186,55 @@ fn parse_flex(input: &mut Parser) -> PResult<Vec<Declaration>> {
     ])
 }
 
+fn parse_vertical_align(input: &mut Parser) -> PResult<Vec<Declaration>> {
+    use LonghandId as L;
+    let (mut source, mut alignment, mut shift) = (None, None, None);
+    for _ in 0..3 {
+        if source.is_none()
+            && let Ok(d) = input.try_parse(|i| {
+                let d = parse_longhand_value(L::BaselineSource, i)?;
+                let mut text = String::new();
+                d.value_css(&mut text);
+                if text == "auto" { invalid() } else { Ok(d) }
+            })
+        {
+            source = Some(d);
+            continue;
+        }
+        if alignment.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(L::AlignmentBaseline, i))
+        {
+            alignment = Some(d);
+            continue;
+        }
+        if shift.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(L::BaselineShift, i))
+        {
+            shift = Some(d);
+            continue;
+        }
+        break;
+    }
+    input.expect_exhausted()?;
+    if source.is_none() && alignment.is_none() && shift.is_none() {
+        return invalid();
+    }
+    Ok(vec![
+        match source {
+            Some(d) => d,
+            None => value(L::BaselineSource, "auto")?,
+        },
+        match alignment {
+            Some(d) => d,
+            None => value(L::AlignmentBaseline, "baseline")?,
+        },
+        match shift {
+            Some(d) => d,
+            None => value(L::BaselineShift, "0")?,
+        },
+    ])
+}
+
 fn parse_flex_flow(input: &mut Parser) -> PResult<Vec<Declaration>> {
     use LonghandId as L;
     let (mut direction, mut wrap) = (None, None);
@@ -301,6 +350,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         Form::BorderRadius => return super::decoration::parse_border_radius(input),
         Form::Flex => return parse_flex(input),
         Form::FlexFlow => return parse_flex_flow(input),
+        Form::VerticalAlign => return parse_vertical_align(input),
         Form::Place => return parse_place(input, id.longhands()),
         Form::Font => return parse_font(input),
         Form::Line => return parse_line(input, id.longhands()),
@@ -331,6 +381,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         | Form::LineRepeat
         | Form::Flex
         | Form::FlexFlow
+        | Form::VerticalAlign
         | Form::Place
         | Form::WhiteSpace
         | Form::BgPosition
@@ -422,6 +473,14 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
         }
         (Form::Line, [width, style, color]) => line_text([width, style, color], [initial(0), initial(1), initial(2)]),
         (Form::Flex, [grow, shrink, basis]) => format!("{grow} {shrink} {basis}"),
+        (Form::VerticalAlign, [source, alignment, shift]) => {
+            let parts: Vec<&str> = [(source.as_str(), "auto"), (alignment.as_str(), "baseline"), (shift.as_str(), "0px")]
+                .iter()
+                .filter(|(t, i)| t != i)
+                .map(|(t, _)| *t)
+                .collect();
+            if parts.is_empty() { "baseline".to_owned() } else { parts.join(" ") }
+        }
         (Form::FlexFlow, [direction, wrap]) => {
             let parts: Vec<&str> = [(direction.as_str(), "row"), (wrap.as_str(), "nowrap")].iter().filter(|(t, i)| t != i).map(|(t, _)| *t).collect();
             if parts.is_empty() { "row".to_owned() } else { parts.join(" ") }
