@@ -156,6 +156,8 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 和 `grid` (`grid-template` 的全部写法, 加 `行 / auto-flow dense? 列宽?` 和 `auto-flow dense? 行高? / 列`). 序列化: 区域是 `none` 时写 `行 / 列` (都是 `none` 写 `none`); 有区域时把行模板拆回每行,
 行高是 `auto` 的不写, 行模板里有 `repeat()`、轨道数和字符串数对不上的读不出 (空串). WPT 两个简写的解析测试全过 (146 和 136 条).
 
+简写 `text-wrap` (2026-11-19): `text-wrap-mode || text-wrap-style`, 写法 `any-order-short` (任意顺序, 序列化省掉初始值, 全是初始值写第一个长写的初始值).
+
 容器的取值 (2026-11-19): `container-type`、`container-name` 和简写 `container` (`名字 / 类型`). 只有值; `@container` 规则和容器单位在失效那一阶段做.
 
 形状 (2026-11-18, `values/shape.rs`): `clip-path` (`none`、`url()`、基本形状和参考框任意顺序各至多一个)、`shape-outside` (`none`、图、基本形状和框)、`shape-margin`、`shape-image-threshold`.

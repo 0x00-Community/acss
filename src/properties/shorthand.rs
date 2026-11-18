@@ -607,7 +607,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         Form::GridTemplate => return super::grid::parse_grid_template(input, id.longhands()),
         Form::Grid => return super::grid::parse_grid(input, id.longhands()),
         Form::Line => return parse_line(input, id.longhands()),
-        Form::AnyOrder => return parse_any_order(input, id.longhands()),
+        Form::AnyOrder | Form::AnyOrderShort => return parse_any_order(input, id.longhands()),
         Form::Columns => return parse_columns(input, id.longhands()),
         Form::LineRepeat => {
             let longhands = id.longhands();
@@ -648,6 +648,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         | Form::ListStyle
         | Form::TextDecoration
         | Form::AnyOrder
+        | Form::AnyOrderShort
         | Form::Container
         | Form::BorderImage
         | Form::GridTemplate
@@ -816,6 +817,7 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
                 format!("{name} / {kind}")
             }
         }
+        (Form::AnyOrderShort, texts) => any_order_text(texts, initial),
         (Form::FontVariant, texts) => {
             let rest_normal = texts.iter().skip(1).all(|t| t == "normal");
             match texts.first().map(String::as_str) {

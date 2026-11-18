@@ -184,6 +184,7 @@ pub enum Form {
     TextDecoration,
     BorderRadius,
     AnyOrder,
+    AnyOrderShort,
     Container,
     BorderImage,
     GridTemplate,

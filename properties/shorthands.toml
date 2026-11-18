@@ -427,3 +427,9 @@ name = "container"
 longhands = ["container-name", "container-type"]
 form = "container"
 spec = "https://drafts.csswg.org/css-conditional-5/#propdef-container"
+
+[[shorthand]]
+name = "text-wrap"
+longhands = ["text-wrap-mode", "text-wrap-style"]
+form = "any-order-short"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-text-wrap"
