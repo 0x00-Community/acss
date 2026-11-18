@@ -320,7 +320,7 @@ impl Stylist {
                         walk(&s.nested, out);
                     }
                     Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } | Rule::Scope { rules } => walk(rules, out),
-                    _ => {}
+                    Rule::LayerStatement(_) | Rule::Import { .. } | Rule::Property { .. } | Rule::Ignored => {}
                 }
             }
         }

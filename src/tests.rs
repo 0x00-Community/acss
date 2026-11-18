@@ -1385,7 +1385,7 @@ mod cascade {
         ] {
             let mut p = Page::new();
             let sheet = p.sheet(&format!("{good} {{ span {{ z-index: 1 }} }}"));
-            assert_eq!(p.engine.sheet_stats(sheet).map(|s| (s.invalid_rules, s.ignored_at_rules)), Some((0, 0)), "{good}");
+            assert_eq!(p.engine.sheet_stats(sheet).map(|s| (s.invalid_rules, s.ignored_at_rules, s.style_rules)), Some((0, 0, 1)), "{good}");
         }
     }
 

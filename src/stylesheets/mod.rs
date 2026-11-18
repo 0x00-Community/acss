@@ -509,8 +509,8 @@ impl Stylesheet {
                 .iter()
                 .map(|r| match r {
                     Rule::Style(s) => 1 + count(&s.nested),
-                    Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } => count(rules),
-                    _ => 0,
+                    Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } | Rule::Scope { rules } => count(rules),
+                    Rule::LayerStatement(_) | Rule::Import { .. } | Rule::Property { .. } | Rule::Ignored => 0,
                 })
                 .sum()
         }
