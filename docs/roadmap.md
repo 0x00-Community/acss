@@ -20,17 +20,21 @@
 
 阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). 2026-11-18 已经做了 (都只在本地, 没推):
 
-- 选择器 (`src/selectors/`), 两个从 WPT 抽出来的裁判.
-- 属性表 7 批, 153 个属性 (webref 的 758 个里; 见 [data-model.md](data-model.md)「现在表里有的」), 值类型 (`calc()`、长度、颜色 Color 4/5、字体、对齐…)、声明块 (`el.style`).
-- 样式表、媒体查询、`@supports`、`@layer`、规则索引、层叠、计算值、整页重算 (见 [cascade.md](cascade.md)「现在的实现」).
-- 裁判: webref 对照 (153 个, 例外 2 条); WPT 解析类调用 5992 / 14125 过、计算值类 7738 / 9592 过 (没过的几乎都是还没做的功能: 锚点定位、相对颜色…;
-  `results/stage3/`); 模糊测试的三个目标 (冒烟版每次 `cargo test` 跑, cargo-fuzz 版在 `.234` 上长跑, [stability.md](stability.md)「现在的模糊测试」).
-- 影子模式 (blitz `main` 本地 `5d393ffbf`、`879adc7ce`, [host-interface.md](host-interface.md)「影子模式」). 23 个属性那一版在 `.234` 上跑了整个 `css/`
-  (51324 个文档、139.8 万个值, 不同的 0.52%), 但**这一轮几乎没比到东西**: 每个文档最多每 250 毫秒比一次, 第一次比时页面几乎是空的, 多数测试在下一次之前就结束了,
-  平均每个文档只比了 1.8 个元素. 所以它说明不了层叠和选择器在真实的树上对不对; 要改成每次重算都比、并记下单次比了多少个元素, 再重跑.
+- 选择器 (`src/selectors/`, 含 `@namespace` 和带前缀的选择器), 两个从 WPT 抽出来的裁判.
+- 属性表 125 个长写、42 个简写 (见 [data-model.md](data-model.md)「现在表里有的」: 盒模型、字体、边框、弹性和对齐、文字、背景和渐变、列表…),
+  `@property` 和 `register_property` (注册、初始值、继承与否、计算值时无效; 按类型算计算值还没做), `url()` 按样式表或文档的地址解析.
+- 样式表、媒体查询、`@supports`、`@layer`、规则索引、层叠 (含 `var()` 替换出的全局关键字)、计算值、整页重算 (见 [cascade.md](cascade.md)「现在的实现」).
+- 裁判 (数字在 `results/stage3/`): webref 对照 (例外 4 条); WPT 解析类调用 8100 / 16360 过、计算值类 8078 / 10933 过 (没过的大多是还没做的功能:
+  锚点定位、相对颜色、`image-set()`…; 计算值类里有 932 次是录制造成的假失败, 见 [verification.md](verification.md)); `@property` 语法 226 / 242;
+  模糊测试三个目标 (冒烟版每次 `cargo test` 跑, cargo-fuzz 版在 `.234` 上长跑, 找到的都进了 `cases_found_by_cargo_fuzz`).
+- 影子模式 (blitz `main` 本地, [host-interface.md](host-interface.md)「影子模式」): 每次重算都比; 带 `var()` 的简写自己写回原文; 呈现提示、基地址都给 acss;
+  总数行还报「没比到的」: acss 表里没有、而 stylo 的值不是初始值的属性, 和跳过的伪元素选择器、嵌套规则.
+  - 页面集 (10 页加探针页, 2026-11-18 `pages8`): 1608 个元素、约 14.8 万个值, 不同的 735 个全在下表的类里 (字体名引号 723、`flow-start` 12), 说不清的 0.
+  - WPT 抽样 (432 个测试, `shadow-sample9`): 236.5 万个值, 不同 3601: 字号量化 3529、`-moz-` 写法 2, 其余 70 个全是下表按测试名列的那几类.
+  - 早先整个 `css/` 的那一轮 (23 个属性、每 250 毫秒最多比一次) 几乎没比到东西, 作废; 新的整轮在跑.
 
-还没做 (阶段 3 算完之前): `background` 这类剩下的属性 (按 blitz 读的扩完)、嵌套规则、伪元素、页面集上的影子模式 (阶段 3 的验收看的是静态页面)、
-用户挑的页面集.
+还没做 (阶段 3 算完之前): 页面集的「没比到的」那部分 (缺的属性、伪元素、嵌套规则, 数字等 `pages9`)、`@property` 按类型的计算值、`ch` / `ex` 这类
+要宿主给字体量度的单位、`image-set()` / `image()` / `cross-fade()`、用户挑的页面集.
 
 阶段 1 的数字都在 `results/stage1/` 和记分板上. 还欠的 (`results/stage1/scoreboard.json` 的 `pending`): 用户挑的页面集、acde-dopame 桌面进页面集.
 阶段 1 的基线是在删 `web/` 之前的版本上跑的 (`.234` 上 `~/acde-test/acss-base`: acdert `352c012`、blitz `96e852f`、acdebin-dbg `0a0ac4c6`).
@@ -69,18 +73,13 @@ acdert 要加特性 `acss = ["blitz-dom/acss"]`, 等 blitz 推上去、子模块
 | `:lang()` 不匹配 | 没有, 按测试名查 | blitz 上 `css3-selectors-lang-001.html` / `-015.html` 失败 (stylo 50px / 400px), acss 的值等于 WPT 期望 |
 | `:has()` 改了 DOM 或焦点后的样式 | 没有, 按测试名查 | stylo 的增量失效漏了: blitz 上 `has-side-effect.html`「Matches after #blocks_match removed」、`is-where-pseudo-containing-hard-pseudo-and-never-matching.html` 的 subject3 / subject4、`has-focus-display-change.html` 失败, acss 的值就是这些子测试期望的值 (acss 现在整页重算, 没有失效这一步) |
 | `@media (scripting)` 里的规则 (`noscript` 的 `display`) | 没有 | servo 模式的 stylo 没有 `scripting` 这个媒体特性 (只在 `gecko/media_features.rs`), 规则整条不生效; acss 照规范当脚本开着 (acde 跑脚本), 和 Chrome 一样 `display: none` |
-| 对齐的 `flex-start` 算成 `flow-start` | 没有 | WPT `css-align/parsing/*-computed.html` 期望 `flow-start`, stylo 留着 `flex-start`. 换使用方时排版那层要认 `flow-start` |
-| 字体族名带不带引号 (`"PingFang SC"` 对 `PingFang SC`) | 没有 | WPT `font-family-computed.html` 期望能写成标识符的不加引号, stylo 留着原来的引号 |
+| 对齐的 `flex-start` 算成 `flow-start` | `wpt-flow-start` | WPT `css-align/parsing/*-computed.html` 期望 `flow-start`, stylo 留着 `flex-start`. 换使用方时排版那层要认 `flow-start` |
+| 字体族名带不带引号 (`"PingFang SC"` 对 `PingFang SC`) | `stylo-keeps-quotes` | WPT `font-family-computed.html` 期望能写成标识符的不加引号, stylo 留着原来的引号 |
 | 动画、过渡中的值 | 没有 | 阶段 5 才做 (`revert-val-009.html`、`continue-css-transition-transform.html` 这类) |
 
-还没归因、要修的 (2026-11-18 页面集 `pages1`, 10 页加探针页): `background` 简写 (还没有背景的那一族)、`@property` 注册的初始值 (Tailwind v4 的
-`--tw-border-style` 这类, 没有它 `.border` 的边框整个丢了)、SVG 元素 (UA 表的 `@namespace` / `svg|` 规则 acss 还没有)、`oklab()` 分量第 6 位有效数字、
-`ch` / `ex` 这类按字体量度的单位 (acss 现在按 0.5em 估, 要宿主给字体量度; WPT `overflow-wrap-anywhere-inline-003` 的 `2ch`)、几页上 `color` 的差异 (没查).
-`.clock` 丢了字体是 stylo 序列化带 `var()` 的简写时写成空值 (见 [host-interface.md](host-interface.md)「影子模式」), 已经绕开.
-
-WPT 抽样 (432 个测试, 2026-11-18 `shadow-sample4`, acss `8dda107`): 558 个文档、199.4 万个值、3783 个不同, 其中 stylo 的字号量化 3529、SVG 元素 78、
-其余 176: `background` 简写 87 (`background: red` 这类, acss 还没有), 剩下 89 在上表的几类里 (`:has()` 失效、`:lang()`、`scripting`、动画、
-`-moz-` 写法) 加 `ch` 单位 1 处.
+这几轮的经过: `shadow-sample4` (acss `8dda107`) 199.4 万个值、3783 个不同 (字号量化 3529、SVG 78、`background` 简写 87、其余列出的 89);
+补了背景、`@namespace`、`@property`、网址解析、列表和几处修正之后到 `shadow-sample9` 的 70 个 (都是上表按测试名列的). `ch` 单位那 1 处
+(`overflow-wrap-anywhere-inline-003`) 要宿主给字体量度, 还没做.
 
 ### 宿主
 
