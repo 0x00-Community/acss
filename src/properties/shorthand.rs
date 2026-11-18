@@ -5,7 +5,7 @@ use crate::values::{PResult, invalid};
 
 const SYSTEM_FONTS: &[&str] = &["caption", "icon", "menu", "message-box", "small-caption", "status-bar"];
 
-fn value(id: LonghandId, text: &str) -> PResult<Declaration> {
+pub(crate) fn value(id: LonghandId, text: &str) -> PResult<Declaration> {
     let mut p = Parser::new(text);
     p.parse_entirely(|p| parse_longhand_value(id, p))
 }
@@ -292,6 +292,8 @@ fn parse_white_space(input: &mut Parser) -> PResult<Vec<Declaration>> {
 pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
     match id.form() {
         Form::WhiteSpace => return parse_white_space(input),
+        Form::Background => return super::background::parse_background(input),
+        Form::BgPosition => return super::background::parse_position(input),
         Form::Flex => return parse_flex(input),
         Form::FlexFlow => return parse_flex_flow(input),
         Form::Place => return parse_place(input, id.longhands()),
@@ -317,7 +319,18 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
     let max = match id.form() {
         Form::FourSides => 4,
         Form::Pair => 2,
-        Form::All | Form::Font | Form::Line | Form::LineRepeat | Form::Flex | Form::FlexFlow | Form::Place | Form::WhiteSpace => return invalid(),
+        Form::All
+        | Form::Font
+        | Form::Line
+        | Form::LineRepeat
+        | Form::Flex
+        | Form::FlexFlow
+        | Form::Place
+        | Form::WhiteSpace
+        | Form::BgPosition
+        | Form::Background => {
+            return invalid();
+        }
     };
     let mut values = Vec::with_capacity(max);
     while values.len() < max {
@@ -372,6 +385,8 @@ pub fn serialize(id: ShorthandId, decls: &[&Declaration]) -> String {
 
 pub fn join(form: Form, texts: &[String]) -> String {
     match (form, texts) {
+        (Form::BgPosition, [x, y]) => super::background::join_position(x, y),
+        (Form::Background, texts) => super::background::join_background(texts),
         (Form::FourSides, [t, r, b, l]) => {
             if r == l {
                 if t == b { if t == r { t.clone() } else { format!("{t} {r}") } } else { format!("{t} {r} {b}") }

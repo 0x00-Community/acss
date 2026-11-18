@@ -77,7 +77,13 @@
 能放在 `normal` 前, `flex-start` / `flex-end` 算成 `flow-start` / `flow-end`; `justify-items: legacy` 的计算值看父元素 (父元素是 `legacy 某方向` 就用它, 不然是 `normal`).
 第七批是文字: `text-align` (`match-parent` 照父元素的 `text-align` 和方向算成 `left` / `right`; 这里当长写, 和 Chrome 一样, 没拆 `text-align-all`)、`text-align-last`、
 `text-indent` (含 `hanging`、`each-line`)、`text-transform`、`letter-spacing` (0 算成 `normal`)、`word-spacing` (`normal` 算成 `0px`)、`pointer-events` (只有 `auto` / `none`,
-SVG 的那些值还没有)、`text-overflow`, 简写 `white-space` (还没有 `white-space-trim`). 几个属性共用一组关键字时写 `keyword_type = "名字"`, 生成一个共用的枚举 (逻辑组里的属性值类型必须一样). 自定义属性不在表里, 按名字的 `--` 认.
+SVG 的那些值还没有)、`text-overflow`, 简写 `white-space` (还没有 `white-space-trim`). 第八批是背景 (页面集里差异最多的一类): `background-image` (现在只有 `none` 和
+`url()`, 网址按原文, 还没按样式表的地址解析; 渐变在下一批)、`background-position-x` / `-y` (关键字算成百分比, `right 10px` 算成 `calc(100% - 10px)`,
+`x-start` 这类逻辑关键字原样留着)、`background-size`、`background-repeat`、`background-attachment`、`background-origin`、`background-clip` (含 `border-area`、
+`text`)、`background-blend-mode`, 简写 `background-position` 和 `background`. 这些是按层的列表, 计算值保持写的个数 (WPT 的期望), 层数上限见
+[stability.md](stability.md). 简写 `background` 序列化时每层只写不是初始值的部分 (顺序: 图、位置 / 尺寸、平铺、附着、origin、clip, 最后一层再加颜色),
+全是初始值的层写 `none`; 一个轴写成「关键字 + 偏移」时另一个轴也写成关键字形式 (`right 10px top 0%`), 照 WPT `background-shorthand-serialization.html`.
+WPT 自己有一处矛盾: `background-position-x: x-start` 期望算成 `x-start`, 同一个文件里列表 `0.5em, x-start, x-end` 又期望 `20px, 0%, 100%`, 两个不能都对, 现在过前者. 几个属性共用一组关键字时写 `keyword_type = "名字"`, 生成一个共用的枚举 (逻辑组里的属性值类型必须一样). 自定义属性不在表里, 按名字的 `--` 认.
 
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、

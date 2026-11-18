@@ -170,6 +170,96 @@ affects = "repaint"
 spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-color"
 
 [[longhand]]
+name = "background-image"
+value = "Images"
+initial = "none"
+inherited = false
+group = "background"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-image"
+
+[[longhand]]
+name = "background-position-x"
+value = "PositionsX"
+initial = "0%"
+inherited = false
+group = "background"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-position-x"
+
+[[longhand]]
+name = "background-position-y"
+value = "PositionsY"
+initial = "0%"
+inherited = false
+group = "background"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-position-y"
+
+[[longhand]]
+name = "background-size"
+value = "Sizes"
+initial = "auto"
+inherited = false
+group = "background"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-size"
+
+[[longhand]]
+name = "background-repeat"
+value = "Repeats"
+initial = "repeat"
+inherited = false
+group = "background"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-repeat"
+
+[[longhand]]
+name = "background-attachment"
+value = "Attachments"
+initial = "scroll"
+inherited = false
+group = "background"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-attachment"
+
+[[longhand]]
+name = "background-origin"
+value = "Origins"
+initial = "padding-box"
+inherited = false
+group = "background"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-origin"
+
+[[longhand]]
+name = "background-clip"
+value = "Clips"
+initial = "border-box"
+inherited = false
+group = "background"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-clip"
+
+[[longhand]]
+name = "background-blend-mode"
+value = "BlendModes"
+initial = "normal"
+inherited = false
+group = "background"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.fxtf.org/compositing-2/#propdef-background-blend-mode"
+
+[[longhand]]
 name = "width"
 value = "Size"
 initial = "auto"

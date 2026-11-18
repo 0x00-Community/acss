@@ -100,6 +100,8 @@ const FORMS: &[(&str, &str)] = &[
     ("flex-flow", "FlexFlow"),
     ("place", "Place"),
     ("white-space", "WhiteSpace"),
+    ("bg-position", "BgPosition"),
+    ("background", "Background"),
 ];
 const NOT_IN_ALL: &[&str] = &["direction", "unicode-bidi"];
 

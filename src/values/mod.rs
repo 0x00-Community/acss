@@ -1,10 +1,12 @@
 pub mod align;
+pub mod background;
 pub mod border;
 pub mod calc;
 pub mod color;
 pub mod display;
 pub mod flex;
 pub mod font;
+pub mod image;
 pub mod length;
 pub mod number;
 pub mod text;
@@ -14,11 +16,13 @@ use std::cell::Cell;
 use cssparser::{ParseError, Parser};
 
 pub use align::{AlignContent, AlignItems, AlignSelf, JustifyContent, JustifyItems, JustifySelf};
+pub use background::{Attachments, BlendModes, Clips, Origins, PositionsX, PositionsY, Repeats, Sizes};
 pub use border::LineWidth;
 pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};
 pub use display::Display;
 pub use flex::{AspectRatio, FlexBasis, Gap, Integer, NonNegativeNumber};
 pub use font::{FontFamily, FontSize, FontStyle, FontWeight, FontWidth, LineHeight};
+pub use image::Images;
 pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};
 pub use number::{Opacity, ZIndex};
 pub use text::{LetterSpacing, TextIndent, TextOverflow, TextTransform, WordSpacing};

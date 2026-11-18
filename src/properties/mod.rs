@@ -1,3 +1,4 @@
+pub(crate) mod background;
 pub mod block;
 pub mod custom;
 pub mod registry;
@@ -163,6 +164,8 @@ pub enum Form {
     FlexFlow,
     Place,
     WhiteSpace,
+    BgPosition,
+    Background,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]

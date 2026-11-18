@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      1866,
-      1868
+      2322,
+      2324
     ],
     "test_shorthand_value": [
-      338,
-      356
+      383,
+      401
     ],
     "test_valid_value": [
-      2924,
-      9902
+      3035,
+      11561
     ]
   },
   "by_property": {
@@ -38,9 +38,53 @@
       25,
       25
     ],
+    "background": [
+      50,
+      50
+    ],
+    "background-attachment": [
+      4,
+      4
+    ],
+    "background-blend-mode": [
+      19,
+      19
+    ],
+    "background-clip": [
+      14,
+      14
+    ],
     "background-color": [
       171,
       189
+    ],
+    "background-image": [
+      408,
+      1956
+    ],
+    "background-origin": [
+      8,
+      8
+    ],
+    "background-position": [
+      42,
+      42
+    ],
+    "background-position-x": [
+      24,
+      24
+    ],
+    "background-position-y": [
+      24,
+      24
+    ],
+    "background-repeat": [
+      7,
+      7
+    ],
+    "background-size": [
+      12,
+      12
     ],
     "block-size": [
       17,
@@ -649,16 +693,16 @@
     "color-layers()": 153,
     "contrast-color()": 16,
     "display: grid-lanes (tentative)": 6,
-    "other": 61,
-    "relative color syntax": 1206,
-    "sibling-index() / sibling-count()": 27
+    "other": 1441,
+    "relative color syntax": 1372,
+    "sibling-index() / sibling-count()": 29
   },
-  "judged": 14125,
+  "judged": 16285,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16165,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 12699
+    "property not in our table": 10579
   },
-  "passed": 5992,
+  "passed": 6604,
   "recorded": 42723
 }

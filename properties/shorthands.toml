@@ -235,3 +235,15 @@ name = "white-space"
 longhands = ["white-space-collapse", "text-wrap-mode"]
 form = "white-space"
 spec = "https://drafts.csswg.org/css-text-4/#propdef-white-space"
+
+[[shorthand]]
+name = "background-position"
+longhands = ["background-position-x", "background-position-y"]
+form = "bg-position"
+spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-position"
+
+[[shorthand]]
+name = "background"
+longhands = ["background-image", "background-position-x", "background-position-y", "background-size", "background-repeat", "background-attachment", "background-origin", "background-clip", "background-color"]
+form = "background"
+spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background"

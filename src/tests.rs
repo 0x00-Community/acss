@@ -924,6 +924,53 @@ fn nth_child_over_long_sibling_lists_is_linear() {
     assert!(started.elapsed().as_secs() < 20, "took {:?}", started.elapsed());
 }
 
+#[test]
+fn background_shorthand_serialization() {
+    use crate::properties::DeclarationBlock;
+    let cases: &[(&str, &str, &str)] = &[
+        ("background: yellow;", "background", "yellow"),
+        ("background: no-repeat url(/favicon.ico);", "background", "url(\"/favicon.ico\") no-repeat"),
+        (
+            "background: url(/favicon.ico) no-repeat, url(/favicon.ico) no-repeat;",
+            "background",
+            "url(\"/favicon.ico\") no-repeat, url(\"/favicon.ico\") no-repeat",
+        ),
+        ("background: url(\"/favicon.ico\") 0% 0% / 10rem;", "background", "url(\"/favicon.ico\") 0% 0% / 10rem auto"),
+        (
+            "background: url(/favicon.ico) top left no-repeat, url(/favicon.ico) center / 100% 100% no-repeat, url(/favicon.ico) white;",
+            "background",
+            "url(\"/favicon.ico\") left top no-repeat, url(\"/favicon.ico\") center center / 100% 100% no-repeat, url(\"/favicon.ico\") white",
+        ),
+        ("background: padding-box border-box;", "background", "none"),
+        ("background: 0% 0%;", "background", "none"),
+        ("background: 0% 0% / auto;", "background", "none"),
+        ("background: repeat;", "background", "none"),
+        ("background: scroll;", "background", "none"),
+        ("background: transparent;", "background", "none"),
+        ("background: repeat red;", "background", "red"),
+        ("background: scroll url(/favicon.ico);", "background", "url(\"/favicon.ico\")"),
+        ("background: url(/favicon.ico), none, url(/favicon.ico);", "background", "url(\"/favicon.ico\"), none, url(\"/favicon.ico\")"),
+        ("background: initial; background-color: black;", "background", ""),
+        ("background: border-area border-box;", "background", "border-area"),
+        ("background: border-area padding-box;", "background", "padding-box border-area"),
+        ("background: border-area text;", "background-clip", "border-area text"),
+        ("background: text border-area;", "background-clip", "border-area text"),
+        ("background: border-area text;", "background-origin", "border-box"),
+        ("background: none; background-size: contain;", "background", "0% 0% / contain"),
+        ("background: none; background-position-x: right 10px;", "background", "right 10px top 0%"),
+        ("background: none; background-position-y: bottom 20px;", "background", "left 0% bottom 20px"),
+    ];
+    for (style, property, expected) in cases {
+        let block = DeclarationBlock::parse(style);
+        let got = block.property_value(property);
+        assert_eq!(&got, expected, "{style} -> {property}");
+        if *property == "background" && !got.is_empty() {
+            let again = DeclarationBlock::parse(&format!("background: {got}"));
+            assert_eq!(again.property_value("background"), got, "round trip of {got}");
+        }
+    }
+}
+
 mod cascade {
     use super::*;
     use crate::{Device, Origin, Shared};

@@ -16,6 +16,7 @@ pub const VAR_REVERT_STEPS: usize = 1_000_000;
 pub const SYNTAX_COMPONENTS: usize = 64;
 pub const SYNTAX_BYTES: usize = 4096;
 pub const REGISTRATIONS: usize = 65_535;
+pub const BACKGROUND_LAYERS: usize = 1024;
 pub const SHEETS: usize = 65_535;
 pub const RULES: usize = 1_048_576;
 pub const SHEET_BYTES: usize = 256 * 1024 * 1024;

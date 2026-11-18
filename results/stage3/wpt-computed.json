@@ -5,12 +5,12 @@
       22
     ],
     "assert_initial": [
-      78,
-      78
+      88,
+      88
     ],
     "assert_not_inherited": [
-      62,
-      62
+      72,
+      72
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      1989,
-      2108
+      2175,
+      3382
     ]
   },
   "by_property": {
@@ -42,9 +42,49 @@
       16,
       16
     ],
+    "background-attachment": [
+      11,
+      11
+    ],
+    "background-blend-mode": [
+      28,
+      28
+    ],
+    "background-clip": [
+      21,
+      21
+    ],
     "background-color": [
       10,
       56
+    ],
+    "background-image": [
+      6,
+      1092
+    ],
+    "background-origin": [
+      13,
+      13
+    ],
+    "background-position": [
+      38,
+      38
+    ],
+    "background-position-x": [
+      24,
+      25
+    ],
+    "background-position-y": [
+      24,
+      25
+    ],
+    "background-repeat": [
+      19,
+      19
+    ],
+    "background-size": [
+      22,
+      22
     ],
     "border-block-color": [
       4,
@@ -419,15 +459,15 @@
       8
     ]
   },
-  "judged": 9592,
+  "judged": 10886,
   "not_judged": {
     "expected value read from the page at run time (not judged)": 14,
     "other helper": 1,
-    "property not in our table": 5985,
+    "property not in our table": 4701,
     "pseudo-element styles (not built yet)": 19,
     "resolved value needs layout (not judged)": 318,
     "script changed the DOM outside a test (not replayable)": 314
   },
-  "passed": 7738,
+  "passed": 7944,
   "recorded": 16165
 }

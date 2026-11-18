@@ -10,3 +10,13 @@ reason = "webref lists no longhands for all (css-cascade defines them in prose: 
 property = "font"
 field = "longhands"
 reason = "webref lists the shorthand font-variant and the legacy name font-stretch; our table expands font into longhands only (font-variant-caps is the only font-variant-* we have, the one font's grammar can set) and uses font-width, of which font-stretch is an alias"
+
+[[exception]]
+property = "background-position-x"
+field = "logical-group"
+reason = "webref puts it in the background-position logical group with background-position-inline / -block, which our table does not have yet; until they exist there is nothing to map between"
+
+[[exception]]
+property = "background-position-y"
+field = "logical-group"
+reason = "same as background-position-x"
