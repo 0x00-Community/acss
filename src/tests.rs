@@ -2201,8 +2201,35 @@ mod cascade {
         assert_eq!(p.value(ids[0], "font-size"), "16px");
         assert_eq!(p.value(ids[1], "font-size"), "13px");
         assert_eq!(p.value(ids[2], "font-size"), "20px");
-        assert_eq!(p.value(ids[3], "font-size"), "15.6px");
+        assert_eq!(p.value(ids[3], "font-size"), "16px");
         assert_eq!(p.value(ids[4], "font-size"), "13px");
+    }
+
+    #[test]
+    fn keyword_sizes_follow_the_browser_table() {
+        let keywords = ["xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "xxx-large"];
+        let css: String = keywords.iter().map(|k| format!(".{k} {{ font-size: {k} }} ")).collect();
+        let mut spec: Vec<Spec> = vec![("div", None, &[])];
+        let classes: Vec<[(&str, &str); 1]> = keywords.iter().map(|k| [("class", *k)]).collect();
+        for c in &classes {
+            spec.push(("div", Some(0), c));
+        }
+        for c in &classes {
+            spec.push(("code", Some(0), c));
+        }
+        spec.push(("code", Some(0), &[("class", "small")]));
+        let small_code = spec.len() - 1;
+        spec.push(("span", Some(small_code), &[("style", "font-size: 2em")]));
+        spec.push(("div", Some(0), &[("class", "small")]));
+        let small_div = spec.len() - 1;
+        spec.push(("code", Some(small_div), &[]));
+        let (mut p, ids) = page(&format!("code {{ font-family: monospace }} {css}"), &spec);
+        p.engine.set_inline_style(ids[small_code + 1], Some("font-size: 2em")).unwrap();
+        let sizes: Vec<String> = (1..=16).map(|i| p.value(ids[i], "font-size")).collect();
+        let want = ["9px", "10px", "13px", "16px", "18px", "24px", "32px", "48px", "9px", "10px", "12px", "13px", "16px", "20px", "26px", "39px"];
+        assert_eq!(sizes, want);
+        assert_eq!(p.value(ids[small_code + 1], "font-size"), "24px");
+        assert_eq!(p.value(ids[small_div + 1], "font-size"), "12px");
     }
 
     #[test]

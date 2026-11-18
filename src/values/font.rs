@@ -66,15 +66,15 @@ pub enum AbsoluteSize {
 }
 
 impl AbsoluteSize {
-    const ALL: [(AbsoluteSize, &'static str, f32); 8] = [
-        (AbsoluteSize::XxSmall, "xx-small", 3.0 / 5.0),
-        (AbsoluteSize::XSmall, "x-small", 3.0 / 4.0),
-        (AbsoluteSize::Small, "small", 8.0 / 9.0),
-        (AbsoluteSize::Medium, "medium", 1.0),
-        (AbsoluteSize::Large, "large", 6.0 / 5.0),
-        (AbsoluteSize::XLarge, "x-large", 3.0 / 2.0),
-        (AbsoluteSize::XxLarge, "xx-large", 2.0),
-        (AbsoluteSize::XxxLarge, "xxx-large", 3.0),
+    const ALL: [(AbsoluteSize, &'static str, [f32; 2]); 8] = [
+        (AbsoluteSize::XxSmall, "xx-small", [9.0, 9.0]),
+        (AbsoluteSize::XSmall, "x-small", [10.0, 10.0]),
+        (AbsoluteSize::Small, "small", [13.0, 12.0]),
+        (AbsoluteSize::Medium, "medium", [MEDIUM, MONOSPACE_MEDIUM]),
+        (AbsoluteSize::Large, "large", [18.0, 16.0]),
+        (AbsoluteSize::XLarge, "x-large", [24.0, 20.0]),
+        (AbsoluteSize::XxLarge, "xx-large", [32.0, 26.0]),
+        (AbsoluteSize::XxxLarge, "xxx-large", [48.0, 39.0]),
     ];
 
     fn from_ident(ident: &str) -> Option<AbsoluteSize> {
@@ -82,11 +82,12 @@ impl AbsoluteSize {
     }
 
     pub fn px(self, monospace: bool) -> f32 {
-        (if monospace { MONOSPACE_MEDIUM } else { MEDIUM }) * self.entry().1
+        let [default, mono] = self.entry().1;
+        if monospace { mono } else { default }
     }
 
-    fn entry(self) -> (&'static str, f32) {
-        AbsoluteSize::ALL.iter().find(|(s, _, _)| *s == self).map_or(("medium", 1.0), |(_, n, f)| (*n, *f))
+    fn entry(self) -> (&'static str, [f32; 2]) {
+        AbsoluteSize::ALL.iter().find(|(s, _, _)| *s == self).map_or(("medium", [MEDIUM, MONOSPACE_MEDIUM]), |(_, n, f)| (*n, *f))
     }
 }
 

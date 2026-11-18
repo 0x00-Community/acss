@@ -77,8 +77,11 @@ MathML 的 `math-style`、`math-depth` 也是先算的 (排在 `font-size` 前):
 孩子自己写的 `em`、`%`、`larger` / `smaller` 也一样: 父元素的字号来自关键字时, 结果是「关键字在孩子自己的字体族下的大小 × 倍数」
 (`font-family: monospace; font-size: 1.5em` 在 16px 的正文里是 19.5px; `rem`、`px`、`calc()` 不带关键字. shadow-css6 里 stylo 这样算, 2026-11-19 改).
 `.234` 上钉住的 Chrome 157 实测 (`--dump-dom`): 等宽 `1.5em` 19.5px、等宽 `100%` 13px、等宽 `1.5em` 里再写衬线 `2em` 48px、等宽 `larger` 15.6px、`font: 2em monospace` 26px、等宽 `1rem` 16px、`xxx-large` 48px,
-和 acss 一样 (stylo 的 `xxx-large` 是 39px, 是 stylo 那边的). 不一样的一处是关键字表本身: Chrome 的 `large` 是 18px (老的 HTML 字号表, 等宽下按 18/16 缩), acss 照 css-fonts-4 的比例是 19.2px
-(Firefox 也是), 所以 `large` 里的等宽 `1.5em` Chrome 是 21.94px、acss 是 23.4px.
+和 acss 一样 (stylo 的 `xxx-large` 是 39px, 是 stylo 那边的). 关键字表本身 (2026-11-19 起) 照浏览器的整数表, 不用 css-fonts-4 建议的比例
+(`small` 8/9 是 14.22px、`large` 6/5 是 19.2px): WPT `css-fonts/font-size-computed-keyword.html` 钉住 medium 16px 那一行
+`xx-small` 到 `xxx-large` 依次 9、10、13、16、18、24、32、48px; 等宽 (medium 13px) 那一行 WPT 没有, 用 Chrome 157 `--dump-dom` 实测是
+9、10、12、13、16、20、26、39px. 关键字再乘 `em` 和孩子换成等宽时都按这张表重查 (Chrome 实测: 等宽 `small` 里的 `2em` 24px, `small` 里的等宽孩子 12px).
+页面集 B 的 Wikipedia 用 `font-size: small`, 以前 acss 给 14.22px, Chrome 和 stylo 都是 13px.
 第五批是边框: `border-{top,right,bottom,left}-{width,style,color}` 和逻辑的 `border-{block,inline}-{start,end}-*`, 简写 `border-width` / `-style` / `-color`、
 `border-{block,inline}-*`、`border-top` 这类 (`form = "line"`: 宽度、样式、颜色任意顺序) 和 `border`、`border-block` / `-inline` (`form = "line-repeat"`: 一组值给每条边).
 宽度的计算值按设备像素取整 (不到 1 个设备像素的算 1 个), 样式是 `none` / `hidden` 时宽度算成 0 (在层叠的修正里).
