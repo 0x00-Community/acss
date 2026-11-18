@@ -39,6 +39,11 @@
   「acss 加上接它的那层」: `el.style`、`getComputedStyle`、CSSOM 的读写都要直接落到 acss 上 ([host-interface.md](host-interface.md)「样式表和 CSSOM」),
   不能在 JS 里再实现一遍.
 - 页面集分两份: 固定的一份 (acde-dopame 桌面和上面的应用, acde-demo 的应用), 和**用户挑的一份**: 我们事先没见过, 没法提前针对它调.
+  2026-11-19 用户把第二份的挑法交给了我们 (「别的我觉得都可以」), 于是挑了 12 个公开网站当 B 组 (`scripts/judge/pages-b.tsv`: 维基百科、MDN、GitHub、Hacker News、Bootstrap 示例、
+  Tailwind、Rust、React、BBC、Vue、web.dev、Stripe), 各种写法都有 (老式样式表、CSS-in-JS 插进去的规则、Tailwind 的工具类、设计系统的自定义属性). 用户可以换掉或加页面.
+  B 组用 `freeze-web.ts` 冻结: 钉住的 Chrome 打开网址, 等一会儿, 去掉脚本, 每张样式表的原文 (CDP 的 `Page.getResourceContent`, 跨域的也拿得到, 不在缓存里的再 `fetch`) 换成 `<style>`
+  放回原位, `@import` 展开, 样式表里的 `url()` 改成绝对地址, 脚本插进去的规则从 CSSOM 序列化出来; 输出和 `freeze.ts` 一样 (`index.html`、`_types.json`、`freeze.json`), 页面集的工具直接能跑.
+  图片这些不存 (地址改成绝对的), 比样式用不着. 冻结时间记在 `freeze.json`, 网站以后变了就是另一份页面, 要重冻时整组一起.
 - 对比工具 (截图、逐属性 diff、计时) 在写引擎之前做好, 先拿 stylo 版跑出基线.
 
 ## 工具
