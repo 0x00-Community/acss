@@ -2,7 +2,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use acss::properties::PropertyId;
@@ -17,6 +17,8 @@ struct FileCalls {
     calls: Vec<Call>,
     errors: Vec<String>,
     writes: Vec<Write>,
+    #[serde(default)]
+    reads: Vec<Read>,
 }
 
 #[derive(Deserialize)]
@@ -35,6 +37,27 @@ struct Write {
     at: usize,
 }
 
+#[derive(Deserialize)]
+struct Read {
+    id: usize,
+    path: Option<Vec<String>>,
+    pseudo: Option<String>,
+    property: String,
+    at: usize,
+    writes: usize,
+}
+
+const READ_OPEN: char = '\u{E000}';
+const READ_CLOSE: char = '\u{E001}';
+const READ_NO_ELEMENT: &str = "expected uses a run-time read of an element the replay cannot find (not judged)";
+const READ_NO_PROPERTY: &str = "expected uses a run-time read of a property not in our table (not judged)";
+const READ_LAYOUT: &str = "expected uses a run-time read of a value that needs layout (not judged)";
+const READ_PSEUDO: &str = "expected uses a run-time read of a pseudo-element (not judged)";
+const READ_TAINTED: &str = "expected uses a run-time read after a write the replay cannot make (not judged)";
+const READ_MANGLED: &str = "expected uses a run-time read the script took apart (not judged)";
+
+type Reads = HashMap<usize, Result<String, &'static str>>;
+
 #[derive(Default)]
 struct Tally {
     passed: usize,
@@ -47,6 +70,11 @@ struct Report {
     by_helper: BTreeMap<String, Tally>,
     failures: BTreeMap<String, Vec<String>>,
     buckets: BTreeMap<&'static str, usize>,
+    from_reads: Tally,
+    from_reads_by_file: BTreeMap<String, Tally>,
+    from_reads_failures: Vec<String>,
+    at: String,
+    calls: Vec<String>,
 }
 
 impl Report {
@@ -57,17 +85,37 @@ impl Report {
             Ok(()) => {
                 p.passed += 1;
                 h.passed += 1;
+                self.calls.push(format!("{}\t{helper}\tpass", self.at));
             }
             Err(why) => {
                 p.failed += 1;
                 h.failed += 1;
+                self.calls.push(format!("{}\t{helper}\tfail", self.at));
                 self.failures.entry(property.to_owned()).or_default().push(format!("{file}: {helper}: {why}"));
+            }
+        }
+    }
+
+    fn verdict_from_reads(&mut self, helper: &str, property: &str, file: &str, outcome: Result<(), String>) {
+        let f = self.from_reads_by_file.entry(file.to_owned()).or_default();
+        match outcome {
+            Ok(()) => {
+                f.passed += 1;
+                self.from_reads.passed += 1;
+                self.calls.push(format!("{}\t{helper}\tpass (expected from the engine's own read)", self.at));
+            }
+            Err(why) => {
+                f.failed += 1;
+                self.from_reads.failed += 1;
+                self.calls.push(format!("{}\t{helper}\tfail (expected from the engine's own read)", self.at));
+                self.from_reads_failures.push(format!("{property}: {file}: {helper}: {why}"));
             }
         }
     }
 
     fn bucket(&mut self, name: &'static str) {
         *self.buckets.entry(name).or_default() += 1;
+        self.calls.push(format!("{}\t\tnot judged: {name}", self.at));
     }
 }
 
@@ -181,19 +229,51 @@ impl Page {
         self.dom.engine.supports_declaration(&dashed(property), value)
     }
 
-    fn replay(&mut self, write: &Write) -> bool {
-        let target = match write.path.first().map(String::as_str) {
-            Some(first) if first.starts_with('#') => self.by_id(first.trim_start_matches('#')),
-            Some("document") => match write.path.get(1).map(String::as_str) {
-                Some("documentElement") => self.dom.document_element(),
-                Some(call) if call.starts_with("getElementById(") => self.by_id(call.trim_start_matches("getElementById(").trim_end_matches(')')),
-                Some(call) if call.starts_with("querySelector(#") => self.by_id(call.trim_start_matches("querySelector(#").trim_end_matches(')')),
-                _ => None,
-            },
+    fn element(&self, path: &[String]) -> Option<(NodeId, usize)> {
+        match path.first().map(String::as_str) {
+            Some(first) if first.starts_with('#') => Some((self.by_id(first.trim_start_matches('#'))?, 1)),
+            Some("document") => {
+                let node = match path.get(1).map(String::as_str) {
+                    Some("documentElement") => self.dom.document_element(),
+                    Some(call) if call.starts_with("getElementById(") => self.by_id(call.trim_start_matches("getElementById(").trim_end_matches(')')),
+                    Some(call) if call.starts_with("querySelector(#") => self.by_id(call.trim_start_matches("querySelector(#").trim_end_matches(')')),
+                    _ => None,
+                };
+                Some((node?, 2))
+            }
             _ => None,
-        };
-        let Some(node) = target else { return false };
-        let rest: Vec<&str> = write.path.iter().skip(if write.path.first().is_some_and(|f| f.starts_with('#')) { 1 } else { 2 }).map(String::as_str).collect();
+        }
+    }
+
+    fn read(&mut self, read: &Read, tainted: bool) -> Result<String, &'static str> {
+        if tainted {
+            return Err(READ_TAINTED);
+        }
+        let path = read.path.as_deref().ok_or(READ_NO_ELEMENT)?;
+        let (node, used) = self.element(path).ok_or(READ_NO_ELEMENT)?;
+        if used != path.len() {
+            return Err(READ_NO_ELEMENT);
+        }
+        if read.pseudo.as_deref().is_some_and(|p| !p.is_empty()) {
+            return Err(READ_PSEUDO);
+        }
+        let property = if read.property == "cssFloat" { "float".to_owned() } else { dashed(&read.property) };
+        if PropertyId::parse(&property).is_none() {
+            return Err(READ_NO_PROPERTY);
+        }
+        if layout_resolved(&property) {
+            return Err(READ_LAYOUT);
+        }
+        let mut engine = std::mem::take(&mut self.dom.engine);
+        engine.restyle(&self.dom);
+        let value = engine.computed_value(&self.dom, node, &property);
+        self.dom.engine = engine;
+        value.ok_or(READ_NO_PROPERTY)
+    }
+
+    fn replay(&mut self, write: &Write) -> bool {
+        let Some((node, used)) = self.element(&write.path) else { return false };
+        let rest: Vec<&str> = write.path.iter().skip(used).map(String::as_str).collect();
         let text = |v: &Value| match v {
             Value::String(s) => Some(s.clone()),
             Value::Number(n) => Some(n.to_string()),
@@ -226,6 +306,32 @@ impl Page {
             _ => false,
         }
     }
+}
+
+fn fill_text(text: &str, reads: &Reads, used: &mut bool) -> Result<String, &'static str> {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(open) = rest.find([READ_OPEN, READ_CLOSE]) {
+        *used = true;
+        let (before, after) = rest.split_at(open);
+        let after = after.strip_prefix(READ_OPEN).ok_or(READ_MANGLED)?;
+        let (id, tail) = after.split_once(READ_CLOSE).ok_or(READ_MANGLED)?;
+        let id: usize = id.parse().map_err(|_| READ_MANGLED)?;
+        out.push_str(before);
+        out.push_str(reads.get(&id).ok_or(READ_MANGLED)?.as_ref().map_err(|why| *why)?);
+        rest = tail;
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+fn fill(value: &Value, reads: &Reads, used: &mut bool) -> Result<Value, &'static str> {
+    Ok(match value {
+        Value::String(s) => Value::String(fill_text(s, reads, used)?),
+        Value::Array(items) => Value::Array(items.iter().map(|i| fill(i, reads, used)).collect::<Result<_, _>>()?),
+        Value::Object(map) => Value::Object(map.iter().map(|(k, v)| Ok((k.clone(), fill(v, reads, used)?))).collect::<Result<_, &'static str>>()?),
+        other => other.clone(),
+    })
 }
 
 fn expected_or(v: Option<&Value>, fallback: &str) -> Vec<String> {
@@ -292,6 +398,26 @@ fn inherits(page: &mut Page, container: NodeId, target: NodeId, property: &str, 
 }
 
 #[test]
+fn run_time_reads_fill_or_refuse() {
+    let reads: Reads = [(0, Ok("rgb(255, 0, 0)".to_owned())), (1, Err(READ_LAYOUT))].into_iter().collect();
+    let fill_one = |text: &str| {
+        let mut used = false;
+        fill_text(text, &reads, &mut used).map(|filled| (filled, used))
+    };
+    assert_eq!(fill_one("plain"), Ok(("plain".to_owned(), false)));
+    assert_eq!(fill_one("a(\u{E000}0\u{E001}, \u{E000}0\u{E001})"), Ok(("a(rgb(255, 0, 0), rgb(255, 0, 0))".to_owned(), true)));
+    assert_eq!(fill_one("\u{E000}1\u{E001}"), Err(READ_LAYOUT));
+    assert_eq!(fill_one("\u{E000}7\u{E001}"), Err(READ_MANGLED));
+    assert_eq!(fill_one("\u{E000}0"), Err(READ_MANGLED));
+    assert_eq!(fill_one("0\u{E001}"), Err(READ_MANGLED));
+    assert_eq!(fill_one("\u{E000}\u{E000}0\u{E001}"), Err(READ_MANGLED));
+    let mut used = false;
+    let filled = fill(&serde_json::json!(["x", ["\u{E000}0\u{E001}"], 3]), &reads, &mut used);
+    assert_eq!(filled, Ok(serde_json::json!(["x", ["rgb(255, 0, 0)"], 3])));
+    assert!(used);
+}
+
+#[test]
 #[ignore = "needs the recorded WPT calls and a WPT checkout: see docs/verification.md"]
 fn wpt_computed() {
     let calls_path = std::env::var("WPT_VALUES").expect("WPT_VALUES");
@@ -308,26 +434,38 @@ fn wpt_computed() {
         }
         total += computed_calls.len();
         let Some(mut page) = Page::load(&wpt, &wpt.join(&f.file), ua.as_deref()) else {
-            for _ in &computed_calls {
+            for i in &computed_calls {
+                report.at = format!("{}\t{i}", f.file);
                 report.bucket("file could not be loaded");
             }
             continue;
         };
         let mut tainted = false;
         let mut next_write = 0;
+        let mut next_read = 0;
+        let mut reads = Reads::new();
         for (i, call) in f.calls.iter().enumerate() {
-            while let Some(w) = f.writes.get(next_write).filter(|w| w.at <= i) {
-                if !page.replay(w) {
-                    tainted = true;
+            loop {
+                if let Some(r) = f.reads.get(next_read).filter(|r| r.at <= i && r.writes <= next_write) {
+                    reads.insert(r.id, page.read(r, tainted));
+                    next_read += 1;
+                } else if let Some(w) = f.writes.get(next_write).filter(|w| w.at <= i) {
+                    if !page.replay(w) {
+                        tainted = true;
+                    }
+                    next_write += 1;
+                } else {
+                    break;
                 }
-                next_write += 1;
             }
             if !is_computed(&call.helper) {
                 continue;
             }
-            judge(&mut page, call, &f.file, tainted, &mut report);
+            report.at = format!("{}\t{i}", f.file);
+            judge(&mut page, call, &f.file, tainted, &reads, &mut report);
         }
         if !f.errors.is_empty() {
+            report.at = format!("{}\t-", f.file);
             report.bucket("files with a script error (calls before it still count)");
         }
     }
@@ -348,7 +486,7 @@ fn is_computed(helper: &str) -> bool {
     )
 }
 
-fn judge(page: &mut Page, call: &Call, file: &str, tainted: bool, report: &mut Report) {
+fn judge(page: &mut Page, call: &Call, file: &str, tainted: bool, reads: &Reads, report: &mut Report) {
     let text = |i: usize| call.args.get(i).and_then(Value::as_str).map(str::to_owned);
     let property = match call.helper.as_str() {
         "fuzzy_test_computed_color" => "color".to_owned(),
@@ -370,30 +508,39 @@ fn judge(page: &mut Page, call: &Call, file: &str, tainted: bool, report: &mut R
         return report.bucket("resolved value needs layout (not judged)");
     }
     let Some(target) = page.by_id("target") else { return report.bucket("no #target element") };
-    let outcome = match call.helper.as_str() {
-        "test_computed_value" | "fuzzy_test_computed_color_property" | "fuzzy_test_computed_color" => {
-            let (spec_at, exp_at) = if call.helper == "fuzzy_test_computed_color" { (0, 1) } else { (1, 2) };
-            let Some(specified) = text(spec_at) else { return report.bucket("value is not a string") };
-            if matches!(call.args.get(exp_at), Some(Value::Object(_))) {
-                return report.bucket("expected value read from the page at run time (not judged)");
-            }
-            let expected = expected_or(call.args.get(exp_at), &specified);
-            computed_value(page, target, &property, &specified, expected, call.epsilon)
-        }
-        "assert_inherited" | "assert_not_inherited" => {
-            let Some(container) = page.by_id("container") else { return report.bucket("no #container element") };
-            let other = text(2).unwrap_or_default();
-            let init = strings(call.args.get(1));
-            if let Some(init) = init.filter(|v| !v.is_empty()) {
-                let outcome = initial(page, target, &property, &init);
-                report.verdict("assert_initial", &property, file, outcome);
-            }
-            inherits(page, container, target, &property, &other, call.helper == "assert_inherited")
-        }
+    match call.helper.as_str() {
+        "test_computed_value" | "fuzzy_test_computed_color_property" | "fuzzy_test_computed_color" | "assert_inherited" | "assert_not_inherited" => {}
         "test_pseudo_computed_value" => return report.bucket("pseudo-element styles (not built yet)"),
         _ => return report.bucket("other helper"),
+    }
+    let mut from_reads = false;
+    let args = match call.args.iter().map(|a| fill(a, reads, &mut from_reads)).collect::<Result<Vec<Value>, _>>() {
+        Ok(args) => args,
+        Err(why) => return report.bucket(why),
     };
-    report.verdict(&call.helper, &property, file, outcome);
+    let text = |i: usize| args.get(i).and_then(Value::as_str).map(str::to_owned);
+    let verdict = |report: &mut Report, helper: &str, outcome: Result<(), String>| {
+        if from_reads { report.verdict_from_reads(helper, &property, file, outcome) } else { report.verdict(helper, &property, file, outcome) }
+    };
+    let outcome = if call.helper.starts_with("assert_") {
+        let Some(container) = page.by_id("container") else { return report.bucket("no #container element") };
+        let other = text(2).unwrap_or_default();
+        let init = strings(args.get(1));
+        if let Some(init) = init.filter(|v| !v.is_empty()) {
+            let outcome = initial(page, target, &property, &init);
+            verdict(report, "assert_initial", outcome);
+        }
+        inherits(page, container, target, &property, &other, call.helper == "assert_inherited")
+    } else {
+        let (spec_at, exp_at) = if call.helper == "fuzzy_test_computed_color" { (0, 1) } else { (1, 2) };
+        let Some(specified) = text(spec_at) else { return report.bucket("value is not a string") };
+        if matches!(args.get(exp_at), Some(Value::Object(_))) {
+            return report.bucket("expected value read from the page at run time (not judged)");
+        }
+        let expected = expected_or(args.get(exp_at), &specified);
+        computed_value(page, target, &property, &specified, expected, call.epsilon)
+    };
+    verdict(report, &call.helper, outcome);
 }
 
 fn print_report(report: &Report, total: usize) {
@@ -402,6 +549,11 @@ fn print_report(report: &Report, total: usize) {
     println!("judged: {} ({passed} passed, {failed} failed)", passed + failed);
     for (bucket, n) in &report.buckets {
         println!("  {bucket}: {n}");
+    }
+    let r = &report.from_reads;
+    println!("counted apart, expected built from the engine's own computed value: {} ({} passed, {} failed)", r.passed + r.failed, r.passed, r.failed);
+    for (file, t) in &report.from_reads_by_file {
+        println!("  {file}: {}/{}", t.passed, t.passed + t.failed);
     }
     println!("by helper:");
     for (h, t) in &report.by_helper {
@@ -420,12 +572,26 @@ fn print_report(report: &Report, total: usize) {
             println!("FAIL {p}: ... {} more", list.len() - limit);
         }
     }
+    for line in report.from_reads_failures.iter().take(limit) {
+        println!("FAIL (expected from the engine's own read) {line}");
+    }
+    if report.from_reads_failures.len() > limit {
+        println!("FAIL (expected from the engine's own read): ... {} more", report.from_reads_failures.len() - limit);
+    }
+    if let Ok(path) = std::env::var("WPT_COMPUTED_CALLS") {
+        std::fs::write(path, report.calls.join("\n") + "\n").unwrap();
+    }
     if let Ok(path) = std::env::var("WPT_COMPUTED_SUMMARY") {
         let summary = serde_json::json!({
             "recorded": total,
             "judged": passed + failed,
             "passed": passed,
             "not_judged": report.buckets,
+            "expected_from_engine_reads": {
+                "judged": r.passed + r.failed,
+                "passed": r.passed,
+                "by_file": report.from_reads_by_file.iter().map(|(k, t)| (k.clone(), serde_json::json!([t.passed, t.passed + t.failed]))).collect::<serde_json::Map<_, _>>(),
+            },
             "by_helper": report.by_helper.iter().map(|(k, t)| (k.clone(), serde_json::json!([t.passed, t.passed + t.failed]))).collect::<serde_json::Map<_, _>>(),
             "by_property": report.by_property.iter().map(|(k, t)| (k.clone(), serde_json::json!([t.passed, t.passed + t.failed]))).collect::<serde_json::Map<_, _>>(),
         });

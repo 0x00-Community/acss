@@ -27,7 +27,7 @@ const REPLACED = /\/css\/support\/(parsing|computed|inheritance|shorthand|color)
 const HARNESS = /\/resources\/(testharness|testharnessreport|testdriver|testdriver-vendor|testdriver-actions)\.js$/
 
 type Call = { helper: string; args: unknown[]; custom?: boolean; epsilon?: number }
-type FileResult = { file: string; calls: Call[]; errors: string[]; writes: Write[] }
+type FileResult = { file: string; calls: Call[]; errors: string[]; writes: Write[]; reads: Read[] }
 
 function walk(dir: string, found: string[]) {
   for (const name of readdirSync(dir).sort()) {
@@ -40,8 +40,60 @@ function walk(dir: string, found: string[]) {
 
 type Write = { path: string[]; key: string; value: unknown; at: number }
 
+// a read of getComputedStyle(element)[property] made while the script runs: the script gets the text READ_OPEN + id + READ_CLOSE, which
+// survives concatenation, join and template literals; the judge makes the same read at the same point of the replay (after `writes` writes,
+// before call `at`) and puts the engine's value in its place
+type Read = { id: number; path: string[] | null; pseudo: string | null; property: string; at: number; writes: number }
+
+const READ_OPEN = '\uE000'
+const READ_CLOSE = '\uE001'
+// members of CSSStyleDeclaration and of every object that are not property names: these stay the generic stub
+const NOT_PROPERTIES = new Set([
+  'length',
+  'then',
+  'item',
+  'cssText',
+  'parentRule',
+  'getPropertyPriority',
+  'getPropertyCSSValue',
+  'setProperty',
+  'removeProperty',
+  'constructor',
+  'toString',
+  'toLocaleString',
+  'valueOf',
+  'toJSON',
+  'hasOwnProperty',
+  'isPrototypeOf',
+  'propertyIsEnumerable',
+  '__proto__',
+])
+
 let writes: Write[] = []
+let reads: Read[] = []
 let callCount = 0
+const paths = new WeakMap<object, string[]>()
+
+function computedStyle(path: string[], element: unknown, pseudo: unknown): any {
+  const generic = stub(path)
+  const of = typeof element === 'function' || (typeof element === 'object' && element !== null) ? (paths.get(element as object) ?? null) : null
+  const read = (property: string) => {
+    const id = reads.length
+    reads.push({ id, path: of, pseudo: pseudo === undefined || pseudo === null ? null : typeof pseudo === 'string' ? pseudo : '?', property, at: callCount, writes: writes.length })
+    return `${READ_OPEN}${id}${READ_CLOSE}`
+  }
+  return new Proxy(function () {}, {
+    get(_t, key) {
+      if (typeof key !== 'string' || NOT_PROPERTIES.has(key) || /^\d+$/.test(key)) return generic[key]
+      if (key === 'getPropertyValue') return (name: unknown) => read(String(name))
+      return read(key)
+    },
+    apply: (_t, self, args) => Reflect.apply(generic, self, args),
+    construct: (_t, args) => Reflect.construct(generic, args),
+    set: (_t, key, value) => Reflect.set(generic, key, value),
+    has: () => true,
+  })
+}
 
 function stub(path: string[] = []): any {
   const target = function () {}
@@ -65,6 +117,7 @@ function stub(path: string[] = []): any {
         writes.push({ path: path.slice(0, -1), key: `${last}()`, value: plain(args), at: callCount })
       }
       if (last === 'getElementById' || last === 'querySelector') return stub([...path.slice(0, -1), `${last}(${String(args[0])})`])
+      if (last === 'getComputedStyle') return computedStyle([...path, '()'], args[0], args[1])
       return stub([...path, '()'])
     },
     construct: () => stub([...path, 'new']),
@@ -75,6 +128,7 @@ function stub(path: string[] = []): any {
     has: () => true,
   }
   const proxy: any = new Proxy(target, handler)
+  paths.set(proxy, path)
   return proxy
 }
 
@@ -126,8 +180,9 @@ function served(file: string, text: string): string {
 
 function run(file: string): FileResult {
   writes = []
+  reads = []
   callCount = 0
-  const result: FileResult = { file: relative(wpt, file), calls: [], errors: [], writes: [] }
+  const result: FileResult = { file: relative(wpt, file), calls: [], errors: [], writes: [], reads: [] }
   const html = served(file, readFileSync(file, 'utf8'))
   const record = (helper: string) =>
     (...args: unknown[]) => {
@@ -208,6 +263,9 @@ function run(file: string): FileResult {
     define()
   }
   result.writes = writes
+  const used = new Set<number>()
+  for (const m of JSON.stringify(result.calls).matchAll(new RegExp(`${READ_OPEN}(\\d+)${READ_CLOSE}`, 'g'))) used.add(Number(m[1]))
+  result.reads = reads.filter((r) => used.has(r.id))
   return result
 }
 
@@ -226,4 +284,7 @@ const calls = results.reduce((n, r) => n + r.calls.length, 0)
 const errored = results.filter((r) => r.errors.length).length
 const empty = results.filter((r) => !r.calls.length).length
 const writing = results.filter((r) => r.writes.some((w) => w.at < r.calls.length)).length
-console.log(`${results.length} files, ${calls} calls; ${errored} files had script errors, ${empty} of them recorded no call; ${writing} files change the DOM outside a test before a recorded call`)
+const reading = results.reduce((n, r) => n + r.calls.filter((c) => JSON.stringify(c.args).includes(READ_OPEN)).length, 0)
+console.log(
+  `${results.length} files, ${calls} calls; ${errored} files had script errors, ${empty} of them recorded no call; ${writing} files change the DOM outside a test before a recorded call; ${reading} calls carry a value the script read from getComputedStyle`,
+)

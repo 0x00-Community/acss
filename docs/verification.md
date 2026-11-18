@@ -89,7 +89,7 @@ acdert 的 WPT 基线里整体超时 (没有逐条的数字).
 
 跑法: `WPT_VALUES=target/judge/wpt-values.json WPT_DIR=<WPT 检出> UA_SHEET=<blitz 的 packages/blitz-dom/assets/default.css> cargo test --release --test wpt_computed -- --ignored --nocapture`
 (加 `WPT_COMPUTED_SUMMARY=results/stage3/wpt-computed.json` 写摘要). 不判、单独计数的: 表里没有的属性; `getComputedStyle` 给的是排版后的值的属性 (属性表里 `resolved = "layout"`,
-如 `width`、`margin-*`); 期望值是页面运行时从别的元素读出来的; 自定义比较函数; 伪元素. 录调用的脚本同时按顺序记下测试之外对 DOM 的写 (设 style、`setAttribute`…):
+如 `width`、`margin-*`); 期望值是页面运行时读出来而重放不了的 (能重放的单独计数, 见下面「期望值是测试运行时读出来的」); 自定义比较函数; 伪元素. 录调用的脚本同时按顺序记下测试之外对 DOM 的写 (设 style、`setAttribute`…):
 按 id 找到元素再改样式的那些照样重放, 重放不了的 (比如 `createElement`) 之后的调用归入「脚本改了 DOM」, 不判. 2026-11-18 有 27 个文件在调用之前这样改过 DOM.
 
 2026-11-18 (`results/stage3/wpt-computed.json`): 16165 次里表中属性的 8769 次判了, 过 6954. 没过的 1815 次: 相对颜色 1697、`color-mix()` 的边角 (近灰色的色相算不算「无力」、
@@ -99,9 +99,25 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
 录制照样替换 (`wpt-values.ts` 的 `SUBSTITUTIONS`), 计算值裁判给每页的基地址也是 wptserve 发它的网址 (`http://web-platform.test:8000/<路径>`).
 没替换之前期望值里留着字面的 `{{host}}`, 而 acss 不解析网址时原样输出, 两边碰巧相等; 替换后比的才是真的网址.
 
-计算值类里有一类录制造成的假失败: 测试在运行时用 `getComputedStyle` 拿浏览器自己的结果拼出期望值 (比如 `gradient-interpolation-method-computed.html`
-把色标先设到一个元素上再读回来), 录制用的桩对象读出空串, 期望值就成了 `linear-gradient(30deg, , )` 这种. 2026-11-18 有 932 次; 照「跳过的只降不升」
-的规矩先按失败算, 要改成「不判」得先问用户.
+**期望值是测试运行时读出来的** (2026-11-18 起照测试的做法重放, 之前是录制造成的假失败): 有的测试用 `getComputedStyle` 拿浏览器自己的结果拼期望值, 比如
+`gradient-interpolation-method-computed.html` 把色标先设到 `#computedStyleTarget` 上再读回它的 `color`, `border-width-computed.html` 读一个参照元素的
+`thin` / `medium` / `thick`. 录制用的桩对象以前读出空串, 期望值成了 `linear-gradient(30deg, , )`, 那 932 次怎么都过不了.
+
+- 录制: `getComputedStyle(元素)` 的每次读属性 (下标或 `getPropertyValue`) 给脚本一段占位文字 (U+E000、读的编号、U+E001), 字符串拼接、`join`、模板字符串都带得走;
+  同时记下这次读 (`reads`: 哪个元素、哪个属性、伪元素参数、发生在第几次调用之前、之前已有几次对 DOM 的写). 只留被某次调用的参数用到的读.
+- 裁判: 重放到同一位置 (同样多的写之后、同一次调用之前) 时, 对同一个元素用 acss 读同一个属性, 把值填回占位处, 再照常比. 也就是浏览器里这个测试做的事:
+  这一段期望是引擎自己的输出, 其余部分 (渐变的写法、插值方式、关键字) 还是测试写死的.
+- 这类调用**单独计数** (报告里「counted apart」一段, 摘要里 `expected_from_engine_reads`, 按文件给过 / 判的数), 不进「判了 / 过了」的总数,
+  因为期望里有一段是 acss 自己算的, 那一段的对错由别的测试管 (颜色的计算值等).
+- 填不回去的一律不判, 各有各的桶, 不会算过: 元素重放找不到 (不是按 id 找的, 比如 `getElementsByTagName(...)[0]`、`createElement`)、属性不在表里、
+  要排版后的值 (`width`)、伪元素、之前有重放不了的写、占位文字被脚本拆开过 (`split`、`slice` 之后对不上).
+- 2026-11-18 的数 (`results/stage3/wpt-computed.json`): 带占位的调用 1282 次, 在 14 个文件里. 单独计数的判了 964 项 (含继承类调用附带的初始值检查), 过 963:
+  渐变那个文件 932 / 932; 没过的 1 项是 `system-color-consistency.html` 深色下 `LinkText` 算出 `rgb(158, 158, 255)`, 而 `<a>` 元素自己的颜色读出来是
+  `rgb(0, 0, 238)` (UA 样式表里链接的颜色没跟着 `color-scheme` 变), 是真的不一致, 待查. 其余还在不判里: `font-computed.html` 309 次 (参照元素是
+  `createElement` 出来的, 归「脚本改了 DOM」)、属性不在表里的 14 次、要排版值的 1 次、元素找不到的 2 次.
+- 改动前后逐次对过 (`WPT_COMPUTED_CALLS=<文件>` 让裁判写出每次调用的结果): 状态变了的 958 次全是带占位的调用; 普通调用一次没变,
+  解析类裁判 (`wpt_values.rs`) 的输出也没变. 原来的不判桶「期望值是页面运行时读出来的」17 次里 15 次现在判了、2 次进了「元素找不到」, 不判的总数从 5099 降到 5084.
+  普通调用的数从 8314 / 11174 变成 8306 / 10233: 少的 941 次判的是挪到单独计数里的 (932 次原来算失败的渐变, 1 次 `border-width`, 8 次原来就过的继承类).
 
 **和 Chrome 比** 的规则:
 
