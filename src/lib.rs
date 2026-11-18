@@ -7,6 +7,7 @@ mod selectors;
 pub mod style;
 mod stylesheets;
 mod stylist;
+mod text;
 mod tree;
 pub mod values;
 

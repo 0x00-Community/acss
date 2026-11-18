@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use cssparser::{CowRcStr, DeclarationParser, Delimiter, Parser, ParserState, RuleBodyItemParser, RuleBodyParser, parse_important};
+use cssparser::{CowRcStr, DeclarationParser, Parser, ParserState, RuleBodyItemParser, RuleBodyParser, parse_important};
 
 use super::custom::{self, CustomDeclaration, Scan, trim_css};
 use super::shorthand;
@@ -82,7 +82,7 @@ pub fn parse_property_value(id: &PropertyId, input: &mut Parser) -> PResult<Vec<
     let mut found = Scan::default();
     custom::scan_property_value(input, &mut found)?;
     if found.references {
-        let css = trim_css(input.slice_from(start)).to_owned();
+        let css = crate::text::close_open_blocks(trim_css(input.slice_from(start)));
         if css.is_empty() {
             return invalid();
         }
@@ -105,6 +105,26 @@ pub fn parse_property_value(id: &PropertyId, input: &mut Parser) -> PResult<Vec<
     }
 }
 
+fn split_important(full: &str) -> (&str, bool) {
+    let mut input = Parser::new(full);
+    loop {
+        let before = input.position();
+        let state = input.state();
+        let token = match input.next_including_whitespace_and_comments() {
+            Ok(t) => t.clone(),
+            Err(_) => return (full, false),
+        };
+        if token == cssparser::Token::Delim('!') {
+            let after = input.state();
+            input.reset(&state);
+            if input.try_parse(parse_important).is_ok() && input.is_exhausted() {
+                return (full.get(..before.byte_index()).unwrap_or(full), true);
+            }
+            input.reset(&after);
+        }
+    }
+}
+
 struct BlockParser {
     rules: bool,
     nested_rules: usize,
@@ -116,9 +136,12 @@ impl<'i> DeclarationParser<'i> for BlockParser {
 
     fn parse_value(&mut self, name: CowRcStr<'i>, input: &mut Parser<'i>, _start: &ParserState) -> PResult<(Vec<Declaration>, bool)> {
         let Some(id) = PropertyId::parse(&name) else { return invalid() };
-        let decls = input.parse_until_before(Delimiter::Bang, |i| parse_property_value(&id, i))?;
-        let important = input.try_parse(parse_important).is_ok();
-        input.expect_exhausted()?;
+        let start = input.position();
+        while input.next_including_whitespace_and_comments().is_ok() {}
+        let (text, important) = split_important(input.slice_from(start));
+        let mut parser = Parser::new(text);
+        parser.set_nested_block_limit(limits::PARSE_NESTING);
+        let decls = parser.parse_entirely(|p| parse_property_value(&id, p))?;
         Ok((decls, important))
     }
 }
@@ -313,6 +336,9 @@ impl DeclarationBlock {
         };
         let mut parser = Parser::new(value);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
+        if split_important(value).1 {
+            return false;
+        }
         let Ok(decls) = parser.parse_entirely(|p| parse_property_value(&id, p)) else { return false };
         let mut changed = false;
         for decl in decls {

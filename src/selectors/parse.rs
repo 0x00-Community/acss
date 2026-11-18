@@ -149,7 +149,7 @@ fn selector_list<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flag
                     let raw = p.slice_from(start).trim();
                     if !raw.is_empty() {
                         list.push(Complex {
-                            compounds: vec![Compound(vec![Simple::Unparsed(raw.into())])],
+                            compounds: vec![Compound(vec![Simple::Unparsed(crate::text::close_open_blocks(raw).into())])],
                             combinators: vec![],
                             relative: None,
                             specificity: Specificity::default(),

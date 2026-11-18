@@ -88,6 +88,7 @@ fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<Shape> 
             Token::BadUrl(_) | Token::BadString(_) | Token::CloseParenthesis | Token::CloseSquareBracket | Token::CloseCurlyBracket => {
                 return invalid();
             }
+            Token::Semicolon if depth == 0 => return invalid(),
             Token::Function(ref name) => {
                 shape.other += 1;
                 if has_reference_arguments(name) {
@@ -232,6 +233,6 @@ pub fn parse_custom(input: &mut Parser) -> PResult<CustomDeclaration> {
     input.reset(&state);
     let mut found = Scan::default();
     scan(input, 0, &mut found)?;
-    let css: Arc<str> = Arc::from(trim_css(input.slice_from(start)));
+    let css: Arc<str> = Arc::from(crate::text::close_open_blocks(trim_css(input.slice_from(start))));
     Ok(CustomDeclaration::Value(Arc::new(CustomValue { css, references: found.references })))
 }
