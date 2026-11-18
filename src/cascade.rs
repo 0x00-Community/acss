@@ -605,6 +605,10 @@ fn fixup_text_align(groups: &mut Groups, inputs: &Inputs) {
     }
     let (parent_align, parent_direction) = match inputs.parent {
         Some(p) => (*p.groups.text_align(), *p.groups.direction()),
+        None if own == TextAlign::MatchParent => {
+            Arc::make_mut(&mut groups.inherited_text).text_align = TextAlign::Start;
+            return;
+        }
         None => (TextAlign::Start, Direction::Ltr),
     };
     if own == TextAlign::MozCenterOrInherit {

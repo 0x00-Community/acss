@@ -2179,6 +2179,18 @@ mod cascade {
     }
 
     #[test]
+    fn match_parent_on_the_root_is_start() {
+        let (mut p, ids) = page(
+            "html { text-align: match-parent; direction: rtl } p { text-align: match-parent } q { text-align: start }",
+            &[("html", None, &[]), ("p", Some(0), &[]), ("q", Some(0), &[]), ("p", Some(2), &[])],
+        );
+        assert_eq!(p.value(ids[0], "text-align"), "start");
+        assert_eq!(p.value(ids[1], "text-align"), "right");
+        assert_eq!(p.value(ids[3], "text-align"), "right");
+    }
+
+
+    #[test]
     fn math_depth_and_math_font_size() {
         let (mut p, ids) = page(
             ".s11 { math-depth: 11 } .ini { math-depth: initial } .auto { math-depth: auto-add } .compact { math-style: compact }
