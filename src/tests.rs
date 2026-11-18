@@ -1017,6 +1017,21 @@ mod cascade {
     }
 
     #[test]
+    fn inherit_function_and_unknown_substitutions() {
+        let (mut p, ids) = page(
+            "div { --a: 3px } span { --a: 9px; margin-top: inherit(--a); margin-left: inherit(--nope, 2px); margin-right: --f(1px); padding-top: if(media(print): 1px; else: 2px) }",
+            &[("div", None, &[]), ("span", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[1], "margin-top"), "3px");
+        assert_eq!(p.value(ids[1], "margin-left"), "2px");
+        assert_eq!(p.value(ids[1], "margin-right"), "0px");
+        assert_eq!(p.value(ids[1], "padding-top"), "0px");
+        let mut block = crate::properties::DeclarationBlock::default();
+        assert!(block.set_property("top", "--func(auto,100px,#fff)", ""));
+        assert!(block.set_property("left", "inherit(--x)", ""));
+    }
+
+    #[test]
     fn logical_properties_follow_writing_mode() {
         let (mut p, ids) = page(
             "p { margin-inline-start: 5px; margin-block-start: 6px } .rtl { direction: rtl } .v { writing-mode: vertical-rl }

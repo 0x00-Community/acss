@@ -46,7 +46,11 @@ pub struct Scan {
 }
 
 pub fn is_reference_function(name: &str) -> bool {
-    name.eq_ignore_ascii_case("var") || name.eq_ignore_ascii_case("env") || name.eq_ignore_ascii_case("attr")
+    has_reference_arguments(name) || name.eq_ignore_ascii_case("if") || name.starts_with("--")
+}
+
+pub fn has_reference_arguments(name: &str) -> bool {
+    ["var", "env", "attr", "inherit"].iter().any(|f| name.eq_ignore_ascii_case(f))
 }
 
 pub fn scan(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<()> {
@@ -86,9 +90,16 @@ fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<Shape> 
             }
             Token::Function(ref name) => {
                 shape.other += 1;
-                if is_reference_function(name) {
+                if has_reference_arguments(name) {
                     out.references = true;
-                    input.parse_nested_block(|i| scan_reference(i, depth.saturating_add(1), out))?;
+                    let inherit = name.eq_ignore_ascii_case("inherit");
+                    input.parse_nested_block(|i| scan_reference(i, depth.saturating_add(1), out, inherit))?;
+                } else if name.starts_with("--") {
+                    out.references = true;
+                    input.parse_nested_block(|i| scan_dashed_arguments(i, depth.saturating_add(1), out))?;
+                } else if is_reference_function(name) {
+                    out.references = true;
+                    input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, false))?;
                 } else {
                     input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, false))?;
                 }
@@ -110,7 +121,61 @@ fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<Shape> 
     Ok(shape)
 }
 
-fn scan_reference(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<()> {
+fn scan_dashed_arguments(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<()> {
+    if input.is_exhausted() {
+        return Ok(());
+    }
+    loop {
+        let shape = input.parse_until_before(cssparser::Delimiter::Comma, |i| {
+            let start = i.state();
+            let mut first = true;
+            while let Ok(t) = i.next() {
+                let t = t.clone();
+                match t {
+                    Token::Delim('!') | Token::Semicolon => return invalid(),
+                    Token::CurlyBracketBlock => i.parse_nested_block(|inner| {
+                        let mut any = false;
+                        while let Ok(t) = inner.next() {
+                            any = true;
+                            if matches!(t, Token::Delim('!') | Token::Semicolon) {
+                                return invalid();
+                            }
+                        }
+                        if any { Ok(()) } else { invalid() }
+                    })?,
+                    Token::Ident(ref name) if first && name.starts_with("--") => {
+                        if i.try_parse(|i| i.expect_colon()).is_ok() && i.is_exhausted() {
+                            return invalid();
+                        }
+                    }
+                    _ => {}
+                }
+                first = false;
+            }
+            i.reset(&start);
+            scan_tokens(i, depth, out)
+        })?;
+        if (shape.curly == 0 && shape.other == 0) || (shape.curly > 0 && (shape.other > 0 || shape.curly > 1)) {
+            return invalid();
+        }
+        if input.is_exhausted() {
+            return Ok(());
+        }
+        input.expect_comma()?;
+    }
+}
+
+fn scan_reference(input: &mut Parser, depth: u8, out: &mut Scan, inherit: bool) -> PResult<()> {
+    if inherit {
+        let state = input.state();
+        let ok = input.parse_until_before(cssparser::Delimiter::Comma, |i| {
+            let name = i.expect_ident()?.clone();
+            i.expect_exhausted()?;
+            if name.starts_with("--") { Ok(()) } else { invalid() }
+        });
+        ok?;
+        input.reset(&state);
+    }
     let first = input.parse_until_before(cssparser::Delimiter::Comma, |i| scan_tokens(i, depth, out))?;
     let sole_block = first.curly == 1 && first.other == 0;
     if (first.curly > 0 && !sole_block) || (first.curly == 0 && first.other == 0) || (sole_block && first.empty_curly) {

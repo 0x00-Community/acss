@@ -139,7 +139,8 @@ impl Applier<'_> {
     }
 
     fn substitute(&mut self, unparsed: &Unparsed, declared: LonghandId) -> Option<Declaration> {
-        let mut sub = Substitution { customs: self.customs, attr: self.inputs.attr, budget: self.budget };
+        let parent = self.inputs.parent.map(|p| &*p.custom);
+        let mut sub = Substitution { customs: self.customs, parent, attr: self.inputs.attr, budget: self.budget };
         let text = sub.run(&unparsed.css);
         self.budget = sub.budget;
         let text = text?;
@@ -210,7 +211,7 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Arc<CustomMap
             },
         }
     }
-    resolve_customs(&mut map, pending, inputs.attr, budget);
+    resolve_customs(&mut map, Some(&parent_map), pending, inputs.attr, budget);
     Arc::new(map)
 }
 

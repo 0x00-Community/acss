@@ -9,6 +9,7 @@ use crate::style::CustomMap;
 
 pub struct Substitution<'a> {
     pub customs: &'a CustomMap,
+    pub parent: Option<&'a CustomMap>,
     pub attr: &'a dyn Fn(&str) -> Option<String>,
     pub budget: usize,
 }
@@ -118,6 +119,9 @@ impl Substitution<'_> {
     }
 
     fn reference(&mut self, input: &mut Parser, function: &str, depth: u8) -> Result<String, ()> {
+        if !super::custom::has_reference_arguments(function) {
+            return Err(());
+        }
         let name = input
             .parse_until_before(cssparser::Delimiter::Comma, |i| {
                 let mut out = Out { text: String::new(), last: TokenSerializationType::Nothing };
@@ -134,6 +138,12 @@ impl Substitution<'_> {
                 }
                 self.customs.get(&Name::new(name)).map(|v| v.to_string())
             }
+            "inherit" => {
+                if !name.starts_with("--") || name.contains(char::is_whitespace) {
+                    return Err(());
+                }
+                self.parent.and_then(|p| p.get(&Name::new(name))).map(|v| v.to_string())
+            }
             "env" => {
                 let mut parts = name.split_whitespace();
                 match (parts.next(), parts.next()) {
@@ -141,7 +151,7 @@ impl Substitution<'_> {
                     _ => None,
                 }
             }
-            _ => {
+            "attr" => {
                 let mut parts = name.split_whitespace();
                 match (parts.next(), parts.next()) {
                     (Some(n), None) => (self.attr)(n).map(|v| {
@@ -152,6 +162,7 @@ impl Substitution<'_> {
                     _ => None,
                 }
             }
+            _ => None,
         };
         match (found, fallback) {
             (Some(v), _) => Ok(v),
@@ -214,7 +225,13 @@ fn collect(input: &mut Parser, found: &mut Vec<Name>, depth: u8) {
     }
 }
 
-pub fn resolve_customs(map: &mut CustomMap, pending: Vec<(Name, Arc<str>)>, attr: &dyn Fn(&str) -> Option<String>, budget: &mut usize) {
+pub fn resolve_customs(
+    map: &mut CustomMap,
+    parent: Option<&CustomMap>,
+    pending: Vec<(Name, Arc<str>)>,
+    attr: &dyn Fn(&str) -> Option<String>,
+    budget: &mut usize,
+) {
     let index: HashMap<Name, usize> = pending.iter().enumerate().map(|(i, (n, _))| (n.clone(), i)).collect();
     let edges: Vec<Vec<usize>> = pending.iter().map(|(_, v)| references(v).iter().filter_map(|r| index.get(r).copied()).collect()).collect();
     let n = pending.len();
@@ -287,7 +304,7 @@ pub fn resolve_customs(map: &mut CustomMap, pending: Vec<(Name, Arc<str>)>, attr
                 map.remove(name);
                 continue;
             }
-            let mut sub = Substitution { customs: map, attr, budget: *budget };
+            let mut sub = Substitution { customs: map, parent, attr, budget: *budget };
             let result = sub.run(value);
             *budget = sub.budget;
             match result {
@@ -311,7 +328,7 @@ mod tests {
     }
 
     fn run(text: &str, customs: &CustomMap) -> Option<String> {
-        Substitution { customs, attr: &|n| (n == "data-x").then(|| "hi".to_owned()), budget: limits::VAR_ELEMENT }.run(text)
+        Substitution { customs, parent: None, attr: &|n| (n == "data-x").then(|| "hi".to_owned()), budget: limits::VAR_ELEMENT }.run(text)
     }
 
     #[test]
@@ -339,7 +356,7 @@ mod tests {
             (Name::new("--self"), Arc::from("var(--self)")),
         ];
         let mut budget = limits::VAR_ELEMENT;
-        resolve_customs(&mut m, pending, &|_| None, &mut budget);
+        resolve_customs(&mut m, None, pending, &|_| None, &mut budget);
         assert!(!m.contains_key(&Name::new("--x")));
         assert!(!m.contains_key(&Name::new("--y")));
         assert!(!m.contains_key(&Name::new("--self")));
@@ -353,7 +370,7 @@ mod tests {
         let pending: Vec<(Name, Arc<str>)> = (0..50_000).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{})", i + 1).as_str()))).collect();
         m.insert(Name::new("--v50000"), Arc::from("7"));
         let mut budget = limits::VAR_ELEMENT;
-        resolve_customs(&mut m, pending, &|_| None, &mut budget);
+        resolve_customs(&mut m, None, pending, &|_| None, &mut budget);
         assert_eq!(m.get(&Name::new("--v0")).map(|v| v.to_string()).as_deref(), Some("7"));
     }
 
@@ -363,7 +380,7 @@ mod tests {
         let pending: Vec<(Name, Arc<str>)> =
             (1..40).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{p}) var(--v{p})", p = i - 1).as_str()))).collect();
         let mut budget = limits::VAR_ELEMENT;
-        resolve_customs(&mut m, pending, &|_| None, &mut budget);
+        resolve_customs(&mut m, None, pending, &|_| None, &mut budget);
         assert!(!m.contains_key(&Name::new("--v39")));
         assert!(m.values().all(|v| v.len() <= limits::VAR_VALUE));
     }
