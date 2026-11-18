@@ -325,3 +325,9 @@ name = "grid-area"
 longhands = ["grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end"]
 form = "grid-lines"
 spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-area"
+
+[[shorthand]]
+name = "overscroll-behavior"
+longhands = ["overscroll-behavior-x", "overscroll-behavior-y"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-overscroll-1/#propdef-overscroll-behavior"

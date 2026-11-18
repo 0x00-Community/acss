@@ -127,6 +127,12 @@ WPT `filter-computed.html` 剩 13 条不过, 都用了容器单位 `cqw` (还没
 旧名 (2026-11-18): webref 标了 `legacyAliasOf` 的 `-webkit-` 名字 (`-webkit-transform`、`-webkit-box-shadow`、`-webkit-transition`、`-webkit-flex` … 共 51 个), 目标属性在表里的都加成了别名
 (长写和简写都有); 还没加的是目标不在表里的 `-webkit-mask-box-image*` (`mask-border*`) 和 `-webkit-text-size-adjust`.
 
+关键字属性一批 (2026-11-18), 关键字照 webref 的文法: `box-decoration-break`、`break-after` / `-before` / `-inside`、`content-visibility`、`overflow-anchor`、`scroll-behavior`、`scroll-snap-stop`、
+`text-box-trim`、`field-sizing`、`resize`、`caption-side`、`empty-cells`、`text-orientation`、`hyphens`、`line-break`、`word-break`、`text-wrap-style`、`text-decoration-skip-ink`、`ruby-align`、
+`forced-color-adjust`、`print-color-adjust`、`interpolate-size`、`interactivity`、`font-kerning`、`font-optical-sizing`、`font-synthesis-weight` / `-style` / `-small-caps` / `-position`、
+`font-variant-emoji`、`font-variant-position`、`math-shift`、`math-style`、`mix-blend-mode`、`overscroll-behavior-x` / `-y` (逻辑的 `-inline` / `-block`, 简写 `overscroll-behavior`); 另有 `object-position` (`<position>`).
+WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测试, 28 条)、`scroll-snap-stop: before` (1 条).
+
 形状 (2026-11-18, `values/shape.rs`): `clip-path` (`none`、`url()`、基本形状和参考框任意顺序各至多一个)、`shape-outside` (`none`、图、基本形状和框)、`shape-margin`、`shape-image-threshold`.
 基本形状是 `inset()`、`xywh()`、`rect()`、`circle()`、`ellipse()`、`polygon()`、`path()`、`shape()`. 序列化写最短的: 四条边和圆角照 `margin` / `border-radius` 的规矩并, 圆角全 0 不写 `round`,
 `closest-side` 的半径、`nonzero`、`round 0px`、`ccw`、`small`、`rotate 0deg`、和形状连着写的默认框 (`clip-path` 是 `border-box`, `shape-outside` 是 `margin-box`) 都省掉;
