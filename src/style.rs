@@ -47,6 +47,7 @@ pub(crate) fn root_context(device: &Device) -> Context<'_> {
         font: Default::default(),
         uses: Default::default(),
         base: std::cell::Cell::new(None),
+        metrics: None,
     }
 }
 

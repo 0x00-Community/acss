@@ -1136,12 +1136,14 @@ impl LengthResolver<'_, '_> {
         match unit {
             Unit::Em => Some(value * cx.em()),
             Unit::Rem => Some(value * root()),
-            Unit::Ex | Unit::Ch => Some(value * cx.em() * 0.5),
-            Unit::Rex | Unit::Rch => Some(value * root() * 0.5),
-            Unit::Cap => Some(value * cx.em() * 0.7),
-            Unit::Rcap => Some(value * root() * 0.7),
-            Unit::Ic => Some(value * cx.em()),
-            Unit::Ric => Some(value * root()),
+            Unit::Ex => Some(value * cx.font_metrics(false).x_height.unwrap_or(cx.em() * 0.5)),
+            Unit::Ch => Some(value * cx.font_metrics(false).zero_advance.unwrap_or(cx.em() * 0.5)),
+            Unit::Rex => Some(value * cx.font_metrics(true).x_height.unwrap_or(root() * 0.5)),
+            Unit::Rch => Some(value * cx.font_metrics(true).zero_advance.unwrap_or(root() * 0.5)),
+            Unit::Cap => Some(value * cx.font_metrics(false).cap_height.unwrap_or(cx.em() * 0.7)),
+            Unit::Rcap => Some(value * cx.font_metrics(true).cap_height.unwrap_or(root() * 0.7)),
+            Unit::Ic => Some(value * cx.font_metrics(false).ic_width.unwrap_or(cx.em())),
+            Unit::Ric => Some(value * cx.font_metrics(true).ic_width.unwrap_or(root())),
             Unit::Lh => {
                 cx.note(Uses::LINE_HEIGHT);
                 Some(value * if cx.for_line_height || cx.for_font_size { cx.parent_line_height } else { cx.line_height })

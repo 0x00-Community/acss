@@ -15,6 +15,7 @@ use crate::stylist::{
     Applied, LEVEL_AUTHOR_IMPORTANT, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, LEVEL_UA_IMPORTANT, LEVEL_USER_IMPORTANT, Priority, origin_of,
 };
 use crate::values::display::Inside;
+use crate::values::font::{FontFace, FontMetrics, MetricsOf, MetricsQuery};
 use crate::values::{Context, Device, Display, Uses};
 
 pub(crate) struct Inputs<'a> {
@@ -31,6 +32,7 @@ pub(crate) struct Inputs<'a> {
     pub registry: Option<&'a Arc<Registry>>,
     pub base: Option<&'a Arc<url::Url>>,
     pub pseudo: Option<crate::selectors::Pseudo>,
+    pub metrics: crate::values::font::MetricsQuery<'a>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -125,7 +127,67 @@ impl<'a> Sequence<'a> {
     }
 }
 
-fn context<'a>(device: &'a Device, groups: &Groups, parent: Option<&ComputedStyle>, root: Option<&ComputedStyle>, is_root: bool) -> Context<'a> {
+fn face(groups: &Groups) -> (FontFace, f32) {
+    let variations = match &groups.font_variation_settings().0 {
+        crate::values::font_features::SettingsOf::Normal => Vec::new(),
+        crate::values::font_features::SettingsOf::List(list) => list.clone(),
+    };
+    let face = FontFace {
+        family: groups.font_family().clone(),
+        weight: groups.font_weight().0,
+        style: *groups.font_style(),
+        width: groups.font_width().0,
+        variations,
+    };
+    (face, groups.font_size().px)
+}
+
+struct Metrics<'a> {
+    own: (FontFace, f32),
+    parent: Option<&'a ComputedStyle>,
+    root: Option<&'a ComputedStyle>,
+    query: MetricsQuery<'a>,
+    found: [Cell<Option<FontMetrics>>; 3],
+}
+
+impl<'a> Metrics<'a> {
+    fn new(inputs: &Inputs<'a>, groups: &Groups) -> Self {
+        let root = if inputs.is_root { None } else { inputs.root };
+        Metrics { own: face(groups), parent: inputs.parent, root, query: inputs.metrics, found: Default::default() }
+    }
+
+    fn get(&self, which: MetricsOf) -> FontMetrics {
+        let (index, other) = match which {
+            MetricsOf::Own => (0, None),
+            MetricsOf::Parent => (1, Some(self.parent)),
+            MetricsOf::Root => (2, self.root.map(Some)),
+        };
+        let Some(slot) = self.found.get(index) else { return FontMetrics::default() };
+        if let Some(found) = slot.get() {
+            return found;
+        }
+        let metrics = match other {
+            None => (self.query)(&self.own.0, self.own.1),
+            Some(None) => None,
+            Some(Some(style)) => {
+                let (face, size) = face(&style.groups);
+                (self.query)(&face, size)
+            }
+        }
+        .unwrap_or_default();
+        slot.set(Some(metrics));
+        metrics
+    }
+}
+
+fn context<'a>(
+    device: &'a Device,
+    groups: &Groups,
+    parent: Option<&ComputedStyle>,
+    root: Option<&ComputedStyle>,
+    is_root: bool,
+    metrics: &'a dyn Fn(MetricsOf) -> FontMetrics,
+) -> Context<'a> {
     let parent_font = parent.map_or(crate::values::font::MEDIUM, ComputedStyle::font_size);
     let parent_lh = parent.map_or(crate::values::font::MEDIUM * crate::values::font::NORMAL_LINE_HEIGHT, ComputedStyle::line_height_px);
     let font = groups.font_size().px;
@@ -153,6 +215,7 @@ fn context<'a>(device: &'a Device, groups: &Groups, parent: Option<&ComputedStyl
         },
         uses: Cell::new(Uses::default()),
         base: Cell::new(None),
+        metrics: Some(metrics),
     }
 }
 
@@ -369,9 +432,13 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let mut applier = Applier { inputs: &inputs, customs: &custom, budget, revert_steps: limits::VAR_REVERT_STEPS, uses: Uses::default() };
     for id in LonghandId::ALL.into_iter().filter(|id| LonghandSet::EARLY.contains(*id)) {
         let pick = early.get(id.index()).copied().unwrap_or(Pick::Unset);
-        let mut cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root);
-        if id == LonghandId::FontSize {
+        let source = Metrics::new(&inputs, &groups);
+        let metrics = |which: MetricsOf| source.get(which);
+        let mut cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics);
+        if id.name().starts_with("font-") {
             cx.for_font_size = true;
+        }
+        if id == LonghandId::FontSize {
             cx.font_size = cx.parent_font_size;
         }
         if id == LonghandId::LineHeight {
@@ -400,8 +467,10 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             slot.offer(item);
         }
     }
-    let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root);
-    let mut font_cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root);
+    let source = Metrics::new(&inputs, &groups);
+    let metrics = |which: MetricsOf| source.get(which);
+    let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics);
+    let mut font_cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics);
     font_cx.for_font_size = true;
     for id in LonghandId::ALL {
         if LonghandSet::EARLY.contains(id) || LonghandSet::LOGICAL.contains(id) {

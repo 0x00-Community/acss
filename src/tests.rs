@@ -27,6 +27,7 @@ struct Dom {
     free: Vec<u32>,
     next_slot: u32,
     document: Option<NodeId>,
+    font_metrics: bool,
 }
 
 impl Dom {
@@ -68,6 +69,16 @@ impl Dom {
 }
 
 impl Host for Dom {
+    fn font_metrics(&self, face: &crate::FontFace, size: f32) -> Option<crate::FontMetrics> {
+        let wide = face.family.is_monospace();
+        self.font_metrics.then_some(crate::FontMetrics {
+            x_height: Some(size * 0.4),
+            zero_advance: Some(size * if wide { 0.75 } else { 0.6 }),
+            cap_height: None,
+            ic_width: Some(size * if face.weight >= 700.0 { 1.25 } else { 1.0 }),
+        })
+    }
+
     fn document_element(&self) -> Option<NodeId> {
         self.document
     }
@@ -1181,6 +1192,26 @@ mod cascade {
         let (mut p, ids) = page("::selection { color: red }", &spec);
         p.engine.restyle(&p.dom);
         assert_eq!(ids.iter().filter(|id| p.engine.pseudo_style(**id, Pseudo::Selection).is_some()).count(), ids.len());
+    }
+
+    #[test]
+    fn font_relative_units_ask_the_host_for_metrics() {
+        let css = "div { font: 20px serif; width: 10ch; height: 2ex; margin-left: 1cap; margin-right: 1ic } \
+                   p { font-size: 2ch; font-family: monospace; width: 1ch; margin-left: 1rch; font-weight: 700; margin-right: 1ic }";
+        let spec: &[Spec] = &[("div", None, &[]), ("p", Some(0), &[])];
+        let (mut p, ids) = page(css, spec);
+        assert_eq!(p.value(ids[0], "width"), "100px");
+        assert_eq!(p.value(ids[0], "height"), "20px");
+        let (mut p, ids) = page(css, spec);
+        p.dom.font_metrics = true;
+        assert_eq!(p.value(ids[0], "width"), "120px");
+        assert_eq!(p.value(ids[0], "height"), "16px");
+        assert_eq!(p.value(ids[0], "margin-left"), "14px");
+        assert_eq!(p.value(ids[0], "margin-right"), "20px");
+        assert_eq!(p.value(ids[1], "font-size"), "24px");
+        assert_eq!(p.value(ids[1], "width"), "18px");
+        assert_eq!(p.value(ids[1], "margin-left"), "12px");
+        assert_eq!(p.value(ids[1], "margin-right"), "30px");
     }
 
     #[test]

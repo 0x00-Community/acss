@@ -43,6 +43,7 @@ inherited = true
 group = "font"
 animation = "interpolate"
 affects = "layout"
+early = true
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-style"
 
 [[longhand]]
@@ -53,6 +54,7 @@ inherited = true
 group = "font"
 animation = "interpolate"
 affects = "layout"
+early = true
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-weight"
 
 [[longhand]]
@@ -64,6 +66,7 @@ inherited = true
 group = "font"
 animation = "interpolate"
 affects = "layout"
+early = true
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-width"
 
 [[longhand]]
@@ -3545,6 +3548,7 @@ inherited = true
 group = "font"
 animation = "interpolate"
 affects = "layout"
+early = true
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-variation-settings"
 
 [[longhand]]

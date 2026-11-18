@@ -811,6 +811,7 @@ mod tests {
             font: Default::default(),
             uses: Default::default(),
             base: std::cell::Cell::new(None),
+            metrics: None,
         }
     }
 

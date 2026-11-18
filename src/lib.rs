@@ -18,6 +18,7 @@ pub use stylesheets::Origin;
 pub use stylist::SheetId;
 pub use tree::{NodeId, State};
 pub use values::Device;
+pub use values::font::{ComputedFontStyle, Family, FontFace, FontFamily, FontMetrics};
 
 #[cfg(test)]
 mod tests;

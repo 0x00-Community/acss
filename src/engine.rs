@@ -12,6 +12,7 @@ use crate::style::ComputedStyle;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
 use crate::stylist::{SheetId, Stylist, Subject};
 use crate::tree::{Element, NodeId, PseudoStyles, State, Tree};
+use crate::values::font::{FontFace, FontMetrics};
 use crate::values::{Device, Display};
 
 pub const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
@@ -37,6 +38,9 @@ pub struct ElementFacts<'a> {
 }
 
 pub trait Host {
+    fn font_metrics(&self, _face: &FontFace, _size: f32) -> Option<FontMetrics> {
+        None
+    }
     fn document_element(&self) -> Option<NodeId>;
     fn elements(&self) -> Vec<NodeId>;
     fn element(&self, node: NodeId) -> Option<ElementFacts<'_>>;
@@ -481,6 +485,7 @@ impl Engine {
         let hints = element.and_then(|e| e.hints.clone());
         let is_root = pseudo.is_none() && self.tree.document_element == Some(node);
         let attr = |name: &str| host.attr(node, Some(""), name).map(str::to_owned);
+        let metrics = |face: &FontFace, size: f32| host.font_metrics(face, size);
         let registry = self.stylist.registry(&self.device);
         Some(cascade(Inputs {
             applied,
@@ -496,6 +501,7 @@ impl Engine {
             registry: registry.as_ref(),
             base: self.base.as_ref(),
             pseudo,
+            metrics: &metrics,
         }))
     }
 

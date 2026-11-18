@@ -22,6 +22,32 @@ impl Default for FontContext {
         FontContext { parent_weight: 400.0, parent_keyword: None, monospace: false }
     }
 }
+#[derive(Clone, PartialEq, Debug)]
+pub struct FontFace {
+    pub family: FontFamily,
+    pub weight: f32,
+    pub style: ComputedFontStyle,
+    pub width: f32,
+    pub variations: Vec<(Box<str>, f32)>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct FontMetrics {
+    pub x_height: Option<f32>,
+    pub zero_advance: Option<f32>,
+    pub cap_height: Option<f32>,
+    pub ic_width: Option<f32>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MetricsOf {
+    Own,
+    Parent,
+    Root,
+}
+
+pub type MetricsQuery<'a> = &'a dyn Fn(&FontFace, f32) -> Option<FontMetrics>;
+
 const LARGER: f32 = 1.2;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

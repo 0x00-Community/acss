@@ -163,6 +163,7 @@ pub struct Context<'a> {
     pub font: font::FontContext,
     pub uses: Cell<Uses>,
     pub base: Cell<Option<&'a url::Url>>,
+    pub metrics: Option<&'a dyn Fn(font::MetricsOf) -> font::FontMetrics>,
 }
 
 impl Context<'_> {
@@ -173,6 +174,16 @@ impl Context<'_> {
     pub fn em(&self) -> f32 {
         self.note(Uses::FONT);
         if self.for_font_size { self.parent_font_size } else { self.font_size }
+    }
+
+    pub fn font_metrics(&self, root: bool) -> font::FontMetrics {
+        self.note(if root { Uses::ROOT_FONT } else { Uses::FONT });
+        let which = match (root, self.for_font_size) {
+            (true, _) => font::MetricsOf::Root,
+            (false, true) => font::MetricsOf::Parent,
+            (false, false) => font::MetricsOf::Own,
+        };
+        self.metrics.map(|get| get(which)).unwrap_or_default()
     }
 }
 
