@@ -163,8 +163,7 @@ fn selector_list<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flag
             match parsed {
                 Ok(c) => list.push(c),
                 Err(_) => {
-                    let raw = crate::properties::custom::trim_css(p.slice_from(start));
-                    if let Some(closed) = crate::text::close_open_blocks(raw).filter(|_| !raw.is_empty()) {
+                    if let Some(closed) = crate::text::close_open_blocks(p.slice_from(start)).filter(|closed| !closed.is_empty()) {
                         list.push(Complex {
                             compounds: vec![Compound(vec![Simple::Unparsed(closed.into())])],
                             combinators: vec![],

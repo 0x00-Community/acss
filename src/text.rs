@@ -70,12 +70,16 @@ fn preprocess(text: &str) -> std::borrow::Cow<'_, str> {
 }
 
 pub fn close_open_blocks(text: &str) -> Option<String> {
-    let text = preprocess(text);
-    let text = text.as_ref();
+    let full = preprocess(text);
+    let text = crate::properties::custom::trim_css(full.as_ref());
+    let tail = full.as_ref().get(full.as_ref().find(text).unwrap_or(0).saturating_add(text.len())..).unwrap_or("");
     let mut closers = String::new();
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     walk(&mut parser, 0, &mut closers).ok()?;
+    if tail.contains('\n') && closers.starts_with(['"', '\'']) {
+        closers.replace_range(..1, "\n");
+    }
     let mut out = String::with_capacity(text.len() + closers.len() + 3);
     match text.strip_suffix('\\') {
         Some(body) if !body.ends_with('\\') || body.chars().rev().take_while(|c| *c == '\\').count() % 2 == 0 => {
@@ -113,5 +117,15 @@ mod tests {
         assert_eq!(close_open_blocks("calc(\\31 url(unset:where()").as_deref(), Some("calc(\\31 url(unset:where()))"));
         assert_eq!(close_open_blocks("a\\").as_deref(), Some("a\u{fffd}"));
         assert_eq!(close_open_blocks("a\0b\r\nc\rd\u{c}e").as_deref(), Some("a\u{fffd}b\nc\nd\ne"));
+    }
+
+    #[test]
+    fn a_string_a_newline_ended_stays_a_bad_string() {
+        assert_eq!(close_open_blocks("[a='b \n\n").as_deref(), Some("[a='b\n]"));
+        assert_eq!(close_open_blocks(" f(\"x\r\n ").as_deref(), Some("f(\"x\n)"));
+        assert_eq!(close_open_blocks("[a='b\n]").as_deref(), Some("[a='b\n]"));
+        assert_eq!(close_open_blocks("[a='b  ").as_deref(), Some("[a='b']"));
+        assert_eq!(close_open_blocks("'b\n' c\n").as_deref(), Some("'b\n' c\n"));
+        assert_eq!(close_open_blocks("'b' c\n").as_deref(), Some("'b' c"));
     }
 }
