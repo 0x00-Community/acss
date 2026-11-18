@@ -1519,6 +1519,17 @@ mod cascade {
     }
 
     #[test]
+    fn typed_values_that_grow_past_the_cap_are_invalid() {
+        let reds = "red ".repeat(400_000);
+        let css =
+            format!("@property --c {{ syntax: '<color>+'; inherits: true; initial-value: black }} div {{ --c: {reds}; color: green }} p {{ --c: red blue }}");
+        let (mut p, ids) = page(&css, &[("div", None, &[]), ("p", Some(0), &[])]);
+        assert_eq!(p.value(ids[0], "--c"), "black");
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[1], "--c"), "rgb(255, 0, 0) rgb(0, 0, 255)");
+    }
+
+    #[test]
     fn nesting_selector_edge_cases() {
         let spec: &[Spec] = &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("q", Some(1), &[("class", "c")])];
         let (mut p, ids) = page("p { color: green } *, ::before { & * { color: red } }", spec);

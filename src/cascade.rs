@@ -318,8 +318,9 @@ struct Customs {
     typed: Vec<Name>,
 }
 
-fn compute_typed(custom: &mut Customs, inputs: &Inputs, cx: &Context) {
+fn compute_typed(custom: &mut Customs, inputs: &Inputs, cx: &Context, budget: &mut usize) {
     let Some(registry) = inputs.registry else { return };
+    let scope = scope(inputs);
     for name in std::mem::take(&mut custom.typed) {
         let Some(registration) = registry.get(&name) else { continue };
         let map = match (registration.inherits, custom.own.as_mut()) {
@@ -328,9 +329,24 @@ fn compute_typed(custom: &mut Customs, inputs: &Inputs, cx: &Context) {
             (false, None) => continue,
         };
         let Some(Some(text)) = map.get(&name) else { continue };
-        let Some(computed) = registration.syntax.compute(text, cx) else { continue };
-        if computed != **text {
-            Arc::make_mut(map).insert(name, Some(Arc::from(computed)));
+        let cost = registration.syntax.match_cost(text);
+        let computed = if cost > *budget {
+            None
+        } else {
+            *budget -= cost;
+            match registration.syntax.compute(text, cx) {
+                Ok(Some(computed)) if computed == **text => continue,
+                Ok(Some(computed)) if computed.len() <= *budget => Some(computed),
+                Ok(Some(_)) | Err(_) => None,
+                Ok(None) => continue,
+            }
+        };
+        match computed {
+            Some(computed) => {
+                *budget -= computed.len();
+                Arc::make_mut(map).insert(name, Some(Arc::from(computed)));
+            }
+            None => scope.invalid_at_computed_value_time(Arc::make_mut(map), &name),
         }
     }
 }
@@ -505,7 +521,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         let source = Metrics::new(&inputs, &groups);
         let metrics = |which: MetricsOf| source.get(which);
         let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics);
-        compute_typed(&mut custom, &inputs, &cx);
+        compute_typed(&mut custom, &inputs, &cx, &mut state.0);
         state.2 = state.2.union(cx.uses.get());
     }
     let mut applier = Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2 };

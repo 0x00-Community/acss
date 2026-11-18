@@ -144,15 +144,25 @@ impl Syntax {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TooLong;
+
 impl Syntax {
-    pub fn compute(&self, value: &str, cx: &crate::values::Context) -> Option<String> {
-        let Syntax::Components(components) = self else { return None };
-        components.iter().find_map(|c| {
+    pub fn compute(&self, value: &str, cx: &crate::values::Context) -> Result<Option<String>, TooLong> {
+        let Syntax::Components(components) = self else { return Ok(None) };
+        for c in components {
             let mut parser = Parser::new(value);
             parser.set_nested_block_limit(limits::PARSE_NESTING);
             let mut out = String::new();
-            parser.parse_entirely(|i| computed_component(i, c, cx, &mut out)).ok().map(|()| out)
-        })
+            let parsed = parser.parse_entirely(|i| computed_component(i, c, cx, &mut out));
+            if out.len() > limits::VAR_VALUE {
+                return Err(TooLong);
+            }
+            if parsed.is_ok() {
+                return Ok(Some(out));
+            }
+        }
+        Ok(None)
     }
 }
 
@@ -162,6 +172,9 @@ fn computed_component(input: &mut Parser, component: &Component, cx: &crate::val
         Multiplier::Space => {
             computed_term(input, &component.term, cx, out)?;
             while !input.is_exhausted() {
+                if out.len() > limits::VAR_VALUE {
+                    return invalid();
+                }
                 out.push(' ');
                 computed_term(input, &component.term, cx, out)?;
             }
@@ -173,6 +186,9 @@ fn computed_component(input: &mut Parser, component: &Component, cx: &crate::val
                 .parse_comma_separated(|i| {
                     if !std::mem::replace(&mut first, false) {
                         out.push_str(", ");
+                    }
+                    if out.len() > limits::VAR_VALUE {
+                        return invalid();
                     }
                     computed_term(i, &component.term, cx, out)
                 })
