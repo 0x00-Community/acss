@@ -154,7 +154,7 @@ struct TopParser<'a> {
     stats: ParseStats,
     seen_other: bool,
     nested: bool,
-    namespaces: Namespaces,
+    namespaces: Arc<Namespaces>,
 }
 
 fn parse_layer_name(input: &mut Parser) -> PResult<LayerName> {
@@ -184,7 +184,7 @@ impl TopParser<'_> {
             stats: ParseStats::default(),
             seen_other: true,
             nested: true,
-            namespaces: self.namespaces.clone(),
+            namespaces: Arc::clone(&self.namespaces),
         };
         let mut rules = Vec::new();
         let mut invalid_rules = 0;
@@ -254,7 +254,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 }
                 Ok(Prelude::Layer(names))
             }
-            "namespace" if !self.nested && !self.seen_other => {
+            "namespace" if !self.nested && !self.seen_other && self.namespaces.prefixes.len() < limits::NAMESPACES => {
                 let prefix = input.try_parse(|i| i.expect_ident().map(|p| p.as_ref().to_owned())).ok();
                 let url = input.expect_url_or_string()?.as_ref().to_owned();
                 input.expect_exhausted()?;
@@ -284,11 +284,12 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
             Prelude::Import(url) => Ok(Some(Rule::Import { url })),
             Prelude::Namespace(prefix, url) => {
                 let entry = (self.atoms.intern(&url), Box::<str>::from(url.as_str()));
+                let namespaces = Arc::make_mut(&mut self.namespaces);
                 match prefix {
                     Some(p) => {
-                        self.namespaces.prefixes.insert(p.into(), entry);
+                        namespaces.prefixes.insert(p.into(), entry);
                     }
-                    None => self.namespaces.default = Some(entry),
+                    None => namespaces.default = Some(entry),
                 }
                 Ok(Some(Rule::Ignored))
             }
@@ -339,7 +340,7 @@ impl Stylesheet {
     pub(crate) fn parse(text: &str, atoms: &mut Atoms, mode: ParseMode) -> Stylesheet {
         let mut parser = Parser::new(text);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
-        let mut top = TopParser { atoms, mode, stats: ParseStats::default(), seen_other: false, nested: false, namespaces: Namespaces::default() };
+        let mut top = TopParser { atoms, mode, stats: ParseStats::default(), seen_other: false, nested: false, namespaces: Arc::new(Namespaces::default()) };
         let mut rules = Vec::new();
         let mut invalid_rules = 0;
         {

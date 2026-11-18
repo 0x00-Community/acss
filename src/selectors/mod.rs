@@ -277,12 +277,28 @@ impl SelectorList {
     }
 }
 
+impl NsMatch {
+    pub(crate) fn atom(&self) -> Option<Atom> {
+        match self {
+            NsMatch::Url { atom, .. } => Some(*atom),
+            _ => None,
+        }
+    }
+}
+
 impl Simple {
     fn atoms(&self, out: &mut Vec<Atom>) {
         match self {
-            Simple::Type(_, name) => out.extend([name.lower, name.original]),
+            Simple::Type(ns, name) => {
+                out.extend([name.lower, name.original]);
+                out.extend(ns.atom());
+            }
+            Simple::Universal(ns) => out.extend(ns.atom()),
             Simple::Id(atom, _) | Simple::Class(atom, _) => out.push(*atom),
-            Simple::Attr(attr) => out.extend([attr.name.lower, attr.name.original]),
+            Simple::Attr(attr) => {
+                out.extend([attr.name.lower, attr.name.original]);
+                out.extend(attr.ns.atom());
+            }
             Simple::Nth(nth) => {
                 if let Some(of) = &nth.of {
                     of.atoms(out);

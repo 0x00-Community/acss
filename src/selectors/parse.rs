@@ -302,7 +302,9 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
     }
     if simples.iter().any(|s| match s {
         Simple::Id(atom, _) | Simple::Class(atom, _) => *atom == Atom::OVERFLOW,
-        Simple::Type(_, name) => name.lower == Atom::OVERFLOW || name.original == Atom::OVERFLOW,
+        Simple::Type(ns, name) => name.lower == Atom::OVERFLOW || name.original == Atom::OVERFLOW || ns.atom() == Some(Atom::OVERFLOW),
+        Simple::Universal(ns) => ns.atom() == Some(Atom::OVERFLOW),
+        Simple::Attr(attr) => attr.ns.atom() == Some(Atom::OVERFLOW),
         _ => false,
     }) {
         simples.push(Simple::Unmatchable);

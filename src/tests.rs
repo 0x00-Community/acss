@@ -1338,6 +1338,28 @@ mod cascade {
     }
 
     #[test]
+    fn namespace_atoms_survive_sweeps() {
+        let mut p = Page::new();
+        p.sheet("@namespace s url(urn:x-acss-test); s|item { margin-top: 3px } s|*:not(s|item) { margin-top: 4px }");
+        let root = p.element("div");
+        p.set_root(Some(root));
+        for i in 0..20_000 {
+            p.set_attr(root, "class", Some(&format!("churn-{i}")));
+            p.engine.restyle(&p.dom);
+        }
+        let item = p.element_ns("urn:x-acss-test", "item");
+        let other = p.element_ns("urn:x-acss-test", "other");
+        let html_item = p.element("item");
+        p.append(root, item);
+        p.append(root, other);
+        p.append(root, html_item);
+        assert_eq!(p.value(item, "margin-top"), "3px");
+        assert_eq!(p.value(other, "margin-top"), "4px");
+        assert_eq!(p.value(html_item, "margin-top"), "0px");
+        assert!(p.engine.atom_count() < 10_000);
+    }
+
+    #[test]
     fn custom_properties() {
         let (mut p, ids) = page(
             "div { --c: red; --m: 4px; --loop1: var(--loop2); --loop2: var(--loop1); color: blue }
