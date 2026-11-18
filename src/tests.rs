@@ -2179,6 +2179,28 @@ mod cascade {
     }
 
     #[test]
+    fn relative_sizes_of_a_keyword_follow_the_own_family() {
+        let (mut p, ids) = page(
+            ".em { font-family: monospace; font-size: 1.5em } .pc { font-family: monospace; font-size: 100% } .rem { font-family: monospace; font-size: 1rem }
+             .back { font-family: serif; font-size: 2em } .larger { font-family: monospace; font-size: larger }",
+            &[
+                ("div", None, &[]),
+                ("p", Some(0), &[("class", "em")]),
+                ("p", Some(0), &[("class", "pc")]),
+                ("p", Some(0), &[("class", "rem")]),
+                ("p", Some(1), &[("class", "back")]),
+                ("p", Some(0), &[("class", "larger")]),
+            ],
+        );
+        assert_eq!(p.value(ids[1], "font-size"), "19.5px");
+        assert_eq!(p.value(ids[2], "font-size"), "13px");
+        assert_eq!(p.value(ids[3], "font-size"), "16px");
+        assert_eq!(p.value(ids[4], "font-size"), "48px");
+        assert_eq!(p.value(ids[5], "font-size"), "15.6px");
+    }
+
+
+    #[test]
     fn logical_properties_follow_writing_mode() {
         let (mut p, ids) = page(
             "p { margin-inline-start: 5px; margin-block-start: 6px } .rtl { direction: rtl } .v { writing-mode: vertical-rl }

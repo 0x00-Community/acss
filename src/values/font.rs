@@ -161,6 +161,10 @@ impl ToComputed for FontSize {
                 (lp.compute(cx, Range::NonNegative).resolve(parent), keyword)
             }
         };
+        let px = match keyword {
+            Some((k, factor)) => k.px(cx.font.monospace) * factor,
+            None => px,
+        };
         ComputedFontSize { px: super::finite(px).max(0.0), keyword }
     }
 }

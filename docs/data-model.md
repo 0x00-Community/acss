@@ -72,6 +72,8 @@
 `text-wrap-mode`、`white-space-collapse`. 第四批是字体: `font-family`、`font-style`、`font-weight`、`font-width` (别名 `font-stretch`)、`font-variant-caps` 和简写 `font`
 (含系统字体 `caption` …; 系统字体展开成 13.3333px 的 `system-ui`, 照 Chrome). `font-family` 是先算的, 排在 `font-size` 前面: 关键字字号的基准取决于字体族 (只有一个 `monospace`
 时 `medium` 是 13px, 不然 16px), 计算值记着「从哪个关键字乘了多少」, 孩子换了等宽 / 非等宽而字号是继承的, 按关键字重新算 (照 Chrome).
+孩子自己写的 `em`、`%`、`larger` / `smaller` 也一样: 父元素的字号来自关键字时, 结果是「关键字在孩子自己的字体族下的大小 × 倍数」
+(`font-family: monospace; font-size: 1.5em` 在 16px 的正文里是 19.5px; `rem`、`px`、`calc()` 不带关键字. shadow-css6 里 stylo 这样算, Chrome 和 Firefox 也是, 2026-11-19 改).
 第五批是边框: `border-{top,right,bottom,left}-{width,style,color}` 和逻辑的 `border-{block,inline}-{start,end}-*`, 简写 `border-width` / `-style` / `-color`、
 `border-{block,inline}-*`、`border-top` 这类 (`form = "line"`: 宽度、样式、颜色任意顺序) 和 `border`、`border-block` / `-inline` (`form = "line-repeat"`: 一组值给每条边).
 宽度的计算值按设备像素取整 (不到 1 个设备像素的算 1 个), 样式是 `none` / `hidden` 时宽度算成 0 (在层叠的修正里).
