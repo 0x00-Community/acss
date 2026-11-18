@@ -201,6 +201,7 @@ pub enum Form {
     Grid,
     FontSynthesis,
     LegacyBreak,
+    AnimationRange,
     FontVariant,
     Columns,
 }

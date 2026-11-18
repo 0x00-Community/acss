@@ -633,6 +633,79 @@ mod tests {
     }
 
     #[test]
+    fn scroll_and_view_timelines() {
+        for (value, css) in [
+            ("scroll()", "scroll()"),
+            (" scroll() ", "scroll()"),
+            ("scroll(block)", "scroll()"),
+            ("scroll(inline)", "scroll(inline)"),
+            ("scroll(nearest)", "scroll()"),
+            ("scroll(self)", "scroll(self)"),
+            ("scroll(inline nearest)", "scroll(inline)"),
+            ("scroll(self block)", "scroll(self)"),
+            ("scroll(y root)", "scroll(root y)"),
+            ("view()", "view()"),
+            ("view(block)", "view()"),
+            ("view(y 1px 2px)", "view(y 1px 2px)"),
+            ("view(y auto)", "view(y)"),
+            ("view(y auto auto)", "view(y)"),
+            ("view(y auto 1px)", "view(y auto 1px)"),
+            ("view(1px 2px y)", "view(y 1px 2px)"),
+            ("view(1px 1px)", "view(1px)"),
+            ("view(1px auto)", "view(1px auto)"),
+            ("view(auto calc(1% + 1px))", "view(auto calc(1% + 1px))"),
+            ("--a, scroll(self), auto", "--a, scroll(self), auto"),
+        ] {
+            let mut b = DeclarationBlock::default();
+            assert!(b.set_property("animation-timeline", value, ""), "{value}");
+            assert_eq!(b.property_value("animation-timeline"), css, "{value}");
+        }
+        let mut b = DeclarationBlock::default();
+        for bad in [
+            "scroll(abc root)",
+            "scroll(abc)",
+            "scroll(y abc)",
+            "scroll(\"string\")",
+            "view(y 1px 2px 3px)",
+            "view(1px y 3px)",
+            "view(1px 2px 3px)",
+            "view(abc)",
+        ] {
+            assert!(!b.set_property("animation-timeline", bad, ""), "{bad}");
+        }
+    }
+
+    #[test]
+    fn animation_ranges() {
+        for (value, start, end, css) in [
+            ("normal", "normal", "normal", "normal"),
+            ("0% 100%", "0%", "100%", "0%"),
+            ("100px normal", "100px", "normal", "100px"),
+            ("entry 0% entry 100%", "entry", "entry", "entry"),
+            ("entry 0% exit 100%", "entry", "exit", "entry exit"),
+            ("normal cover 100%", "normal", "cover", "normal cover"),
+            ("normal entry 10%", "normal", "entry 10%", "normal entry 10%"),
+            ("contain 100% contain 0%", "contain 100%", "contain 0%", "contain 100% contain 0%"),
+            ("exit calc(10% + 50px)", "exit calc(10% + 50px)", "exit", "exit calc(10% + 50px)"),
+            ("entry 0%, exit", "entry, exit", "entry, exit", "entry, exit"),
+        ] {
+            let mut b = DeclarationBlock::default();
+            assert!(b.set_property("animation-range", value, ""), "{value}");
+            assert_eq!(b.property_value("animation-range-start"), start, "{value}");
+            assert_eq!(b.property_value("animation-range-end"), end, "{value}");
+            assert_eq!(b.property_value("animation-range"), css, "{value}");
+        }
+        let mut b = DeclarationBlock::default();
+        for bad in ["entry 50% 0s", "thing", "100% thing", "normal foo normal 100%", "normal normal 100%", "1s, 2px"] {
+            assert!(!b.set_property("animation-range", bad, ""), "{bad}");
+        }
+        assert!(b.set_property("animation", "1s a", ""));
+        assert_eq!(b.property_value("animation-range-start"), "normal");
+        assert!(b.set_property("animation-range", "cover", ""));
+        assert_eq!(b.property_value("animation"), "");
+    }
+
+    #[test]
     fn url_request_modifiers() {
         let mut b = DeclarationBlock::default();
         assert!(b.set_property("background-image", "url(\"a.png\" referrer-policy(no-referrer) integrity(\"sha384-x\") cross-origin(anonymous))", ""));

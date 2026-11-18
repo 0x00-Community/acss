@@ -673,6 +673,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         Form::Columns => return parse_columns(input, longhands),
         Form::FontSynthesis => return parse_font_synthesis(input, longhands),
         Form::LegacyBreak => return parse_legacy_break(input, id),
+        Form::AnimationRange => return parse_animation_range(input),
         Form::LineRepeat => {
             let first: Vec<LonghandId> = longhands.iter().take(3).copied().collect();
             let line = parse_line(input, &first)?;
@@ -720,6 +721,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         | Form::Columns
         | Form::FontSynthesis
         | Form::LegacyBreak
+        | Form::AnimationRange
         | Form::BorderRadius => {
             return invalid();
         }
@@ -778,12 +780,25 @@ pub fn serialize(id: ShorthandId, decls: &[&Declaration]) -> String {
 }
 
 pub fn join(id: ShorthandId, texts: &[String]) -> String {
-    let sets = id.sets().len();
-    let (texts, resets) = texts.split_at(sets.min(texts.len()));
-    if resets.len() != id.resets().len() || resets.iter().zip(id.resets()).any(|(t, l)| t != l.initial_css()) {
-        return String::new();
+    match set_texts(id, texts) {
+        Some(texts) => join_sets(id, texts),
+        None => String::new(),
     }
-    join_sets(id, texts)
+}
+
+pub fn join_computed(id: ShorthandId, texts: &[String], current_color: &str) -> String {
+    let Some(texts) = set_texts(id, texts) else { return String::new() };
+    match id.form() {
+        Form::TextDecoration => super::decoration::join_text_decoration(texts, Some(current_color)),
+        Form::Animation => super::animation::join_animation(texts, true),
+        _ => join_sets(id, texts),
+    }
+}
+
+fn set_texts(id: ShorthandId, texts: &[String]) -> Option<&[String]> {
+    let (texts, resets) = texts.split_at(id.sets().len().min(texts.len()));
+    let initial = resets.len() == id.resets().len() && resets.iter().zip(id.resets()).all(|(t, l)| t == l.initial_css());
+    initial.then_some(texts)
 }
 
 fn join_sets(id: ShorthandId, texts: &[String]) -> String {
@@ -933,6 +948,7 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
         }
         (Form::FontSynthesis, [weight, style, small_caps, position]) => join_font_synthesis(weight, style, small_caps, position),
         (Form::LegacyBreak, [value]) => legacy_break_text(id, value).to_owned(),
+        (Form::AnimationRange, [start, end]) => join_animation_range(start, end),
         (Form::Font, [style, caps, weight, width, size, line_height, family]) => {
             if !matches!(caps.as_str(), "normal" | "small-caps") {
                 return String::new();
@@ -1006,6 +1022,53 @@ fn join_font_synthesis(weight: &str, style: &str, small_caps: &str, position: &s
             .flatten()
             .collect();
     if words.is_empty() { "none".to_owned() } else { words.join(" ") }
+}
+
+fn parse_animation_range(input: &mut Parser) -> PResult<Vec<Declaration>> {
+    use crate::values::animation::{RangeEdgeOf, RangeEnd, RangeStart};
+    use crate::values::background::List;
+    let (mut starts, mut ends) = (Vec::new(), Vec::new());
+    loop {
+        if starts.len() == crate::limits::BACKGROUND_LAYERS {
+            return invalid();
+        }
+        let start = <RangeStart as crate::values::Parse>::parse(input)?;
+        let end = match input.try_parse(<RangeEnd as crate::values::Parse>::parse) {
+            Ok(end) => end,
+            Err(_) => match &start {
+                RangeEdgeOf::Named(name, _) => RangeEdgeOf::Named(name, None),
+                _ => RangeEdgeOf::Normal,
+            },
+        };
+        starts.push(start);
+        ends.push(end);
+        if input.try_parse(|i| i.expect_comma()).is_err() {
+            break;
+        }
+    }
+    input.expect_exhausted()?;
+    Ok(vec![Declaration::AnimationRangeStart(List(starts)), Declaration::AnimationRangeEnd(List(ends))])
+}
+
+fn join_animation_range(starts: &str, ends: &str) -> String {
+    let starts: Vec<&str> = starts.split(", ").collect();
+    let ends: Vec<&str> = ends.split(", ").collect();
+    if starts.len() != ends.len() {
+        return String::new();
+    }
+    let items: Vec<String> = starts
+        .iter()
+        .zip(&ends)
+        .map(|(start, end)| {
+            let name = start.split(' ').next().filter(|w| crate::values::animation::RANGE_NAMES.contains(w));
+            let implied = match name {
+                Some(n) => *end == n,
+                None => *end == "normal" || *end == "100%",
+            };
+            if implied { (*start).to_owned() } else { format!("{start} {end}") }
+        })
+        .collect();
+    items.join(", ")
 }
 
 fn legacy_break_words(id: ShorthandId) -> &'static [(&'static str, &'static str)] {

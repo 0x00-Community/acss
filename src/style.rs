@@ -119,14 +119,8 @@ impl ComputedStyle {
 
     fn shorthand_css(&self, id: ShorthandId) -> String {
         let texts: Vec<String> = id.longhands().iter().map(|l| self.longhand_css(*l)).collect();
-        if id.form() == crate::properties::Form::TextDecoration {
-            let current = crate::values::ToCss::css(self.color());
-            return crate::properties::decoration::join_text_decoration(&texts, Some(&current));
-        }
-        if id.form() == crate::properties::Form::Animation {
-            return crate::properties::animation::join_animation(&texts, true);
-        }
-        crate::properties::shorthand::join(id, &texts)
+        let current = crate::values::ToCss::css(self.color());
+        crate::properties::shorthand::join_computed(id, &texts, &current)
     }
 
     pub fn is_display_none(&self) -> bool {

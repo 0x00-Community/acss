@@ -35,8 +35,8 @@ use cssparser::{ParseError, Parser};
 
 pub use align::{AlignContent, AlignItems, AlignSelf, JustifyContent, JustifyItems, JustifySelf};
 pub use animation::{
-    AnimationDurations, AnimationNames, Compositions, Delays, Directions, Durations, Easings, FillModes, IterationCounts, PlayStates, Timelines,
-    TransitionBehaviors, TransitionProperties,
+    AnimationDurations, AnimationNames, Compositions, Delays, Directions, Durations, Easings, FillModes, IterationCounts, PlayStates, RangeEnds, RangeStarts,
+    Timelines, TransitionBehaviors, TransitionProperties,
 };
 pub use background::{Attachments, BlendModes, Clips, Origins, PositionsX, PositionsY, Repeats, Sizes};
 pub use border::LineWidth;

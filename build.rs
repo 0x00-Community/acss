@@ -127,6 +127,7 @@ const FORMS: &[(&str, &str)] = &[
     ("columns", "Columns"),
     ("font-synthesis", "FontSynthesis"),
     ("legacy-break", "LegacyBreak"),
+    ("animation-range", "AnimationRange"),
 ];
 const NOT_IN_ALL: &[&str] = &["direction", "unicode-bidi"];
 

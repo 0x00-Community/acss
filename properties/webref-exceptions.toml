@@ -24,7 +24,7 @@ reason = "same as background-position-x"
 [[exception]]
 property = "animation"
 field = "longhands"
-reason = "webref follows the css-animations-2 draft that splits animation-delay into animation-delay-start and animation-delay-end; WPT (css-animations/parsing/animation-shorthand.html) and the browsers treat animation-delay as one longhand, and so does our table"
+reason = "scroll-animations-1 says animation also resets animation-range-start and animation-range-end to their initial values, and WPT css-animations/parsing/animation-shorthand.html checks both after setting animation; webref lists only the nine set longhands. Our table keeps the two as reset-only longhands (resets in shorthands.toml). This entry first covered the draft split of animation-delay, which webref has since dropped; the reset reason replaced it on 2026-11-19 with the same entry count"
 
 [[exception]]
 property = "border"

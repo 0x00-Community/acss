@@ -2328,6 +2328,26 @@ affects = "none"
 spec = "https://drafts.csswg.org/css-animations-2/#propdef-animation-timeline"
 
 [[longhand]]
+name = "animation-range-start"
+value = "RangeStarts"
+initial = "normal"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-animation-range-start"
+
+[[longhand]]
+name = "animation-range-end"
+value = "RangeEnds"
+initial = "normal"
+inherited = false
+group = "timing"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-animation-range-end"
+
+[[longhand]]
 name = "box-shadow"
 aliases = ["-webkit-box-shadow"]
 value = "BoxShadow"

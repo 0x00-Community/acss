@@ -120,12 +120,20 @@ SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `
 过渡和动画这一批 (2026-11-18, 只有值: 解析、计算、序列化; 动画本身是阶段 5): `transition-property` (`none` 或一串 `all` / 标识符, 标识符原样留着)、`transition-duration`、
 `transition-timing-function`、`transition-delay`、`transition-behavior` 和简写 `transition`; `animation-name` (标识符或字符串; 字符串能写成标识符的写成标识符, 和关键字撞名的
 (`"none"`、`"initial"` …) 留成字符串)、`animation-duration` (`auto` 或时间; `getComputedStyle` 把 `auto` 给成 `0s`)、`animation-timing-function`、`animation-delay`、
-`animation-iteration-count`、`animation-direction`、`animation-fill-mode`、`animation-play-state`、`animation-composition`、`animation-timeline` (`auto`、`none`、带 `--` 的名字;
-`scroll()` / `view()` 还没有) 和简写 `animation`. 都是逗号分隔的列表 (项数上限同背景的层数). 时间的计算值是秒. 缓动函数: 关键字、`cubic-bezier()` (x 要在 0 到 1)、
+`animation-iteration-count`、`animation-direction`、`animation-fill-mode`、`animation-play-state`、`animation-composition`、`animation-timeline` (`auto`、`none`、带 `--` 的名字、
+`scroll()` / `view()`, 见下)、`animation-range-start` / `-end` 和简写 `animation`、`animation-range`. 都是逗号分隔的列表 (项数上限同背景的层数). 时间的计算值是秒. 缓动函数: 关键字、`cubic-bezier()` (x 要在 0 到 1)、
 `steps()` (`step-start` 写成 `steps(1, start)`, `end` / `jump-end` 省掉; 计算值把个数钳到至少 1, `jump-none` 至少 2)、`linear()` (计算值把每个点的位置补全: 头是 0%、尾是 100%、
 中间没写的按前后均分、不许往回走; 位置用双精度算、最多 6 位小数, 百分比直接读原文的数字, 不然 `33.333333%` 过一遍单精度就变了). 两个简写每项里各部分任意顺序,
 序列化省掉初始值: `transition` 是「属性 时长 缓动 延迟 行为」, `animation` 是「时长 缓动 延迟 次数 方向 填充 状态 名字」; `animation` 还把 `animation-timeline` 重置成 `auto`,
-时间线不是 `auto` 时读不出简写. 没做的: `animation-range-*` (WPT 的简写测试里 6 条因此不过)、解析时就能算出常数的 `calc()` 的范围检查 (2 条).
+时间线不是 `auto` 时读不出简写; `animation` 也把两个 `animation-range-*` 重置成 `normal` (只重置不设置, WPT 的简写测试查这两个; webref 不列, 记在
+`webref-exceptions.toml`), 它们不是 `normal` 时同样读不出 `animation`. 没做的: 解析时就能算出常数的 `calc()` 的范围检查 (2 条).
+
+`scroll()` / `view()` (2026-11-19, 只有值): `scroll([<scroller>] || [<axis>])`, 序列化省掉默认的 `nearest` 和 `block`, 两项都写时先写滚动容器;
+`view([<axis>] || [<inset>{1,2}])`, inset 每项是 `auto` 或长度百分比, 两项相同时只写一项, 都是 `auto` 时不写. `animation-range-start` / `-end`:
+`normal`、长度百分比, 或范围名 (`cover`、`contain`、`entry`、`exit`、`entry-crossing`、`exit-crossing`) 跟一个可省的偏移; 偏移等于默认值时省掉
+(start 是 0%, end 是 100%, 计算值算完再比一次, 所以 `calc(50% + 50%)` 的计算值也省掉). 简写 `animation-range` 每项是「start [end]」,
+省掉 end 时: start 带范围名就是同名范围的 100%, 不然是 `normal`; 序列化时 end 正好等于这个隐含值 (或 start 没有范围名时 end 是 `100%`) 就不写.
+两个长写项数不同时读不出简写.
 
 阴影和几个小的 (2026-11-18): `box-shadow`、`text-shadow` (颜色、两到四个长度、`inset` 任意顺序, 长度要连着; 序列化是「颜色 x y 模糊 扩展 inset」, 指定值只写给了的;
 计算值没写颜色的是 `currentcolor`, `box-shadow` 总是四个长度、`text-shadow` 三个), `contain` (按 `size`、`layout`、`style`、`paint` 的顺序写; 计算值里 `layout style paint` 并成 `content`,

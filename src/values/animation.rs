@@ -2,6 +2,7 @@ use cssparser::{Parser, Token};
 
 use super::background::{List, keyword_item};
 use super::calc::{Accept, Base, Calc, Node, Unit, is_math_function, parse_math_function};
+use super::length::{LengthPercentage, Range};
 use super::number::{IntegerOrCalc, NumberOrCalc};
 use super::{Context, PResult, Parse, ToComputed, ToCss, finite, invalid, resolved_as_computed, write_ident, write_number, write_string};
 use crate::limits;
@@ -574,7 +575,7 @@ impl ToComputed for TransitionProperties {
 }
 
 resolved_as_computed!(TransitionProperties);
-resolved_as_computed!(AnimationName, Composition, ComputedEasing, ComputedIterationCount, Direction, FillMode, PlayState, Timeline, TransitionBehavior);
+resolved_as_computed!(AnimationName, Composition, ComputedEasing, ComputedIterationCount, Direction, FillMode, PlayState, ComputedTimeline, TransitionBehavior);
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum AnimationName {
@@ -663,44 +664,230 @@ impl ToCss for ComputedIterationCount {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum Timeline {
+#[derive(Clone, PartialEq, Debug)]
+pub enum TimelineInset<L> {
+    Auto,
+    Length(L),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum TimelineOf<L> {
     Auto,
     None,
     Named(String),
+    Scroll { scroller: &'static str, axis: &'static str },
+    View { axis: &'static str, inset: [TimelineInset<L>; 2] },
+}
+
+pub type Timeline = TimelineOf<LengthPercentage>;
+pub type ComputedTimeline = TimelineOf<super::calc::ComputedLp>;
+
+const AXES: &[&str] = &["block", "inline", "x", "y"];
+const SCROLLERS: &[&str] = &["nearest", "root", "self"];
+
+fn timeline_keyword(input: &mut Parser, words: &'static [&'static str]) -> Option<&'static str> {
+    input
+        .try_parse(|i| {
+            let ident = i.expect_ident()?.to_ascii_lowercase();
+            match words.iter().find(|w| **w == ident) {
+                Some(w) => Ok(*w),
+                None => invalid(),
+            }
+        })
+        .ok()
+}
+
+fn timeline_inset(input: &mut Parser) -> Option<TimelineInset<LengthPercentage>> {
+    if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
+        return Some(TimelineInset::Auto);
+    }
+    input.try_parse(|i| LengthPercentage::parse_with(i, Range::All, true)).ok().map(TimelineInset::Length)
 }
 
 impl Parse for Timeline {
     fn parse(input: &mut Parser) -> PResult<Self> {
+        if let Ok(name) = input.try_parse(|i| i.expect_function().map(|n| n.to_ascii_lowercase())) {
+            return input.parse_nested_block(|i| match name.as_str() {
+                "scroll" => {
+                    let (mut scroller, mut axis) = (None, None);
+                    for _ in 0..2 {
+                        if scroller.is_none()
+                            && let Some(s) = timeline_keyword(i, SCROLLERS)
+                        {
+                            scroller = Some(s);
+                        } else if axis.is_none()
+                            && let Some(a) = timeline_keyword(i, AXES)
+                        {
+                            axis = Some(a);
+                        }
+                    }
+                    i.expect_exhausted()?;
+                    Ok(TimelineOf::Scroll { scroller: scroller.unwrap_or("nearest"), axis: axis.unwrap_or("block") })
+                }
+                "view" => {
+                    let mut axis = timeline_keyword(i, AXES);
+                    let mut insets = Vec::new();
+                    while insets.len() < 2
+                        && let Some(inset) = timeline_inset(i)
+                    {
+                        insets.push(inset);
+                    }
+                    if axis.is_none() {
+                        axis = timeline_keyword(i, AXES);
+                    }
+                    i.expect_exhausted()?;
+                    let mut insets = insets.into_iter();
+                    let first = insets.next().unwrap_or(TimelineInset::Auto);
+                    let second = insets.next().unwrap_or_else(|| first.clone());
+                    Ok(TimelineOf::View { axis: axis.unwrap_or("block"), inset: [first, second] })
+                }
+                _ => invalid(),
+            });
+        }
         let ident = input.expect_ident()?.clone();
         if ident.eq_ignore_ascii_case("auto") {
-            Ok(Timeline::Auto)
+            Ok(TimelineOf::Auto)
         } else if ident.eq_ignore_ascii_case("none") {
-            Ok(Timeline::None)
+            Ok(TimelineOf::None)
         } else if ident.starts_with("--") && ident.len() > 2 {
-            Ok(Timeline::Named(ident.as_ref().to_owned()))
+            Ok(TimelineOf::Named(ident.as_ref().to_owned()))
         } else {
             invalid()
         }
     }
 }
 
-impl ToCss for Timeline {
+impl<L: ToCss + PartialEq> ToCss for TimelineOf<L> {
     fn to_css(&self, dest: &mut String) {
         match self {
-            Timeline::Auto => dest.push_str("auto"),
-            Timeline::None => dest.push_str("none"),
-            Timeline::Named(name) => write_ident(dest, name),
+            TimelineOf::Auto => dest.push_str("auto"),
+            TimelineOf::None => dest.push_str("none"),
+            TimelineOf::Named(name) => write_ident(dest, name),
+            TimelineOf::Scroll { scroller, axis } => {
+                let parts: Vec<&str> = [(*scroller, "nearest"), (*axis, "block")].iter().filter(|(v, d)| v != d).map(|(v, _)| *v).collect();
+                dest.push_str("scroll(");
+                dest.push_str(&parts.join(" "));
+                dest.push(')');
+            }
+            TimelineOf::View { axis, inset } => {
+                let mut parts: Vec<String> = Vec::new();
+                if *axis != "block" {
+                    parts.push((*axis).to_owned());
+                }
+                let text = |i: &TimelineInset<L>| match i {
+                    TimelineInset::Auto => "auto".to_owned(),
+                    TimelineInset::Length(l) => {
+                        let mut s = String::new();
+                        l.to_css(&mut s);
+                        s
+                    }
+                };
+                let [first, second] = inset;
+                if first == second {
+                    if *first != TimelineInset::Auto {
+                        parts.push(text(first));
+                    }
+                } else {
+                    parts.push(text(first));
+                    parts.push(text(second));
+                }
+                dest.push_str("view(");
+                dest.push_str(&parts.join(" "));
+                dest.push(')');
+            }
         }
     }
 }
 
 impl ToComputed for Timeline {
-    type Computed = Timeline;
-    fn to_computed(&self, _cx: &Context) -> Timeline {
-        self.clone()
+    type Computed = ComputedTimeline;
+    fn to_computed(&self, cx: &Context) -> ComputedTimeline {
+        match self {
+            TimelineOf::Auto => TimelineOf::Auto,
+            TimelineOf::None => TimelineOf::None,
+            TimelineOf::Named(n) => TimelineOf::Named(n.clone()),
+            TimelineOf::Scroll { scroller, axis } => TimelineOf::Scroll { scroller, axis },
+            TimelineOf::View { axis, inset } => TimelineOf::View {
+                axis,
+                inset: inset.clone().map(|i| match i {
+                    TimelineInset::Auto => TimelineInset::Auto,
+                    TimelineInset::Length(l) => TimelineInset::Length(l.compute(cx, Range::All)),
+                }),
+            },
+        }
     }
 }
+
+pub const RANGE_NAMES: &[&str] = &["cover", "contain", "entry", "exit", "entry-crossing", "exit-crossing"];
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum RangeEdgeOf<L, const END: bool> {
+    Normal,
+    Offset(L),
+    Named(&'static str, Option<L>),
+}
+
+pub type RangeStart = RangeEdgeOf<LengthPercentage, false>;
+pub type RangeEnd = RangeEdgeOf<LengthPercentage, true>;
+
+fn range_name(input: &mut Parser) -> Option<&'static str> {
+    timeline_keyword(input, RANGE_NAMES)
+}
+
+impl<const END: bool> Parse for RangeEdgeOf<LengthPercentage, END> {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("normal")).is_ok() {
+            return Ok(RangeEdgeOf::Normal);
+        }
+        if let Some(name) = range_name(input) {
+            let offset = input.try_parse(|i| LengthPercentage::parse_with(i, Range::All, true)).ok();
+            let default = if END { 100.0 } else { 0.0 };
+            let offset = offset.filter(|o| !matches!(o, LengthPercentage::Percentage(p) if *p == default));
+            return Ok(RangeEdgeOf::Named(name, offset));
+        }
+        Ok(RangeEdgeOf::Offset(LengthPercentage::parse_with(input, Range::All, true)?))
+    }
+}
+
+impl<L: ToCss, const END: bool> ToCss for RangeEdgeOf<L, END> {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            RangeEdgeOf::Normal => dest.push_str("normal"),
+            RangeEdgeOf::Offset(l) => l.to_css(dest),
+            RangeEdgeOf::Named(name, offset) => {
+                dest.push_str(name);
+                if let Some(o) = offset {
+                    dest.push(' ');
+                    o.to_css(dest);
+                }
+            }
+        }
+    }
+}
+
+impl<const END: bool> ToComputed for RangeEdgeOf<LengthPercentage, END> {
+    type Computed = RangeEdgeOf<super::calc::ComputedLp, END>;
+    fn to_computed(&self, cx: &Context) -> Self::Computed {
+        match self {
+            RangeEdgeOf::Normal => RangeEdgeOf::Normal,
+            RangeEdgeOf::Offset(l) => RangeEdgeOf::Offset(l.compute(cx, Range::All)),
+            RangeEdgeOf::Named(name, offset) => {
+                let default = if END { 100.0 } else { 0.0 };
+                let offset = offset.as_ref().map(|o| o.compute(cx, Range::All));
+                RangeEdgeOf::Named(name, offset.filter(|o| !matches!(o, super::calc::ComputedLp::Percent(p) if *p == default)))
+            }
+        }
+    }
+}
+
+impl<const END: bool> super::ToResolved for RangeEdgeOf<super::calc::ComputedLp, END> {
+    fn to_resolved(&self, _cx: &super::ResolveContext, dest: &mut String) {
+        self.to_css(dest);
+    }
+}
+
+pub type RangeStarts = List<RangeStart>;
+pub type RangeEnds = List<RangeEnd>;
 
 pub type Durations = List<Duration>;
 pub type Delays = List<Delay>;
