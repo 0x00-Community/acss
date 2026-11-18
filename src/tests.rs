@@ -1104,6 +1104,25 @@ mod cascade {
     }
 
     #[test]
+    fn nesting_selector_edge_cases() {
+        let spec: &[Spec] = &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("q", Some(1), &[("class", "c")])];
+        let (mut p, ids) = page("p { color: green } *, ::before { & * { color: red } }", spec);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        let (mut p, ids) = page(".zz { :is(.b, !&) { color: green } :is(.c, :unknown(div, &)) { color: green } .b { margin-top: 1px } }", spec);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[1], "margin-top"), "0px");
+        let (mut p, ids) = page("& { color: red } :where(&) { color: green } & { margin-top: 1px } div { margin-top: 2px }", spec);
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[0], "margin-top"), "2px");
+        let (mut p, ids) = page("div { color: green } p:has(q) { :has(> &) { color: red } & { margin-top: 3px } }", spec);
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[1], "margin-top"), "3px");
+        let (mut p, ids) = page("p { :has(> &) { color: green } }", spec);
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 128, 0)");
+    }
+
+    #[test]
     fn before_and_after_get_their_own_styles() {
         use crate::Pseudo;
         let css = "q { color: blue; font-size: 20px } q::before { content: 'x'; color: red; margin-left: 1em } q:after { color: inherit } \

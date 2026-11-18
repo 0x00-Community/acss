@@ -62,6 +62,32 @@ fn walk(input: &mut Parser, depth: u8, out: &mut String) -> Result<(bool, usize)
     }
 }
 
+fn finds_delim(input: &mut Parser, depth: u8, delim: char) -> bool {
+    if depth > limits::PARSE_NESTING {
+        return false;
+    }
+    loop {
+        match input.next() {
+            Ok(Token::Delim(c)) if *c == delim => return true,
+            Ok(Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock) => {
+                match input.parse_nested_block(|i| Ok::<_, cssparser::ParseError<()>>(finds_delim(i, depth.saturating_add(1), delim))) {
+                    Ok(false) => {}
+                    Ok(true) => return true,
+                    Err(_) => return false,
+                }
+            }
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+    }
+}
+
+pub fn contains_delim(text: &str, delim: char) -> bool {
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    finds_delim(&mut parser, 0, delim)
+}
+
 fn preprocess(text: &str) -> std::borrow::Cow<'_, str> {
     if !text.contains(['\0', '\r', '\u{c}']) {
         return std::borrow::Cow::Borrowed(text);
@@ -100,6 +126,14 @@ mod tests {
     fn too_deep_is_refused() {
         assert_eq!(close_open_blocks(&"(".repeat(100)), None);
         assert!(close_open_blocks(&"(".repeat(40)).is_some());
+    }
+
+    #[test]
+    fn finds_a_delimiter_at_any_depth() {
+        assert!(contains_delim("!&", '&'));
+        assert!(contains_delim(":unknown(div, [x (&)])", '&'));
+        assert!(!contains_delim("'&' url(&) /* & */ a", '&'));
+        assert!(!contains_delim(&format!("{}&", "(".repeat(100)), '&'));
     }
 
     #[test]

@@ -172,6 +172,9 @@ fn selector_list<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flag
             match parsed {
                 Ok(c) => list.push(c),
                 Err(_) => {
+                    if ctx.nesting.is_some() && crate::text::contains_delim(p.slice_from(start), '&') {
+                        ctx.nesting_seen = ctx.nesting_seen.saturating_add(1);
+                    }
                     if let Some(closed) = crate::text::close_open_blocks(p.slice_from(start)).filter(|closed| !closed.is_empty()) {
                         list.push(Complex {
                             compounds: vec![Compound(vec![Simple::Unparsed(closed.into())])],
@@ -262,7 +265,7 @@ fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> 
     let parent = ctx.nesting;
     let specificity = compounds.iter().flat_map(|c| c.0.iter()).fold(Specificity::default(), |acc, s| {
         acc.add(match (s, parent) {
-            (Simple::Structural(Structural::Nesting), Some(parent)) => parent,
+            (Simple::Structural(Structural::Nesting), parent) => parent.unwrap_or_default(),
             _ => specificity(s),
         })
     });

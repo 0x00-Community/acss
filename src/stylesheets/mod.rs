@@ -275,7 +275,7 @@ impl<'i> QualifiedRuleParser<'i> for TopParser<'_> {
     fn parse_block(&mut self, prelude: Arc<SelectorList>, _start: &ParserState, input: &mut Parser<'i>) -> PResult<Option<Rule>> {
         self.seen_other = true;
         let chain = self.style.as_ref().map(|s| s.nest.clone());
-        let nest = Arc::new(Nest { list: prelude.clone(), parent: chain.clone() });
+        let nest = Arc::new(Nest::new(prelude.clone(), chain.clone()));
         let (block, nested) = self.body(input, Some(StyleContext { nest, own: true }));
         self.emit(Rule::Style(StyleRule { selectors: prelude, block: Arc::new(block), nest: chain, nested }));
         Ok(None)

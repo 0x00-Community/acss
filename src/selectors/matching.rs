@@ -31,12 +31,27 @@ pub(crate) struct Ctx<'a, H: Host> {
     over_budget: bool,
     pub exhausted: bool,
     pseudo: bool,
+    in_has: bool,
     pub nesting: Option<&'a Nest>,
 }
 
 impl<'a, H: Host> Ctx<'a, H> {
     pub fn new(tree: &'a Tree, atoms: &'a Atoms, host: &'a H, scope: Option<NodeId>, nth: &'a mut NthCache) -> Self {
-        Ctx { tree, atoms, host, scope, nth, steps: 0, has_steps: 0, element_steps: 0, over_budget: false, exhausted: false, pseudo: false, nesting: None }
+        Ctx {
+            tree,
+            atoms,
+            host,
+            scope,
+            nth,
+            steps: 0,
+            has_steps: 0,
+            element_steps: 0,
+            over_budget: false,
+            exhausted: false,
+            pseudo: false,
+            in_has: false,
+            nesting: None,
+        }
     }
 
     fn give_up(&mut self) -> bool {
@@ -233,7 +248,12 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
             let inner = matches_list(ctx, list, node);
             !inner && !ctx.over_budget
         }
-        Simple::Has(list) => matches_has(ctx, list, node),
+        Simple::Has(list) => {
+            let outer = std::mem::replace(&mut ctx.in_has, true);
+            let matched = matches_has(ctx, list, node);
+            ctx.in_has = outer;
+            matched
+        }
         Simple::Lang(ranges) => matches_lang(ctx, ranges, node),
         Simple::Heading(levels) => {
             let level = ctx.atoms.name(e.local).and_then(|n| n.strip_prefix('h')).and_then(|d| d.parse::<i32>().ok()).filter(|l| (1..=6).contains(l));
@@ -284,7 +304,7 @@ fn structural<H: Host>(ctx: &mut Ctx<'_, H>, s: Structural, node: NodeId, e: &El
         Structural::Empty => e.first_child.is_none() && e.text_children == 0,
         Structural::Nesting if ctx.nesting.is_some() => {
             let Some(nest) = ctx.nesting else { return false };
-            if !ctx.tick() {
+            if (ctx.in_has && nest.has) || !ctx.tick() {
                 return false;
             }
             ctx.nesting = nest.parent.as_deref();

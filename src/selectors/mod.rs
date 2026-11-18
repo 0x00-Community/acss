@@ -25,11 +25,28 @@ pub(crate) struct Complex {
 pub(crate) struct Nest {
     pub list: std::sync::Arc<SelectorList>,
     pub parent: Option<std::sync::Arc<Nest>>,
+    pub has: bool,
+}
+
+impl SelectorList {
+    fn contains_has(&self) -> bool {
+        self.0.iter().flat_map(|c| c.compounds.iter()).flat_map(|c| c.0.iter()).any(|s| match s {
+            Simple::Has(_) => true,
+            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => list.contains_has(),
+            Simple::Nth(nth) => nth.of.as_ref().is_some_and(SelectorList::contains_has),
+            _ => false,
+        })
+    }
 }
 
 impl Nest {
+    pub fn new(list: std::sync::Arc<SelectorList>, parent: Option<std::sync::Arc<Nest>>) -> Nest {
+        let has = list.contains_has() || parent.as_ref().is_some_and(|p| p.has);
+        Nest { list, parent, has }
+    }
+
     pub fn specificity(&self) -> Specificity {
-        self.list.0.iter().map(|c| c.specificity).max().unwrap_or_default()
+        self.list.0.iter().filter(|c| !c.has_pseudo_element).map(|c| c.specificity).max().unwrap_or_default()
     }
 }
 
