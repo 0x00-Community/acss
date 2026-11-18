@@ -18,37 +18,33 @@
 
 ## 现在
 
-阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). 到 2026-11-19 凌晨做了 (acss 推到了 `5622867`, 0.0.1 发到了 cargo 源 ac; 之后的提交都在本地, 看 `git log origin/main..`):
+阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). acss 0.0.2 2026-11-19 发到 cargo 源 ac (用户同意), blitz 依赖 0.0.2, libacde 的子模块指到 blitz `c9f00ba9a` (`b22dc49`);
+之后的 acss 和 blitz 提交也都推了 (发版只在 blitz 要用新接口时). 做到了:
 
 - 选择器 (`src/selectors/`, 含 `@namespace` 和带前缀的选择器), 两个从 WPT 抽出来的裁判.
-- 属性表 364 个长写、72 个简写 (见 [data-model.md](data-model.md)「现在表里有的」), webref 的 758 个属性里有 437 个, 例外 5 条. 2026-11-18 晚到 19 日凌晨加的: `filter`、`clip-path` 和形状、
-  51 个 `-webkit-` 旧名、关键字属性一批、多栏和滚动吸附等带值的一批、字体的尾巴和简写 `font-variant`、`border-image-*`、简写 `grid-template` / `grid` / `text-wrap`、`container-*`、逻辑圆角、
-  `image-set()`、带类型的 `attr()` (含 attr 污染规则)、`ex` / `ch` 这类单位问宿主要字体量度、注册的自定义属性按类型算计算值、`offset-*`.
-- 样式表、媒体查询、`@supports`、`@layer`、嵌套规则、`@scope`、规则索引、层叠 (含 `revert-layer`、`revert-rule`、`var()` 替换出的全局关键字)、伪元素的样式 (`::before` / `::after` / `::selection` 预先算,
-  其余六种按需算)、计算值、整页重算 (见 [cascade.md](cascade.md)).
-- 裁判 (数字在 `results/stage3/`, 每一批提交前过 `scripts/judge/gate.sh`, 逐个调用比, 没有回退才提交): WPT 解析类调用 14301 / 22757 过、计算值类 10796 / 12873 过 (2026-11-18 晚是 10922 / 19231 和 9292 / 11225)
-  (没过的大多是还没做的功能: 锚点定位、相对颜色、`palette-mix()`、css-gaps 的列表写法、`sibling-index()`、容器单位…), 另有 970 次的期望值是测试现场从引擎自己读出来再拼的 (单列, 969 过);
-  `@property` 语法 226 / 242; 模糊测试三个目标 (冒烟版每次 `cargo test` 跑, cargo-fuzz 版在 `.234` 上长跑, 2026-11-19 换到最新代码重启).
-- 影子模式 (blitz `main` 本地, [host-interface.md](host-interface.md)「影子模式」): 每次重算都比元素和 `::before` / `::after` / `::selection`; 总数行还报「没比到的」(stylo 的值不是初始值而 acss 表里没有的属性) 和被丢掉的规则数.
-  - 页面集 (10 页加探针页, `pages21`, acss `e863490`、blitz `f134f5c1e`): 13 个文档、1477 个元素、36.84 万个值, 比了 71 个伪元素; 不同的 3698 个全在下表的类里
-    (`transform-origin` 的 z 1548、`outline-width` 1536、字体族名引号 603、`flow-start` 11), **说不清的 0, 没比到的属性 0, 跳过的伪元素选择器 0**. 解析时丢掉的声明 (加了调试日志能列出来)
-    只剩 UA 表里的 `-moz-min-font-size-ratio`; 上一轮 `pages19` 还有 10 条逻辑圆角 (Mantine 在用), 之后做了 (`26b858d`).
-  - WPT 抽样 (432 个测试, `shadow-sample16`, acss `18fe84c`、blitz `4f89175b3`): 527 个文档、257 万个值, 说不清的 85 个 (同一处多次重算重复计, 去重后 49 条), 在 10 个测试里, 都是下表按测试名列的 (`:has()` 改 DOM 后 33 条、`:lang()` 3、动画和过渡 12、`scripting` 1); 没比到的只剩
-    四个 `corner-*-shape` 和 `-moz-min-font-size-ratio`.
-  - `css-nesting` (`shadow-nesting3`, 60 个文档、15 万个值): 说不清的 0 (做完嵌套规则当晚第一轮是 5 个文件 92 个, 其中 4 类是 acss 的错, `ee3cf6e` 修了).
-  - `css-cascade` (`shadow-cascade3`, 257 个文档、404 万个值): 说不清的 202 个在 18 个文件里, 全是动画 / 过渡中的值、`<noscript>`、stylo 改 layer 后没重算 (`layer-cssom-insert-after-style.html`, stylo 自己这几个子测试不过)、
-    13 万条规则那个压力测试. `@scope` 的对照要注意一件事: 影子模式给 acss 的是 stylo 解析后再写出来的规则, 而 servo 模式的 stylo 默认不解析 `@scope` (开关 `layout.css.at-scope.enabled` 关着),
-    所以 `shadow-cascade4` 里「`scope-*` 没有差异」是空的 (两边都没拿到规则). blitz `f134f5c1e` 起影子模式会打开这个开关. 真对照是 `shadow-cascade5` (acss `e863490`): 623 万个值, 说不清的 353 个在 28 个文件里:
-    原来那 16 个文件, 加 12 个 `scope-*`: 没写起点的 `@scope` 的根 (下表, `scope-implicit*`、`scope-declarations`)、stylo 的样式共享和失效 (`scope-style-sharing-001` / `-002`、`scope-invalidation`、`scope-insert-rule`,
-    acss 的值等于测试期望)、动画 (`scope-name-defining-rules`)、Shadow DOM (`scope-part`、`scope-shadow-sharing`, 不在功能范围)、和一处 acss 的错: 嵌套的 `@scope` 起点该是相对的 (`scope-nesting.html`, `3dd9bd8` 修了, 复跑 `shadow-cascade6` 的结果补在这里).
-    `shadow-nesting4`: 18 万个值, 说不清的 0.
-  - 整个 `css/` (`shadow-css5`, 35222 个测试, acss `a7b1fee`, 即加伪元素比较和大部分新属性之后、`grid` 简写等之前): 53495 个文档、1209 万个元素、27.2 亿个值 (`shadow-css4` 是 14.25 亿), 比了 38.9 万个伪元素.
-    说不清的 107.7 万个值在 2546 个测试里 (名字带动画 / 过渡的 617 个). 按 (属性, acss 的值, stylo 的值) 归类, 头部几类都是那之后补上的: `ch` / `ex` 要字体量度 (562 个文件)、简写 `grid` / `grid-template`
-    (520)、简写 `font-variant`、`image-set()`、`content: attr(不存在的属性)` (acss 的错: 该是空串)、`border-style: none` 的子元素 `inherit` 宽度 (acss 的错: 计算值不该清零)、`<mark>` 的系统色 (列进下表).
-    最新代码的整轮 (`shadow-css6`) 2026-11-19 凌晨在跑, 结果补在这里.
+- 属性表 380 个长写、86 个简写 (见 [data-model.md](data-model.md)「现在表里有的」), webref 的 758 个属性里有 467 个, 例外 10 条 (2026-11-19 用户同意加的三处: `border` 重置 `border-image-*`、
+  简写 `font-synthesis`、旧简写 `page-break-*`, 共 5 条). 2026-11-19 白天加的: `corner-*-shape`、`mask-border-*`、`math-depth`、`flex-wrap: balance` 和 `flex-line-count`、相对颜色、`alpha()`、
+  `contrast-color()`、`palette-mix()`、`sibling-index()` / `sibling-count()`、`light-dark()` 里放图和 `image(<颜色> | <网址>)`、注册属性的 `<image>` / `<transform-*>` 和算好的初始值.
+- 样式表、媒体查询、`@supports` (含 `at-rule()`, `selector()` 照规范比样式规则严)、`@layer`、嵌套规则、`@scope`、规则索引、层叠 (含 `revert-layer`、`revert-rule`、`var()` 替换出的全局关键字)、
+  伪元素的样式 (`::before` / `::after` / `::selection` 预先算, 其余六种按需算)、计算值、整页重算 (见 [cascade.md](cascade.md)).
+- 裁判 (数字在 `results/stage3/`, 每一批提交前过 `scripts/judge/gate.sh`, 逐个调用比, 没有回退才提交): WPT 解析类调用 16025 / 23111 过、计算值类 12695 / 12951 过, 另有 970 次的期望值是测试现场
+  从引擎自己读出来再拼的 (单列, 969 过); 2026-11-19 凌晨是 14301 / 22757 和 10796 / 12873. 没过的解析类里 6664 次是锚点定位 (`anchor()`、`anchor-size()`, 在后面的阶段), 其余主要是
+  `color-layers()` (试验中)、css-gaps 的列表写法. `@property` 语法 242 / 242. 模糊测试三个目标 (冒烟版每次 `cargo test` 跑, cargo-fuzz 版在 `.234` 上长跑).
+- 影子模式 (blitz `main`, [host-interface.md](host-interface.md)「影子模式」): 每次重算都比元素和 `::before` / `::after` / `::selection`; 总数行还报「没比到的」(stylo 的值不是初始值而 acss 表里没有的属性) 和被丢掉的规则数.
+  - 页面集 (10 页加探针页, `pages23`, acss `e256985`、blitz `c9f00ba9a`): 13 个文档、1482 个元素、37.1 万个值, 比了 71 个伪元素; 不同的 3715 个全在下表的类里, **说不清的 0, 没比到的属性 0**.
+  - WPT 抽样 (432 个测试, `shadow-sample18`, 同一版): 558 个文档、590 万个值, 说不清的 82 个在 8 个测试里 (同一处多次重算重复计), 都是下表按测试名列的 (`:has()` 改 DOM 后、`:lang()`、动画和过渡).
+  - `css-cascade` (`shadow-cascade7`, 同一版): 625 万个值, 说不清的 327 个在 25 个文件里: 动画 / 过渡中的值 (`revert-val-*`、`important-prop`、`at-*-content-003` 这类名字不带动画的也是)、
+    没写起点的 `@scope` 的根、Shadow DOM (`scope-part`、`scope-shadow-sharing`, 不在功能范围)、stylo 改 layer / scope 后没重算 (acss 的值等于测试期望).
+    `@scope` 的对照要注意: 影子模式给 acss 的是 stylo 解析后再写出来的规则, servo 模式的 stylo 默认不解析 `@scope`, blitz `f134f5c1e` 起影子模式打开它的开关, 之前的「没有差异」是空的.
+  - 整个 `css/` (`shadow-css6`, 35222 个测试, acss `e863490`): 57401 个文档、1250 万个元素、30.7 亿个值, 比了 39.3 万个伪元素. 说不清的 121.6 万个值在 1375 个测试里 (名字带动画 / 过渡的 655 个).
+    按 (属性, acss 的值, stylo 的值) 和「stylo 是绿 / acss 是红」两种办法分类, 查出 acss 自己的错 (都修了, 有单元测试): `var()` 的名字没解转义、`--` 当成了名字、`var()` 后备值里顶层的 `!` / `;`、
+    `@supports` 的 `at-rule()` 和 `selector()` 的严格规则、`@media {}`、等宽字体下 `em` / `%` 字号 (Chrome 157 实测核对过)、根元素的 `text-align: match-parent`、`outline-offset` 不取整、
+    `flex-wrap: balance`. 剩下的: 动画和过渡、`:has()` / `:lang()`、`:open` (宿主漏报, blitz `788dd473d` 修了)、下表列出的 stylo 的特点、系统色 (平台不同, 按测试名列)、
+    `attr()` 带命名空间 (没做). 最新代码的整轮 (`shadow-css7`, acss `e256985`, 不含 corner-shape 之后的提交) 结果补在这里.
 
-还没做 (阶段 3 算完之前): 用户挑的页面集; 要加 webref 例外所以先问用户的三处 (简写 `font-synthesis`、`border` 重置 `border-image-*`、旧简写 `page-break-*`); `corner-*-shape`、`mask-border-*`、
-`palette-mix()`、`sibling-index()`、容器单位、css-gaps 的列表写法、`math-depth`、`light-dark()` 里放图; 注册属性的初始值归一和 `<transform-list>`; 嵌套规则和 `@scope` 的 CSSOM. 锚点定位、动画和过渡的值、`@container` 在后面的阶段.
+还没做 (阶段 3 算完之前): 用户挑的页面集 (B 组); 要加 webref 例外所以没做的: `mask` 简写重置 `mask-border-*`、带圆角半径的 `corner` / `corner-top-left` 简写 (都不在 webref 8.7.9 里);
+`attr()` 的命名空间前缀 (要像样式表地址那样给每条声明带上 `@namespace` 表)、`lh` 遇到 `line-height: normal` (要宿主给字体的行距量度)、css-gaps 的列表写法、`image()` 的其他写法和 `cross-fade()`、
+嵌套规则和 `@scope` 的 CSSOM. 锚点定位、动画和过渡的值、`@container` 和容器单位在后面的阶段.
 
 阶段 1 的数字都在 `results/stage1/` 和记分板上. 还欠的 (`results/stage1/scoreboard.json` 的 `pending`): 用户挑的页面集、acde-dopame 桌面进页面集.
 阶段 1 的基线是在删 `web/` 之前的版本上跑的 (`.234` 上 `~/acde-test/acss-base`: acdert `352c012`、blitz `96e852f`、acdebin-dbg `0a0ac4c6`).
@@ -96,6 +92,12 @@
 | `<mark>` 的背景 (系统色 `Mark`): acss `rgb(255, 255, 0)`, stylo `rgb(255, 235, 59)` | `stylo-system-colour` | 系统色的取值由 UA 定; servo 模式的 stylo 色表里是 `#ffeb3b`, acss 是 `#ffff00`, 和 Chrome 一样 (`.234` 上钉住的 Chrome 157 实测: `<mark>` 的背景和 `Mark` 都是 `rgb(255, 255, 0)`). 整轮 `css/` 里 46 个文件, 只有这一对 |
 | `display: none` 的元素 (`<head>`、`<script>`) 上 stylo 有 `::selection` 样式, acss 没有 | 不计 (blitz `579a2b662`) | stylo 对所有元素预先算 `::selection`; acss 不给不显示的元素算伪元素样式, 对渲染没有影响 |
 | 没写起点的 `@scope` 的根 | 没有, 按测试名查 (`scope-implicit*`、`scope-declarations`) | servo 模式的 stylo 不知道样式表是哪个 `<style>` 的 (`implicit_scope_root` 返回 `None`), 把文档根当根 (`shadow-cascade5` 里 `<html>` 拿到了作用域里的声明), WPT `scope-implicit.html` 在 blitz 上 11 个子测试 9 个不过; acss 照规范用 `<style>` 的父元素. blitz 测试 `shadow_mode_implicit_scope_is_a_listed_difference` |
+| 别的系统色 (`Canvas` 在深色里 acss `rgb(18, 18, 18)`、stylo `rgb(30, 30, 30)`; 过时的 `ThreeDShadow` 这类 acss `rgb(118, 118, 118)`、stylo `rgb(169, 169, 169)`) | 没有, 按测试名查 (`css-color/deprecated-sameas-*`、`system-color-*`、`dark-color-scheme/*`、`backdrop-inherit-computed`) | 系统色的取值由 UA 定, 也随平台不同: acss 的表照 macOS 上的 Chrome (`ButtonBorder` `#767676`、`Highlight` `#b5d5ff`); `.234` 上 Linux 的 Chrome 157 实测 `Canvas` 深色是 `rgb(18, 18, 18)` (和 acss 一样), `ButtonBorder` 是黑色 (和 acss 不同). stylo 的色表是它自己的 |
+| `outline-color: auto` 且 `outline-style: auto` 时 acss 留着 `auto`, stylo 算成颜色 | `stylo-outline-auto` | css-ui-4, WPT `css-ui/parsing/outline-color-computed.html` 期望 `auto`; stylo 没有 `auto` 这个颜色值. blitz `c9f00ba9a` |
+| `<noscript>` 在 acss 里 `display: none`, stylo 里不是 | `stylo-no-scripting` | 和上面 `@media (scripting)` 那条是同一件事, 能自动认出来的就是 UA 表给 `<noscript>` 的这条. blitz `c9f00ba9a` |
+| 线宽 (`border-*-width`、`outline-width`、`column-rule-width`) 和 `outline-offset` 差不到 1px, acss 是整数 | `stylo-line-width-rounding` | css-values-4「snap as a border width」: acss 先把长度按设备像素向下取整 (不到 1 个设备像素的算 1 个); stylo 先存成 1/60px 的单位 (2.999px 变成 3px) 再取整, `outline-offset` 不取整. WPT `border-width-rounding.tentative.html` (2.999px 期望 2px)、`outline-offset-rounding.tentative.html` (CSSWG 决议: `outline-offset` 和 `outline-width` 一样取整). blitz `1bea9b9b6` |
+| 很大的数的写法 (`3.40282e+38` 对 `3.40282e38`) | `stylo-exponent` | acss 和 Chrome (以及 JavaScript 的数) 一样写 `e+38`. blitz `1bea9b9b6` |
+| `font-size: xxx-large` (acss 48px, stylo 39px) | 没有, 按测试名查 (`font-size-xxx-large.html`、`letter-spacing/*`) | `.234` 上钉住的 Chrome 157 实测 48px, 和 acss 一样 |
 | 动画、过渡中的值 | 没有 | 阶段 5 才做 (`revert-val-009.html`、`continue-css-transition-transform.html` 这类) |
 
 这几轮的经过: `shadow-sample4` (acss `8dda107`) 199.4 万个值、3783 个不同 (字号量化 3529、SVG 78、`background` 简写 87、其余列出的 89);
