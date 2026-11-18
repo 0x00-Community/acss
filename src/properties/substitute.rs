@@ -216,13 +216,21 @@ impl Substitution<'_> {
                 }
             }
             "attr" => {
-                let mut parts = name.split_whitespace();
-                match (parts.next(), parts.next()) {
-                    (Some(n), None) => (self.scope.attr)(n).map(|v| {
+                let Some((attribute, kind)) = attr_spec(name) else { return Err(()) };
+                let value = (self.scope.attr)(&attribute);
+                match (kind, value) {
+                    (AttrKind::Raw, Some(v)) => Some(quoted(&v)),
+                    (AttrKind::Raw, None) if !has_fallback => Some(quoted("")),
+                    (AttrKind::Number(unit), Some(v)) => v.trim().parse::<f32>().ok().filter(|n| n.is_finite()).map(|n| {
                         let mut s = String::new();
-                        crate::values::write_string(&mut s, &v);
+                        crate::values::write_number(&mut s, n);
+                        s.push_str(&unit);
                         s
                     }),
+                    (AttrKind::Syntax(syntax), Some(v)) => {
+                        let plain = !substitution_functions(&v);
+                        syntax.filter(|syntax| plain && syntax.matches(trim_css(&v))).map(|_| trim_css(&v).to_owned())
+                    }
                     _ => None,
                 }
             }
@@ -245,6 +253,81 @@ impl Substitution<'_> {
         self.walk(&mut parser, &mut out, 0).ok()?;
         Some(out.text)
     }
+}
+
+enum AttrKind {
+    Raw,
+    Number(String),
+    Syntax(Option<super::registry::Syntax>),
+}
+
+fn quoted(text: &str) -> String {
+    let mut s = String::new();
+    crate::values::write_string(&mut s, text);
+    s
+}
+
+fn attr_spec(text: &str) -> Option<(String, AttrKind)> {
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    let name = parser.expect_ident().ok()?.as_ref().to_owned();
+    if parser.is_exhausted() {
+        return Some((name, AttrKind::Raw));
+    }
+    let token = parser.next().ok()?.clone();
+    let kind = match token {
+        cssparser::Token::Ident(word) if word.eq_ignore_ascii_case("raw-string") => AttrKind::Raw,
+        cssparser::Token::Ident(word) if word.eq_ignore_ascii_case("number") => AttrKind::Number(String::new()),
+        cssparser::Token::Ident(word) if crate::values::calc::Unit::from_name(&word).is_some() => AttrKind::Number(word.to_ascii_lowercase()),
+        cssparser::Token::Delim('%') => AttrKind::Number("%".to_owned()),
+        cssparser::Token::Function(function) if function.eq_ignore_ascii_case("type") => {
+            let inner = parser
+                .parse_nested_block(|i| {
+                    let start = i.position();
+                    while i.next_including_whitespace_and_comments().is_ok() {}
+                    Ok::<_, cssparser::ParseError<()>>(i.slice_from(start).to_owned())
+                })
+                .ok()?;
+            AttrKind::Syntax(super::registry::Syntax::parse(trim_css(&inner)))
+        }
+        cssparser::Token::Ident(_) => AttrKind::Syntax(None),
+        _ => return None,
+    };
+    parser.is_exhausted().then_some((name, kind))
+}
+
+fn substitution_functions(text: &str) -> bool {
+    fn walk(parser: &mut Parser, depth: u8) -> bool {
+        if depth > limits::PARSE_NESTING {
+            return true;
+        }
+        loop {
+            let token = match parser.next() {
+                Ok(t) => t.clone(),
+                Err(_) => return false,
+            };
+            match token {
+                cssparser::Token::Function(name) => {
+                    if ["var", "attr", "env", "inherit", "if"].iter().any(|f| name.eq_ignore_ascii_case(f)) || name.starts_with("--") {
+                        return true;
+                    }
+                    if parser.parse_nested_block(|i| Ok::<_, cssparser::ParseError<()>>(walk(i, depth.saturating_add(1)))).unwrap_or(true) {
+                        return true;
+                    }
+                }
+                cssparser::Token::ParenthesisBlock | cssparser::Token::SquareBracketBlock | cssparser::Token::CurlyBracketBlock => {
+                    if parser.parse_nested_block(|i| Ok::<_, cssparser::ParseError<()>>(walk(i, depth.saturating_add(1)))).unwrap_or(true) {
+                        return true;
+                    }
+                }
+                cssparser::Token::BadString(_) | cssparser::Token::BadUrl(_) => return true,
+                _ => {}
+            }
+        }
+    }
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    walk(&mut parser, 0)
 }
 
 fn strip_braces(text: &str) -> &str {

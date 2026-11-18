@@ -1403,6 +1403,32 @@ mod cascade {
     }
 
     #[test]
+    fn attr_takes_types_and_defaults_to_the_empty_string() {
+        let spec: &[Spec] =
+            &[("div", None, &[("data-n", "10"), ("data-len", "calc(1px + 3px)"), ("data-color", "red"), ("data-bad", "var(--x)"), ("data-s", "a\"b")])];
+        let value = |decl: &str, name: &str| {
+            let (mut p, ids) = page(&format!("div {{ {decl} }}"), spec);
+            p.value(ids[0], name)
+        };
+        assert_eq!(value("width: attr(data-n px)", "width"), "10px");
+        assert_eq!(value("width: calc(attr(data-n px) + 1px)", "width"), "11px");
+        assert_eq!(value("width: attr(data-n %)", "width"), "10%");
+        assert_eq!(value("z-index: attr(data-n number)", "z-index"), "10");
+        assert_eq!(value("width: attr(data-len type(<length>))", "width"), "4px");
+        assert_eq!(value("width: attr(data-color type(<length>), 7px)", "width"), "7px");
+        assert_eq!(value("width: attr(data-color type(<length>))", "width"), "auto");
+        assert_eq!(value("background-color: attr(data-color type(<color>))", "background-color"), "rgb(255, 0, 0)");
+        assert_eq!(value("background-color: attr(data-bad type(<color>), green)", "background-color"), "rgb(0, 128, 0)");
+        assert_eq!(value("width: attr(data-n type(nonsense), 3px)", "width"), "3px");
+        assert_eq!(value("width: attr(missing px, 5px)", "width"), "5px");
+        assert_eq!(value("width: attr(missing px)", "width"), "auto");
+        let (mut p, ids) = page("div::before { content: attr(missing) } div::after { content: attr(data-s) attr(data-n raw-string) attr(missing, 'f') }", spec);
+        p.engine.restyle(&p.dom);
+        assert_eq!(p.engine.pseudo_computed_value(&p.dom, ids[0], crate::Pseudo::Before, "content").as_deref(), Some("\"\""));
+        assert_eq!(p.engine.pseudo_computed_value(&p.dom, ids[0], crate::Pseudo::After, "content").as_deref(), Some("\"a\\\"b\" \"10\" \"f\""));
+    }
+
+    #[test]
     fn nesting_selector_edge_cases() {
         let spec: &[Spec] = &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("q", Some(1), &[("class", "c")])];
         let (mut p, ids) = page("p { color: green } *, ::before { & * { color: red } }", spec);
