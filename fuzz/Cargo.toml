@@ -10,6 +10,8 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 acss = { path = ".." }
+# tests/fuzz_props tokenizes computed values to check that their numbers are finite
+cssparser = "0.38"
 
 [workspace]
 members = ["."]
