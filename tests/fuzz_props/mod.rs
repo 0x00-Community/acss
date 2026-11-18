@@ -107,6 +107,12 @@ fn numeric(id: LonghandId) -> bool {
             | LonghandId::CounterReset
             | LonghandId::CounterIncrement
             | LonghandId::CounterSet
+            | LonghandId::WillChange
+            | LonghandId::ContainerName
+            | LonghandId::ViewTransitionName
+            | LonghandId::ViewTransitionClass
+            | LonghandId::FontVariantAlternates
+            | LonghandId::FontPalette
     )
 }
 
