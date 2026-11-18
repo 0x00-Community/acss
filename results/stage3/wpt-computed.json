@@ -5,12 +5,12 @@
       57
     ],
     "assert_initial": [
-      183,
-      183
+      191,
+      191
     ],
     "assert_not_inherited": [
-      127,
-      127
+      135,
+      135
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      3192,
-      3388
+      3322,
+      3520
     ]
   },
   "by_property": {
@@ -470,7 +470,35 @@
       11,
       11
     ],
+    "grid-area": [
+      6,
+      6
+    ],
+    "grid-auto-columns": [
+      27,
+      27
+    ],
+    "grid-auto-flow": [
+      9,
+      9
+    ],
+    "grid-auto-rows": [
+      27,
+      27
+    ],
+    "grid-column": [
+      18,
+      18
+    ],
+    "grid-column-end": [
+      7,
+      7
+    ],
     "grid-column-gap": [
+      5,
+      5
+    ],
+    "grid-column-start": [
       5,
       5
     ],
@@ -478,9 +506,25 @@
       11,
       11
     ],
+    "grid-row": [
+      21,
+      21
+    ],
+    "grid-row-end": [
+      5,
+      5
+    ],
     "grid-row-gap": [
       6,
       6
+    ],
+    "grid-row-start": [
+      10,
+      12
+    ],
+    "grid-template-areas": [
+      11,
+      11
     ],
     "image-rendering": [
       12,
@@ -937,15 +981,15 @@
     "judged": 964,
     "passed": 963
   },
-  "judged": 11077,
+  "judged": 11225,
   "not_judged": {
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 3793,
+    "property not in our table": 3304,
     "pseudo-element styles (not built yet)": 43,
-    "resolved value needs layout (not judged)": 423,
+    "resolved value needs layout (not judged)": 772,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 9146,
+  "passed": 9292,
   "recorded": 16452
 }

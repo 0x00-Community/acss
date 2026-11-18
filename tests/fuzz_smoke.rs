@@ -34,6 +34,14 @@ fn seed(default: u64) -> Rng {
 }
 
 const TOKENS: &[&str] = &[
+    "repeat(auto-fill, minmax(1px, 1fr))",
+    "repeat(2147483647, [a] 1px [b])",
+    "subgrid",
+    "[a b]",
+    "span",
+    "1fr",
+    "\"a a\" \"b .\"",
+    "/",
     "inset",
     "rect(1px, auto, 3e38px, -3e38px)",
     "strict",

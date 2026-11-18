@@ -301,3 +301,21 @@ name = "mask"
 longhands = ["mask-image", "mask-position", "mask-size", "mask-repeat", "mask-origin", "mask-clip", "mask-composite", "mask-mode"]
 form = "mask"
 spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask"
+
+[[shorthand]]
+name = "grid-row"
+longhands = ["grid-row-start", "grid-row-end"]
+form = "grid-lines"
+spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-row"
+
+[[shorthand]]
+name = "grid-column"
+longhands = ["grid-column-start", "grid-column-end"]
+form = "grid-lines"
+spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-column"
+
+[[shorthand]]
+name = "grid-area"
+longhands = ["grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end"]
+form = "grid-lines"
+spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-area"

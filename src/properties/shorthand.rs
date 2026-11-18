@@ -235,6 +235,58 @@ fn parse_vertical_align(input: &mut Parser) -> PResult<Vec<Declaration>> {
     ])
 }
 
+fn parse_grid_lines(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    use crate::values::Parse;
+    use crate::values::grid::GridLine;
+    let mut lines = vec![GridLine::parse(input)?];
+    while lines.len() < longhands.len() && input.try_parse(|i| i.expect_delim('/')).is_ok() {
+        lines.push(GridLine::parse(input)?);
+    }
+    input.expect_exhausted()?;
+    let implied = |of: usize, lines: &[GridLine]| lines.get(of).map(GridLine::implied_end);
+    while lines.len() < longhands.len() {
+        let from = match (longhands.len(), lines.len()) {
+            (4, 1) | (4, 2) => 0,
+            (4, 3) => 1,
+            _ => 0,
+        };
+        match implied(from, &lines) {
+            Some(line) => lines.push(line),
+            None => return invalid(),
+        }
+    }
+    let mut out = Vec::with_capacity(lines.len());
+    for (line, long) in lines.into_iter().zip(longhands) {
+        match Declaration::GridRowStart(line).retarget(*long) {
+            Some(d) => out.push(d),
+            None => return invalid(),
+        }
+    }
+    Ok(out)
+}
+
+fn join_grid_lines(texts: &[String]) -> String {
+    let implied = |from: &str| {
+        use crate::values::grid::GridLine;
+        use crate::values::{Parse, ToCss};
+        let mut p = Parser::new(from);
+        p.parse_entirely(GridLine::parse).map_or_else(|_| "auto".to_owned(), |line| line.implied_end().css())
+    };
+    let mut keep = texts.len();
+    while keep > 1 {
+        let from = match (texts.len(), keep) {
+            (4, 4) => 1,
+            _ => 0,
+        };
+        let (Some(last), Some(source)) = (texts.get(keep - 1), texts.get(from)) else { break };
+        if *last != implied(source) {
+            break;
+        }
+        keep -= 1;
+    }
+    texts.iter().take(keep).cloned().collect::<Vec<_>>().join(" / ")
+}
+
 fn parse_flex_flow(input: &mut Parser) -> PResult<Vec<Declaration>> {
     use LonghandId as L;
     let (mut direction, mut wrap) = (None, None);
@@ -351,6 +403,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         Form::BorderRadius => return super::decoration::parse_border_radius(input),
         Form::Flex => return parse_flex(input),
         Form::FlexFlow => return parse_flex_flow(input),
+        Form::GridLines => return parse_grid_lines(input, id.longhands()),
         Form::VerticalAlign => return parse_vertical_align(input),
         Form::Transition => return super::animation::parse_transition(input),
         Form::Animation => return super::animation::parse_animation(input),
@@ -384,6 +437,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         | Form::LineRepeat
         | Form::Flex
         | Form::FlexFlow
+        | Form::GridLines
         | Form::VerticalAlign
         | Form::Transition
         | Form::Animation
@@ -490,6 +544,7 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
                 .collect();
             if parts.is_empty() { "baseline".to_owned() } else { parts.join(" ") }
         }
+        (Form::GridLines, texts) => join_grid_lines(texts),
         (Form::FlexFlow, [direction, wrap]) => {
             let parts: Vec<&str> = [(direction.as_str(), "row"), (wrap.as_str(), "nowrap")].iter().filter(|(t, i)| t != i).map(|(t, _)| *t).collect();
             if parts.is_empty() { "row".to_owned() } else { parts.join(" ") }

@@ -2381,3 +2381,105 @@ group = "mask"
 animation = "discrete"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-composite"
+
+[[longhand]]
+name = "grid-template-columns"
+value = "GridTemplate"
+initial = "none"
+inherited = false
+group = "grid"
+animation = "discrete"
+affects = "layout"
+resolved = "layout"
+spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-template-columns"
+
+[[longhand]]
+name = "grid-template-rows"
+value = "GridTemplate"
+initial = "none"
+inherited = false
+group = "grid"
+animation = "discrete"
+affects = "layout"
+resolved = "layout"
+spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-template-rows"
+
+[[longhand]]
+name = "grid-template-areas"
+value = "GridTemplateAreas"
+initial = "none"
+inherited = false
+group = "grid"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-template-areas"
+
+[[longhand]]
+name = "grid-auto-columns"
+value = "TrackSizes"
+initial = "auto"
+inherited = false
+group = "grid"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-auto-columns"
+
+[[longhand]]
+name = "grid-auto-rows"
+value = "TrackSizes"
+initial = "auto"
+inherited = false
+group = "grid"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-auto-rows"
+
+[[longhand]]
+name = "grid-auto-flow"
+value = "GridAutoFlow"
+initial = "row"
+inherited = false
+group = "grid"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-auto-flow"
+
+[[longhand]]
+name = "grid-row-start"
+value = "GridLine"
+initial = "auto"
+inherited = false
+group = "grid"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-row-start"
+
+[[longhand]]
+name = "grid-row-end"
+value = "GridLine"
+initial = "auto"
+inherited = false
+group = "grid"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-row-end"
+
+[[longhand]]
+name = "grid-column-start"
+value = "GridLine"
+initial = "auto"
+inherited = false
+group = "grid"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-column-start"
+
+[[longhand]]
+name = "grid-column-end"
+value = "GridLine"
+initial = "auto"
+inherited = false
+group = "grid"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-column-end"

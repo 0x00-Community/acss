@@ -92,6 +92,7 @@ const PHYSICAL_SIDES: &[&str] = &["top", "right", "bottom", "left", "horizontal"
 const FORMS: &[(&str, &str)] = &[
     ("four-sides", "FourSides"),
     ("pair", "Pair"),
+    ("grid-lines", "GridLines"),
     ("same", "Same"),
     ("all", "All"),
     ("font", "Font"),

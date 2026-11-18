@@ -124,6 +124,13 @@ SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `
 简写每层的顺序是「图 位置 / 尺寸 平铺 origin clip 合成 模式」, 省掉初始值, 全是初始值写 `none`; origin 和 clip 相同时只写一个, origin 是 `border-box` 而 clip 是 `no-clip` 时只写 `no-clip`.
 没做的: `mask-border-*` (简写该重置它们, WPT 的简写测试里 10 条因此不过)、`image()`.
 
+网格 (2026-11-18, 长写和三个简写): `grid-template-columns` / `-rows` (`none`、轨道列表、`subgrid` 加线名列表; 轨道尺寸是长度 / 百分比、`fr`、`min-content`、`max-content`、`auto`、
+`minmax()` (最小值不能是 `fr`)、`fit-content()`; `repeat()` 的次数是正整数 (超过 10,000 钳到 10,000)、`auto-fill` 或 `auto-fit`, 不能嵌套; 自动重复最多一个, 有它时它外面的轨道都得是固定尺寸,
+它里面的照 WPT 现在的期望可以是任意轨道尺寸; 两组线名不能挨着, 空的 `[]` 丢掉; 线名不能是 `auto` / `span`), `grid-template-areas` (每行一个字符串, 规整成单个空格分隔、一串点写成一个 `.`;
+各行列数相同, 同名的格子要拼成矩形), `grid-auto-columns` / `-rows`、`grid-auto-flow` (`row dense` 写成 `dense`)、`grid-row-start` / `-end`、`grid-column-start` / `-end`
+(`span`、整数、名字任意顺序, 序列化成「span 数 名字」; 带名字的 `span 1` 省掉 1), 简写 `grid-row`、`grid-column`、`grid-area` (`form = "grid-lines"`: 用 `/` 分开; 省掉的那条线在前一条是单个名字时取同名, 不然 `auto`).
+`grid-template-columns` / `-rows` 的解析值要排版 (给出每条轨道的实际宽度). 没做的: 简写 `grid-template` 和 `grid`、`repeat()` 的次数用 `calc()`、名字里的转义.
+
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
 影响什么、标记是我们的设计, 手写. 不看 stylo 的属性表 (AGENTS.md 硬规矩).
