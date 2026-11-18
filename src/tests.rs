@@ -1780,6 +1780,33 @@ mod cascade {
     }
 
     #[test]
+    fn legacy_text_align_resets_on_tables() {
+        let shared = Shared::new("center { text-align: -moz-center }");
+        let mut p = Page::new();
+        p.engine = Engine::with_shared(&shared);
+        let tables = p.tree(&[
+            ("center", None, &[]),
+            ("table", Some(0), &[]),
+            ("td", Some(1), &[]),
+            ("span", Some(0), &[]),
+            ("table", Some(0), &[]),
+            ("table", Some(0), &[]),
+            ("div", Some(0), &[]),
+        ]);
+        for (i, style) in
+            [(1, "display: table"), (3, "display: inline-table"), (4, "display: table; text-align: -webkit-right"), (5, "display: table; text-align: center")]
+        {
+            p.engine.set_inline_style(tables[i], Some(style)).unwrap();
+        }
+        assert_eq!(p.value(tables[1], "text-align"), "start");
+        assert_eq!(p.value(tables[2], "text-align"), "start");
+        assert_eq!(p.value(tables[3], "text-align"), "start");
+        assert_eq!(p.value(tables[4], "text-align"), "start");
+        assert_eq!(p.value(tables[5], "text-align"), "center");
+        assert_eq!(p.value(tables[6], "text-align"), "-webkit-center");
+    }
+
+    #[test]
     fn ua_only_text_align_values() {
         let shared = Shared::new(
             "center { text-align: -moz-center } th { text-align: -moz-center-or-inherit }

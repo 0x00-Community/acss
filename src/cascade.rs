@@ -687,4 +687,15 @@ fn fixup(groups: &mut Groups, inputs: &Inputs) {
             Arc::make_mut(&mut groups.flow).display = new;
         }
     }
+    fixup_table_text_align(groups);
+}
+
+fn fixup_table_text_align(groups: &mut Groups) {
+    use crate::properties::keywords::TextAlign;
+    if !matches!(groups.display(), Display::Pair { inside: Inside::Table, .. }) {
+        return;
+    }
+    if matches!(groups.text_align(), TextAlign::WebkitLeft | TextAlign::WebkitRight | TextAlign::WebkitCenter) {
+        Arc::make_mut(&mut groups.inherited_text).text_align = TextAlign::Start;
+    }
 }
