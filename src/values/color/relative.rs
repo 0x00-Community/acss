@@ -10,6 +10,7 @@ const HWB: &[&str] = &["h", "w", "b", "alpha"];
 const LAB: &[&str] = &["l", "a", "b", "alpha"];
 const LCH: &[&str] = &["l", "c", "h", "alpha"];
 const XYZ: &[&str] = &["x", "y", "z", "alpha"];
+const ALPHA_ONLY: &[&str] = &["alpha"];
 
 fn channels(syntax: Syntax) -> &'static [&'static str] {
     match syntax {
@@ -132,6 +133,7 @@ pub struct RelativeOf<O> {
     pub syntax: Syntax,
     pub parts: [Part; 3],
     pub alpha: Option<Part>,
+    pub alpha_only: bool,
 }
 
 pub type Relative = RelativeOf<Color>;
@@ -154,7 +156,16 @@ pub(super) fn parse_relative(input: &mut Parser, syntax: Syntax) -> PResult<Rela
     let parts = [Part::parse(input, k0, names)?, Part::parse(input, k1, names)?, Part::parse(input, k2, names)?];
     let alpha = if input.try_parse(|i| i.expect_delim('/')).is_ok() { Some(Part::parse(input, ALPHA, names)?) } else { None };
     input.expect_exhausted()?;
-    Ok(RelativeOf { origin, syntax, parts, alpha })
+    Ok(RelativeOf { origin, syntax, parts, alpha, alpha_only: false })
+}
+
+pub(super) fn parse_alpha(input: &mut Parser) -> PResult<Relative> {
+    input.expect_ident_matching("from")?;
+    let origin = <Color as super::super::Parse>::parse(input)?;
+    input.expect_delim('/')?;
+    let alpha = Part::parse(input, ALPHA, ALPHA_ONLY)?;
+    input.expect_exhausted()?;
+    Ok(RelativeOf { origin, syntax: Syntax::Rgb, parts: [Part::None, Part::None, Part::None], alpha: Some(alpha), alpha_only: true })
 }
 
 impl<O> RelativeOf<O> {
@@ -164,10 +175,34 @@ impl<O> RelativeOf<O> {
             syntax: self.syntax,
             parts: [self.parts[0].with_context(cx), self.parts[1].with_context(cx), self.parts[2].with_context(cx)],
             alpha: self.alpha.as_ref().map(|a| a.with_context(cx)),
+            alpha_only: self.alpha_only,
         }
     }
 
+    fn apply_alpha(&self, origin: &AbsoluteColor) -> AbsoluteColor {
+        let space = match origin.space {
+            Space::Legacy | Space::Hsl | Space::Hwb => Space::Srgb,
+            s => s,
+        };
+        let mut out = origin.to_space(space);
+        let own = if origin.missing & MISSING_ALPHA != 0 { None } else { Some(origin.alpha) };
+        match self.alpha.as_ref().and_then(|part| part.value(ALPHA, &|name| if name == "alpha" { own } else { None })) {
+            Some(a) => {
+                out.alpha = finite(a).clamp(0.0, 1.0);
+                out.missing &= !MISSING_ALPHA;
+            }
+            None => {
+                out.alpha = 0.0;
+                out.missing |= MISSING_ALPHA;
+            }
+        }
+        out
+    }
+
     pub fn apply(&self, origin: &AbsoluteColor) -> AbsoluteColor {
+        if self.alpha_only {
+            return self.apply_alpha(origin);
+        }
         let space = space_of(self.syntax);
         let base = origin.to_space(space);
         let scale = channel_scale(self.syntax);
@@ -230,6 +265,16 @@ impl<O> RelativeOf<O> {
 
 impl<O: ToCss> ToCss for RelativeOf<O> {
     fn to_css(&self, dest: &mut String) {
+        if self.alpha_only {
+            dest.push_str("alpha(from ");
+            self.origin.to_css(dest);
+            if let Some(alpha) = &self.alpha {
+                dest.push_str(" / ");
+                alpha.to_css(dest);
+            }
+            dest.push(')');
+            return;
+        }
         let name = match self.syntax {
             Syntax::Hex | Syntax::Rgb => "rgb",
             Syntax::Hsl => "hsl",

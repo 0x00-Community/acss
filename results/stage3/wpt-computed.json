@@ -17,11 +17,11 @@
       7296
     ],
     "fuzzy_test_computed_color_property": [
-      21,
+      26,
       26
     ],
     "test_computed_value": [
-      4636,
+      4664,
       4962
     ],
     "test_pseudo_computed_value": [
@@ -131,7 +131,7 @@
       21
     ],
     "background-color": [
-      33,
+      38,
       56
     ],
     "background-image": [
@@ -415,7 +415,7 @@
       4
     ],
     "color": [
-      8404,
+      8432,
       8503
     ],
     "color-interpolation": [
@@ -1606,6 +1606,6 @@
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 12557,
+  "passed": 12590,
   "recorded": 16452
 }

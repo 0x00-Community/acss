@@ -404,6 +404,7 @@ fn parse_function(input: &mut Parser, name: &str) -> PResult<Color> {
             });
         }
         "color-mix" => return input.parse_nested_block(|i| Ok(Color::Mix(Box::new(Mix::parse(i)?)))),
+        "alpha" => return input.parse_nested_block(|i| Ok(Color::Relative(Box::new(relative::parse_alpha(i)?)))),
         _ => {}
     }
     let syntax = match lower.as_str() {
@@ -927,9 +928,27 @@ mod tests {
             let ComputedColor::Absolute(a) = c.to_computed(&cx) else { panic!("{text}: not absolute") };
             assert!([a.c0, a.c1, a.c2, a.alpha].iter().chain(a.to_srgb().iter()).all(|v| v.is_finite()), "{text}: {a:?}");
         }
-        for bad in
-            ["rgb(from red r g)", "rgb(from red r g b alpha)", "rgb(from red h s l)", "rgb(from red calc(x) g b)", "rgb(from r g b)", "hsl(from red h 10px l)"]
-        {
+        for (text, specified, computed) in [
+            ("alpha(from red / 50%)", "alpha(from red / 50%)", "color(srgb 1 0 0 / 0.5)"),
+            ("alpha(from rgba(255, 0, 0, 0.8) / calc(alpha + 0.1))", "alpha(from rgba(255, 0, 0, 0.8) / calc(0.1 + alpha))", "color(srgb 1 0 0 / 0.9)"),
+            ("alpha(from color(display-p3 1 0 0) / 0.5)", "alpha(from color(display-p3 1 0 0) / 0.5)", "color(display-p3 1 0 0 / 0.5)"),
+            ("alpha(from red / none)", "alpha(from red / none)", "color(srgb 1 0 0 / none)"),
+        ] {
+            let c = parse(text).unwrap_or_else(|| panic!("{text}"));
+            assert_eq!(c.css(), specified, "{text}");
+            assert_eq!(c.to_computed(&cx).css(), computed, "{text}");
+        }
+        for bad in [
+            "alpha(red / 0.5)",
+            "alpha(from red)",
+            "alpha(from red / r)",
+            "rgb(from red r g)",
+            "rgb(from red r g b alpha)",
+            "rgb(from red h s l)",
+            "rgb(from red calc(x) g b)",
+            "rgb(from r g b)",
+            "hsl(from red h 10px l)",
+        ] {
             assert!(parse(bad).is_none(), "{bad}");
         }
         let current = parse("hsl(from currentcolor calc((h / 360) * 360deg) s l)").unwrap_or_else(|| panic!("parse"));
