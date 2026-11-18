@@ -56,6 +56,26 @@
 接入的改动在 blitz `main` (本地, 没推): `16ec32579`、`11eee89a8` (这一轮验的), 之后 `ed43b5600`、`d3f448241` 跟着 acss 的接口加了属性值和状态位.
 acdert 要加特性 `acss = ["blitz-dom/acss"]`, 等 blitz 推上去、子模块指过去再提交. 推和发布要用户同意 (2026-11-18 用户说暂时不发布、不推).
 
+### 阶段 3: 影子模式里列出的差异
+
+验收要求「静态页面上和 stylo 没有差异, 列出的除外」. 下面每条都有证据说明是 stylo 那边的特点或影子模式这条路的副作用, acss 照 WPT / Chrome 做;
+影子模式能自动认出来的有原因名 (blitz `acss_sync/shadow.rs`), 认不出来的写明怎么查.
+
+| 差异 | 原因名 | 证据 |
+| --- | --- | --- |
+| 字号差零点零几 px (`h3` 18.72 对 18.7188), 跟着字号走的 `em` 长度也差 | `stylo-font-quantize` | stylo 把字号压到 10 位有效二进制位 (`values/specified/font.rs` 的 `quantize_font_size`, 照 Firefox); Chrome 给 18.72px. 只在这个元素自己的字号恰好差这么多时归这一类, px 值相对差不超过 1/512 |
+| `text-align` 的 `-webkit-center` 对 `-moz-center` (`<center>`、`align=center`) | `stylo-moz-spelling` | Chrome 的写法是 `-webkit-*`; blitz 测试 `shadow_mode_on_legacy_centering` |
+| 作者写的 `text-align: -webkit-center`, acss 是 `start` | `stylo-moz-from-author` | stylo 序列化表时把它写成 `-moz-center`, acss 照 Chrome 不收作者的 `-moz-*`. 只在影子模式出现 (换掉 stylo 后 acss 读原文); 同一个测试 |
+| `:lang()` 不匹配 | 没有, 按测试名查 | blitz 上 `css3-selectors-lang-001.html` / `-015.html` 失败 (stylo 50px / 400px), acss 的值等于 WPT 期望 |
+| `:has()` 改了 DOM 或焦点后的样式 | 没有, 按测试名查 | stylo 的增量失效漏了: blitz 上 `has-side-effect.html`「Matches after #blocks_match removed」、`is-where-pseudo-containing-hard-pseudo-and-never-matching.html` 的 subject3 / subject4、`has-focus-display-change.html` 失败, acss 的值就是这些子测试期望的值 (acss 现在整页重算, 没有失效这一步) |
+| `@media (scripting)` 里的规则 (`noscript` 的 `display`) | 没有 | servo 模式的 stylo 没有 `scripting` 这个媒体特性 (只在 `gecko/media_features.rs`), 规则整条不生效; acss 照规范当脚本开着 (acde 跑脚本), 和 Chrome 一样 `display: none` |
+| 对齐的 `flex-start` 算成 `flow-start` | 没有 | WPT `css-align/parsing/*-computed.html` 期望 `flow-start`, stylo 留着 `flex-start`. 换使用方时排版那层要认 `flow-start` |
+| 字体族名带不带引号 (`"PingFang SC"` 对 `PingFang SC`) | 没有 | WPT `font-family-computed.html` 期望能写成标识符的不加引号, stylo 留着原来的引号 |
+| 动画、过渡中的值 | 没有 | 阶段 5 才做 (`revert-val-009.html`、`continue-css-transition-transform.html` 这类) |
+
+还没归因、要修的 (2026-11-18 页面集 `pages1`): `background` 简写 (还没有背景的那一族)、`@property` 注册的初始值 (Tailwind v4 的 `--tw-border-style`
+这类, 没有它 `.border` 的边框整个丢了)、`.clock` 的字号 (原因未查)、SVG 元素 (UA 表的 `@namespace` / `svg|` 规则 acss 还没有)、`oklab()` 分量第 6 位有效数字.
+
 ### 宿主
 
 阶段 2 钉在 acdev `47138168` 上 (用户 2026-11-17 定在 acdev 的新版本上做; 这是能跑 WPT 的最后一版). acde-dom 和页面胶水在这一版取回成了
