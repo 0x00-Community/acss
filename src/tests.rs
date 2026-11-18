@@ -1515,7 +1515,88 @@ mod cascade {
         assert_eq!(p.value(ids[1], "width"), "40px");
         assert_eq!(p.value(ids[1], "margin-left"), "20px");
         assert_eq!(p.value(ids[1], "padding-left"), "calc(10% + 20px)");
-        assert_eq!(p.value(ids[1], "--c"), "currentcolor");
+        assert_eq!(p.value(ids[1], "--c"), "rgb(0, 0, 0)");
+    }
+
+    #[test]
+    fn registered_values_compute_as_wpt_expects() {
+        let cases: &[(&str, &str, &str)] = &[
+            ("<length>", "12px", "12px"),
+            ("<length>", "14em", "140px"),
+            ("<length>", "1in", "96px"),
+            ("<length>", "2.54cm", "96px"),
+            ("<length>", "6pc", "96px"),
+            ("<length>", "72pt", "96px"),
+            ("<length>", "10lh", "200px"),
+            ("<length-percentage>", "17em", "170px"),
+            ("<length-percentage>", "18%", "18%"),
+            ("<length-percentage>", "calc(19em - 2%)", "calc(-2% + 190px)"),
+            ("<length>#", "10px, 3em", "10px, 30px"),
+            ("<length>#", "4em ,9px", "40px, 9px"),
+            ("<length-percentage>#", "calc(50% + 1em), 4px", "calc(50% + 10px), 4px"),
+            ("<length>+", "10px 3em", "10px 30px"),
+            ("<length-percentage>+", "calc(50% + 1em) 4px", "calc(50% + 10px) 4px"),
+            ("<integer>", "calc(15 + 15)", "30"),
+            ("<integer>", "calc(2.4)", "2"),
+            ("<integer>", "calc(2.6)", "3"),
+            ("<integer>", "calc(2.6 + 3.1)", "6"),
+            ("<integer>+", "15 calc(2.4) calc(2.6)", "15 2 3"),
+            ("<number>", "calc(24 / 10)", "2.4"),
+            ("<number>+", "15 calc(15 + 15) calc(24 / 10)", "15 30 2.4"),
+            ("<color>", "#ff0000", "rgb(255, 0, 0)"),
+            ("<color>", "#badbee33", "rgba(186, 219, 238, 0.2)"),
+            ("<color>", "tomato", "rgb(255, 99, 71)"),
+            ("<color>", "currentcolor", "rgb(0, 0, 255)"),
+            ("<color>", "color-mix(in srgb, black, white)", "color(srgb 0.5 0.5 0.5)"),
+            ("<color>", "color-mix(in srgb, currentcolor, red)", "color(srgb 0.5 0 0.5)"),
+            ("<color>", "light-dark(currentcolor, red)", "rgb(0, 0, 255)"),
+            ("<color>", "light-dark(lime, red)", "rgb(0, 255, 0)"),
+            ("*", "tomato", "tomato"),
+            ("tomato | plum", "plum", "plum"),
+            ("tomato | plum | <color>", "plum", "plum"),
+            ("*", "-50grad", "-50grad"),
+            ("<angle>", "400grad", "360deg"),
+            ("<angle>", "calc(360deg + 400grad)", "720deg"),
+            ("<time>", "1000ms", "1s"),
+            ("<time>", "calc(1000ms + 1s)", "2s"),
+            ("<resolution>", "96dpi", "1dppx"),
+            ("<resolution>", "calc(1dppx + 96dpi)", "2dppx"),
+            ("*", "url(why)", "url(why)"),
+        ];
+        for (syntax, value, expected) in cases {
+            let css = format!(
+                "@property --x {{ syntax: '{syntax}'; inherits: false{} }} div {{ font-size: 10px; line-height: 20px; color: blue; --x: {value} }}",
+                if *syntax == "*" { "" } else { "; initial-value: plum" }
+            );
+            let css = if syntax.contains("plum") || *syntax == "*" {
+                css
+            } else {
+                css.replace("; initial-value: plum", &format!("; initial-value: {}", initial_for(syntax)))
+            };
+            let (mut p, ids) = page(&css, &[("div", None, &[])]);
+            assert_eq!(p.value(ids[0], "--x"), *expected, "{syntax}: {value}");
+        }
+        let mut p = Page::new();
+        let a = p.sheet("@property --u { syntax: '<url>'; inherits: true; initial-value: url(about:blank) } div { --u: url(pic.png) }");
+        let b = p.sheet("p { background-image: var(--u) }");
+        assert!(p.engine.set_sheet_base_url(a, Some("https://a.test/one/sheet.css")));
+        assert!(p.engine.set_sheet_base_url(b, Some("https://b.test/two/sheet.css")));
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[])]);
+        assert_eq!(p.value(ids[0], "--u"), "url(\"https://a.test/one/pic.png\")");
+        assert_eq!(p.value(ids[1], "background-image"), "url(\"https://a.test/one/pic.png\")");
+    }
+
+    fn initial_for(syntax: &str) -> &'static str {
+        let kind = syntax.trim_end_matches(['#', '+']);
+        match kind {
+            "<length>" | "<length-percentage>" => "0px",
+            "<integer>" | "<number>" => "0",
+            "<color>" => "black",
+            "<angle>" => "0deg",
+            "<time>" => "0s",
+            "<resolution>" => "1dppx",
+            _ => "plum",
+        }
     }
 
     #[test]

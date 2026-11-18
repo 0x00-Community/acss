@@ -226,7 +226,7 @@ fn context<'a>(
 
 struct Applier<'a> {
     inputs: &'a Inputs<'a>,
-    customs: &'a Customs,
+    customs: &'a Customs<'a>,
     budget: usize,
     revert_steps: usize,
     uses: Uses,
@@ -311,17 +311,18 @@ impl Applier<'_> {
     }
 }
 
-struct Customs {
+struct Customs<'s> {
     inherited: Arc<CustomMap>,
     own: Option<Arc<CustomMap>>,
     taint: Option<Arc<Taint>>,
-    typed: Vec<Name>,
+    typed: Vec<(Name, Option<&'s url::Url>)>,
 }
 
-fn compute_typed(custom: &mut Customs, inputs: &Inputs, cx: &Context, budget: &mut usize) {
+fn compute_typed<'s: 'c, 'c>(custom: &mut Customs<'s>, inputs: &Inputs, cx: &Context<'c>, color: &crate::values::AbsoluteColor, budget: &mut usize) {
     let Some(registry) = inputs.registry else { return };
     let scope = scope(inputs);
-    for name in std::mem::take(&mut custom.typed) {
+    for (name, base) in std::mem::take(&mut custom.typed) {
+        cx.base.set(base);
         let Some(registration) = registry.get(&name) else { continue };
         let map = match (registration.inherits, custom.own.as_mut()) {
             (true, _) => &mut custom.inherited,
@@ -334,7 +335,7 @@ fn compute_typed(custom: &mut Customs, inputs: &Inputs, cx: &Context, budget: &m
             None
         } else {
             *budget -= cost;
-            match registration.syntax.compute(text, cx) {
+            match registration.syntax.compute(text, cx, color) {
                 Ok(Some(computed)) if computed == **text => continue,
                 Ok(Some(computed)) if computed.len() <= *budget => Some(computed),
                 Ok(Some(_)) | Err(_) => None,
@@ -349,6 +350,7 @@ fn compute_typed(custom: &mut Customs, inputs: &Inputs, cx: &Context, budget: &m
             None => scope.invalid_at_computed_value_time(Arc::make_mut(map), &name),
         }
     }
+    cx.base.set(None);
 }
 
 fn scope<'a>(inputs: &'a Inputs) -> Scope<'a> {
@@ -361,7 +363,7 @@ fn scope<'a>(inputs: &'a Inputs) -> Scope<'a> {
     }
 }
 
-fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Customs {
+fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Customs<'s> {
     let parent_map = inputs.parent.map(|p| p.custom.clone()).unwrap_or_default();
     let scope = scope(inputs);
     let mut starts: HashMap<&Name, Pick> = HashMap::new();
@@ -430,7 +432,17 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Customs {
                     own.insert((*name).clone(), value);
                 }
             }
-            let typed = order.iter().filter(|n| scope.registration(n).is_some_and(|r| !r.syntax.is_universal())).map(|n| (*n).clone()).collect();
+            let typed = order
+                .iter()
+                .filter(|n| scope.registration(n).is_some_and(|r| !r.syntax.is_universal()))
+                .map(|n| {
+                    let base = match picks.get(n) {
+                        Some(Pick::Decided(item)) => item.base,
+                        _ => None,
+                    };
+                    ((*n).clone(), base)
+                })
+                .collect();
             return Customs { inherited: Arc::new(map), own: if own.is_empty() { None } else { Some(Arc::new(own)) }, taint: shared(taint), typed };
         }
         rounds += 1;
@@ -521,7 +533,8 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         let source = Metrics::new(&inputs, &groups);
         let metrics = |which: MetricsOf| source.get(which);
         let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics);
-        compute_typed(&mut custom, &inputs, &cx, &mut state.0);
+        let color = *groups.color();
+        compute_typed(&mut custom, &inputs, &cx, &color, &mut state.0);
         state.2 = state.2.union(cx.uses.get());
     }
     let mut applier = Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2 };

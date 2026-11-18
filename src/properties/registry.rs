@@ -148,13 +148,13 @@ impl Syntax {
 pub struct TooLong;
 
 impl Syntax {
-    pub fn compute(&self, value: &str, cx: &crate::values::Context) -> Result<Option<String>, TooLong> {
+    pub fn compute(&self, value: &str, cx: &crate::values::Context, color: &crate::values::AbsoluteColor) -> Result<Option<String>, TooLong> {
         let Syntax::Components(components) = self else { return Ok(None) };
         for c in components {
             let mut parser = Parser::new(value);
             parser.set_nested_block_limit(limits::PARSE_NESTING);
             let mut out = String::new();
-            let parsed = parser.parse_entirely(|i| computed_component(i, c, cx, &mut out));
+            let parsed = parser.parse_entirely(|i| computed_component(i, c, cx, color, &mut out));
             if out.len() > limits::VAR_VALUE {
                 return Err(TooLong);
             }
@@ -166,17 +166,23 @@ impl Syntax {
     }
 }
 
-fn computed_component(input: &mut Parser, component: &Component, cx: &crate::values::Context, out: &mut String) -> PResult<()> {
+fn computed_component(
+    input: &mut Parser,
+    component: &Component,
+    cx: &crate::values::Context,
+    color: &crate::values::AbsoluteColor,
+    out: &mut String,
+) -> PResult<()> {
     match component.multiplier {
-        Multiplier::One => computed_term(input, &component.term, cx, out),
+        Multiplier::One => computed_term(input, &component.term, cx, color, out),
         Multiplier::Space => {
-            computed_term(input, &component.term, cx, out)?;
+            computed_term(input, &component.term, cx, color, out)?;
             while !input.is_exhausted() {
                 if out.len() > limits::VAR_VALUE {
                     return invalid();
                 }
                 out.push(' ');
-                computed_term(input, &component.term, cx, out)?;
+                computed_term(input, &component.term, cx, color, out)?;
             }
             Ok(())
         }
@@ -190,7 +196,7 @@ fn computed_component(input: &mut Parser, component: &Component, cx: &crate::val
                     if out.len() > limits::VAR_VALUE {
                         return invalid();
                     }
-                    computed_term(i, &component.term, cx, out)
+                    computed_term(i, &component.term, cx, color, out)
                 })
                 .map(|_| ())
         }
@@ -219,7 +225,7 @@ fn computed_dimension(input: &mut Parser, base: Base, accept: Accept, cx: &crate
     Ok(())
 }
 
-fn computed_term(input: &mut Parser, term: &Term, cx: &crate::values::Context, out: &mut String) -> PResult<()> {
+fn computed_term(input: &mut Parser, term: &Term, cx: &crate::values::Context, color: &crate::values::AbsoluteColor, out: &mut String) -> PResult<()> {
     use crate::values::{ToComputed, ToCss};
     let kind = match term {
         Term::Ident(wanted) => {
@@ -256,7 +262,7 @@ fn computed_term(input: &mut Parser, term: &Term, cx: &crate::values::Context, o
         Kind::Angle => computed_dimension(input, Base::Angle, Accept::Angle, cx, "deg", out)?,
         Kind::Time => computed_dimension(input, Base::Time, Accept::Time, cx, "s", out)?,
         Kind::Resolution => computed_dimension(input, Base::Resolution, Accept::Resolution, cx, "dppx", out)?,
-        Kind::Color => Color::parse(input)?.to_computed(cx).to_css(out),
+        Kind::Color => Color::parse(input)?.to_computed(cx).resolve(color).write(out),
         Kind::Url | Kind::Image => {
             let url = crate::values::image::parse_url(input)?;
             crate::values::image::write_url(out, &crate::values::image::resolve_url(cx, &url));

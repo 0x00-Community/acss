@@ -87,7 +87,7 @@ impl AbsoluteColor {
         [r as f32, g as f32, b as f32, self.alpha_value().clamp(0.0, 1.0)]
     }
 
-    fn write(&self, dest: &mut String) {
+    pub(crate) fn write(&self, dest: &mut String) {
         match self.space {
             Space::Hsl | Space::Hwb if self.missing != 0 => {
                 dest.push_str(self.space.name());
