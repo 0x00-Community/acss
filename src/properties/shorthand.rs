@@ -125,15 +125,15 @@ fn parse_line(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Decla
     Ok(vec![
         match width {
             Some(d) => d,
-            None => value(*w, "medium")?,
+            None => value(*w, w.initial_css())?,
         },
         match style {
             Some(d) => d,
-            None => value(*s, "none")?,
+            None => value(*s, s.initial_css())?,
         },
         match color {
             Some(d) => d,
-            None => value(*c, "currentcolor")?,
+            None => value(*c, c.initial_css())?,
         },
     ])
 }
@@ -382,11 +382,12 @@ pub fn serialize(id: ShorthandId, decls: &[&Declaration]) -> String {
             s
         })
         .collect();
-    join(id.form(), &texts)
+    join(id, &texts)
 }
 
-pub fn join(form: Form, texts: &[String]) -> String {
-    match (form, texts) {
+pub fn join(id: ShorthandId, texts: &[String]) -> String {
+    let initial = |i: usize| id.longhands().get(i).map_or("", |l| l.initial_css());
+    match (id.form(), texts) {
         (Form::BgPosition, [x, y]) => super::background::join_position(x, y),
         (Form::Background, texts) => super::background::join_background(texts),
         (Form::ListStyle, [position, image, kind]) => super::list::join_list_style(position, image, kind),
@@ -404,7 +405,7 @@ pub fn join(form: Form, texts: &[String]) -> String {
                 format!("{a} {b}")
             }
         }
-        (Form::Line, [width, style, color]) => line_text(width, style, color),
+        (Form::Line, [width, style, color]) => line_text([width, style, color], [initial(0), initial(1), initial(2)]),
         (Form::Flex, [grow, shrink, basis]) => format!("{grow} {shrink} {basis}"),
         (Form::FlexFlow, [direction, wrap]) => {
             let parts: Vec<&str> = [(direction.as_str(), "row"), (wrap.as_str(), "nowrap")].iter().filter(|(t, i)| t != i).map(|(t, _)| *t).collect();
@@ -430,7 +431,7 @@ pub fn join(form: Form, texts: &[String]) -> String {
                 return String::new();
             }
             match first {
-                [w, s, c] => line_text(w, s, c),
+                [w, s, c] => line_text([w, s, c], [initial(0), initial(1), initial(2)]),
                 _ => String::new(),
             }
         }
@@ -461,7 +462,7 @@ pub fn join(form: Form, texts: &[String]) -> String {
     }
 }
 
-fn line_text(width: &str, style: &str, color: &str) -> String {
-    let parts: Vec<&str> = [(width, "medium"), (style, "none"), (color, "currentcolor")].iter().filter(|(t, initial)| t != initial).map(|(t, _)| *t).collect();
+fn line_text(texts: [&str; 3], initials: [&str; 3]) -> String {
+    let parts: Vec<&str> = texts.iter().zip(initials).filter(|(t, initial)| *t != initial).map(|(t, _)| *t).collect();
     if parts.is_empty() { "none".to_owned() } else { parts.join(" ") }
 }

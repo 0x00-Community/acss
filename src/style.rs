@@ -100,7 +100,7 @@ impl ComputedStyle {
 
     fn shorthand_css(&self, id: ShorthandId) -> String {
         let texts: Vec<String> = id.longhands().iter().map(|l| self.longhand_css(*l)).collect();
-        crate::properties::shorthand::join(id.form(), &texts)
+        crate::properties::shorthand::join(id, &texts)
     }
 
     pub fn is_display_none(&self) -> bool {

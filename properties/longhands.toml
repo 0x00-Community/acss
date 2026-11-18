@@ -1343,3 +1343,54 @@ group = "flow"
 animation = "discrete"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-overflow-4/#propdef-text-overflow"
+
+[[longhand]]
+name = "outline-style"
+keywords = ["auto", "none", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"]
+keyword_type = "OutlineStyle"
+initial = "none"
+inherited = false
+group = "outline"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-ui-4/#propdef-outline-style"
+
+[[longhand]]
+name = "outline-width"
+value = "LineWidth"
+initial = "medium"
+inherited = false
+group = "outline"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-ui-4/#propdef-outline-width"
+
+[[longhand]]
+name = "outline-color"
+value = "AutoColor"
+initial = "auto"
+inherited = false
+group = "outline"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-ui-4/#propdef-outline-color"
+
+[[longhand]]
+name = "outline-offset"
+value = "OutlineOffset"
+initial = "0"
+inherited = false
+group = "outline"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-ui-4/#propdef-outline-offset"
+
+[[longhand]]
+name = "caret-color"
+value = "CaretColor"
+initial = "auto"
+inherited = true
+group = "inherited_ui"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-ui-4/#propdef-caret-color"

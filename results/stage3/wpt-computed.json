@@ -1,16 +1,16 @@
 {
   "by_helper": {
     "assert_inherited": [
-      24,
-      24
+      25,
+      25
     ],
     "assert_initial": [
-      90,
-      90
+      92,
+      92
     ],
     "assert_not_inherited": [
-      72,
-      72
+      76,
+      76
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      2305,
-      3425
+      2337,
+      3457
     ]
   },
   "by_property": {
@@ -226,6 +226,10 @@
       6,
       6
     ],
+    "caret-color": [
+      10,
+      10
+    ],
     "clear": [
       10,
       10
@@ -374,6 +378,22 @@
       9,
       9
     ],
+    "outline-color": [
+      3,
+      3
+    ],
+    "outline-offset": [
+      8,
+      8
+    ],
+    "outline-style": [
+      12,
+      12
+    ],
+    "outline-width": [
+      6,
+      6
+    ],
     "overflow": [
       23,
       23
@@ -471,15 +491,15 @@
       8
     ]
   },
-  "judged": 10933,
+  "judged": 10972,
   "not_judged": {
-    "expected value read from the page at run time (not judged)": 14,
+    "expected value read from the page at run time (not judged)": 17,
     "other helper": 1,
-    "property not in our table": 4653,
+    "property not in our table": 4613,
     "pseudo-element styles (not built yet)": 22,
     "resolved value needs layout (not judged)": 318,
     "script changed the DOM outside a test (not replayable)": 314
   },
-  "passed": 8078,
+  "passed": 8117,
   "recorded": 16165
 }

@@ -253,3 +253,9 @@ name = "list-style"
 longhands = ["list-style-position", "list-style-image", "list-style-type"]
 form = "list-style"
 spec = "https://drafts.csswg.org/css-lists-3/#propdef-list-style"
+
+[[shorthand]]
+name = "outline"
+longhands = ["outline-width", "outline-style", "outline-color"]
+form = "line"
+spec = "https://drafts.csswg.org/css-ui-4/#propdef-outline"
