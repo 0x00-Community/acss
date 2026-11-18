@@ -11,6 +11,7 @@ pub const CALC_NODES: usize = 4096;
 pub const BLOCK_CUSTOM_PROPERTIES: usize = 65_535;
 pub const VAR_VALUE: usize = 2 * 1024 * 1024;
 pub const VAR_ELEMENT: usize = 16 * 1024 * 1024;
+pub const VAR_REVERTS: usize = 16;
 pub const SHEETS: usize = 65_535;
 pub const RULES: usize = 1_048_576;
 pub const SHEET_BYTES: usize = 256 * 1024 * 1024;

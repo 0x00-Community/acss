@@ -47,31 +47,36 @@ impl Floor {
 #[derive(Clone, Copy)]
 enum Pick<'a> {
     Undecided(Floor),
-    Decided(&'a Declaration),
+    Decided(&'a Declaration, Priority),
     Unset,
 }
 
 impl<'a> Pick<'a> {
+    fn below(wide: CssWide, p: &Priority) -> Pick<'a> {
+        match wide {
+            CssWide::RevertLayer => Pick::Undecided(Floor::BelowLayer(p.level, p.layer)),
+            _ => match origin_of(p.level) {
+                Origin::UserAgent => Pick::Unset,
+                origin => Pick::Undecided(Floor::BelowOrigin(origin)),
+            },
+        }
+    }
+
     fn offer(&mut self, decl: &'a Declaration, p: &Priority) {
         let Pick::Undecided(floor) = *self else { return };
         if !floor.accepts(p) {
             return;
         }
         match decl {
-            Declaration::Wide(_, CssWide::Revert) | Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Revert)) => {
-                let origin = origin_of(p.level);
-                *self = if origin == Origin::UserAgent { Pick::Unset } else { Pick::Undecided(Floor::BelowOrigin(origin)) };
-            }
-            Declaration::Wide(_, CssWide::RevertLayer) | Declaration::Custom(_, CustomDeclaration::Wide(CssWide::RevertLayer)) => {
-                *self = Pick::Undecided(Floor::BelowLayer(p.level, p.layer));
-            }
-            other => *self = Pick::Decided(other),
+            Declaration::Wide(_, wide @ (CssWide::Revert | CssWide::RevertLayer))
+            | Declaration::Custom(_, CustomDeclaration::Wide(wide @ (CssWide::Revert | CssWide::RevertLayer))) => *self = Pick::below(*wide, p),
+            other => *self = Pick::Decided(other, *p),
         }
     }
 
     fn get(self) -> Option<&'a Declaration> {
         match self {
-            Pick::Decided(d) => Some(d),
+            Pick::Decided(d, _) => Some(d),
             _ => None,
         }
     }
@@ -159,10 +164,11 @@ impl Applier<'_> {
         decls.into_iter().find(|d| d.longhand() == Some(declared))
     }
 
-    fn apply(&mut self, groups: &mut Groups, target: LonghandId, decl: &Declaration, cx: &Context) {
+    fn apply(&mut self, groups: &mut Groups, target: LonghandId, decl: &Declaration, cx: &Context) -> Option<CssWide> {
         match decl {
             Declaration::Wide(_, w) => self.wide(groups, target, *w),
             Declaration::Unparsed(declared, u) => match self.substitute(u, *declared) {
+                Some(Declaration::Wide(_, w @ (CssWide::Revert | CssWide::RevertLayer))) => return Some(w),
                 Some(Declaration::Wide(_, w)) => self.wide(groups, target, w),
                 Some(Declaration::Unparsed(..)) | None => self.wide(groups, target, CssWide::Unset),
                 Some(d) => apply(groups, target, &d, cx),
@@ -171,53 +177,99 @@ impl Applier<'_> {
             typed => apply(groups, target, typed, cx),
         }
         self.uses = self.uses.union(cx.uses.get());
+        None
+    }
+
+    fn settle<'s>(
+        &mut self,
+        groups: &mut Groups,
+        target: LonghandId,
+        mut pick: Pick<'s>,
+        seq: &Sequence<'s>,
+        aims: &dyn Fn(&Declaration) -> bool,
+        cx: &Context,
+    ) -> bool {
+        let mut reverts = 0;
+        loop {
+            match pick {
+                Pick::Decided(decl, p) => {
+                    let Some(wide) = self.apply(groups, target, decl, cx) else { return true };
+                    if reverts == limits::VAR_REVERTS {
+                        self.wide(groups, target, CssWide::Unset);
+                        return true;
+                    }
+                    reverts += 1;
+                    pick = Pick::below(wide, &p);
+                    for (decl, p) in seq.items.iter().filter(|(d, _)| aims(d)) {
+                        pick.offer(decl, p);
+                    }
+                }
+                Pick::Unset => {
+                    self.wide(groups, target, CssWide::Unset);
+                    return false;
+                }
+                Pick::Undecided(_) => return false,
+            }
+        }
     }
 }
 
 fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Arc<CustomMap> {
-    let mut picks: HashMap<&Name, Pick> = HashMap::new();
-    let mut order: Vec<&Name> = Vec::new();
-    for (decl, p) in &seq.items {
-        if let Declaration::Custom(name, _) = decl {
-            let pick = picks.entry(name).or_insert_with(|| {
-                order.push(name);
-                Pick::Undecided(Floor::Open)
-            });
-            pick.offer(decl, p);
-        }
-    }
     let parent_map = inputs.parent.map(|p| p.custom.clone()).unwrap_or_default();
-    if order.is_empty() {
-        return parent_map;
-    }
-    let mut map: CustomMap = (*parent_map).clone();
-    let mut pending = Vec::new();
-    for name in order {
-        let Some(pick) = picks.get(name) else { continue };
-        let inherited = parent_map.get(name).cloned();
-        match pick.get() {
-            Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => {
-                if v.references {
-                    pending.push((name.clone(), v.css.clone()));
-                } else {
-                    map.insert(name.clone(), v.css.clone());
-                }
+    let mut starts: HashMap<&Name, Pick> = HashMap::new();
+    let mut rounds = 0;
+    loop {
+        let mut picks: HashMap<&Name, Pick> = HashMap::new();
+        let mut order: Vec<&Name> = Vec::new();
+        for (decl, p) in &seq.items {
+            if let Declaration::Custom(name, _) = decl {
+                let pick = picks.entry(name).or_insert_with(|| {
+                    order.push(name);
+                    starts.get(name).copied().unwrap_or(Pick::Undecided(Floor::Open))
+                });
+                pick.offer(decl, p);
             }
-            Some(Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Initial))) => {
-                map.remove(name);
+        }
+        if order.is_empty() {
+            return parent_map;
+        }
+        let mut map: CustomMap = (*parent_map).clone();
+        let mut pending = Vec::new();
+        for name in &order {
+            let Some(pick) = picks.get(name) else { continue };
+            let inherited = parent_map.get(*name).cloned();
+            match pick.get() {
+                Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => {
+                    if v.references {
+                        pending.push(((*name).clone(), v.css.clone()));
+                    } else {
+                        map.insert((*name).clone(), v.css.clone());
+                    }
+                }
+                Some(Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Initial))) => {
+                    map.remove(*name);
+                }
+                _ => match inherited {
+                    Some(v) => {
+                        map.insert((*name).clone(), v);
+                    }
+                    None => {
+                        map.remove(*name);
+                    }
+                },
             }
-            _ => match inherited {
-                Some(v) => {
-                    map.insert(name.clone(), v);
-                }
-                None => {
-                    map.remove(name);
-                }
-            },
+        }
+        let reverted = resolve_customs(&mut map, Some(&parent_map), pending, inputs.attr, budget);
+        if reverted.is_empty() || rounds == limits::VAR_REVERTS {
+            return Arc::new(map);
+        }
+        rounds += 1;
+        for (name, wide) in reverted {
+            if let Some((name, Pick::Decided(_, p))) = order.iter().find(|n| ***n == name).and_then(|n| picks.get(*n).map(|pick| (*n, *pick))) {
+                starts.insert(name, Pick::below(wide, &p));
+            }
         }
     }
-    resolve_customs(&mut map, Some(&parent_map), pending, inputs.attr, budget);
-    Arc::new(map)
 }
 
 pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
@@ -259,21 +311,6 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let mut applier = Applier { inputs: &inputs, customs: &custom, budget, uses: Uses::default() };
     for id in LonghandId::ALL.into_iter().filter(|id| LonghandSet::EARLY.contains(*id)) {
         let pick = early.get(id.index()).copied().unwrap_or(Pick::Unset);
-        let Some(decl) = pick.get() else {
-            if matches!(pick, Pick::Unset) {
-                applier.wide(&mut groups, id, CssWide::Unset);
-            }
-            if id == LonghandId::FontSize {
-                let monospace = groups.font_family().is_monospace();
-                if monospace != inputs.parent.is_some_and(|p| p.groups.font_family().is_monospace()) {
-                    let rebased = groups.font_size().rebased(monospace);
-                    if rebased != *groups.font_size() {
-                        Arc::make_mut(&mut groups.font).font_size = rebased;
-                    }
-                }
-            }
-            continue;
-        };
         let mut cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root);
         if id == LonghandId::FontSize {
             cx.for_font_size = true;
@@ -282,27 +319,27 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         if id == LonghandId::LineHeight {
             cx.for_line_height = true;
         }
-        applier.apply(&mut groups, id, decl, &cx);
+        let applied = applier.settle(&mut groups, id, pick, &seq, &|d| d.longhand() == Some(id), &cx);
+        if !applied && id == LonghandId::FontSize {
+            let monospace = groups.font_family().is_monospace();
+            if monospace != inputs.parent.is_some_and(|p| p.groups.font_family().is_monospace()) {
+                let rebased = groups.font_size().rebased(monospace);
+                if rebased != *groups.font_size() {
+                    Arc::make_mut(&mut groups.font).font_size = rebased;
+                }
+            }
+        }
     }
     let axes = WritingAxes::new(*groups.writing_mode(), *groups.direction());
 
     let mut rest: [Pick; LonghandId::COUNT] = [Pick::Undecided(Floor::Open); LonghandId::COUNT];
-    let mut declared_as: [Option<LonghandId>; LonghandId::COUNT] = [None; LonghandId::COUNT];
     for (decl, p) in &seq.items {
         let Some(id) = decl.longhand() else { continue };
         if LonghandSet::EARLY.contains(id) {
             continue;
         }
-        let target = axes.to_physical(id);
-        if let Some(slot) = rest.get_mut(target.index()) {
-            let before = matches!(slot, Pick::Decided(_));
+        if let Some(slot) = rest.get_mut(axes.to_physical(id).index()) {
             slot.offer(decl, p);
-            if !before
-                && matches!(slot, Pick::Decided(_))
-                && let Some(d) = declared_as.get_mut(target.index())
-            {
-                *d = Some(id);
-            }
         }
     }
     let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root);
@@ -313,15 +350,10 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             continue;
         }
         let pick = rest.get(id.index()).copied().unwrap_or(Pick::Unset);
-        match pick.get() {
-            Some(decl) => {
-                let cx = if id.name().starts_with("font-") { &font_cx } else { &cx };
-                cx.uses.set(Uses::default());
-                applier.apply(&mut groups, id, decl, cx);
-            }
-            None if matches!(pick, Pick::Unset) => applier.wide(&mut groups, id, CssWide::Unset),
-            None => {}
-        }
+        let cx = if id.name().starts_with("font-") { &font_cx } else { &cx };
+        cx.uses.set(Uses::default());
+        let aims = |d: &Declaration| d.longhand().is_some_and(|l| !LonghandSet::EARLY.contains(l) && axes.to_physical(l) == id);
+        applier.settle(&mut groups, id, pick, &seq, &aims, cx);
     }
     let uses = applier.uses;
 

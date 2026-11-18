@@ -1008,6 +1008,74 @@ mod cascade {
     }
 
     #[test]
+    fn revert_layer_from_var_fallback() {
+        let (mut p, ids) = page(
+            "@layer { #child { --x:PASS; margin: 1px; padding-left: 1px; } }
+             @layer { #parent { --x:FAIL; margin: -1px; padding-left: -1px; }
+                      #child { --x: var(--unknown, revert-layer); margin: var(--unknown, revert-layer); padding-left: var(--unknown, revert-layer); } }",
+            &[("div", None, &[("id", "parent")]), ("div", Some(0), &[("id", "child")])],
+        );
+        assert_eq!(p.value(ids[1], "--x"), "PASS");
+        assert_eq!(p.value(ids[1], "margin"), "1px");
+        assert_eq!(p.value(ids[1], "margin-left"), "1px");
+        assert_eq!(p.value(ids[1], "padding-left"), "1px");
+    }
+
+    #[test]
+    fn revert_from_var_fallback() {
+        let shared = Shared::new("body { display: block; margin: 8px }");
+        let mut p = Page::new();
+        p.engine = Engine::with_shared(&shared);
+        p.sheet("body.revert { --x:FAIL; margin: -1px; display: grid; --x: var(--unknown, revert); margin: var(--unknown, revert); display: var(--unknown, revert); }");
+        let ids = p.tree(&[("html", None, &[]), ("body", Some(0), &[("class", "revert")])]);
+        assert_eq!(p.value(ids[1], "--x"), "");
+        assert_eq!(p.value(ids[1], "margin"), "8px");
+        assert_eq!(p.value(ids[1], "margin-left"), "8px");
+        assert_eq!(p.value(ids[1], "display"), "block");
+    }
+
+    #[test]
+    fn wide_keywords_from_var_fallback() {
+        let (mut p, ids) = page(
+            "#outer { color: transparent; border: 10px solid; } #inner { color: var(--unknown, initial); border-width: 10px; border-style: var(--unknown, inherit); }
+             .outer1 { --color: green; } .outer2 { --color: var(--foo, unset); } .inner { color: var(--color); }
+             .c { --a: var(--foo, inherit); --b: var(--a); }",
+            &[
+                ("body", None, &[]),
+                ("div", Some(0), &[("id", "outer")]),
+                ("div", Some(1), &[("id", "inner")]),
+                ("div", Some(0), &[("class", "outer1")]),
+                ("div", Some(3), &[("class", "outer2")]),
+                ("div", Some(4), &[("class", "inner c")]),
+            ],
+        );
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 0)");
+        assert_eq!(p.value(ids[2], "border-top-style"), "solid");
+        assert_eq!(p.value(ids[2], "border-top-width"), "10px");
+        assert_eq!(p.value(ids[5], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[5], "--b"), "");
+    }
+
+    #[test]
+    fn reverts_from_var_are_capped() {
+        let layers = |n: usize| -> String {
+            let mut css = String::from("@layer base { q { margin-top: 5px; --x: base } }");
+            for i in 0..n {
+                css.push_str(&format!("@layer l{i} {{ q {{ margin-top: var(--u, revert-layer); --x: var(--u, revert-layer) }} }}"));
+            }
+            css
+        };
+        let (mut p, ids) = page(&layers(crate::limits::VAR_REVERTS), &[("div", None, &[]), ("q", Some(0), &[])]);
+        assert_eq!(p.value(ids[1], "margin-top"), "5px");
+        assert_eq!(p.value(ids[1], "--x"), "base");
+        let (mut p, ids) = page(&layers(5000), &[("div", None, &[]), ("q", Some(0), &[])]);
+        let started = std::time::Instant::now();
+        assert_eq!(p.value(ids[1], "margin-top"), "0px");
+        assert_eq!(p.value(ids[1], "--x"), "");
+        assert!(started.elapsed().as_secs() < 5, "took {:?}", started.elapsed());
+    }
+
+    #[test]
     fn custom_properties() {
         let (mut p, ids) = page(
             "div { --c: red; --m: 4px; --loop1: var(--loop2); --loop2: var(--loop1); color: blue }

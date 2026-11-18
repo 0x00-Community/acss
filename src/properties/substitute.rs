@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use cssparser::{Parser, Token, TokenSerializationType};
 
+use super::CssWide;
 use super::custom::Name;
 use crate::limits;
 use crate::style::CustomMap;
@@ -225,13 +226,21 @@ fn collect(input: &mut Parser, found: &mut Vec<Name>, depth: u8) {
     }
 }
 
+pub fn lone_wide_keyword(text: &str) -> Option<CssWide> {
+    let mut parser = Parser::new(text);
+    let wide = parser.expect_ident().ok().and_then(|ident| CssWide::from_ident(ident))?;
+    parser.expect_exhausted().ok()?;
+    Some(wide)
+}
+
 pub fn resolve_customs(
     map: &mut CustomMap,
     parent: Option<&CustomMap>,
     pending: Vec<(Name, Arc<str>)>,
     attr: &dyn Fn(&str) -> Option<String>,
     budget: &mut usize,
-) {
+) -> Vec<(Name, CssWide)> {
+    let mut reverted = Vec::new();
     let index: HashMap<Name, usize> = pending.iter().enumerate().map(|(i, (n, _))| (n.clone(), i)).collect();
     let edges: Vec<Vec<usize>> = pending.iter().map(|(_, v)| references(v).iter().filter_map(|r| index.get(r).copied()).collect()).collect();
     let n = pending.len();
@@ -307,16 +316,30 @@ pub fn resolve_customs(
             let mut sub = Substitution { customs: map, parent, attr, budget: *budget };
             let result = sub.run(value);
             *budget = sub.budget;
-            match result {
-                Some(text) => {
+            let inherited = parent.and_then(|p| p.get(name)).cloned();
+            match result.as_deref().map(|text| (text, lone_wide_keyword(text))) {
+                Some((text, None)) => {
                     map.insert(name.clone(), Arc::from(text.trim()));
                 }
-                None => {
+                Some((_, Some(CssWide::Inherit | CssWide::Unset))) => match inherited {
+                    Some(v) => {
+                        map.insert(name.clone(), v);
+                    }
+                    None => {
+                        map.remove(name);
+                    }
+                },
+                Some((_, Some(wide @ (CssWide::Revert | CssWide::RevertLayer)))) => {
+                    map.remove(name);
+                    reverted.push((name.clone(), wide));
+                }
+                Some((_, Some(CssWide::Initial))) | None => {
                     map.remove(name);
                 }
             }
         }
     }
+    reverted
 }
 
 #[cfg(test)]
