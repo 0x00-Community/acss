@@ -222,7 +222,7 @@ fn parse_place(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Decl
     let [align, justify] = longhands else { return invalid() };
     let start = input.position();
     let first = parse_longhand_value(*align, input)?;
-    let first_text = input.slice_from(start).trim().to_owned();
+    let first_text = super::custom::trim_css(input.slice_from(start)).to_owned();
     if !input.is_exhausted() {
         let second = parse_longhand_value(*justify, input)?;
         input.expect_exhausted()?;

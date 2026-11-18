@@ -591,7 +591,7 @@ pub fn split_top_level(text: &str) -> Vec<String> {
             while i.next_including_whitespace_and_comments().is_ok() {}
             Ok::<(), cssparser::ParseError<()>>(())
         });
-        parts.push(parser.slice_from(start).trim().to_owned());
+        parts.push(crate::properties::custom::trim_css(parser.slice_from(start)).to_owned());
         match parser.next() {
             Ok(Token::Comma) => continue,
             _ => return parts,

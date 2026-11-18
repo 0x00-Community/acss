@@ -48,7 +48,7 @@ fn in_parens(input: &mut Parser, depth: u8, selector: SelectorCheck, mode: Parse
             input.parse_nested_block(|i| {
                 let start = i.position();
                 while i.next_including_whitespace_and_comments().is_ok() {}
-                let text = i.slice_from(start).trim().to_owned();
+                let text = crate::properties::custom::trim_css(i.slice_from(start)).to_owned();
                 Ok(match lower.as_str() {
                     "selector" => selector(&text),
                     _ => false,

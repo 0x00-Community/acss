@@ -62,7 +62,16 @@ fn walk(input: &mut Parser, depth: u8, out: &mut String) -> Result<(bool, usize)
     }
 }
 
+fn preprocess(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains(['\0', '\r', '\u{c}']) {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    std::borrow::Cow::Owned(text.replace("\r\n", "\n").replace(['\r', '\u{c}'], "\n").replace('\0', "\u{fffd}"))
+}
+
 pub fn close_open_blocks(text: &str) -> Option<String> {
+    let text = preprocess(text);
+    let text = text.as_ref();
     let mut closers = String::new();
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
@@ -103,5 +112,6 @@ mod tests {
         assert_eq!(close_open_blocks("url(\"a(\"").as_deref(), Some("url(\"a(\")"));
         assert_eq!(close_open_blocks("calc(\\31 url(unset:where()").as_deref(), Some("calc(\\31 url(unset:where()))"));
         assert_eq!(close_open_blocks("a\\").as_deref(), Some("a\u{fffd}"));
+        assert_eq!(close_open_blocks("a\0b\r\nc\rd\u{c}e").as_deref(), Some("a\u{fffd}b\nc\nd\ne"));
     }
 }

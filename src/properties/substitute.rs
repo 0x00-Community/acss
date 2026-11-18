@@ -4,7 +4,7 @@ use std::sync::Arc;
 use cssparser::{Parser, Token, TokenSerializationType};
 
 use super::CssWide;
-use super::custom::Name;
+use super::custom::{Name, trim_css};
 use super::registry::{Registration, Registry};
 use crate::limits;
 use crate::style::{CustomMap, custom_lookup};
@@ -193,8 +193,9 @@ impl Substitution<'_> {
                 Ok::<_, cssparser::ParseError<()>>(out.text)
             })
             .map_err(|_| ())?;
-        let name = strip_braces(name.trim());
-        let fallback = if input.try_parse(|i| i.expect_comma()).is_ok() { Some(strip_braces(self.argument(input, depth)?.trim()).to_owned()) } else { None };
+        let name = strip_braces(trim_css(&name));
+        let fallback =
+            if input.try_parse(|i| i.expect_comma()).is_ok() { Some(strip_braces(trim_css(&self.argument(input, depth)?)).to_owned()) } else { None };
         let found: Option<String> = match function {
             "var" => {
                 if !name.starts_with("--") || name.contains(char::is_whitespace) {
@@ -246,7 +247,7 @@ impl Substitution<'_> {
 
 fn strip_braces(text: &str) -> &str {
     match text.strip_prefix('{').and_then(|t| t.strip_suffix('}')) {
-        Some(inner) => inner.trim(),
+        Some(inner) => trim_css(inner),
         None => text,
     }
 }
@@ -375,7 +376,7 @@ pub fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<(Name, A
             *budget = sub.budget;
             match result.as_deref().map(|text| (text, lone_wide_keyword(text))) {
                 Some((text, None)) => {
-                    let text = text.trim();
+                    let text = trim_css(text);
                     if scope.accepts(name, text, budget) {
                         map.insert(name.clone(), Some(Arc::from(text)));
                     } else {

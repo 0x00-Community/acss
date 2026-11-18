@@ -301,7 +301,7 @@ fn parse_in_parens(input: &mut Parser, depth: u8) -> PResult<Condition> {
             });
             match inner {
                 Ok(c) => Ok(c),
-                Err(_) => Ok(Condition::Unknown(input.slice_from(start).trim().to_owned())),
+                Err(_) => Ok(Condition::Unknown(crate::properties::custom::trim_css(input.slice_from(start)).to_owned())),
             }
         }
         Token::Function(_) => {
@@ -309,7 +309,7 @@ fn parse_in_parens(input: &mut Parser, depth: u8) -> PResult<Condition> {
                 while i.next().is_ok() {}
                 Ok::<(), cssparser::ParseError<()>>(())
             })?;
-            Ok(Condition::Unknown(input.slice_from(start).trim().to_owned()))
+            Ok(Condition::Unknown(crate::properties::custom::trim_css(input.slice_from(start)).to_owned()))
         }
         _ => invalid(),
     }
@@ -460,7 +460,7 @@ impl MediaList {
     }
 
     pub fn parse_text(text: &str) -> MediaList {
-        let trimmed = text.trim();
+        let trimmed = crate::properties::custom::trim_css(text);
         if trimmed.is_empty() {
             return MediaList::default();
         }
