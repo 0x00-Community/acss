@@ -1360,6 +1360,12 @@ mod cascade {
     }
 
     #[test]
+    fn color_mix_interpolates_without_f32_drift() {
+        let (mut p, ids) = page("p { color: color-mix(in oklab, red 50%, blue) }", &[("div", None, &[]), ("p", Some(0), &[])]);
+        assert_eq!(p.value(ids[1], "color"), "oklab(0.539985 0.096203 -0.0928409)");
+    }
+
+    #[test]
     fn custom_properties() {
         let (mut p, ids) = page(
             "div { --c: red; --m: 4px; --loop1: var(--loop2); --loop2: var(--loop1); color: blue }

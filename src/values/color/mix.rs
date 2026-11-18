@@ -295,9 +295,11 @@ fn mix_two(a: &AbsoluteColor, b: &AbsoluteColor, t: f32, hue_method: HueMethod) 
         *slot = if hue == Some(idx) {
             interpolate_hue(x, y, t, hue_method)
         } else {
-            let (xa, ya) = (x * alpha_a, y * alpha_b);
+            let (alpha_a, alpha_b, t) = (f64::from(alpha_a), f64::from(alpha_b), f64::from(t));
+            let mixed_alpha = alpha_a + (alpha_b - alpha_a) * t;
+            let (xa, ya) = (f64::from(x) * alpha_a, f64::from(y) * alpha_b);
             let v = xa + (ya - xa) * t;
-            if alpha != 0.0 { v / alpha } else { v }
+            (if mixed_alpha != 0.0 { v / mixed_alpha } else { v }) as f32
         };
     }
     let [r0, r1, r2] = results;
