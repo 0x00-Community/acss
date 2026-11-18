@@ -58,6 +58,13 @@ const TOKENS: &[&str] = &[
     "revert",
     "revert-layer",
     "red",
+    "@property --p",
+    "syntax: \"<length>\";",
+    "syntax: \"*\";",
+    "syntax: \"<color>+ | foo\";",
+    "inherits: false;",
+    "initial-value:",
+    "var(--p)",
     "#abc",
     "#11223344",
     "currentcolor",
@@ -184,6 +191,9 @@ fn stylesheets() {
     for _ in 0..iterations(1500) {
         let mut css = String::new();
         for _ in 0..rng.below(6) + 1 {
+            if rng.below(4) == 0 {
+                css.push_str(&format!("@property --p{} {{ {} }} ", rng.below(3), soup(&mut rng, 6)));
+            }
             css.push_str(&soup(&mut rng, 4));
             css.push_str(" { ");
             for _ in 0..rng.below(4) {

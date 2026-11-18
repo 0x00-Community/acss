@@ -5,6 +5,8 @@ use crate::atom::{Atom, Atoms};
 use crate::engine::Host;
 use crate::limits;
 use crate::properties::DeclarationBlock;
+use crate::properties::custom::Name;
+use crate::properties::registry::{RegisterError, Registration, Registry};
 use crate::selectors::{Complex, Ctx, NthCache, SelectorList, Simple, matches_one, start_element};
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, Stylesheet};
 use crate::tree::{NodeId, Tree};
@@ -72,6 +74,8 @@ struct IndexEntry {
 #[derive(Default)]
 struct Index {
     entries: Vec<IndexEntry>,
+    registry: Registry,
+    shared: Option<Arc<Registry>>,
     ids: HashMap<Atom, Vec<u32>>,
     classes: HashMap<Atom, Vec<u32>>,
     attrs: HashMap<Atom, Vec<u32>>,
@@ -158,12 +162,13 @@ pub(crate) struct Stylist {
     sheets: Vec<Sheet>,
     next_id: u64,
     index: Option<Index>,
+    registered: Registry,
     pub skipped_imports: usize,
 }
 
 impl Default for Stylist {
     fn default() -> Self {
-        Stylist { sheets: Vec::new(), next_id: 1, index: None, skipped_imports: 0 }
+        Stylist { sheets: Vec::new(), next_id: 1, index: None, registered: Registry::new(), skipped_imports: 0 }
     }
 }
 
@@ -174,6 +179,7 @@ struct Walk<'a> {
     layers: LayerTree,
     registering: bool,
     layer_of_node: Vec<u32>,
+    properties: Vec<(Name, Arc<Registration>)>,
 }
 
 impl Stylist {
@@ -244,6 +250,23 @@ impl Stylist {
         }
     }
 
+    pub fn registry(&mut self, device: &Device) -> Option<Arc<Registry>> {
+        self.ensure_index(device);
+        self.index.as_ref().and_then(|i| i.shared.clone())
+    }
+
+    pub fn register(&mut self, name: Name, registration: Registration) -> Result<(), RegisterError> {
+        if self.registered.contains_key(&name) {
+            return Err(RegisterError::AlreadyRegistered);
+        }
+        if self.registered.len() >= limits::REGISTRATIONS {
+            return Err(RegisterError::TooMany);
+        }
+        self.registered.insert(name, Arc::new(registration));
+        self.index = None;
+        Ok(())
+    }
+
     pub fn sheet_origin(&self, id: SheetId) -> Option<Origin> {
         self.sheets.iter().find(|s| s.id == id).map(|s| s.origin)
     }
@@ -280,9 +303,12 @@ impl Stylist {
         let mut skipped_imports = 0;
         for origin in [Origin::UserAgent, Origin::User, Origin::Author] {
             let active: Vec<&Sheet> = self.sheets.iter().filter(|s| s.origin == origin && !s.disabled && s.media.matches(device)).collect();
-            let mut walk = Walk { device, layers: LayerTree::new(), registering: true, layer_of_node: Vec::new() };
+            let mut walk = Walk { device, layers: LayerTree::new(), registering: true, layer_of_node: Vec::new(), properties: Vec::new() };
             for sheet in &active {
                 walk.rules(&sheet.sheet.rules, 0, &mut |_, _, _| {}, &mut skipped_imports);
+            }
+            for (name, registration) in walk.properties.drain(..) {
+                index.registry.insert(name, registration);
             }
             walk.layer_of_node = walk.layers.ranks();
             walk.registering = false;
@@ -322,6 +348,10 @@ impl Stylist {
             }
         }
         self.skipped_imports = skipped_imports;
+        for (name, registration) in &self.registered {
+            index.registry.insert(name.clone(), registration.clone());
+        }
+        index.shared = if index.registry.is_empty() { None } else { Some(Arc::new(index.registry.clone())) };
         self.index = Some(index);
     }
 
@@ -450,6 +480,11 @@ impl Walk<'_> {
                 Rule::Import { .. } => {
                     if self.registering {
                         *skipped_imports += 1;
+                    }
+                }
+                Rule::Property { name, registration } => {
+                    if self.registering && self.properties.len() < limits::REGISTRATIONS {
+                        self.properties.push((name.clone(), registration.clone()));
                     }
                 }
                 Rule::Ignored => {}

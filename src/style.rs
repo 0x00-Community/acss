@@ -2,16 +2,31 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::properties::custom::Name;
+use crate::properties::registry::Registry;
 use crate::properties::{Groups, LonghandId, PropertyId, ShorthandId, WritingAxes, build_initial, keywords, parse_longhand_value, write_computed};
 use crate::values::font::{MEDIUM, NORMAL_LINE_HEIGHT};
 use crate::values::{AbsoluteColor, Context, Device, ResolveContext, Uses};
 
-pub type CustomMap = BTreeMap<Name, Arc<str>>;
+pub type CustomMap = BTreeMap<Name, Option<Arc<str>>>;
+
+pub fn custom_lookup(inherited: &CustomMap, own: Option<&CustomMap>, registry: Option<&Registry>, name: &Name) -> Option<Arc<str>> {
+    let registration = registry.and_then(|r| r.get(name));
+    let found = match registration {
+        Some(r) if !r.inherits => own.and_then(|m| m.get(name)),
+        _ => inherited.get(name),
+    };
+    match found {
+        Some(slot) => slot.clone(),
+        None => registration.and_then(|r| r.initial.clone()),
+    }
+}
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct ComputedStyle {
     pub groups: Groups,
     pub custom: Arc<CustomMap>,
+    pub custom_own: Option<Arc<CustomMap>>,
+    pub registry: Option<Arc<Registry>>,
     pub axes: WritingAxes,
     pub uses: Uses,
 }
@@ -43,7 +58,11 @@ impl ComputedStyle {
         };
         let groups = build_initial(&mut values, &cx)?;
         let axes = WritingAxes::new(*groups.writing_mode(), *groups.direction());
-        Some(ComputedStyle { groups, custom: Arc::new(CustomMap::new()), axes, uses: Uses::default() })
+        Some(ComputedStyle { groups, custom: Arc::new(CustomMap::new()), custom_own: None, registry: None, axes, uses: Uses::default() })
+    }
+
+    pub fn custom_value(&self, name: &Name) -> Option<Arc<str>> {
+        custom_lookup(&self.custom, self.custom_own.as_deref(), self.registry.as_deref(), name)
     }
 
     pub fn font_size(&self) -> f32 {
@@ -73,7 +92,7 @@ impl ComputedStyle {
     pub fn value(&self, name: &str) -> Option<String> {
         match PropertyId::parse(name)? {
             PropertyId::Longhand(id) => Some(self.longhand_css(id)),
-            PropertyId::Custom(n) => Some(self.custom.get(&n).map(|v| v.to_string()).unwrap_or_default()),
+            PropertyId::Custom(n) => Some(self.custom_value(&n).map(|v| v.to_string()).unwrap_or_default()),
             PropertyId::Shorthand(s) => Some(self.shorthand_css(s)),
         }
     }

@@ -1132,6 +1132,98 @@ mod cascade {
     }
 
     #[test]
+    fn registered_properties_follow_their_inherits_flag() {
+        let (mut p, ids) = page(
+            "#outer { --inherited-length-1: 10px; --inherited-length-2: var(--non-inherited-length-1); --inherited-length-3: 30px; --non-inherited-length-1: 22px; }
+             #inner { --inherited-length-3: 15px; --non-inherited-length-1: 40px; --non-inherited-length-2: 90px; }",
+            &[("div", None, &[("id", "outer")]), ("div", Some(0), &[("id", "inner")])],
+        );
+        for (name, inherits, initial) in [
+            ("--inherited-length-1", true, "1px"),
+            ("--inherited-length-2", true, "2px"),
+            ("--inherited-length-3", true, "3px"),
+            ("--non-inherited-length-1", false, "4px"),
+            ("--non-inherited-length-2", false, "5px"),
+        ] {
+            p.engine.register_property(name, "<length>", inherits, Some(initial)).unwrap();
+        }
+        let (outer, inner) = (ids[0], ids[1]);
+        assert_eq!(p.value(outer, "--inherited-length-1"), "10px");
+        assert_eq!(p.value(outer, "--inherited-length-2"), "22px");
+        assert_eq!(p.value(outer, "--inherited-length-3"), "30px");
+        assert_eq!(p.value(outer, "--non-inherited-length-1"), "22px");
+        assert_eq!(p.value(outer, "--non-inherited-length-2"), "5px");
+        assert_eq!(p.value(inner, "--inherited-length-1"), "10px");
+        assert_eq!(p.value(inner, "--inherited-length-2"), "22px");
+        assert_eq!(p.value(inner, "--inherited-length-3"), "15px");
+        assert_eq!(p.value(inner, "--non-inherited-length-1"), "40px");
+        assert_eq!(p.value(inner, "--non-inherited-length-2"), "90px");
+        p.engine.register_property("--initial-length-1", "<length>", false, Some("0px")).unwrap();
+        p.engine.set_inline_style(outer, Some("--initial-length-1: notalength")).unwrap();
+        p.engine.set_inline_style(inner, Some("--initial-length-1: inherit")).unwrap();
+        assert_eq!(p.value(inner, "--initial-length-1"), "0px");
+        p.engine.register_property("--initial-length-2", "<length>", false, Some("0px")).unwrap();
+        p.engine.set_inline_style(inner, Some("--initial-length-2: inherit")).unwrap();
+        assert_eq!(p.value(inner, "--initial-length-2"), "0px");
+        assert_eq!(p.engine.register_property("--initial-length-2", "*", true, None), Err(crate::properties::registry::RegisterError::AlreadyRegistered));
+    }
+
+    #[test]
+    fn invalid_at_computed_value_time_for_registered_properties() {
+        let (mut p, ids) = page("", &[("html", None, &[]), ("div", Some(0), &[("id", "outer")]), ("div", Some(1), &[("id", "inner")])]);
+        let (root, outer, inner) = (ids[0], ids[1], ids[2]);
+        let check = |p: &mut Page, name: &str, syntax: &str, inherits: bool, outer_style: &str, inner_style: &str, expected: &str| {
+            p.engine.register_property(name, syntax, inherits, Some("0px")).unwrap();
+            p.engine.set_inline_style(outer, Some(outer_style)).unwrap();
+            p.engine.set_inline_style(inner, Some(inner_style)).unwrap();
+            assert_eq!(p.value(inner, name), expected, "{name}");
+        };
+        check(&mut p, "--p1", "*", true, "--p1: 42px", "--p1: var(--undefined)", "");
+        check(&mut p, "--p2", "*", false, "--p2: 42px", "--p2: var(--undefined)", "");
+        check(&mut p, "--p3", "<length>", true, "--p3: 42px", "--p3: var(--undefined)", "42px");
+        check(&mut p, "--p4", "<length>", false, "--p4: 42px", "--incompatible: nolength; --p4: var(--undefined)", "0px");
+        check(&mut p, "--p5", "<length>", true, "--p5: 42px", "--incompatible: nolength; --p5: var(--incompatible)", "42px");
+        check(&mut p, "--p6", "<length>", false, "--p6: 42px", "--incompatible: nolength; --p6: var(--incompatible)", "0px");
+        check(&mut p, "--p7", "<length>", true, "--p7: 42px", "--p7: var(--undefined, nolength)", "42px");
+        for (name, style) in [
+            ("--p9", "--p9: var(--undefined);"),
+            ("--p10", "--incompatible: nolength; --p10: var(--incompatible)"),
+            ("--p11", "--p11: var(--undefined, nolength)"),
+        ] {
+            p.engine.register_property(name, "<length>", true, Some("0px")).unwrap();
+            p.engine.set_inline_style(root, Some(style)).unwrap();
+            assert_eq!(p.value(root, name), "0px", "{name}");
+        }
+    }
+
+    #[test]
+    fn at_property_rules_register() {
+        let (mut p, ids) = page(
+            "@property --a { syntax: \"<length>\"; inherits: false; initial-value: 1px }
+             @property --b { syntax: \"<length>\"; inherits: false; initial-value: 1em }
+             @property --c { syntax: \"*\"; inherits: false }
+             @property --d { syntax: \"<color>\"; inherits: true; initial-value: red }
+             @property --d { syntax: \"<color>\"; inherits: true; initial-value: green }
+             @media (max-width: 1px) { @property --e { syntax: \"<length>\"; inherits: false; initial-value: 3px } }
+             @supports (display: grid) { @property --f { syntax: \"<number>\"; inherits: false; initial-value: 4 } }
+             @property not-dashed { syntax: \"*\"; inherits: true }
+             @property --g { syntax: \"<length>\"; initial-value: 1px }
+             #p { --a: 7px; --c: x }",
+            &[("div", None, &[("id", "p")]), ("div", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[0], "--a"), "7px");
+        assert_eq!(p.value(ids[1], "--a"), "1px");
+        assert_eq!(p.value(ids[1], "--b"), "");
+        assert_eq!(p.value(ids[1], "--c"), "");
+        assert_eq!(p.value(ids[1], "--d"), "green");
+        assert_eq!(p.value(ids[1], "--e"), "");
+        assert_eq!(p.value(ids[1], "--f"), "4");
+        assert_eq!(p.value(ids[1], "--g"), "");
+        p.engine.register_property("--a", "<length>", true, Some("9px")).unwrap();
+        assert_eq!(p.value(ids[1], "--a"), "7px");
+    }
+
+    #[test]
     fn custom_properties() {
         let (mut p, ids) = page(
             "div { --c: red; --m: 4px; --loop1: var(--loop2); --loop2: var(--loop1); color: blue }
@@ -1350,8 +1442,8 @@ mod cascade {
         let a = p.engine.style(ids[1]).unwrap();
         let b = p.engine.style(ids[2]).unwrap();
         let name = crate::properties::custom::Name::new("--big");
-        let (va, vb) = (a.custom.get(&name).unwrap(), b.custom.get(&name).unwrap());
-        assert!(std::sync::Arc::ptr_eq(va, vb));
+        let (va, vb) = (a.custom.get(&name).cloned().flatten().unwrap(), b.custom.get(&name).cloned().flatten().unwrap());
+        assert!(std::sync::Arc::ptr_eq(&va, &vb));
     }
 
     #[test]

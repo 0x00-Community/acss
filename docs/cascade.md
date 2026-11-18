@@ -149,8 +149,8 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
 不存 (有测试保证和正常遍历算出的一样).
 
 - **样式表** (`src/stylesheets/`): 样式规则、`@media`、`@supports` (解析时求值, 含 `selector()`)、`@layer` (块和语句, 匿名的)、`@import` (只记地址,
-  宿主还取不来, `Engine::sheet_imports` 列出; 没加载的 `@import` 计数在 `Stylist::skipped_imports`). `@keyframes`、`@font-face`、`@property` 这些解析后
-  忽略并计数. 样式规则里嵌套的规则 (CSS Nesting) 还不做, 计数在 `SheetStats::nested_style_rules`: `&` 当引用的做法 (见上「选择器」) 定了再做.
+  宿主还取不来, `Engine::sheet_imports` 列出; 没加载的 `@import` 计数在 `Stylist::skipped_imports`). `@property` 解析成注册 (描述符不全、语法或初始值不合法的整条丢掉),
+  `@keyframes`、`@font-face` 这些解析后忽略并计数. 样式规则里嵌套的规则 (CSS Nesting) 还不做, 计数在 `SheetStats::nested_style_rules`: `&` 当引用的做法 (见上「选择器」) 定了再做.
 - **媒体查询** (`media.rs`): Media Queries 4 的语法 (含范围写法、`not` / `only`、`and` / `or`), 三值逻辑 (认不得的特征是「不知道」, 整条不命中).
   特征见代码里的 `FEATURES`; 长度里的 `em` 按初始字号 16px 算.
 - **规则索引** (`src/stylist.rs`): 现在是每次样式表或设备变了就整个重建 (单条插删在阶段 4). 分桶照上文: 最右一段的 id → class → 属性名 → 标签 → 通用;
@@ -158,7 +158,10 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
 - **层叠** (`src/cascade.rs`): 层叠的级别从低到高: UA 普通、用户普通、呈现提示、作者普通、内联普通、作者 important、内联 important、用户 important、
   UA important. 同级内比 layer (important 时 layer 反过来)、特异性、出现顺序. layer 的先后按第一次出现建树, 后序编号: 子 layer 在父 layer 自己的规则之前,
   不在任何 layer 里的规则最后. `revert` 退到更低的来源 (UA 里的 `revert` 等于 `unset`), `revert-layer` 退到更低的 (级别, layer).
-  自定义属性先层叠, 然后在一个元素里按引用关系求 (Tarjan 找强连通分量, 显式栈; 成环的全部无效), 替换的长度受上限管. 先算的属性按属性表的顺序算
+  自定义属性先层叠, 然后在一个元素里按引用关系求 (Tarjan 找强连通分量, 显式栈; 成环的全部无效), 替换的长度受上限管. 注册过的名字:
+  `initial` 回到注册的初始值, `unset` 按 `inherits` 当 `inherit` 或 `initial`, `inherit` 从父取 (父的不继承的值也取得到); 值不合注册的语法、
+  `var()` 找不到、成环, 都是「计算值时无效」: 语法是 `*` 的变成明确无效 (读出来是空), 有类型的当 `unset` (WPT `invalid-at-computed-value-time.html`).
+  不带 `var()` 的值在层叠时就查语法, 带的在解引用的那一步查, 依赖它的属性看到的是查过之后的值. 先算的属性按属性表的顺序算
   (表里的顺序就是依赖顺序: 书写模式、方向、字体族、字号、行高、颜色), 再按算出的书写模式把逻辑属性换成物理属性, 同一个物理属性先见到的赢.
   `font-*` 属性 (除 `font-size` 自己已经这样) 里的 `em` 这类字体相对单位按父元素的字号算 (WPT `using-font-relative-units-in-font-properties.html`).
   带 `var()` 的值替换后按属性的语法再解析, 不合法就当 `unset`. 最后修正: 根元素、绝对 / 固定定位、浮动、弹性和网格的子项 blockify (`inline-block` 变 `block`),

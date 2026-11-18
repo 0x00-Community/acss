@@ -8,6 +8,8 @@ use cssparser::{AtRuleParser, CowRcStr, Parser, ParserState, QualifiedRuleParser
 use crate::atom::Atoms;
 use crate::limits;
 use crate::properties::block::parse_rule_body;
+use crate::properties::custom::Name;
+use crate::properties::registry::Registration;
 use crate::properties::{DeclarationBlock, ParseMode};
 use crate::selectors::{ParseContext, SelectorList, parse_list};
 use crate::values::{PResult, invalid};
@@ -36,6 +38,7 @@ pub(crate) enum Rule {
     LayerBlock { name: Option<LayerName>, rules: Vec<Rule> },
     LayerStatement(Vec<LayerName>),
     Import { url: String },
+    Property { name: Name, registration: Arc<Registration> },
     Ignored,
 }
 
@@ -56,7 +59,6 @@ const IGNORED_AT_RULES: &[&str] = &[
     "keyframes",
     "-webkit-keyframes",
     "font-face",
-    "property",
     "counter-style",
     "namespace",
     "page",
@@ -74,7 +76,76 @@ enum Prelude {
     Supports(bool),
     Layer(Vec<LayerName>),
     Import(String),
+    Property(Name),
     Ignored,
+}
+
+#[derive(Default)]
+struct Descriptors {
+    syntax: Option<String>,
+    inherits: Option<bool>,
+    initial: Option<String>,
+}
+
+impl<'i> cssparser::DeclarationParser<'i> for Descriptors {
+    type Declaration = ();
+    type Error = ();
+
+    fn parse_value(&mut self, name: CowRcStr<'i>, input: &mut Parser<'i>, _start: &ParserState) -> PResult<()> {
+        match name.to_ascii_lowercase().as_str() {
+            "syntax" => {
+                let text = input.expect_string()?.as_ref().to_owned();
+                input.expect_exhausted()?;
+                self.syntax = Some(text);
+            }
+            "inherits" => {
+                let ident = input.expect_ident()?.to_ascii_lowercase();
+                input.expect_exhausted()?;
+                self.inherits = Some(match ident.as_str() {
+                    "true" => true,
+                    "false" => false,
+                    _ => return invalid(),
+                });
+            }
+            "initial-value" => {
+                let start = input.position();
+                while input.next_including_whitespace_and_comments().is_ok() {}
+                self.initial = Some(input.slice_from(start).to_owned());
+            }
+            _ => return invalid(),
+        }
+        Ok(())
+    }
+}
+
+impl<'i> AtRuleParser<'i> for Descriptors {
+    type Prelude = ();
+    type AtRule = ();
+    type Error = ();
+}
+
+impl<'i> QualifiedRuleParser<'i> for Descriptors {
+    type Prelude = ();
+    type QualifiedRule = ();
+    type Error = ();
+}
+
+impl<'i> RuleBodyItemParser<'i, (), ()> for Descriptors {
+    fn parse_declarations(&self) -> bool {
+        true
+    }
+
+    fn parse_qualified(&self) -> bool {
+        false
+    }
+}
+
+fn property_descriptors(input: &mut Parser) -> Option<Registration> {
+    let mut descriptors = Descriptors::default();
+    RuleBodyParser::new(input, &mut descriptors).for_each(drop);
+    let syntax = descriptors.syntax.take()?;
+    let inherits = descriptors.inherits?;
+    Registration::new(&syntax, inherits, descriptors.initial.as_deref()).ok()
 }
 
 struct TopParser<'a> {
@@ -180,6 +251,11 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 while input.next().is_ok() {}
                 Ok(Prelude::Import(url))
             }
+            "property" => {
+                let name = input.expect_ident()?.clone();
+                input.expect_exhausted()?;
+                if name.starts_with("--") { Ok(Prelude::Property(Name::new(&name))) } else { invalid() }
+            }
             other if IGNORED_AT_RULES.contains(&other) => {
                 while input.next().is_ok() {}
                 Ok(Prelude::Ignored)
@@ -206,6 +282,10 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
             Prelude::Media(media) => Ok(Some(Rule::Media { media, rules: self.rules_in(input) })),
             Prelude::Supports(enabled) => Ok(Some(Rule::Supports { enabled, rules: self.rules_in(input) })),
             Prelude::Layer(mut names) if names.len() <= 1 => Ok(Some(Rule::LayerBlock { name: names.pop(), rules: self.rules_in(input) })),
+            Prelude::Property(name) => match property_descriptors(input) {
+                Some(registration) => Ok(Some(Rule::Property { name, registration: Arc::new(registration) })),
+                None => invalid(),
+            },
             Prelude::Ignored => {
                 while input.next().is_ok() {}
                 self.stats.ignored_at_rules += 1;

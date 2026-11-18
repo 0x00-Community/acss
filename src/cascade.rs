@@ -6,7 +6,8 @@ use crate::limits;
 use crate::properties::block::parse_property_value;
 use crate::properties::custom::{CustomDeclaration, Name};
 use crate::properties::keywords::{Float, Position};
-use crate::properties::substitute::{Substitution, resolve_customs};
+use crate::properties::registry::Registry;
+use crate::properties::substitute::{Scope, Substitution, resolve_customs};
 use crate::properties::{CssWide, Declaration, DeclarationBlock, Groups, LonghandId, LonghandSet, PropertyId, Unparsed, WritingAxes, apply, copy};
 use crate::style::{ComputedStyle, CustomMap};
 use crate::stylesheets::Origin;
@@ -25,6 +26,7 @@ pub(crate) struct Inputs<'a> {
     pub is_root: bool,
     pub parent_display: Option<Display>,
     pub attr: &'a dyn Fn(&str) -> Option<String>,
+    pub registry: Option<&'a Arc<Registry>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -132,7 +134,7 @@ fn context<'a>(device: &'a Device, groups: &Groups, parent: Option<&ComputedStyl
 
 struct Applier<'a> {
     inputs: &'a Inputs<'a>,
-    customs: &'a CustomMap,
+    customs: &'a Customs,
     budget: usize,
     revert_steps: usize,
     uses: Uses,
@@ -150,8 +152,8 @@ impl Applier<'_> {
     }
 
     fn substitute(&mut self, unparsed: &Unparsed, declared: LonghandId) -> Option<Declaration> {
-        let parent = self.inputs.parent.map(|p| &*p.custom);
-        let mut sub = Substitution { customs: self.customs, parent, attr: self.inputs.attr, budget: self.budget };
+        let scope = scope(self.inputs);
+        let mut sub = Substitution { customs: &self.customs.inherited, own: self.customs.own.as_deref(), scope: &scope, budget: self.budget };
         let text = sub.run(&unparsed.css);
         self.budget = sub.budget;
         let text = text?;
@@ -216,8 +218,23 @@ impl Applier<'_> {
     }
 }
 
-fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Arc<CustomMap> {
+struct Customs {
+    inherited: Arc<CustomMap>,
+    own: Option<Arc<CustomMap>>,
+}
+
+fn scope<'a>(inputs: &'a Inputs) -> Scope<'a> {
+    Scope {
+        parent: inputs.parent.map(|p| &*p.custom),
+        parent_own: inputs.parent.and_then(|p| p.custom_own.as_deref()),
+        registry: inputs.registry.map(|r| &**r),
+        attr: inputs.attr,
+    }
+}
+
+fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Customs {
     let parent_map = inputs.parent.map(|p| p.custom.clone()).unwrap_or_default();
+    let scope = scope(inputs);
     let mut starts: HashMap<&Name, Pick> = HashMap::new();
     let mut rounds = 0;
     loop {
@@ -233,37 +250,41 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Arc<CustomMap
             }
         }
         if order.is_empty() {
-            return parent_map;
+            return Customs { inherited: parent_map, own: None };
         }
         let mut map: CustomMap = (*parent_map).clone();
         let mut pending = Vec::new();
         for name in &order {
             let Some(pick) = picks.get(name) else { continue };
-            let inherited = parent_map.get(*name).cloned();
             match pick.get() {
+                Some(Declaration::Custom(_, CustomDeclaration::Value(v))) if v.references => {
+                    pending.push(((*name).clone(), v.css.clone()));
+                }
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => {
-                    if v.references {
-                        pending.push(((*name).clone(), v.css.clone()));
+                    if scope.accepts(name, &v.css) {
+                        map.insert((*name).clone(), Some(v.css.clone()));
                     } else {
-                        map.insert((*name).clone(), v.css.clone());
+                        scope.invalid_at_computed_value_time(&mut map, name);
                     }
                 }
                 Some(Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Initial))) => {
                     map.remove(*name);
                 }
-                _ => match inherited {
-                    Some(v) => {
-                        map.insert((*name).clone(), v);
-                    }
-                    None => {
-                        map.remove(*name);
-                    }
-                },
+                Some(Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Inherit))) => scope.inherit(&mut map, name),
+                _ => scope.unset(&mut map, name),
             }
         }
-        let reverted = resolve_customs(&mut map, Some(&parent_map), pending, inputs.attr, budget);
+        let reverted = resolve_customs(&mut map, &scope, pending, budget);
         if reverted.is_empty() || rounds == limits::VAR_REVERTS {
-            return Arc::new(map);
+            let mut own = CustomMap::new();
+            for name in &order {
+                if scope.registration(name).is_some_and(|r| !r.inherits)
+                    && let Some(value) = map.remove(*name)
+                {
+                    own.insert((*name).clone(), value);
+                }
+            }
+            return Customs { inherited: Arc::new(map), own: if own.is_empty() { None } else { Some(Arc::new(own)) } };
         }
         rounds += 1;
         for (name, wide) in reverted {
@@ -360,7 +381,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let uses = applier.uses;
 
     fixup(&mut groups, &inputs);
-    ComputedStyle { groups, custom, axes, uses }
+    ComputedStyle { groups, custom: custom.inherited, custom_own: custom.own, registry: inputs.registry.cloned(), axes, uses }
 }
 
 fn fixup_overflow(groups: &mut Groups) {

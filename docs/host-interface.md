@@ -53,6 +53,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `set_inline_style(node, Option<&str>)` | 整个 `style` 属性. 同样的文字不重复解析 (有界的缓存) |
 | `set_inline_property(node, 名字, 值, 是否 important)`、`remove_inline_property` | 只改一条声明, 不重新解析整个属性. 现在 JS 侧每次 `el.style.x = v` 都重写整个属性, 接上之后可以改走这个 |
 | `set_hints(node, 声明文字)` | 呈现提示 (`width="…"`、`bgcolor`、`hidden`、SVG 的呈现属性): 哪个属性映射成什么仍由宿主定, 结果按 CSS 声明的文字给, 在层叠里是单独的一层. 提示是宿主生成的, 按 UA 模式解析 (认 UA 专用关键字, 比如 blitz 给 `align=center` 生成的 `-moz-center`) |
+| `register_property(名字, 语法, 是否继承, 初始值)` | JS 的 `CSS.registerProperty`. 不合法返回 `RegisterError::Syntax` (JS 抛 `SyntaxError`), 同名注册过返回 `AlreadyRegistered` (JS 抛 `InvalidModificationError`); 盖过同名的 `@property` |
 | `set_document_element(Option<node>)` | 文档的根元素 |
 
 通知只改表、记快照和提示, 不算样式, 代价是 O(改动); 算在 `restyle` 里.

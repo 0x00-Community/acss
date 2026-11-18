@@ -5,13 +5,70 @@ use cssparser::{Parser, Token, TokenSerializationType};
 
 use super::CssWide;
 use super::custom::Name;
+use super::registry::{Registration, Registry};
 use crate::limits;
-use crate::style::CustomMap;
+use crate::style::{CustomMap, custom_lookup};
+
+pub struct Scope<'a> {
+    pub parent: Option<&'a CustomMap>,
+    pub parent_own: Option<&'a CustomMap>,
+    pub registry: Option<&'a Registry>,
+    pub attr: &'a dyn Fn(&str) -> Option<String>,
+}
+
+impl Scope<'_> {
+    pub fn registration(&self, name: &Name) -> Option<&Registration> {
+        self.registry.and_then(|r| r.get(name)).map(|r| &**r)
+    }
+
+    pub fn parent_value(&self, name: &Name) -> Option<Arc<str>> {
+        let empty = CustomMap::new();
+        custom_lookup(self.parent.unwrap_or(&empty), self.parent_own, self.registry, name)
+    }
+
+    pub fn accepts(&self, name: &Name, value: &str) -> bool {
+        self.registration(name).is_none_or(|r| r.syntax.matches(value))
+    }
+
+    pub fn invalid_at_computed_value_time(&self, map: &mut CustomMap, name: &Name) {
+        match self.registration(name) {
+            None => {
+                map.remove(name);
+            }
+            Some(r) if r.syntax.is_universal() => {
+                map.insert(name.clone(), None);
+            }
+            Some(_) => self.unset(map, name),
+        }
+    }
+
+    pub fn inherit(&self, map: &mut CustomMap, name: &Name) {
+        match self.parent_value(name) {
+            Some(v) => {
+                map.insert(name.clone(), Some(v));
+            }
+            None if self.registration(name).is_some() => {
+                map.insert(name.clone(), None);
+            }
+            None => {
+                map.remove(name);
+            }
+        }
+    }
+
+    pub fn unset(&self, map: &mut CustomMap, name: &Name) {
+        if self.registration(name).is_none_or(|r| r.inherits) {
+            self.inherit(map, name);
+        } else {
+            map.remove(name);
+        }
+    }
+}
 
 pub struct Substitution<'a> {
     pub customs: &'a CustomMap,
-    pub parent: Option<&'a CustomMap>,
-    pub attr: &'a dyn Fn(&str) -> Option<String>,
+    pub own: Option<&'a CustomMap>,
+    pub scope: &'a Scope<'a>,
     pub budget: usize,
 }
 
@@ -137,13 +194,13 @@ impl Substitution<'_> {
                 if !name.starts_with("--") || name.contains(char::is_whitespace) {
                     return Err(());
                 }
-                self.customs.get(&Name::new(name)).map(|v| v.to_string())
+                custom_lookup(self.customs, self.own.or(Some(self.customs)), self.scope.registry, &Name::new(name)).map(|v| v.to_string())
             }
             "inherit" => {
                 if !name.starts_with("--") || name.contains(char::is_whitespace) {
                     return Err(());
                 }
-                self.parent.and_then(|p| p.get(&Name::new(name))).map(|v| v.to_string())
+                self.scope.parent_value(&Name::new(name)).map(|v| v.to_string())
             }
             "env" => {
                 let mut parts = name.split_whitespace();
@@ -155,7 +212,7 @@ impl Substitution<'_> {
             "attr" => {
                 let mut parts = name.split_whitespace();
                 match (parts.next(), parts.next()) {
-                    (Some(n), None) => (self.attr)(n).map(|v| {
+                    (Some(n), None) => (self.scope.attr)(n).map(|v| {
                         let mut s = String::new();
                         crate::values::write_string(&mut s, &v);
                         s
@@ -233,13 +290,7 @@ pub fn lone_wide_keyword(text: &str) -> Option<CssWide> {
     Some(wide)
 }
 
-pub fn resolve_customs(
-    map: &mut CustomMap,
-    parent: Option<&CustomMap>,
-    pending: Vec<(Name, Arc<str>)>,
-    attr: &dyn Fn(&str) -> Option<String>,
-    budget: &mut usize,
-) -> Vec<(Name, CssWide)> {
+pub fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<(Name, Arc<str>)>, budget: &mut usize) -> Vec<(Name, CssWide)> {
     let mut reverted = Vec::new();
     let index: HashMap<Name, usize> = pending.iter().enumerate().map(|(i, (n, _))| (n.clone(), i)).collect();
     let edges: Vec<Vec<usize>> = pending.iter().map(|(_, v)| references(v).iter().filter_map(|r| index.get(r).copied()).collect()).collect();
@@ -310,32 +361,31 @@ pub fn resolve_customs(
         for v in scc {
             let Some((name, value)) = pending.get(v) else { continue };
             if cyclic {
-                map.remove(name);
+                scope.invalid_at_computed_value_time(map, name);
                 continue;
             }
-            let mut sub = Substitution { customs: map, parent, attr, budget: *budget };
+            let mut sub = Substitution { customs: map, own: None, scope, budget: *budget };
             let result = sub.run(value);
             *budget = sub.budget;
-            let inherited = parent.and_then(|p| p.get(name)).cloned();
             match result.as_deref().map(|text| (text, lone_wide_keyword(text))) {
                 Some((text, None)) => {
-                    map.insert(name.clone(), Arc::from(text.trim()));
+                    let text = text.trim();
+                    if scope.accepts(name, text) {
+                        map.insert(name.clone(), Some(Arc::from(text)));
+                    } else {
+                        scope.invalid_at_computed_value_time(map, name);
+                    }
                 }
-                Some((_, Some(CssWide::Inherit | CssWide::Unset))) => match inherited {
-                    Some(v) => {
-                        map.insert(name.clone(), v);
-                    }
-                    None => {
-                        map.remove(name);
-                    }
-                },
+                Some((_, Some(CssWide::Inherit))) => scope.inherit(map, name),
+                Some((_, Some(CssWide::Unset))) => scope.unset(map, name),
                 Some((_, Some(wide @ (CssWide::Revert | CssWide::RevertLayer)))) => {
                     map.remove(name);
                     reverted.push((name.clone(), wide));
                 }
-                Some((_, Some(CssWide::Initial))) | None => {
+                Some((_, Some(CssWide::Initial))) => {
                     map.remove(name);
                 }
+                None => scope.invalid_at_computed_value_time(map, name),
             }
         }
     }
@@ -347,11 +397,13 @@ mod tests {
     use super::*;
 
     fn map(pairs: &[(&str, &str)]) -> CustomMap {
-        pairs.iter().map(|(k, v)| (Name::new(k), Arc::from(*v))).collect()
+        pairs.iter().map(|(k, v)| (Name::new(k), Some(Arc::from(*v)))).collect()
     }
 
     fn run(text: &str, customs: &CustomMap) -> Option<String> {
-        Substitution { customs, parent: None, attr: &|n| (n == "data-x").then(|| "hi".to_owned()), budget: limits::VAR_ELEMENT }.run(text)
+        let attr = |n: &str| (n == "data-x").then(|| "hi".to_owned());
+        let scope = Scope { parent: None, parent_own: None, registry: None, attr: &attr };
+        Substitution { customs, own: None, scope: &scope, budget: limits::VAR_ELEMENT }.run(text)
     }
 
     #[test]
@@ -379,22 +431,22 @@ mod tests {
             (Name::new("--self"), Arc::from("var(--self)")),
         ];
         let mut budget = limits::VAR_ELEMENT;
-        resolve_customs(&mut m, None, pending, &|_| None, &mut budget);
+        resolve_customs(&mut m, &Scope { parent: None, parent_own: None, registry: None, attr: &|_| None }, pending, &mut budget);
         assert!(!m.contains_key(&Name::new("--x")));
         assert!(!m.contains_key(&Name::new("--y")));
         assert!(!m.contains_key(&Name::new("--self")));
-        assert_eq!(m.get(&Name::new("--z")).map(|v| v.to_string()).as_deref(), Some("1px 1px"));
-        assert_eq!(m.get(&Name::new("--w")).map(|v| v.to_string()).as_deref(), Some("5px"));
+        assert_eq!(m.get(&Name::new("--z")).cloned().flatten().map(|v| v.to_string()).as_deref(), Some("1px 1px"));
+        assert_eq!(m.get(&Name::new("--w")).cloned().flatten().map(|v| v.to_string()).as_deref(), Some("5px"));
     }
 
     #[test]
     fn long_chains_do_not_recurse() {
         let mut m = CustomMap::new();
         let pending: Vec<(Name, Arc<str>)> = (0..50_000).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{})", i + 1).as_str()))).collect();
-        m.insert(Name::new("--v50000"), Arc::from("7"));
+        m.insert(Name::new("--v50000"), Some(Arc::from("7")));
         let mut budget = limits::VAR_ELEMENT;
-        resolve_customs(&mut m, None, pending, &|_| None, &mut budget);
-        assert_eq!(m.get(&Name::new("--v0")).map(|v| v.to_string()).as_deref(), Some("7"));
+        resolve_customs(&mut m, &Scope { parent: None, parent_own: None, registry: None, attr: &|_| None }, pending, &mut budget);
+        assert_eq!(m.get(&Name::new("--v0")).cloned().flatten().map(|v| v.to_string()).as_deref(), Some("7"));
     }
 
     #[test]
@@ -403,8 +455,8 @@ mod tests {
         let pending: Vec<(Name, Arc<str>)> =
             (1..40).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{p}) var(--v{p})", p = i - 1).as_str()))).collect();
         let mut budget = limits::VAR_ELEMENT;
-        resolve_customs(&mut m, None, pending, &|_| None, &mut budget);
+        resolve_customs(&mut m, &Scope { parent: None, parent_own: None, registry: None, attr: &|_| None }, pending, &mut budget);
         assert!(!m.contains_key(&Name::new("--v39")));
-        assert!(m.values().all(|v| v.len() <= limits::VAR_VALUE));
+        assert!(m.values().flatten().all(|v| v.len() <= limits::VAR_VALUE));
     }
 }

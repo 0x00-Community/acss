@@ -4,6 +4,8 @@ use std::sync::Arc;
 use crate::atom::{Atom, Atoms};
 use crate::cascade::{Inputs, cascade};
 use crate::limits;
+use crate::properties::custom::Name;
+use crate::properties::registry::{RegisterError, Registration};
 use crate::properties::{DeclarationBlock, ParseMode};
 use crate::selectors::{Ctx, NthCache, ParseContext, SelectorList, matches_element, parse_list};
 use crate::style::ComputedStyle;
@@ -298,6 +300,16 @@ impl Engine {
         self.stylist.set_disabled(id, disabled)
     }
 
+    pub fn register_property(&mut self, name: &str, syntax: &str, inherits: bool, initial: Option<&str>) -> Result<(), RegisterError> {
+        if !name.starts_with("--") {
+            return Err(RegisterError::Syntax);
+        }
+        let registration = Registration::new(syntax, inherits, initial)?;
+        self.stylist.register(Name::new(name), registration)?;
+        self.dirty = true;
+        Ok(())
+    }
+
     pub fn sheet_stats(&self, id: SheetId) -> Option<SheetStats> {
         self.stylist.sheet(id).map(|s| SheetStats {
             style_rules: s.style_rule_count(),
@@ -432,6 +444,7 @@ impl Engine {
         let hints = element.and_then(|e| e.hints.clone());
         let is_root = self.tree.document_element == Some(node);
         let attr = |name: &str| host.attr(node, Some(""), name).map(str::to_owned);
+        let registry = self.stylist.registry(&self.device);
         Some(cascade(Inputs {
             applied,
             inline: inline.as_ref(),
@@ -443,6 +456,7 @@ impl Engine {
             is_root,
             parent_display,
             attr: &attr,
+            registry: registry.as_ref(),
         }))
     }
 
