@@ -3,6 +3,7 @@ mod engine;
 mod limits;
 mod selectors;
 mod tree;
+pub mod values;
 
 pub use engine::{Audit, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Host, InvalidSelector, Mismatch};
 pub use tree::{NodeId, State};

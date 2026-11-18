@@ -1,0 +1,234 @@
+pub mod calc;
+pub mod color;
+pub mod display;
+pub mod font;
+pub mod length;
+pub mod number;
+
+use std::cell::Cell;
+
+use cssparser::{ParseError, Parser};
+
+pub use color::{AbsoluteColor, Color, ComputedColor};
+pub use display::Display;
+pub use font::{FontSize, LineHeight};
+pub use length::{LengthPercentage, Margin, Size};
+pub use number::{Opacity, ZIndex};
+
+pub type PResult<T> = Result<T, ParseError<()>>;
+
+pub fn invalid<T>() -> PResult<T> {
+    Err(ParseError::custom(()))
+}
+
+pub trait Parse: Sized {
+    fn parse(input: &mut Parser) -> PResult<Self>;
+}
+
+pub trait ToCss {
+    fn to_css(&self, dest: &mut String);
+
+    fn css(&self) -> String {
+        let mut s = String::new();
+        self.to_css(&mut s);
+        s
+    }
+}
+
+pub trait ToComputed {
+    type Computed;
+    fn to_computed(&self, cx: &Context) -> Self::Computed;
+}
+
+pub trait ToResolved {
+    fn to_resolved(&self, cx: &ResolveContext, dest: &mut String);
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Device {
+    pub width: f32,
+    pub height: f32,
+    pub dark: bool,
+}
+
+impl Default for Device {
+    fn default() -> Self {
+        Device { width: 800.0, height: 600.0, dark: false }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct Uses(u16);
+
+impl Uses {
+    pub const FONT: Uses = Uses(1);
+    pub const ROOT_FONT: Uses = Uses(1 << 1);
+    pub const VIEWPORT: Uses = Uses(1 << 2);
+    pub const CONTAINER: Uses = Uses(1 << 3);
+    pub const LINE_HEIGHT: Uses = Uses(1 << 4);
+    pub const COLOR_SCHEME: Uses = Uses(1 << 5);
+
+    pub fn contains(self, other: Uses) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    pub fn union(self, other: Uses) -> Uses {
+        Uses(self.0 | other.0)
+    }
+}
+
+pub struct Context<'a> {
+    pub device: &'a Device,
+    pub font_size: f32,
+    pub parent_font_size: f32,
+    pub root_font_size: f32,
+    pub line_height: f32,
+    pub parent_line_height: f32,
+    pub root_line_height: f32,
+    pub for_font_size: bool,
+    pub for_line_height: bool,
+    pub dark: bool,
+    pub uses: Cell<Uses>,
+}
+
+impl Context<'_> {
+    pub fn note(&self, uses: Uses) {
+        self.uses.set(self.uses.get().union(uses));
+    }
+
+    pub fn em(&self) -> f32 {
+        self.note(Uses::FONT);
+        if self.for_font_size { self.parent_font_size } else { self.font_size }
+    }
+}
+
+pub struct ResolveContext<'a> {
+    pub color: &'a AbsoluteColor,
+    pub font_size: f32,
+}
+
+pub fn finite(v: f32) -> f32 {
+    if v.is_nan() {
+        0.0
+    } else if v == f32::INFINITY {
+        f32::MAX
+    } else if v == f32::NEG_INFINITY {
+        f32::MIN
+    } else {
+        v
+    }
+}
+
+pub fn write_number(dest: &mut String, v: f32) {
+    let v = finite(v);
+    if v == 0.0 {
+        dest.push('0');
+        return;
+    }
+    let sci = format!("{:.5e}", f64::from(v));
+    let Some((mantissa, exp)) = sci.split_once('e') else {
+        dest.push_str(&sci);
+        return;
+    };
+    let Ok(exp) = exp.parse::<i32>() else {
+        dest.push_str(&sci);
+        return;
+    };
+    let (negative, mantissa) = match mantissa.strip_prefix('-') {
+        Some(m) => (true, m),
+        None => (false, mantissa),
+    };
+    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    let point = exp.saturating_add(1);
+    let mut out = String::new();
+    if point <= 0 {
+        out.push_str("0.");
+        for _ in 0..point.unsigned_abs() {
+            out.push('0');
+        }
+        out.push_str(&digits);
+    } else {
+        let point = usize::try_from(point).unwrap_or(usize::MAX);
+        if point >= digits.len() {
+            out.push_str(&digits);
+            for _ in digits.len()..point {
+                out.push('0');
+            }
+        } else {
+            let (int, frac) = digits.split_at(point);
+            out.push_str(int);
+            out.push('.');
+            out.push_str(frac);
+        }
+    }
+    if out.contains('.') {
+        while out.ends_with('0') {
+            out.pop();
+        }
+        if out.ends_with('.') {
+            out.pop();
+        }
+    }
+    if out == "0" {
+        dest.push('0');
+        return;
+    }
+    if negative {
+        dest.push('-');
+    }
+    dest.push_str(&out);
+}
+
+pub fn number_css(v: f32) -> String {
+    let mut s = String::new();
+    write_number(&mut s, v);
+    s
+}
+
+pub fn write_ident(dest: &mut String, ident: &str) {
+    let _ = cssparser::serialize_identifier(ident, dest);
+}
+
+pub fn write_string(dest: &mut String, text: &str) {
+    let _ = cssparser::serialize_string(text, dest);
+}
+
+macro_rules! resolved_as_computed {
+    ($($t:ty),* $(,)?) => {
+        $(impl $crate::values::ToResolved for $t {
+            fn to_resolved(&self, _cx: &$crate::values::ResolveContext, dest: &mut String) {
+                $crate::values::ToCss::to_css(self, dest);
+            }
+        })*
+    };
+}
+pub(crate) use resolved_as_computed;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_have_six_significant_digits() {
+        let cases: &[(f32, &str)] = &[
+            (0.0, "0"),
+            (-0.0, "0"),
+            (1.0, "1"),
+            (0.5, "0.5"),
+            (-2.0, "-2"),
+            (1.0 / 3.0, "0.333333"),
+            (1.0 / 7.0, "0.142857"),
+            (133.795_28, "133.795"),
+            (90.000_2, "90.0002"),
+            (100.0, "100"),
+            (1_234_567.0, "1234570"),
+            (0.000_001_5, "0.0000015"),
+            (1e-9, "0.000000001"),
+            (f32::NAN, "0"),
+            (12.5, "12.5"),
+        ];
+        for (v, want) in cases {
+            assert_eq!(number_css(*v), *want, "{v}");
+        }
+    }
+}

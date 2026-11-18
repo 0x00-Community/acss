@@ -1,0 +1,1287 @@
+use cssparser::{Parser, Token};
+
+use super::{Context, PResult, ToCss, Uses, invalid, write_number};
+use crate::limits;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Base {
+    Length,
+    Angle,
+    Time,
+    Frequency,
+    Resolution,
+    Flex,
+    Percent,
+}
+
+const BASES: [Base; 6] = [Base::Length, Base::Angle, Base::Time, Base::Frequency, Base::Resolution, Base::Flex];
+
+macro_rules! units {
+    ($($variant:ident $name:literal $base:ident $factor:expr;)*) => {
+        #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+        pub enum Unit {
+            Number,
+            Percent,
+            $($variant,)*
+        }
+
+        impl Unit {
+            pub fn from_name(name: &str) -> Option<Unit> {
+                $(if name.eq_ignore_ascii_case($name) { return Some(Unit::$variant); })*
+                None
+            }
+
+            pub fn name(self) -> &'static str {
+                match self {
+                    Unit::Number => "",
+                    Unit::Percent => "%",
+                    $(Unit::$variant => $name,)*
+                }
+            }
+
+            pub fn base(self) -> Option<Base> {
+                match self {
+                    Unit::Number => None,
+                    Unit::Percent => Some(Base::Percent),
+                    $(Unit::$variant => Some(Base::$base),)*
+                }
+            }
+
+            fn canonical_factor(self) -> Option<f32> {
+                match self {
+                    Unit::Number | Unit::Percent => None,
+                    $(Unit::$variant => $factor,)*
+                }
+            }
+        }
+    };
+}
+
+units! {
+    Px "px" Length Some(1.0);
+    Cm "cm" Length Some(96.0 / 2.54);
+    Mm "mm" Length Some(96.0 / 25.4);
+    Q "q" Length Some(96.0 / 101.6);
+    In "in" Length Some(96.0);
+    Pt "pt" Length Some(96.0 / 72.0);
+    Pc "pc" Length Some(16.0);
+    Em "em" Length None;
+    Rem "rem" Length None;
+    Ex "ex" Length None;
+    Rex "rex" Length None;
+    Cap "cap" Length None;
+    Rcap "rcap" Length None;
+    Ch "ch" Length None;
+    Rch "rch" Length None;
+    Ic "ic" Length None;
+    Ric "ric" Length None;
+    Lh "lh" Length None;
+    Rlh "rlh" Length None;
+    Vw "vw" Length None;
+    Vh "vh" Length None;
+    Vi "vi" Length None;
+    Vb "vb" Length None;
+    Vmin "vmin" Length None;
+    Vmax "vmax" Length None;
+    Svw "svw" Length None;
+    Svh "svh" Length None;
+    Svi "svi" Length None;
+    Svb "svb" Length None;
+    Svmin "svmin" Length None;
+    Svmax "svmax" Length None;
+    Lvw "lvw" Length None;
+    Lvh "lvh" Length None;
+    Lvi "lvi" Length None;
+    Lvb "lvb" Length None;
+    Lvmin "lvmin" Length None;
+    Lvmax "lvmax" Length None;
+    Dvw "dvw" Length None;
+    Dvh "dvh" Length None;
+    Dvi "dvi" Length None;
+    Dvb "dvb" Length None;
+    Dvmin "dvmin" Length None;
+    Dvmax "dvmax" Length None;
+    Cqw "cqw" Length None;
+    Cqh "cqh" Length None;
+    Cqi "cqi" Length None;
+    Cqb "cqb" Length None;
+    Cqmin "cqmin" Length None;
+    Cqmax "cqmax" Length None;
+    Deg "deg" Angle Some(1.0);
+    Rad "rad" Angle Some(180.0 / std::f32::consts::PI);
+    Grad "grad" Angle Some(0.9);
+    Turn "turn" Angle Some(360.0);
+    S "s" Time Some(1.0);
+    Ms "ms" Time Some(0.001);
+    Hz "hz" Frequency Some(1.0);
+    Khz "khz" Frequency Some(1000.0);
+    Dppx "dppx" Resolution Some(1.0);
+    X "x" Resolution Some(1.0);
+    Dpi "dpi" Resolution Some(1.0 / 96.0);
+    Dpcm "dpcm" Resolution Some(2.54 / 96.0);
+    Fr "fr" Flex None;
+}
+
+impl Unit {
+    pub fn canonical(self) -> Unit {
+        match self.base() {
+            Some(Base::Length) if self.canonical_factor().is_some() => Unit::Px,
+            Some(Base::Angle) => Unit::Deg,
+            Some(Base::Time) => Unit::S,
+            Some(Base::Frequency) => Unit::Hz,
+            Some(Base::Resolution) => Unit::Dppx,
+            _ => self,
+        }
+    }
+
+    pub fn is_absolute(self) -> bool {
+        self.canonical_factor().is_some()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct CssType {
+    length: i8,
+    angle: i8,
+    time: i8,
+    frequency: i8,
+    resolution: i8,
+    flex: i8,
+    percent: i8,
+    hint: Option<Base>,
+}
+
+impl CssType {
+    fn get(&self, base: Base) -> i8 {
+        match base {
+            Base::Length => self.length,
+            Base::Angle => self.angle,
+            Base::Time => self.time,
+            Base::Frequency => self.frequency,
+            Base::Resolution => self.resolution,
+            Base::Flex => self.flex,
+            Base::Percent => self.percent,
+        }
+    }
+
+    fn slot(&mut self, base: Base) -> &mut i8 {
+        match base {
+            Base::Length => &mut self.length,
+            Base::Angle => &mut self.angle,
+            Base::Time => &mut self.time,
+            Base::Frequency => &mut self.frequency,
+            Base::Resolution => &mut self.resolution,
+            Base::Flex => &mut self.flex,
+            Base::Percent => &mut self.percent,
+        }
+    }
+
+    fn of(base: Base) -> CssType {
+        let mut t = CssType::default();
+        *t.slot(base) = 1;
+        t
+    }
+
+    fn apply_hint(&mut self, hint: Base) {
+        if hint != Base::Percent {
+            let p = self.percent;
+            let s = self.slot(hint);
+            *s = s.saturating_add(p);
+            self.percent = 0;
+        }
+        self.hint = Some(hint);
+    }
+
+    fn same_exponents(&self, other: &CssType) -> bool {
+        BASES.iter().chain(std::iter::once(&Base::Percent)).all(|b| self.get(*b) == other.get(*b))
+    }
+
+    fn has_non_percent(&self) -> bool {
+        BASES.iter().any(|b| self.get(*b) != 0)
+    }
+
+    fn only(&self, base: Base) -> bool {
+        BASES.iter().chain(std::iter::once(&Base::Percent)).all(|b| self.get(*b) == if *b == base { 1 } else { 0 })
+    }
+
+    fn is_number(&self) -> bool {
+        BASES.iter().chain(std::iter::once(&Base::Percent)).all(|b| self.get(*b) == 0)
+    }
+
+    fn add(self, other: CssType) -> Option<CssType> {
+        let (mut a, mut b) = (self, other);
+        match (a.hint, b.hint) {
+            (Some(x), Some(y)) if x != y => return None,
+            (Some(h), None) => b.apply_hint(h),
+            (None, Some(h)) => a.apply_hint(h),
+            _ => {}
+        }
+        if a.same_exponents(&b) {
+            return Some(a);
+        }
+        if (a.percent != 0 || b.percent != 0) && (a.has_non_percent() || b.has_non_percent()) {
+            for base in BASES {
+                let (mut a2, mut b2) = (a, b);
+                a2.apply_hint(base);
+                b2.apply_hint(base);
+                if a2.same_exponents(&b2) {
+                    return Some(a2);
+                }
+            }
+        }
+        None
+    }
+
+    fn multiply(self, other: CssType) -> Option<CssType> {
+        let (mut a, mut b) = (self, other);
+        match (a.hint, b.hint) {
+            (Some(x), Some(y)) if x != y => return None,
+            (Some(h), None) => b.apply_hint(h),
+            (None, Some(h)) => a.apply_hint(h),
+            _ => {}
+        }
+        for base in BASES.iter().chain(std::iter::once(&Base::Percent)) {
+            let v = b.get(*base);
+            let s = a.slot(*base);
+            *s = s.checked_add(v)?;
+        }
+        Some(a)
+    }
+
+    fn invert(self) -> CssType {
+        let mut t = self;
+        for base in BASES.iter().chain(std::iter::once(&Base::Percent)) {
+            let s = t.slot(*base);
+            *s = s.saturating_neg();
+        }
+        t
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Accept {
+    Number,
+    Integer,
+    Percentage,
+    NumberOrPercentage,
+    NumberOrAngle,
+    Length,
+    LengthPercentage,
+    Angle,
+    AnglePercentage,
+    Time,
+    Frequency,
+    Resolution,
+    Flex,
+}
+
+impl Accept {
+    fn percent_basis(self) -> Option<Base> {
+        match self {
+            Accept::LengthPercentage => Some(Base::Length),
+            Accept::AnglePercentage => Some(Base::Angle),
+            _ => None,
+        }
+    }
+
+    fn matches(self, t: &CssType) -> bool {
+        match self {
+            Accept::Number | Accept::Integer => t.is_number(),
+            Accept::Percentage => t.only(Base::Percent),
+            Accept::NumberOrPercentage => t.is_number() || t.only(Base::Percent),
+            Accept::NumberOrAngle => t.is_number() || (t.only(Base::Angle) && t.hint.is_none()),
+            Accept::Length => t.only(Base::Length) && t.hint.is_none(),
+            Accept::LengthPercentage => t.only(Base::Length) && matches!(t.hint, None | Some(Base::Length)),
+            Accept::Angle => t.only(Base::Angle) && t.hint.is_none(),
+            Accept::AnglePercentage => t.only(Base::Angle) && matches!(t.hint, None | Some(Base::Angle)),
+            Accept::Time => t.only(Base::Time) && t.hint.is_none(),
+            Accept::Frequency => t.only(Base::Frequency) && t.hint.is_none(),
+            Accept::Resolution => t.only(Base::Resolution) && t.hint.is_none(),
+            Accept::Flex => t.only(Base::Flex) && t.hint.is_none(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Leaf {
+    pub value: f32,
+    pub unit: Unit,
+}
+
+impl Leaf {
+    pub fn number(value: f32) -> Leaf {
+        Leaf { value, unit: Unit::Number }
+    }
+
+    fn canonical(self) -> Leaf {
+        match self.unit.canonical_factor() {
+            Some(f) => Leaf { value: self.value * f, unit: self.unit.canonical() },
+            None => self,
+        }
+    }
+
+    fn to_css(self, dest: &mut String) {
+        if !self.value.is_finite() {
+            dest.push_str(if self.value.is_nan() {
+                "NaN"
+            } else if self.value > 0.0 {
+                "infinity"
+            } else {
+                "-infinity"
+            });
+            if self.unit != Unit::Number {
+                dest.push_str(" * 1");
+                dest.push_str(self.unit.name());
+            }
+            return;
+        }
+        write_number(dest, self.value);
+        dest.push_str(self.unit.name());
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RoundingStrategy {
+    Nearest,
+    Up,
+    Down,
+    ToZero,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Func {
+    Min,
+    Max,
+    Clamp,
+    Round(RoundingStrategy),
+    Mod,
+    Rem,
+    Sin,
+    Cos,
+    Tan,
+    Asin,
+    Acos,
+    Atan,
+    Atan2,
+    Pow,
+    Sqrt,
+    Hypot,
+    Log,
+    Exp,
+    Abs,
+    Sign,
+}
+
+impl Func {
+    fn name(self) -> &'static str {
+        match self {
+            Func::Min => "min",
+            Func::Max => "max",
+            Func::Clamp => "clamp",
+            Func::Round(_) => "round",
+            Func::Mod => "mod",
+            Func::Rem => "rem",
+            Func::Sin => "sin",
+            Func::Cos => "cos",
+            Func::Tan => "tan",
+            Func::Asin => "asin",
+            Func::Acos => "acos",
+            Func::Atan => "atan",
+            Func::Atan2 => "atan2",
+            Func::Pow => "pow",
+            Func::Sqrt => "sqrt",
+            Func::Hypot => "hypot",
+            Func::Log => "log",
+            Func::Exp => "exp",
+            Func::Abs => "abs",
+            Func::Sign => "sign",
+        }
+    }
+
+    fn from_name(name: &str) -> Option<Func> {
+        let lower = name.to_ascii_lowercase();
+        Some(match lower.as_str() {
+            "min" => Func::Min,
+            "max" => Func::Max,
+            "clamp" => Func::Clamp,
+            "round" => Func::Round(RoundingStrategy::Nearest),
+            "mod" => Func::Mod,
+            "rem" => Func::Rem,
+            "sin" => Func::Sin,
+            "cos" => Func::Cos,
+            "tan" => Func::Tan,
+            "asin" => Func::Asin,
+            "acos" => Func::Acos,
+            "atan" => Func::Atan,
+            "atan2" => Func::Atan2,
+            "pow" => Func::Pow,
+            "sqrt" => Func::Sqrt,
+            "hypot" => Func::Hypot,
+            "log" => Func::Log,
+            "exp" => Func::Exp,
+            "abs" => Func::Abs,
+            "sign" => Func::Sign,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Node {
+    Leaf(Leaf),
+    NoneArg,
+    Sum(Vec<Node>),
+    Product(Vec<Node>),
+    Negate(Box<Node>),
+    Invert(Box<Node>),
+    Func(Func, Vec<Node>),
+}
+
+pub fn is_math_function(name: &str) -> bool {
+    name.eq_ignore_ascii_case("calc") || Func::from_name(name).is_some()
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Calc {
+    pub node: Node,
+    pub accept: Accept,
+}
+
+struct ParseState {
+    accept: Accept,
+    nodes: usize,
+    depth: u8,
+}
+
+impl ParseState {
+    fn count(&mut self) -> PResult<()> {
+        self.nodes += 1;
+        if self.nodes > limits::CALC_NODES {
+            return invalid();
+        }
+        Ok(())
+    }
+
+    fn leaf_type(&self, leaf: &Leaf) -> CssType {
+        match leaf.unit {
+            Unit::Number => CssType::default(),
+            Unit::Percent => match self.accept.percent_basis() {
+                Some(base) => {
+                    let mut t = CssType::of(base);
+                    t.hint = Some(base);
+                    t
+                }
+                None => {
+                    let mut t = CssType::of(Base::Percent);
+                    t.hint = Some(Base::Percent);
+                    t
+                }
+            },
+            unit => unit.base().map(CssType::of).unwrap_or_default(),
+        }
+    }
+}
+
+pub fn parse_math_function(input: &mut Parser, name: &str, accept: Accept) -> PResult<Calc> {
+    let mut state = ParseState { accept, nodes: 0, depth: 0 };
+    let node = parse_function_body(input, name, &mut state)?;
+    let ty = type_of(&node, &state).ok_or_else(|| cssparser::ParseError::custom(()))?;
+    if !accept.matches(&ty) {
+        return invalid();
+    }
+    Ok(Calc { node: simplify(node, &|l| l.canonical()), accept })
+}
+
+fn parse_function_body(input: &mut Parser, name: &str, state: &mut ParseState) -> PResult<Node> {
+    state.depth = state.depth.saturating_add(1);
+    if state.depth > limits::PARSE_NESTING {
+        return invalid();
+    }
+    state.count()?;
+    let result = input.parse_nested_block(|input| {
+        if name.eq_ignore_ascii_case("calc") {
+            return parse_sum(input, state);
+        }
+        let Some(func) = Func::from_name(name) else { return invalid() };
+        let mut func = func;
+        let mut args = Vec::new();
+        if let Func::Round(_) = func {
+            let strategy = input.try_parse(|i| -> PResult<RoundingStrategy> {
+                let ident = i.expect_ident()?.clone();
+                let s = match ident.to_ascii_lowercase().as_str() {
+                    "nearest" => RoundingStrategy::Nearest,
+                    "up" => RoundingStrategy::Up,
+                    "down" => RoundingStrategy::Down,
+                    "to-zero" => RoundingStrategy::ToZero,
+                    _ => return invalid(),
+                };
+                i.expect_comma()?;
+                Ok(s)
+            });
+            if let Ok(s) = strategy {
+                func = Func::Round(s);
+            }
+        }
+        loop {
+            let arg =
+                if func == Func::Clamp && input.try_parse(|i| i.expect_ident_matching("none")).is_ok() { Node::NoneArg } else { parse_sum(input, state)? };
+            args.push(arg);
+            if input.is_exhausted() {
+                break;
+            }
+            input.expect_comma()?;
+        }
+        let (min, max) = match func {
+            Func::Min | Func::Max | Func::Hypot => (1, usize::MAX),
+            Func::Clamp => (3, 3),
+            Func::Round(_) | Func::Log => (1, 2),
+            Func::Mod | Func::Rem | Func::Atan2 | Func::Pow => (2, 2),
+            _ => (1, 1),
+        };
+        if args.len() < min || args.len() > max {
+            return invalid();
+        }
+        if func == Func::Clamp && matches!(args.get(1), Some(Node::NoneArg)) {
+            return invalid();
+        }
+        Ok(Node::Func(func, args))
+    });
+    state.depth = state.depth.saturating_sub(1);
+    result
+}
+
+fn parse_sum(input: &mut Parser, state: &mut ParseState) -> PResult<Node> {
+    let mut terms = vec![parse_product(input, state)?];
+    loop {
+        let start = input.state();
+        let op = match input.next_including_whitespace() {
+            Ok(Token::WhiteSpace(_)) => match input.next_including_whitespace() {
+                Ok(Token::Delim('+')) => '+',
+                Ok(Token::Delim('-')) => '-',
+                _ => {
+                    input.reset(&start);
+                    input.skip_whitespace();
+                    break;
+                }
+            },
+            _ => {
+                input.reset(&start);
+                break;
+            }
+        };
+        match input.next_including_whitespace() {
+            Ok(Token::WhiteSpace(_)) => {}
+            _ => return invalid(),
+        }
+        state.count()?;
+        let rhs = parse_product(input, state)?;
+        terms.push(if op == '-' { Node::Negate(Box::new(rhs)) } else { rhs });
+    }
+    Ok(if terms.len() == 1 { terms.pop().unwrap_or(Node::NoneArg) } else { Node::Sum(terms) })
+}
+
+fn parse_product(input: &mut Parser, state: &mut ParseState) -> PResult<Node> {
+    let mut factors = vec![parse_value(input, state)?];
+    loop {
+        let start = input.state();
+        match input.next() {
+            Ok(Token::Delim('*')) => {
+                state.count()?;
+                factors.push(parse_value(input, state)?);
+            }
+            Ok(Token::Delim('/')) => {
+                state.count()?;
+                let v = parse_value(input, state)?;
+                factors.push(Node::Invert(Box::new(v)));
+            }
+            _ => {
+                input.reset(&start);
+                break;
+            }
+        }
+    }
+    Ok(if factors.len() == 1 { factors.pop().unwrap_or(Node::NoneArg) } else { Node::Product(factors) })
+}
+
+fn parse_value(input: &mut Parser, state: &mut ParseState) -> PResult<Node> {
+    state.count()?;
+    let token = input.next()?.clone();
+    let leaf = match token {
+        Token::Number { value, .. } => Leaf::number(value),
+        Token::Percentage { unit_value, .. } => Leaf { value: unit_value * 100.0, unit: Unit::Percent },
+        Token::Dimension { value, ref unit, .. } => match Unit::from_name(unit) {
+            Some(u) => Leaf { value, unit: u },
+            None => return invalid(),
+        },
+        Token::Ident(ref ident) => match ident.to_ascii_lowercase().as_str() {
+            "e" => Leaf::number(std::f32::consts::E),
+            "pi" => Leaf::number(std::f32::consts::PI),
+            "infinity" => Leaf::number(f32::INFINITY),
+            "-infinity" => Leaf::number(f32::NEG_INFINITY),
+            "nan" => Leaf::number(f32::NAN),
+            _ => return invalid(),
+        },
+        Token::ParenthesisBlock => {
+            state.depth = state.depth.saturating_add(1);
+            if state.depth > limits::PARSE_NESTING {
+                return invalid();
+            }
+            let r = input.parse_nested_block(|i| parse_sum(i, state));
+            state.depth = state.depth.saturating_sub(1);
+            return r;
+        }
+        Token::Function(ref name) if is_math_function(name) => {
+            let name = name.to_string();
+            return parse_function_body(input, &name, state);
+        }
+        _ => return invalid(),
+    };
+    Ok(Node::Leaf(leaf))
+}
+
+fn type_of(node: &Node, state: &ParseState) -> Option<CssType> {
+    match node {
+        Node::Leaf(l) => Some(state.leaf_type(l)),
+        Node::NoneArg => None,
+        Node::Sum(items) => {
+            let mut it = items.iter();
+            let mut t = type_of(it.next()?, state)?;
+            for n in it {
+                t = t.add(type_of(n, state)?)?;
+            }
+            Some(t)
+        }
+        Node::Product(items) => {
+            let mut it = items.iter();
+            let mut t = type_of(it.next()?, state)?;
+            for n in it {
+                t = t.multiply(type_of(n, state)?)?;
+            }
+            Some(t)
+        }
+        Node::Negate(n) => type_of(n, state),
+        Node::Invert(n) => Some(type_of(n, state)?.invert()),
+        Node::Func(func, args) => {
+            let consistent = |args: &[Node]| -> Option<CssType> {
+                let mut t: Option<CssType> = None;
+                for a in args {
+                    if *a == Node::NoneArg {
+                        continue;
+                    }
+                    let at = type_of(a, state)?;
+                    t = Some(match t {
+                        None => at,
+                        Some(prev) => prev.add(at)?,
+                    });
+                }
+                t
+            };
+            match func {
+                Func::Min | Func::Max | Func::Clamp | Func::Hypot | Func::Mod | Func::Rem | Func::Abs => consistent(args),
+                Func::Round(_) => {
+                    let t = consistent(args)?;
+                    if args.len() == 1 && !t.is_number() {
+                        return None;
+                    }
+                    Some(t)
+                }
+                Func::Sign => {
+                    consistent(args)?;
+                    Some(CssType::default())
+                }
+                Func::Sin | Func::Cos | Func::Tan => {
+                    let t = consistent(args)?;
+                    if t.is_number() || (t.only(Base::Angle) && t.hint.is_none()) { Some(CssType::default()) } else { None }
+                }
+                Func::Asin | Func::Acos | Func::Atan => {
+                    let t = consistent(args)?;
+                    if t.is_number() { Some(CssType::of(Base::Angle)) } else { None }
+                }
+                Func::Atan2 => {
+                    consistent(args)?;
+                    Some(CssType::of(Base::Angle))
+                }
+                Func::Pow | Func::Sqrt | Func::Log | Func::Exp => {
+                    for a in args {
+                        if !type_of(a, state)?.is_number() {
+                            return None;
+                        }
+                    }
+                    Some(CssType::default())
+                }
+            }
+        }
+    }
+}
+
+fn leaf_of(node: &Node) -> Option<Leaf> {
+    if let Node::Leaf(l) = node { Some(*l) } else { None }
+}
+
+fn same_unit_leaves(args: &[Node]) -> Option<(Vec<f32>, Unit)> {
+    let mut unit = None;
+    let mut values = Vec::with_capacity(args.len());
+    for a in args {
+        let l = leaf_of(a)?;
+        match unit {
+            None => unit = Some(l.unit),
+            Some(u) if u == l.unit => {}
+            Some(_) => return None,
+        }
+        values.push(l.value);
+    }
+    Some((values, unit?))
+}
+
+fn round(strategy: RoundingStrategy, a: f32, b: f32) -> f32 {
+    if b == 0.0 || (a.is_infinite() && b.is_infinite()) || a.is_nan() || b.is_nan() {
+        return f32::NAN;
+    }
+    if a.is_infinite() {
+        return a;
+    }
+    if b.is_infinite() {
+        return match strategy {
+            RoundingStrategy::Nearest | RoundingStrategy::ToZero => {
+                if a.is_sign_negative() {
+                    -0.0
+                } else {
+                    0.0
+                }
+            }
+            RoundingStrategy::Up => {
+                if a > 0.0 {
+                    f32::INFINITY
+                } else if a.is_sign_negative() {
+                    -0.0
+                } else {
+                    0.0
+                }
+            }
+            RoundingStrategy::Down => {
+                if a < 0.0 {
+                    f32::NEG_INFINITY
+                } else if a.is_sign_negative() {
+                    -0.0
+                } else {
+                    0.0
+                }
+            }
+        };
+    }
+    let b = b.abs();
+    let q = a / b;
+    let lower = q.floor() * b;
+    let upper = q.ceil() * b;
+    match strategy {
+        RoundingStrategy::Up => upper,
+        RoundingStrategy::Down => lower,
+        RoundingStrategy::ToZero => {
+            if a >= 0.0 {
+                lower
+            } else {
+                upper
+            }
+        }
+        RoundingStrategy::Nearest => {
+            if (a - lower).abs() < (upper - a).abs() {
+                lower
+            } else {
+                upper
+            }
+        }
+    }
+}
+
+fn evaluate(func: Func, args: &[Node]) -> Option<Leaf> {
+    let present: Vec<&Node> = args.iter().filter(|a| **a != Node::NoneArg).collect();
+    let owned: Vec<Node> = present.iter().map(|n| (*n).clone()).collect();
+    let (values, unit) = same_unit_leaves(&owned)?;
+    if unit == Unit::Percent && matches!(func, Func::Sign | Func::Abs) {
+        return None;
+    }
+    let first = *values.first()?;
+    let second = values.get(1).copied();
+    let to_rad = |v: f32| if unit == Unit::Deg { v.to_radians() } else { v };
+    let leaf = |value: f32| Some(Leaf { value, unit });
+    let number = |value: f32| Some(Leaf::number(value));
+    let degrees = |value: f32| Some(Leaf { value: value.to_degrees(), unit: Unit::Deg });
+    match func {
+        Func::Min => leaf(values.iter().copied().fold(f32::INFINITY, |m, v| if v.is_nan() || m.is_nan() { f32::NAN } else { m.min(v) })),
+        Func::Max => leaf(values.iter().copied().fold(f32::NEG_INFINITY, |m, v| if v.is_nan() || m.is_nan() { f32::NAN } else { m.max(v) })),
+        Func::Clamp => {
+            let lo = if matches!(args.first(), Some(Node::NoneArg)) { None } else { Some(first) };
+            let mut it = values.iter().copied().skip(usize::from(lo.is_some()));
+            let val = it.next()?;
+            let hi = if matches!(args.get(2), Some(Node::NoneArg)) { None } else { it.next() };
+            if val.is_nan() || lo.is_some_and(f32::is_nan) || hi.is_some_and(f32::is_nan) {
+                return leaf(f32::NAN);
+            }
+            let mut v = val;
+            if let Some(h) = hi {
+                v = v.min(h);
+            }
+            if let Some(l) = lo {
+                v = v.max(l);
+            }
+            leaf(v)
+        }
+        Func::Round(s) => leaf(round(s, first, second.unwrap_or(1.0))),
+        Func::Mod => {
+            let b = second?;
+            if b == 0.0 || first.is_infinite() {
+                return leaf(f32::NAN);
+            }
+            if b.is_infinite() {
+                return leaf(if (first >= 0.0) == (b > 0.0) { first } else { f32::NAN });
+            }
+            leaf(first - b * (first / b).floor())
+        }
+        Func::Rem => {
+            let b = second?;
+            if b == 0.0 || first.is_infinite() {
+                return leaf(f32::NAN);
+            }
+            if b.is_infinite() {
+                return leaf(first);
+            }
+            leaf(first - b * (first / b).trunc())
+        }
+        Func::Sin => number(to_rad(first).sin()),
+        Func::Cos => number(to_rad(first).cos()),
+        Func::Tan => number(to_rad(first).tan()),
+        Func::Asin => degrees(first.asin()),
+        Func::Acos => degrees(first.acos()),
+        Func::Atan => degrees(first.atan()),
+        Func::Atan2 => degrees(first.atan2(second?)),
+        Func::Pow => number(first.powf(second?)),
+        Func::Sqrt => number(first.sqrt()),
+        Func::Hypot => leaf(values.iter().map(|v| v * v).sum::<f32>().sqrt()),
+        Func::Log => match second {
+            Some(b) => number(first.ln() / b.ln()),
+            None => number(first.ln()),
+        },
+        Func::Exp => number(first.exp()),
+        Func::Abs => leaf(first.abs()),
+        Func::Sign => number(if first.is_nan() {
+            f32::NAN
+        } else if first == 0.0 {
+            first
+        } else {
+            first.signum()
+        }),
+    }
+}
+
+fn unit_order(unit: Unit) -> (u8, &'static str) {
+    match unit {
+        Unit::Number => (0, ""),
+        Unit::Percent => (1, ""),
+        u => (2, u.name()),
+    }
+}
+
+pub fn simplify(node: Node, resolve: &dyn Fn(Leaf) -> Leaf) -> Node {
+    match node {
+        Node::Leaf(l) => Node::Leaf(resolve(l)),
+        Node::NoneArg => Node::NoneArg,
+        Node::Negate(child) => match simplify(*child, resolve) {
+            Node::Leaf(l) => Node::Leaf(Leaf { value: -l.value, unit: l.unit }),
+            Node::Negate(inner) => *inner,
+            other => Node::Negate(Box::new(other)),
+        },
+        Node::Invert(child) => match simplify(*child, resolve) {
+            Node::Leaf(l) if l.unit == Unit::Number => Node::Leaf(Leaf::number(1.0 / l.value)),
+            Node::Invert(inner) => *inner,
+            other => Node::Invert(Box::new(other)),
+        },
+        Node::Sum(children) => {
+            let mut flat = Vec::new();
+            for c in children {
+                match simplify(c, resolve) {
+                    Node::Sum(inner) => flat.extend(inner),
+                    other => flat.push(other),
+                }
+            }
+            let mut combined: Vec<Node> = Vec::with_capacity(flat.len());
+            for c in flat {
+                if let Node::Leaf(l) = c
+                    && let Some(Node::Leaf(existing)) = combined.iter_mut().find(|n| matches!(n, Node::Leaf(e) if e.unit == l.unit))
+                {
+                    existing.value += l.value;
+                    continue;
+                }
+                combined.push(c);
+            }
+            if combined.len() == 1 { combined.pop().unwrap_or(Node::NoneArg) } else { Node::Sum(combined) }
+        }
+        Node::Product(children) => {
+            let mut flat = Vec::new();
+            for c in children {
+                match simplify(c, resolve) {
+                    Node::Product(inner) => flat.extend(inner),
+                    other => flat.push(other),
+                }
+            }
+            let mut number: Option<f32> = None;
+            let mut rest = Vec::new();
+            for c in flat {
+                match c {
+                    Node::Leaf(l) if l.unit == Unit::Number => number = Some(number.unwrap_or(1.0) * l.value),
+                    other => rest.push(other),
+                }
+            }
+            if let (Some(n), 1) = (number, rest.len())
+                && let Some(Node::Sum(items)) = rest.first()
+                && items.iter().all(|i| matches!(i, Node::Leaf(_)))
+            {
+                let items = items.iter().filter_map(leaf_of).map(|l| Node::Leaf(Leaf { value: l.value * n, unit: l.unit })).collect();
+                return Node::Sum(items);
+            }
+            if let Some(leaf) = multiply_leaves(number, &rest) {
+                return Node::Leaf(leaf);
+            }
+            let mut out = Vec::with_capacity(rest.len() + 1);
+            if let Some(n) = number {
+                out.push(Node::Leaf(Leaf::number(n)));
+            }
+            out.extend(rest);
+            if out.len() == 1 { out.pop().unwrap_or(Node::NoneArg) } else { Node::Product(out) }
+        }
+        Node::Func(func, args) => {
+            let args: Vec<Node> = args.into_iter().map(|a| simplify(a, resolve)).collect();
+            match evaluate(func, &args) {
+                Some(l) => Node::Leaf(l),
+                None => Node::Func(func, args),
+            }
+        }
+    }
+}
+
+fn multiply_leaves(number: Option<f32>, rest: &[Node]) -> Option<Leaf> {
+    let mut value = number.unwrap_or(1.0);
+    let mut units: Vec<(Unit, i32)> = Vec::new();
+    for n in rest {
+        let (leaf, exp) = match n {
+            Node::Leaf(l) => (*l, 1),
+            Node::Invert(inner) => (leaf_of(inner)?, -1),
+            _ => return None,
+        };
+        value = if exp > 0 { value * leaf.value } else { value / leaf.value };
+        match units.iter_mut().find(|(u, _)| *u == leaf.unit) {
+            Some((_, e)) => *e += exp,
+            None => units.push((leaf.unit, exp)),
+        }
+    }
+    let nonzero: Vec<&(Unit, i32)> = units.iter().filter(|(_, e)| *e != 0).collect();
+    match nonzero.as_slice() {
+        [] => Some(Leaf::number(value)),
+        [(u, 1)] => Some(Leaf { value, unit: *u }),
+        _ => None,
+    }
+}
+
+fn sorted(children: &[Node]) -> Vec<&Node> {
+    let mut leaves: Vec<&Node> = children.iter().filter(|c| matches!(c, Node::Leaf(_))).collect();
+    leaves.sort_by(|a, b| {
+        let ka = leaf_of(a).map(|l| unit_order(l.unit));
+        let kb = leaf_of(b).map(|l| unit_order(l.unit));
+        ka.cmp(&kb)
+    });
+    leaves.extend(children.iter().filter(|c| !matches!(c, Node::Leaf(_))));
+    leaves
+}
+
+fn write_node(node: &Node, dest: &mut String, root: bool) {
+    match node {
+        Node::Leaf(l) => l.to_css(dest),
+        Node::NoneArg => dest.push_str("none"),
+        Node::Negate(child) => {
+            dest.push_str("(-1 * ");
+            write_node(child, dest, false);
+            dest.push(')');
+        }
+        Node::Invert(child) => {
+            dest.push_str("(1 / ");
+            write_node(child, dest, false);
+            dest.push(')');
+        }
+        Node::Sum(children) => {
+            if !root {
+                dest.push('(');
+            }
+            for (i, c) in sorted(children).into_iter().enumerate() {
+                if i == 0 {
+                    write_node(c, dest, false);
+                    continue;
+                }
+                match c {
+                    Node::Negate(inner) => {
+                        dest.push_str(" - ");
+                        write_node(inner, dest, false);
+                    }
+                    Node::Leaf(l) if l.value < 0.0 || (l.value == 0.0 && l.value.is_sign_negative()) => {
+                        dest.push_str(" - ");
+                        Leaf { value: -l.value, unit: l.unit }.to_css(dest);
+                    }
+                    other => {
+                        dest.push_str(" + ");
+                        write_node(other, dest, false);
+                    }
+                }
+            }
+            if !root {
+                dest.push(')');
+            }
+        }
+        Node::Product(children) => {
+            if !root {
+                dest.push('(');
+            }
+            for (i, c) in children.iter().enumerate() {
+                match c {
+                    Node::Invert(inner) if i > 0 => {
+                        dest.push_str(" / ");
+                        write_node(inner, dest, false);
+                    }
+                    other => {
+                        if i > 0 {
+                            dest.push_str(" * ");
+                        }
+                        write_node(other, dest, false);
+                    }
+                }
+            }
+            if !root {
+                dest.push(')');
+            }
+        }
+        Node::Func(func, args) => {
+            dest.push_str(func.name());
+            dest.push('(');
+            if let Func::Round(s) = func {
+                match s {
+                    RoundingStrategy::Nearest => {}
+                    RoundingStrategy::Up => dest.push_str("up, "),
+                    RoundingStrategy::Down => dest.push_str("down, "),
+                    RoundingStrategy::ToZero => dest.push_str("to-zero, "),
+                }
+            }
+            for (i, a) in args.iter().enumerate() {
+                if i > 0 {
+                    dest.push_str(", ");
+                }
+                write_node(a, dest, true);
+            }
+            dest.push(')');
+        }
+    }
+}
+
+pub fn write_math(node: &Node, dest: &mut String) {
+    match node {
+        Node::Func(..) => write_node(node, dest, true),
+        _ => {
+            dest.push_str("calc(");
+            write_node(node, dest, true);
+            dest.push(')');
+        }
+    }
+}
+
+impl ToCss for Calc {
+    fn to_css(&self, dest: &mut String) {
+        write_math(&self.node, dest);
+    }
+}
+
+pub struct LengthResolver<'a> {
+    pub cx: &'a Context<'a>,
+}
+
+impl LengthResolver<'_> {
+    pub fn length(&self, value: f32, unit: Unit) -> Option<f32> {
+        let cx = self.cx;
+        let d = cx.device;
+        let vw = d.width / 100.0;
+        let vh = d.height / 100.0;
+        let viewport = |v: f32| {
+            cx.note(Uses::VIEWPORT);
+            Some(value * v)
+        };
+        let root = || {
+            cx.note(Uses::ROOT_FONT);
+            cx.root_font_size
+        };
+        if let Some(f) = unit.canonical_factor() {
+            return (unit.base() == Some(Base::Length)).then_some(value * f);
+        }
+        match unit {
+            Unit::Em => Some(value * cx.em()),
+            Unit::Rem => Some(value * root()),
+            Unit::Ex | Unit::Ch => Some(value * cx.em() * 0.5),
+            Unit::Rex | Unit::Rch => Some(value * root() * 0.5),
+            Unit::Cap => Some(value * cx.em() * 0.7),
+            Unit::Rcap => Some(value * root() * 0.7),
+            Unit::Ic => Some(value * cx.em()),
+            Unit::Ric => Some(value * root()),
+            Unit::Lh => {
+                cx.note(Uses::LINE_HEIGHT);
+                Some(value * if cx.for_line_height || cx.for_font_size { cx.parent_line_height } else { cx.line_height })
+            }
+            Unit::Rlh => {
+                cx.note(Uses::LINE_HEIGHT.union(Uses::ROOT_FONT));
+                Some(value * cx.root_line_height)
+            }
+            Unit::Vw | Unit::Svw | Unit::Lvw | Unit::Dvw | Unit::Cqw | Unit::Vi | Unit::Svi | Unit::Lvi | Unit::Dvi | Unit::Cqi => viewport(vw),
+            Unit::Vh | Unit::Svh | Unit::Lvh | Unit::Dvh | Unit::Cqh | Unit::Vb | Unit::Svb | Unit::Lvb | Unit::Dvb | Unit::Cqb => viewport(vh),
+            Unit::Vmin | Unit::Svmin | Unit::Lvmin | Unit::Dvmin | Unit::Cqmin => viewport(vw.min(vh)),
+            Unit::Vmax | Unit::Svmax | Unit::Lvmax | Unit::Dvmax | Unit::Cqmax => viewport(vw.max(vh)),
+            _ => None,
+        }
+    }
+
+    pub fn resolve_leaf(&self, leaf: Leaf, percent_as_number: bool) -> Leaf {
+        if leaf.unit == Unit::Percent && percent_as_number {
+            return Leaf::number(leaf.value / 100.0);
+        }
+        if leaf.unit.base() == Some(Base::Length) {
+            return match self.length(leaf.value, leaf.unit) {
+                Some(v) => Leaf { value: v, unit: Unit::Px },
+                None => leaf,
+            };
+        }
+        leaf.canonical()
+    }
+}
+
+impl Calc {
+    pub fn compute(&self, cx: &Context) -> Node {
+        let resolver = LengthResolver { cx };
+        let percent_as_number = self.accept == Accept::NumberOrPercentage;
+        simplify(self.node.clone(), &|l| resolver.resolve_leaf(l, percent_as_number))
+    }
+
+    pub fn compute_number(&self, cx: &Context) -> f32 {
+        match self.compute(cx) {
+            Node::Leaf(l) if l.unit == Unit::Number => l.value,
+            _ => f32::NAN,
+        }
+    }
+
+    pub fn numeric(&self) -> Option<Leaf> {
+        leaf_of(&self.node)
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum ComputedLp {
+    Px(f32),
+    Percent(f32),
+    Mixed { px: f32, percent: f32 },
+    Tree(Box<Node>),
+}
+
+impl ComputedLp {
+    pub fn from_node(node: Node) -> ComputedLp {
+        match node {
+            Node::Leaf(Leaf { value, unit: Unit::Px }) => ComputedLp::Px(super::finite(value)),
+            Node::Leaf(Leaf { value, unit: Unit::Percent }) => ComputedLp::Percent(super::finite(value)),
+            Node::Sum(items) if items.len() == 2 => {
+                let px = items.iter().filter_map(leaf_of).find(|l| l.unit == Unit::Px);
+                let pct = items.iter().filter_map(leaf_of).find(|l| l.unit == Unit::Percent);
+                match (px, pct) {
+                    (Some(px), Some(pct)) => ComputedLp::Mixed { px: super::finite(px.value), percent: super::finite(pct.value) },
+                    _ => ComputedLp::Tree(Box::new(Node::Sum(items))),
+                }
+            }
+            other => ComputedLp::Tree(Box::new(other)),
+        }
+    }
+
+    pub fn resolve(&self, basis: f32) -> f32 {
+        match self {
+            ComputedLp::Px(v) => *v,
+            ComputedLp::Percent(p) => basis * p / 100.0,
+            ComputedLp::Mixed { px, percent } => px + basis * percent / 100.0,
+            ComputedLp::Tree(node) => {
+                let n = simplify((**node).clone(), &|l| if l.unit == Unit::Percent { Leaf { value: basis * l.value / 100.0, unit: Unit::Px } } else { l });
+                super::finite(leaf_of(&n).map_or(0.0, |l| l.value))
+            }
+        }
+    }
+}
+
+impl ToCss for ComputedLp {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            ComputedLp::Px(v) => {
+                write_number(dest, *v);
+                dest.push_str("px");
+            }
+            ComputedLp::Percent(v) => {
+                write_number(dest, *v);
+                dest.push('%');
+            }
+            ComputedLp::Mixed { px, percent } => {
+                let node = Node::Sum(vec![Node::Leaf(Leaf { value: *percent, unit: Unit::Percent }), Node::Leaf(Leaf { value: *px, unit: Unit::Px })]);
+                write_math(&node, dest);
+            }
+            ComputedLp::Tree(node) => write_math(node, dest),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(text: &str, accept: Accept) -> Option<String> {
+        let mut parser = Parser::new(text);
+        let r = parser.parse_entirely(|p| {
+            let name = p.expect_function()?.clone();
+            parse_math_function(p, &name, accept)
+        });
+        r.ok().map(|c| c.css())
+    }
+
+    #[test]
+    fn specified_serialization() {
+        let lp = Accept::LengthPercentage;
+        let cases: &[(&str, Accept, Option<&str>)] = &[
+            ("calc(-50% - 50%)", Accept::NumberOrPercentage, Some("calc(-100%)")),
+            ("calc(25% * 2)", Accept::NumberOrPercentage, Some("calc(50%)")),
+            ("calc(1 + 1)", Accept::NumberOrPercentage, Some("calc(2)")),
+            ("clamp(50%, 0%, 70%)", Accept::NumberOrPercentage, Some("calc(50%)")),
+            ("min(-0.4, 0.5)", Accept::NumberOrPercentage, Some("calc(-0.4)")),
+            ("calc(50% + 0.5)", Accept::NumberOrPercentage, None),
+            ("calc(2em + 3ex)", lp, Some("calc(2em + 3ex)")),
+            ("calc(10px + 5%)", lp, Some("calc(5% + 10px)")),
+            ("calc(1in + 1px)", lp, Some("calc(97px)")),
+            ("calc(1in)", lp, Some("calc(96px)")),
+            ("calc(10px - 5em)", lp, Some("calc(-5em + 10px)")),
+            ("calc(2 * (1px + 2em))", lp, Some("calc(4em + 2px)")),
+            ("calc(10px * 2px / 1px)", lp, Some("calc(20px)")),
+            ("min(10px, 5%)", lp, Some("min(10px, 5%)")),
+            ("calc(10px + 5%)", Accept::Length, None),
+            ("calc(1px+2px)", lp, None),
+            ("calc(1px -2px)", lp, None),
+            ("calc(10px / 0)", lp, Some("calc(infinity * 1px)")),
+            ("calc(infinity * 1px)", lp, Some("calc(infinity * 1px)")),
+            ("round(1.5)", Accept::Number, Some("calc(2)")),
+            ("calc(1px * 1px)", lp, None),
+            ("sin(90deg)", Accept::Number, Some("calc(1)")),
+        ];
+        for (text, accept, want) in cases {
+            assert_eq!(parse(text, *accept).as_deref(), *want, "{text}");
+        }
+    }
+
+    #[test]
+    fn node_limit_rejects() {
+        let text = format!("calc({})", vec!["1px"; limits::CALC_NODES + 10].join(" + "));
+        assert_eq!(parse(&text, Accept::Length), None);
+        let deep = format!("{}1px{}", "calc(".repeat(200), ")".repeat(200));
+        assert_eq!(parse(&deep, Accept::Length), None);
+    }
+}
