@@ -25,3 +25,28 @@ reason = "same as background-position-x"
 property = "animation"
 field = "longhands"
 reason = "webref follows the css-animations-2 draft that splits animation-delay into animation-delay-start and animation-delay-end; WPT (css-animations/parsing/animation-shorthand.html) and the browsers treat animation-delay as one longhand, and so does our table"
+
+[[exception]]
+property = "border"
+field = "longhands"
+reason = "css-backgrounds-3 says border also resets border-image to its initial value, and WPT css-backgrounds/parsing/border-shorthand.html checks the five border-image longhands after setting border; webref lists only the sides. Our table keeps them as reset-only longhands (resets in shorthands.toml). The user agreed to this exception on 2026-11-19"
+
+[[exception]]
+property = "font-synthesis"
+field = "longhands"
+reason = "webref's longhand list stops at font-synthesis-small-caps, but css-fonts-4's grammar (none | [weight || [style | oblique-only] || small-caps || position]) and its initial value include position, and WPT css-fonts/parsing/font-synthesis-*.html test position through the shorthand. The user agreed to this exception on 2026-11-19"
+
+[[exception]]
+property = "page-break-before"
+field = "longhands"
+reason = "css-break-4 defines page-break-* as legacy shorthands of break-* (always maps to page), and WPT css-break/page-break-legacy-shorthands.html checks that behaviour; webref lists them as ordinary properties. The user agreed to this exception on 2026-11-19"
+
+[[exception]]
+property = "page-break-after"
+field = "longhands"
+reason = "same as page-break-before"
+
+[[exception]]
+property = "page-break-inside"
+field = "longhands"
+reason = "same as page-break-before (page-break-inside: auto | avoid maps to break-inside)"

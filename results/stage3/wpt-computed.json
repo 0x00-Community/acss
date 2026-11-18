@@ -1,12 +1,12 @@
 {
   "by_helper": {
     "assert_inherited": [
-      93,
-      93
+      94,
+      94
     ],
     "assert_initial": [
-      292,
-      293
+      293,
+      294
     ],
     "assert_not_inherited": [
       201,
@@ -21,12 +21,12 @@
       26
     ],
     "test_computed_value": [
-      4560,
-      4899
+      4581,
+      4920
     ],
     "test_pseudo_computed_value": [
-      63,
-      65
+      64,
+      66
     ]
   },
   "by_property": {
@@ -653,6 +653,10 @@
     "font-style": [
       21,
       22
+    ],
+    "font-synthesis": [
+      24,
+      24
     ],
     "font-synthesis-small-caps": [
       1,
@@ -1537,15 +1541,15 @@
     "judged": 970,
     "passed": 969
   },
-  "judged": 12873,
+  "judged": 12897,
   "not_judged": {
     "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 1786,
+    "property not in our table": 1763,
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 10796,
+  "passed": 10820,
   "recorded": 16452
 }

@@ -431,7 +431,7 @@ impl DeclarationBlock {
     pub fn css_text(&self) -> String {
         let mut out: Vec<String> = Vec::new();
         let mut done = vec![false; self.entries.len()];
-        let mut shorthands: Vec<ShorthandId> = ShorthandId::ALL.to_vec();
+        let mut shorthands: Vec<ShorthandId> = ShorthandId::ALL.into_iter().filter(|s| !s.legacy()).collect();
         shorthands.sort_by_key(|s| std::cmp::Reverse(s.longhands().len()));
         for (i, entry) in self.entries.iter().enumerate() {
             if done.get(i).copied().unwrap_or(true) {
@@ -562,5 +562,56 @@ mod tests {
         assert_eq!(b.property_value("margin-top"), "inherit");
         b.set_property("margin-top", "initial", "");
         assert_eq!(b.property_value("margin"), "");
+    }
+
+    #[test]
+    fn legacy_page_break_shorthands() {
+        for (legacy, new) in [("page-break-before", "break-before"), ("page-break-after", "break-after")] {
+            for (value, mapped) in [("always", "page"), ("auto", "auto"), ("left", "left"), ("right", "right"), ("avoid", "avoid")] {
+                let mut b = DeclarationBlock::default();
+                assert!(b.set_property(legacy, value, ""));
+                assert_eq!(b.property_value(legacy), value);
+                assert_eq!(b.property_value(new), mapped);
+                assert_eq!(b.css_text(), format!("{new}: {mapped};"));
+            }
+            let mut b = DeclarationBlock::default();
+            for value in ["page", "column"] {
+                assert!(b.set_property(new, value, ""));
+                assert_eq!(b.property_value(legacy), if value == "page" { "always" } else { "" });
+                assert!(!b.set_property(legacy, value, ""));
+            }
+            let mut b = DeclarationBlock::default();
+            assert!(b.set_property(legacy, "inherit", ""));
+            assert_eq!(b.property_value(new), "inherit");
+            assert_eq!(b.css_text(), format!("{new}: inherit;"));
+            let mut b = DeclarationBlock::default();
+            assert!(b.set_property(legacy, "var(--a)", ""));
+            assert_eq!(b.property_value(legacy), "var(--a)");
+            assert_eq!(b.property_value(new), "");
+            assert!(!b.css_text().contains(legacy));
+        }
+        let mut b = DeclarationBlock::default();
+        assert!(b.set_property("page-break-inside", "avoid", ""));
+        assert_eq!(b.property_value("break-inside"), "avoid");
+        assert!(!b.set_property("page-break-inside", "always", ""));
+        assert!(b.set_property("break-inside", "avoid-page", ""));
+        assert_eq!(b.property_value("page-break-inside"), "");
+    }
+
+    #[test]
+    fn border_resets_border_image() {
+        let mut b = DeclarationBlock::default();
+        assert!(b.set_property("border-image", "url(a.png) 10 / 2 round", ""));
+        assert!(b.set_property("border", "1px solid red", ""));
+        assert_eq!(b.property_value("border-image-source"), "none");
+        assert_eq!(b.property_value("border-image-repeat"), "stretch");
+        assert_eq!(b.property_value("border"), "1px solid red");
+        assert_eq!(b.css_text(), "border: 1px solid red;");
+        assert!(b.set_property("border-image-repeat", "round", ""));
+        assert_eq!(b.property_value("border"), "");
+        assert_eq!(b.property_value("border-top"), "1px solid red");
+        assert!(!b.css_text().starts_with("border: "));
+        assert_eq!(b.remove_property("border"), "");
+        assert_eq!(b.css_text(), "");
     }
 }

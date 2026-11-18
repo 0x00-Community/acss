@@ -10,14 +10,7 @@ pub(crate) fn value(id: LonghandId, text: &str) -> PResult<Declaration> {
     p.parse_entirely(|p| parse_longhand_value(id, p))
 }
 
-fn font_resets(longhands: &[LonghandId], mut main: Vec<Declaration>) -> PResult<Vec<Declaration>> {
-    for long in longhands.iter().skip(main.len()) {
-        main.push(value(*long, long.initial_css())?);
-    }
-    Ok(main)
-}
-
-fn parse_font(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+fn parse_font(input: &mut Parser) -> PResult<Vec<Declaration>> {
     use LonghandId as L;
     if let Ok(system) = input.try_parse(|i| {
         let ident = i.expect_ident()?.to_ascii_lowercase();
@@ -25,18 +18,15 @@ fn parse_font(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Decla
         if SYSTEM_FONTS.contains(&ident.as_str()) { Ok(ident) } else { invalid() }
     }) {
         let size = if system == "small-caption" { "11px" } else { "13.3333px" };
-        return font_resets(
-            longhands,
-            vec![
-                value(L::FontStyle, "normal")?,
-                value(L::FontVariantCaps, "normal")?,
-                value(L::FontWeight, "normal")?,
-                value(L::FontWidth, "normal")?,
-                value(L::FontSize, size)?,
-                value(L::LineHeight, "normal")?,
-                value(L::FontFamily, "system-ui")?,
-            ],
-        );
+        return Ok(vec![
+            value(L::FontStyle, "normal")?,
+            value(L::FontVariantCaps, "normal")?,
+            value(L::FontWeight, "normal")?,
+            value(L::FontWidth, "normal")?,
+            value(L::FontSize, size)?,
+            value(L::LineHeight, "normal")?,
+            value(L::FontFamily, "system-ui")?,
+        ]);
     }
     let mut style = None;
     let mut caps = None;
@@ -102,7 +92,7 @@ fn parse_font(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Decla
         line_height,
         family,
     ];
-    font_resets(longhands, main)
+    Ok(main)
 }
 
 fn parse_font_variant(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
@@ -614,7 +604,27 @@ fn parse_white_space(input: &mut Parser) -> PResult<Vec<Declaration>> {
     ])
 }
 
+impl ShorthandId {
+    pub fn sets(self) -> &'static [LonghandId] {
+        let all = self.longhands();
+        all.get(..all.len().saturating_sub(self.reset_count())).unwrap_or(all)
+    }
+
+    pub fn resets(self) -> &'static [LonghandId] {
+        let all = self.longhands();
+        all.get(all.len().saturating_sub(self.reset_count())..).unwrap_or_default()
+    }
+}
+
 pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
+    let mut out = parse_sets(id, id.sets(), input)?;
+    for long in id.resets() {
+        out.push(value(*long, long.initial_css())?);
+    }
+    Ok(out)
+}
+
+fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Parser) -> PResult<Vec<Declaration>> {
     match id.form() {
         Form::WhiteSpace => return parse_white_space(input),
         Form::Background => return super::background::parse_background(input),
@@ -625,29 +635,30 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         Form::BorderRadius => return super::decoration::parse_border_radius(input),
         Form::Flex => return parse_flex(input),
         Form::FlexFlow => return parse_flex_flow(input),
-        Form::GridLines => return parse_grid_lines(input, id.longhands()),
+        Form::GridLines => return parse_grid_lines(input, longhands),
         Form::VerticalAlign => return parse_vertical_align(input),
         Form::Transition => return super::animation::parse_transition(input),
         Form::Animation => return super::animation::parse_animation(input),
-        Form::Place => return parse_place(input, id.longhands()),
-        Form::Font => return parse_font(input, id.longhands()),
-        Form::FontVariant => return parse_font_variant(input, id.longhands()),
-        Form::BorderImage => return parse_border_image(input, id.longhands()),
-        Form::Offset => return parse_offset(input, id.longhands()),
+        Form::Place => return parse_place(input, longhands),
+        Form::Font => return parse_font(input),
+        Form::FontVariant => return parse_font_variant(input, longhands),
+        Form::BorderImage => return parse_border_image(input, longhands),
+        Form::Offset => return parse_offset(input, longhands),
         Form::Container => {
-            let [name, kind] = id.longhands() else { return invalid() };
+            let [name, kind] = longhands else { return invalid() };
             let names = parse_longhand_value(*name, input)?;
             let kind = if input.try_parse(|i| i.expect_delim('/')).is_ok() { parse_longhand_value(*kind, input)? } else { value(*kind, kind.initial_css())? };
             input.expect_exhausted()?;
             return Ok(vec![names, kind]);
         }
-        Form::GridTemplate => return super::grid::parse_grid_template(input, id.longhands()),
-        Form::Grid => return super::grid::parse_grid(input, id.longhands()),
-        Form::Line => return parse_line(input, id.longhands()),
-        Form::AnyOrder | Form::AnyOrderShort => return parse_any_order(input, id.longhands()),
-        Form::Columns => return parse_columns(input, id.longhands()),
+        Form::GridTemplate => return super::grid::parse_grid_template(input, longhands),
+        Form::Grid => return super::grid::parse_grid(input, longhands),
+        Form::Line => return parse_line(input, longhands),
+        Form::AnyOrder | Form::AnyOrderShort => return parse_any_order(input, longhands),
+        Form::Columns => return parse_columns(input, longhands),
+        Form::FontSynthesis => return parse_font_synthesis(input, longhands),
+        Form::LegacyBreak => return parse_legacy_break(input, id),
         Form::LineRepeat => {
-            let longhands = id.longhands();
             let first: Vec<LonghandId> = longhands.iter().take(3).copied().collect();
             let line = parse_line(input, &first)?;
             let mut out = Vec::with_capacity(longhands.len());
@@ -661,7 +672,6 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         }
         _ => {}
     }
-    let longhands = id.longhands();
     let Some(first) = longhands.first().copied() else { return invalid() };
     let max = match id.form() {
         Form::FourSides => 4,
@@ -693,6 +703,8 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         | Form::Grid
         | Form::FontVariant
         | Form::Columns
+        | Form::FontSynthesis
+        | Form::LegacyBreak
         | Form::BorderRadius => {
             return invalid();
         }
@@ -751,6 +763,15 @@ pub fn serialize(id: ShorthandId, decls: &[&Declaration]) -> String {
 }
 
 pub fn join(id: ShorthandId, texts: &[String]) -> String {
+    let sets = id.sets().len();
+    let (texts, resets) = texts.split_at(sets.min(texts.len()));
+    if resets.len() != id.resets().len() || resets.iter().zip(id.resets()).any(|(t, l)| t != l.initial_css()) {
+        return String::new();
+    }
+    join_sets(id, texts)
+}
+
+fn join_sets(id: ShorthandId, texts: &[String]) -> String {
     let initial = |i: usize| id.longhands().get(i).map_or("", |l| l.initial_css());
     match (id.form(), texts) {
         (Form::BgPosition, [x, y]) => super::background::join_position(x, y),
@@ -890,8 +911,10 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
                 }
             }
         }
-        (Form::Font, [style, caps, weight, width, size, line_height, family, resets @ ..]) => {
-            if !matches!(caps.as_str(), "normal" | "small-caps") || resets.iter().enumerate().any(|(i, t)| t != initial(i + 7)) {
+        (Form::FontSynthesis, [weight, style, small_caps, position]) => join_font_synthesis(weight, style, small_caps, position),
+        (Form::LegacyBreak, [value]) => legacy_break_text(id, value).to_owned(),
+        (Form::Font, [style, caps, weight, width, size, line_height, family]) => {
+            if !matches!(caps.as_str(), "normal" | "small-caps") {
                 return String::new();
             }
             let width = match width.strip_suffix('%').and_then(|v| v.parse::<f32>().ok()) {
@@ -915,6 +938,75 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
         }
         _ => String::new(),
     }
+}
+
+fn parse_font_synthesis(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    let [weight, style, small_caps, position] = longhands else { return invalid() };
+    if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+        input.expect_exhausted()?;
+        return longhands.iter().map(|l| value(*l, "none")).collect();
+    }
+    let mut seen: [Option<&str>; 4] = [None; 4];
+    while !input.is_exhausted() {
+        let word = input.expect_ident()?.to_ascii_lowercase();
+        let (slot, text) = match word.as_str() {
+            "weight" => (0, "auto"),
+            "style" => (1, "auto"),
+            "oblique-only" => (1, "oblique-only"),
+            "small-caps" => (2, "auto"),
+            "position" => (3, "auto"),
+            _ => return invalid(),
+        };
+        match seen.get_mut(slot) {
+            Some(cell @ None) => *cell = Some(text),
+            _ => return invalid(),
+        }
+    }
+    if seen.iter().all(Option::is_none) {
+        return invalid();
+    }
+    let [w, s, c, p] = seen;
+    Ok(vec![
+        value(*weight, w.unwrap_or("none"))?,
+        value(*style, s.unwrap_or("none"))?,
+        value(*small_caps, c.unwrap_or("none"))?,
+        value(*position, p.unwrap_or("none"))?,
+    ])
+}
+
+fn join_font_synthesis(weight: &str, style: &str, small_caps: &str, position: &str) -> String {
+    let style_word = match style {
+        "oblique-only" => Some("oblique-only"),
+        "auto" => Some("style"),
+        _ => None,
+    };
+    let words: Vec<&str> =
+        [(weight == "auto").then_some("weight"), style_word, (small_caps == "auto").then_some("small-caps"), (position == "auto").then_some("position")]
+            .into_iter()
+            .flatten()
+            .collect();
+    if words.is_empty() { "none".to_owned() } else { words.join(" ") }
+}
+
+fn legacy_break_words(id: ShorthandId) -> &'static [(&'static str, &'static str)] {
+    match id.sets() {
+        [LonghandId::BreakInside] => &[("auto", "auto"), ("avoid", "avoid")],
+        _ => &[("auto", "auto"), ("always", "page"), ("avoid", "avoid"), ("left", "left"), ("right", "right")],
+    }
+}
+
+fn parse_legacy_break(input: &mut Parser, id: ShorthandId) -> PResult<Vec<Declaration>> {
+    let [long] = id.sets() else { return invalid() };
+    let word = input.expect_ident()?.to_ascii_lowercase();
+    input.expect_exhausted()?;
+    match legacy_break_words(id).iter().find(|(legacy, _)| *legacy == word) {
+        Some((_, mapped)) => Ok(vec![value(*long, mapped)?]),
+        None => invalid(),
+    }
+}
+
+fn legacy_break_text(id: ShorthandId, value: &str) -> &'static str {
+    legacy_break_words(id).iter().find(|(_, mapped)| *mapped == value).map_or("", |(legacy, _)| legacy)
 }
 
 fn line_text(texts: [&str; 3], initials: [&str; 3]) -> String {

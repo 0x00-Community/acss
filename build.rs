@@ -46,6 +46,10 @@ struct Shorthand {
     #[serde(default)]
     aliases: Vec<String>,
     longhands: Vec<String>,
+    #[serde(default)]
+    resets: Vec<String>,
+    #[serde(default)]
+    legacy: bool,
     form: String,
     spec: String,
 }
@@ -121,6 +125,8 @@ const FORMS: &[(&str, &str)] = &[
     ("border-image", "BorderImage"),
     ("font-variant", "FontVariant"),
     ("columns", "Columns"),
+    ("font-synthesis", "FontSynthesis"),
+    ("legacy-break", "LegacyBreak"),
 ];
 const NOT_IN_ALL: &[&str] = &["direction", "unicode-bidi"];
 
@@ -325,7 +331,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Err(format!("{}: name taken", sh.name).into());
         }
         lookup(FORMS, &sh.form, "form", &sh.name)?;
-        for lh in &sh.longhands {
+        for lh in sh.longhands.iter().chain(&sh.resets) {
             if !props.iter().any(|p| &p.l.name == lh) {
                 return Err(format!("{}: unknown longhand {lh}", sh.name).into());
             }
@@ -348,8 +354,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         ("spec", "&'static str", &|sh: &Shorthand| format!("{:?}", sh.spec)),
         ("form", "Form", &|sh: &Shorthand| format!("Form::{}", lookup(FORMS, &sh.form, "", "").unwrap_or("Pair"))),
         ("longhands", "&'static [LonghandId]", &|sh: &Shorthand| {
-            format!("&[{}]", sh.longhands.iter().map(|l| format!("LonghandId::{}", camel(l))).collect::<Vec<_>>().join(", "))
+            format!("&[{}]", sh.longhands.iter().chain(&sh.resets).map(|l| format!("LonghandId::{}", camel(l))).collect::<Vec<_>>().join(", "))
         }),
+        ("reset_count", "usize", &|sh: &Shorthand| sh.resets.len().to_string()),
+        ("legacy", "bool", &|sh: &Shorthand| sh.legacy.to_string()),
     ] {
         writeln!(s, "    pub fn {fname}(self) -> {ty} {{\n        match self {{")?;
         for (sh, v) in &short_variants {

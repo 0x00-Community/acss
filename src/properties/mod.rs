@@ -198,6 +198,8 @@ pub enum Form {
     BorderImage,
     GridTemplate,
     Grid,
+    FontSynthesis,
+    LegacyBreak,
     FontVariant,
     Columns,
 }

@@ -69,7 +69,8 @@ spec = "https://drafts.csswg.org/css-cascade-5/#propdef-all"
 
 [[shorthand]]
 name = "font"
-longhands = ["font-style", "font-variant-caps", "font-weight", "font-width", "font-size", "line-height", "font-family", "font-variant-numeric", "font-variant-ligatures", "font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji", "font-size-adjust", "font-kerning", "font-optical-sizing", "font-feature-settings", "font-variation-settings", "font-language-override"]
+longhands = ["font-style", "font-variant-caps", "font-weight", "font-width", "font-size", "line-height", "font-family"]
+resets = ["font-variant-numeric", "font-variant-ligatures", "font-variant-east-asian", "font-variant-alternates", "font-variant-position", "font-variant-emoji", "font-size-adjust", "font-kerning", "font-optical-sizing", "font-feature-settings", "font-variation-settings", "font-language-override"]
 form = "font"
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font"
 
@@ -190,6 +191,7 @@ spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline"
 [[shorthand]]
 name = "border"
 longhands = ["border-top-width", "border-top-style", "border-top-color", "border-right-width", "border-right-style", "border-right-color", "border-bottom-width", "border-bottom-style", "border-bottom-color", "border-left-width", "border-left-style", "border-left-color"]
+resets = ["border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat"]
 form = "line-repeat"
 spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border"
 
@@ -439,3 +441,30 @@ name = "offset"
 longhands = ["offset-path", "offset-distance", "offset-rotate", "offset-anchor", "offset-position"]
 form = "offset"
 spec = "https://drafts.csswg.org/motion-1/#propdef-offset"
+
+[[shorthand]]
+name = "font-synthesis"
+longhands = ["font-synthesis-weight", "font-synthesis-style", "font-synthesis-small-caps", "font-synthesis-position"]
+form = "font-synthesis"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-synthesis"
+
+[[shorthand]]
+name = "page-break-before"
+longhands = ["break-before"]
+legacy = true
+form = "legacy-break"
+spec = "https://drafts.csswg.org/css-break-4/#page-break-properties"
+
+[[shorthand]]
+name = "page-break-after"
+longhands = ["break-after"]
+legacy = true
+form = "legacy-break"
+spec = "https://drafts.csswg.org/css-break-4/#page-break-properties"
+
+[[shorthand]]
+name = "page-break-inside"
+longhands = ["break-inside"]
+legacy = true
+form = "legacy-break"
+spec = "https://drafts.csswg.org/css-break-4/#page-break-properties"
