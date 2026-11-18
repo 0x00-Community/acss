@@ -1,7 +1,7 @@
 use cssparser::{Parser, Token};
 
 use super::gradient::{ComputedGradient, Gradient};
-use super::{Context, PResult, Parse, ToComputed, ToCss, invalid, resolved_as_computed, write_string};
+use super::{Context, PResult, Parse, ToComputed, ToCss, invalid, write_string};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum ImageOf<G> {
@@ -70,6 +70,21 @@ impl ToComputed for Image {
     }
 }
 
-resolved_as_computed!(ComputedImage);
+impl super::ToResolved for ComputedImage {
+    fn to_resolved(&self, cx: &super::ResolveContext, dest: &mut String) {
+        match self {
+            ImageOf::Gradient(gradient) => {
+                let mut resolved = (**gradient).clone();
+                for stop in &mut resolved.stops {
+                    if let super::gradient::Stop::Color(color, _) = stop {
+                        *color = super::color::ComputedColor::Absolute(color.resolve(cx.color));
+                    }
+                }
+                resolved.to_css(dest);
+            }
+            other => other.to_css(dest),
+        }
+    }
+}
 
 pub type Images = super::background::List<Image>;

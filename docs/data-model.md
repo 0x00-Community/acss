@@ -148,6 +148,10 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 它们排在 `font` 的长写表后面, 哪个不是初始值 `font` 就读不出. `font-variant-numeric` 遇到不认识的关键字停下而不报错 (简写里后面还要接别的长写的值).
 没做: 简写 `font-synthesis` (webref 的长写表里没有 `font-synthesis-position`, 文法里却有 `position`, 做的话要加一条例外, 先问用户), `palette-mix()` (WPT 约 140 条), `ident()` 函数 (2 条).
 
+边框图 (2026-11-19, `values/border_image.rs`): `border-image-source`、`-slice`、`-width`、`-outset`、`-repeat` 和简写 `border-image` (序列化省掉初始值, 全是初始值写 `none`; 宽是初始值而外扩不是时写 `切片 / / 外扩`).
+图里渐变的 `currentcolor` 在读解析值时换成元素的颜色 (WPT `border-image-source-computed.sub.html`; 对 `background-image`、`mask-image`、`list-style-image`、`shape-outside` 同样生效); 计算值里仍是 `currentcolor`.
+没做: `border` 简写重置 `border-image-*` (css-backgrounds 要求, WPT `border-shorthand.html` 查; webref 的 `border` 长写表里没有它们, 要加一条例外, 先问用户)、`mask-border-*`、`image-set()` / `image()`.
+
 形状 (2026-11-18, `values/shape.rs`): `clip-path` (`none`、`url()`、基本形状和参考框任意顺序各至多一个)、`shape-outside` (`none`、图、基本形状和框)、`shape-margin`、`shape-image-threshold`.
 基本形状是 `inset()`、`xywh()`、`rect()`、`circle()`、`ellipse()`、`polygon()`、`path()`、`shape()`. 序列化写最短的: 四条边和圆角照 `margin` / `border-radius` 的规矩并, 圆角全 0 不写 `round`,
 `closest-side` 的半径、`nonzero`、`round 0px`、`ccw`、`small`、`rotate 0deg`、和形状连着写的默认框 (`clip-path` 是 `border-box`, `shape-outside` 是 `margin-box`) 都省掉;

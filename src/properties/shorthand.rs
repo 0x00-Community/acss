@@ -235,6 +235,51 @@ fn parse_any_order(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<
     Ok(out)
 }
 
+fn parse_border_image(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    let [source, slice, width, outset, repeat] = longhands else { return invalid() };
+    let (mut s, mut sl, mut w, mut o, mut r) = (None, None, None, None, None);
+    for _ in 0..3 {
+        if s.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(*source, i))
+        {
+            s = Some(d);
+            continue;
+        }
+        if sl.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(*slice, i))
+        {
+            sl = Some(d);
+            if input.try_parse(|i| i.expect_delim('/')).is_ok() {
+                w = input.try_parse(|i| parse_longhand_value(*width, i)).ok();
+                if input.try_parse(|i| i.expect_delim('/')).is_ok() {
+                    o = Some(parse_longhand_value(*outset, input)?);
+                } else if w.is_none() {
+                    return invalid();
+                }
+            }
+            continue;
+        }
+        if r.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(*repeat, i))
+        {
+            r = Some(d);
+            continue;
+        }
+        break;
+    }
+    input.expect_exhausted()?;
+    if s.is_none() && sl.is_none() && r.is_none() {
+        return invalid();
+    }
+    [(s, source), (sl, slice), (w, width), (o, outset), (r, repeat)]
+        .into_iter()
+        .map(|(found, long)| match found {
+            Some(d) => Ok(d),
+            None => value(*long, long.initial_css()),
+        })
+        .collect()
+}
+
 fn parse_columns(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
     let [width, count, height] = longhands else { return invalid() };
     let (mut w, mut c, mut autos) = (None, None, 0u8);
@@ -551,6 +596,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         Form::Place => return parse_place(input, id.longhands()),
         Form::Font => return parse_font(input, id.longhands()),
         Form::FontVariant => return parse_font_variant(input, id.longhands()),
+        Form::BorderImage => return parse_border_image(input, id.longhands()),
         Form::Line => return parse_line(input, id.longhands()),
         Form::AnyOrder => return parse_any_order(input, id.longhands()),
         Form::Columns => return parse_columns(input, id.longhands()),
@@ -593,6 +639,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         | Form::ListStyle
         | Form::TextDecoration
         | Form::AnyOrder
+        | Form::BorderImage
         | Form::FontVariant
         | Form::Columns
         | Form::BorderRadius => {
@@ -727,6 +774,26 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
                 [w, s, c] => line_text([w, s, c], [initial(0), initial(1), initial(2)]),
                 _ => String::new(),
             }
+        }
+        (Form::BorderImage, [source, slice, width, outset, repeat]) => {
+            let mut parts: Vec<String> = Vec::new();
+            if source != initial(0) {
+                parts.push(source.clone());
+            }
+            let (plain_width, plain_outset) = (width == initial(2), outset == initial(3));
+            if !plain_outset && plain_width {
+                parts.push(format!("{slice} / / {outset}"));
+            } else if !plain_outset {
+                parts.push(format!("{slice} / {width} / {outset}"));
+            } else if !plain_width {
+                parts.push(format!("{slice} / {width}"));
+            } else if slice != initial(1) {
+                parts.push(slice.clone());
+            }
+            if repeat != initial(4) {
+                parts.push(repeat.clone());
+            }
+            if parts.is_empty() { initial(0).to_owned() } else { parts.join(" ") }
         }
         (Form::FontVariant, texts) => {
             let rest_normal = texts.iter().skip(1).all(|t| t == "normal");

@@ -41,9 +41,14 @@ impl<T: ToComputed> ToComputed for List<T> {
     }
 }
 
-impl<T: ToCss> super::ToResolved for List<T> {
-    fn to_resolved(&self, _cx: &super::ResolveContext, dest: &mut String) {
-        self.to_css(dest);
+impl<T: super::ToResolved> super::ToResolved for List<T> {
+    fn to_resolved(&self, cx: &super::ResolveContext, dest: &mut String) {
+        for (i, item) in self.0.iter().enumerate() {
+            if i > 0 {
+                dest.push_str(", ");
+            }
+            item.to_resolved(cx, dest);
+        }
     }
 }
 

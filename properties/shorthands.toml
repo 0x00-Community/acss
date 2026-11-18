@@ -403,3 +403,9 @@ name = "font-variant"
 longhands = ["font-variant-ligatures", "font-variant-caps", "font-variant-alternates", "font-variant-numeric", "font-variant-east-asian", "font-variant-position", "font-variant-emoji"]
 form = "font-variant"
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-variant"
+
+[[shorthand]]
+name = "border-image"
+longhands = ["border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat"]
+form = "border-image"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-image"

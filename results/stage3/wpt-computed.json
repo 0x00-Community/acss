@@ -5,12 +5,12 @@
       91
     ],
     "assert_initial": [
-      274,
-      275
+      279,
+      280
     ],
     "assert_not_inherited": [
-      185,
-      185
+      190,
+      190
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      4277,
-      4625
+      4311,
+      4663
     ],
     "test_pseudo_computed_value": [
       63,
@@ -233,6 +233,26 @@
     "border-color": [
       4,
       4
+    ],
+    "border-image-outset": [
+      7,
+      9
+    ],
+    "border-image-repeat": [
+      5,
+      5
+    ],
+    "border-image-slice": [
+      7,
+      9
+    ],
+    "border-image-source": [
+      11,
+      11
+    ],
+    "border-image-width": [
+      14,
+      14
     ],
     "border-inline-color": [
       4,
@@ -1449,15 +1469,15 @@
     "judged": 970,
     "passed": 969
   },
-  "judged": 12563,
+  "judged": 12611,
   "not_judged": {
     "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 2078,
+    "property not in our table": 2035,
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 10477,
+  "passed": 10521,
   "recorded": 16452
 }

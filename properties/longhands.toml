@@ -3606,3 +3606,53 @@ group = "font"
 animation = "discrete"
 affects = "layout"
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-language-override"
+
+[[longhand]]
+name = "border-image-source"
+value = "Image"
+initial = "none"
+inherited = false
+group = "border"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-image-source"
+
+[[longhand]]
+name = "border-image-slice"
+value = "BorderImageSlice"
+initial = "100%"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-image-slice"
+
+[[longhand]]
+name = "border-image-width"
+value = "BorderImageWidth"
+initial = "1"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-image-width"
+
+[[longhand]]
+name = "border-image-outset"
+value = "BorderImageOutset"
+initial = "0"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-image-outset"
+
+[[longhand]]
+name = "border-image-repeat"
+value = "BorderImageRepeat"
+initial = "stretch"
+inherited = false
+group = "border"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-image-repeat"

@@ -574,6 +574,7 @@ impl ToComputed for TransitionProperties {
 }
 
 resolved_as_computed!(TransitionProperties);
+resolved_as_computed!(AnimationName, Composition, ComputedEasing, ComputedIterationCount, Direction, FillMode, PlayState, Timeline, TransitionBehavior);
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum AnimationName {

@@ -853,7 +853,16 @@ impl ToComputed for ShapeOutside {
     }
 }
 
-resolved_as_computed!(ComputedClipPath, ComputedShapeOutside);
+resolved_as_computed!(ComputedClipPath);
+
+impl super::ToResolved for ComputedShapeOutside {
+    fn to_resolved(&self, cx: &super::ResolveContext, dest: &mut String) {
+        match self {
+            ShapeOutsideOf::Image(image) => image.to_resolved(cx, dest),
+            other => other.to_css(dest),
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

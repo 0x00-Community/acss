@@ -3,6 +3,7 @@ pub mod angle;
 pub mod animation;
 pub mod background;
 pub mod border;
+pub mod border_image;
 pub mod calc;
 pub mod color;
 pub mod columns;
@@ -39,6 +40,7 @@ pub use animation::{
 };
 pub use background::{Attachments, BlendModes, Clips, Origins, PositionsX, PositionsY, Repeats, Sizes};
 pub use border::LineWidth;
+pub use border_image::{BorderImageOutset, BorderImageRepeat, BorderImageSlice, BorderImageWidth};
 pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};
 pub use columns::{ColumnCount, ColumnWidth, PositiveInteger};
 pub use content::{Content, CounterIncrement, CounterReset, CounterSet, Quotes};
