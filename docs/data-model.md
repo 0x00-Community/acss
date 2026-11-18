@@ -71,16 +71,19 @@
 `overflow-inline` / `-block` (简写 `overflow`)、`table-layout`、`border-collapse`、`list-style-position`、`object-fit`、`isolation`、`flex-direction`、`flex-wrap`、`unicode-bidi`、
 `text-wrap-mode`、`white-space-collapse`. 第四批是字体: `font-family`、`font-style`、`font-weight`、`font-width` (别名 `font-stretch`)、`font-variant-caps` 和简写 `font`
 (含系统字体 `caption` …; 系统字体展开成 13.3333px 的 `system-ui`, 照 Chrome). `font-family` 是先算的, 排在 `font-size` 前面: 关键字字号的基准取决于字体族 (只有一个 `monospace`
-时 `medium` 是 13px, 不然 16px), 计算值记着「从哪个关键字乘了多少」, 孩子换了等宽 / 非等宽而字号是继承的, 按关键字重新算 (照 Chrome).
+时 `medium` 是 13px, 不然 16px), 计算值除了像素还记着两样: 是不是关键字本身 (`keyword`), 是不是「相对」的 (`relative`: 关键字、或从相对的父字号乘出来的
+`em` / `%` / `larger` / `smaller` / `math`; `px`、`rem`、`calc()` 这些是绝对的). 孩子的通用族在等宽和非等宽之间换了、字号又是相对的时候重算:
+是关键字就按新的那一行查表, 不然乘 13/16 (换成等宽) 或 16/13 (换出等宽). 写了 `em` / `%` 的孩子先按父的像素乘, 再做这一步; 继承来的字号直接做这一步 (照 Chrome, 见下).
 MathML 的 `math-style`、`math-depth` 也是先算的 (排在 `font-size` 前): `math-depth` 的 `auto-add` 在继承来的 `math-style` 是 `compact` 时加 1, `add(n)` 加 n, 整数直接用;
 `font-size: math` 是父字号 × 0.71^(自己的 math-depth − 父的 math-depth) (MathML Core 在字体没有 MATH 表时的默认比例; 有 MATH 表的字体要 `scriptPercentScaleDown` 这些量, 宿主现在不给, 没做).
-孩子自己写的 `em`、`%`、`larger` / `smaller` 也一样: 父元素的字号来自关键字时, 结果是「关键字在孩子自己的字体族下的大小 × 倍数」
-(`font-family: monospace; font-size: 1.5em` 在 16px 的正文里是 19.5px; `rem`、`px`、`calc()` 不带关键字. shadow-css6 里 stylo 这样算, 2026-11-19 改).
 `.234` 上钉住的 Chrome 157 实测 (`--dump-dom`): 等宽 `1.5em` 19.5px、等宽 `100%` 13px、等宽 `1.5em` 里再写衬线 `2em` 48px、等宽 `larger` 15.6px、`font: 2em monospace` 26px、等宽 `1rem` 16px、`xxx-large` 48px,
 和 acss 一样 (stylo 的 `xxx-large` 是 39px, 是 stylo 那边的). 关键字表本身 (2026-11-19 起) 照浏览器的整数表, 不用 css-fonts-4 建议的比例
 (`small` 8/9 是 14.22px、`large` 6/5 是 19.2px): WPT `css-fonts/font-size-computed-keyword.html` 钉住 medium 16px 那一行
 `xx-small` 到 `xxx-large` 依次 9、10、13、16、18、24、32、48px; 等宽 (medium 13px) 那一行 WPT 没有, 用 Chrome 157 `--dump-dom` 实测是
-9、10、12、13、16、20、26、39px. 关键字再乘 `em` 和孩子换成等宽时都按这张表重查 (Chrome 实测: 等宽 `small` 里的 `2em` 24px, `small` 里的等宽孩子 12px).
+9、10、12、13、16、20、26、39px. 上面的规则也是照 Chrome 157 实测定的 (单元测试 `generic_family_changes_rescale_relative_sizes`, 16 组):
+`large` 里的等宽孩子 16px (查表)、`large` 里写等宽 `1.5em` 21.9375px (18 × 13/16 × 1.5)、等宽 `large` 里写衬线 `1em` 19.6923px (16 × 16/13)、
+`large` 里 `1.5em` 再里面的等宽孩子 21.9375px (27 × 13/16)、`20px` 里的等宽 `1.5em` 30px (绝对的不换算)、`small` 里的等宽 `calc(1em + 1px)` 14px、
+等宽 `small` 里的 `2em` 24px (族没换). 显式写 `font-size: inherit` 时不重算, Chrome 怎么做没测.
 页面集 B 的 Wikipedia 用 `font-size: small`, 以前 acss 给 14.22px, Chrome 和 stylo 都是 13px.
 第五批是边框: `border-{top,right,bottom,left}-{width,style,color}` 和逻辑的 `border-{block,inline}-{start,end}-*`, 简写 `border-width` / `-style` / `-color`、
 `border-{block,inline}-*`、`border-top` 这类 (`form = "line"`: 宽度、样式、颜色任意顺序) 和 `border`、`border-block` / `-inline` (`form = "line-repeat"`: 一组值给每条边).

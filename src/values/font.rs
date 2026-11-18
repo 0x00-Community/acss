@@ -13,7 +13,8 @@ pub const MONOSPACE_MEDIUM: f32 = 13.0;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct FontContext {
     pub parent_weight: f32,
-    pub parent_keyword: Option<(AbsoluteSize, f32)>,
+    pub parent_size: ComputedFontSize,
+    pub parent_monospace: bool,
     pub monospace: bool,
     pub parent_math_depth: i32,
     pub parent_math_compact: bool,
@@ -22,7 +23,15 @@ pub struct FontContext {
 
 impl Default for FontContext {
     fn default() -> Self {
-        FontContext { parent_weight: 400.0, parent_keyword: None, monospace: false, parent_math_depth: 0, parent_math_compact: false, math_depth: 0 }
+        FontContext {
+            parent_weight: 400.0,
+            parent_size: ComputedFontSize::INITIAL,
+            parent_monospace: false,
+            monospace: false,
+            parent_math_depth: 0,
+            parent_math_compact: false,
+            math_depth: 0,
+        }
     }
 }
 #[derive(Clone, PartialEq, Debug)]
@@ -133,15 +142,23 @@ impl ToCss for FontSize {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct ComputedFontSize {
     pub px: f32,
-    pub keyword: Option<(AbsoluteSize, f32)>,
+    pub keyword: Option<AbsoluteSize>,
+    pub relative: bool,
 }
 
 impl ComputedFontSize {
-    pub fn rebased(self, monospace: bool) -> ComputedFontSize {
-        match self.keyword {
-            Some((k, factor)) => ComputedFontSize { px: k.px(monospace) * factor, keyword: self.keyword },
-            None => self,
+    pub const INITIAL: ComputedFontSize = ComputedFontSize { px: MEDIUM, keyword: Some(AbsoluteSize::Medium), relative: true };
+
+    pub fn rebased(self, from_monospace: bool, to_monospace: bool) -> ComputedFontSize {
+        if from_monospace == to_monospace || !self.relative {
+            return self;
         }
+        let px = match self.keyword {
+            Some(k) => k.px(to_monospace),
+            None if to_monospace => self.px * MONOSPACE_MEDIUM / MEDIUM,
+            None => self.px * MEDIUM / MONOSPACE_MEDIUM,
+        };
+        ComputedFontSize { px, ..self }
     }
 }
 
@@ -149,30 +166,21 @@ impl ToComputed for FontSize {
     type Computed = ComputedFontSize;
     fn to_computed(&self, cx: &Context) -> ComputedFontSize {
         let parent = cx.parent_font_size;
-        let scaled = |factor: f32| cx.font.parent_keyword.map(|(k, f)| (k, f * factor));
-        let (px, keyword) = match self {
-            FontSize::Absolute(a) => (a.px(cx.font.monospace), Some((*a, 1.0))),
-            FontSize::Larger => (parent * LARGER, scaled(LARGER)),
-            FontSize::Smaller => (parent / LARGER, scaled(1.0 / LARGER)),
-            FontSize::Math => {
-                let factor = math_scale(cx.font.parent_math_depth, cx.font.math_depth);
-                (parent * factor, scaled(factor))
-            }
+        let inherited = cx.font.parent_size.relative;
+        let (px, keyword, relative) = match self {
+            FontSize::Absolute(a) => (a.px(cx.font.monospace), Some(*a), true),
+            FontSize::Larger => (parent * LARGER, None, inherited),
+            FontSize::Smaller => (parent / LARGER, None, inherited),
+            FontSize::Math => (parent * math_scale(cx.font.parent_math_depth, cx.font.math_depth), None, inherited),
             FontSize::Lp(lp) => {
                 cx.note(super::Uses::FONT);
-                let keyword = match lp {
-                    LengthPercentage::Percentage(p) => scaled(p / 100.0),
-                    LengthPercentage::Length(v, Unit::Em) => scaled(*v),
-                    _ => None,
-                };
-                (lp.compute(cx, Range::NonNegative).resolve(parent), keyword)
+                let relative = matches!(lp, LengthPercentage::Percentage(_) | LengthPercentage::Length(_, Unit::Em)) && inherited;
+                (lp.compute(cx, Range::NonNegative).resolve(parent), None, relative)
             }
         };
-        let px = match keyword {
-            Some((k, factor)) => k.px(cx.font.monospace) * factor,
-            None => px,
-        };
-        ComputedFontSize { px: super::finite(px).max(0.0), keyword }
+        let size = ComputedFontSize { px: super::finite(px).max(0.0), keyword, relative };
+        let size = if keyword.is_some() { size } else { size.rebased(cx.font.parent_monospace, cx.font.monospace) };
+        ComputedFontSize { px: super::finite(size.px).max(0.0), ..size }
     }
 }
 

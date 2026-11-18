@@ -217,7 +217,8 @@ fn context<'a>(
         parent_color: parent.map_or(crate::values::AbsoluteColor::BLACK, |p| *p.color()),
         font: crate::values::font::FontContext {
             parent_weight: parent.map_or(400.0, |p| p.groups.font_weight().0),
-            parent_keyword: parent.map_or(Some((crate::values::font::AbsoluteSize::Medium, 1.0)), |p| p.groups.font_size().keyword),
+            parent_size: parent.map_or(crate::values::font::ComputedFontSize::INITIAL, |p| *p.groups.font_size()),
+            parent_monospace: parent.is_some_and(|p| p.groups.font_family().is_monospace()),
             monospace: groups.font_family().is_monospace(),
             parent_math_depth: parent.map_or(0, |p| p.groups.math_depth().0),
             parent_math_compact: parent.is_some_and(|p| *p.groups.math_style() == crate::properties::keywords::MathStyle::Compact),
@@ -538,11 +539,10 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         let applied = applier.settle(&mut groups, id, pick, &seq, &|d| d.longhand() == Some(id), &cx);
         if !applied && id == LonghandId::FontSize {
             let monospace = groups.font_family().is_monospace();
-            if monospace != inputs.parent.is_some_and(|p| p.groups.font_family().is_monospace()) {
-                let rebased = groups.font_size().rebased(monospace);
-                if rebased != *groups.font_size() {
-                    Arc::make_mut(&mut groups.font).font_size = rebased;
-                }
+            let parent_monospace = inputs.parent.is_some_and(|p| p.groups.font_family().is_monospace());
+            let rebased = groups.font_size().rebased(parent_monospace, monospace);
+            if rebased != *groups.font_size() {
+                Arc::make_mut(&mut groups.font).font_size = rebased;
             }
         }
     }

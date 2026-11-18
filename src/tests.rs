@@ -2206,6 +2206,39 @@ mod cascade {
     }
 
     #[test]
+    fn generic_family_changes_rescale_relative_sizes() {
+        let chains: &[(&[&str], &str)] = &[
+            (&["font-size: large", "font-size: 1.5em", "font-family: monospace"], "21.9375px"),
+            (&["font-size: large", "font-size: 1.5em", "font-family: monospace; font-size: 1em"], "21.9375px"),
+            (&["font-family: monospace; font-size: large", "font-family: serif"], "18px"),
+            (&["font-family: monospace; font-size: large", "font-family: serif; font-size: 1em"], "19.6923px"),
+            (&["font-family: monospace; font-size: large", "font-size: 1.5em", "font-family: serif"], "29.5385px"),
+            (&["font-size: large", "font-family: monospace; font-size: larger"], "17.55px"),
+            (&["font-size: large", "font-family: monospace; font-size: 2rem"], "32px"),
+            (&["font-size: 20px", "font-family: monospace; font-size: 1.5em"], "30px"),
+            (&["font-size: 20px", "font-family: monospace"], "20px"),
+            (&["font-family: monospace", "font-family: serif; font-size: 1em"], "16px"),
+            (&["font-family: monospace", "font-family: serif"], "16px"),
+            (&["font-size: large", "font-family: monospace; font-size: 1.5em", "font-size: 2em"], "43.875px"),
+            (&["font-size: large", "font-family: monospace; font-size: 1.5em", "font-family: serif"], "27px"),
+            (&["font-size: small", "font-family: monospace; font-size: calc(1em + 1px)"], "14px"),
+            (&["font-size: large", "font-family: monospace; font-size: 100%"], "14.625px"),
+            (&["font-size: large", "font-family: monospace"], "16px"),
+        ];
+        for (chain, want) in chains {
+            let mut spec: Vec<Spec> = vec![("div", None, &[])];
+            for i in 0..chain.len() {
+                spec.push(("div", Some(i), &[]));
+            }
+            let (mut p, ids) = page("", &spec);
+            for (i, css) in chain.iter().enumerate() {
+                p.engine.set_inline_style(ids[i + 1], Some(css)).unwrap();
+            }
+            assert_eq!(p.value(ids[chain.len()], "font-size"), *want, "{chain:?}");
+        }
+    }
+
+    #[test]
     fn keyword_sizes_follow_the_browser_table() {
         let keywords = ["xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "xxx-large"];
         let css: String = keywords.iter().map(|k| format!(".{k} {{ font-size: {k} }} ")).collect();
