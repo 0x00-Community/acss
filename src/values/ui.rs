@@ -399,3 +399,205 @@ impl ToComputed for TouchAction {
 }
 
 resolved_as_computed!(TouchAction);
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Zoom {
+    Normal,
+    Number(NumberOrCalc),
+    Percent(LengthPercentage),
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ComputedZoom(pub f32);
+
+impl Parse for Zoom {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("normal")).is_ok() {
+            return Ok(Zoom::Normal);
+        }
+        if let Ok(n) = input.try_parse(|i| NumberOrCalc::parse_with(i, Accept::Number)) {
+            return match n {
+                NumberOrCalc::Value(v) if v < 0.0 => invalid(),
+                n => Ok(Zoom::Number(n)),
+            };
+        }
+        Ok(Zoom::Percent(super::text::percentage(input)?))
+    }
+}
+
+impl ToCss for Zoom {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            Zoom::Normal => dest.push_str("normal"),
+            Zoom::Number(n) => n.to_css(dest),
+            Zoom::Percent(p) => p.to_css(dest),
+        }
+    }
+}
+
+impl ToComputed for Zoom {
+    type Computed = ComputedZoom;
+    fn to_computed(&self, cx: &Context) -> ComputedZoom {
+        let factor = match self {
+            Zoom::Normal => 1.0,
+            Zoom::Number(n) => finite(n.compute(cx)),
+            Zoom::Percent(p) => p.compute(cx, Range::All).resolve(1.0),
+        };
+        ComputedZoom(if factor > 0.0 { factor } else { 1.0 })
+    }
+}
+
+impl ToCss for ComputedZoom {
+    fn to_css(&self, dest: &mut String) {
+        write_number(dest, self.0);
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum WillChange {
+    Auto,
+    Features(Vec<Box<str>>),
+}
+
+impl Parse for WillChange {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
+            return Ok(WillChange::Auto);
+        }
+        let mut count = 0usize;
+        let features = input.parse_comma_separated(|i| {
+            count = count.saturating_add(1);
+            if count > limits::WILL_CHANGE {
+                return invalid();
+            }
+            let ident = i.expect_ident()?.clone();
+            let reserved = ["will-change", "none", "all", "auto", "default", "revert-rule"].iter().any(|r| ident.eq_ignore_ascii_case(r));
+            if reserved || CssWide::from_ident(&ident).is_some() { invalid() } else { Ok(Box::from(ident.as_ref())) }
+        })?;
+        Ok(WillChange::Features(features))
+    }
+}
+
+impl ToCss for WillChange {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            WillChange::Auto => dest.push_str("auto"),
+            WillChange::Features(features) => {
+                for (i, f) in features.iter().enumerate() {
+                    if i > 0 {
+                        dest.push_str(", ");
+                    }
+                    let _ = cssparser::serialize_identifier(f, dest);
+                }
+            }
+        }
+    }
+}
+
+impl ToComputed for WillChange {
+    type Computed = WillChange;
+    fn to_computed(&self, _cx: &Context) -> WillChange {
+        self.clone()
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct ContainIntrinsicOf<L> {
+    pub auto: bool,
+    pub length: Option<L>,
+}
+
+pub type ContainIntrinsic = ContainIntrinsicOf<LengthPercentage>;
+pub type ComputedContainIntrinsic = ContainIntrinsicOf<super::scroll::Px>;
+
+impl Parse for ContainIntrinsic {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let auto = input.try_parse(|i| i.expect_ident_matching("auto")).is_ok();
+        if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+            return Ok(ContainIntrinsicOf { auto, length: None });
+        }
+        Ok(ContainIntrinsicOf { auto, length: Some(LengthPercentage::parse_with(input, Range::NonNegative, false)?) })
+    }
+}
+
+impl<L: ToCss> ToCss for ContainIntrinsicOf<L> {
+    fn to_css(&self, dest: &mut String) {
+        if self.auto {
+            dest.push_str("auto ");
+        }
+        match &self.length {
+            Some(l) => l.to_css(dest),
+            None => dest.push_str("none"),
+        }
+    }
+}
+
+impl ToComputed for ContainIntrinsic {
+    type Computed = ComputedContainIntrinsic;
+    fn to_computed(&self, cx: &Context) -> ComputedContainIntrinsic {
+        ContainIntrinsicOf { auto: self.auto, length: self.length.as_ref().map(|l| super::scroll::Px(l.compute(cx, Range::NonNegative).resolve(0.0))) }
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct OverflowClipMarginOf<L> {
+    pub visual: super::background::VisualBox,
+    pub offset: L,
+    pub zero: bool,
+}
+
+pub type OverflowClipMargin = OverflowClipMarginOf<LengthPercentage>;
+pub type ComputedOverflowClipMargin = OverflowClipMarginOf<super::scroll::Px>;
+
+impl Parse for OverflowClipMargin {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        use super::background::VisualBox;
+        let mut visual = None;
+        let mut offset = None;
+        for _ in 0..2 {
+            if visual.is_none()
+                && let Ok(v) = input.try_parse(VisualBox::parse)
+            {
+                visual = Some(v);
+                continue;
+            }
+            if offset.is_none()
+                && let Ok(l) = input.try_parse(|i| LengthPercentage::parse_with(i, Range::All, false))
+            {
+                offset = Some(l);
+                continue;
+            }
+            break;
+        }
+        if visual.is_none() && offset.is_none() {
+            return invalid();
+        }
+        let offset = offset.unwrap_or_else(LengthPercentage::zero);
+        let zero = matches!(offset, LengthPercentage::Length(v, _) if v == 0.0);
+        Ok(OverflowClipMarginOf { visual: visual.unwrap_or(VisualBox::PaddingBox), offset, zero })
+    }
+}
+
+impl<L: ToCss> ToCss for OverflowClipMarginOf<L> {
+    fn to_css(&self, dest: &mut String) {
+        use super::background::VisualBox;
+        if self.visual != VisualBox::PaddingBox {
+            self.visual.to_css(dest);
+            if self.zero {
+                return;
+            }
+            dest.push(' ');
+        }
+        self.offset.to_css(dest);
+    }
+}
+
+impl ToComputed for OverflowClipMargin {
+    type Computed = ComputedOverflowClipMargin;
+    fn to_computed(&self, cx: &Context) -> ComputedOverflowClipMargin {
+        let px = self.offset.compute(cx, Range::All).resolve(0.0);
+        OverflowClipMarginOf { visual: self.visual, offset: super::scroll::Px(px), zero: px == 0.0 }
+    }
+}
+
+resolved_as_computed!(ComputedZoom, WillChange, ComputedContainIntrinsic, ComputedOverflowClipMargin);

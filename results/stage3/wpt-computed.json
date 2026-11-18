@@ -1,16 +1,16 @@
 {
   "by_helper": {
     "assert_inherited": [
-      75,
-      75
+      83,
+      83
     ],
     "assert_initial": [
-      234,
-      234
+      266,
+      267
     ],
     "assert_not_inherited": [
-      160,
-      160
+      185,
+      185
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      3850,
-      4082
+      4224,
+      4496
     ],
     "test_pseudo_computed_value": [
       2,
@@ -30,6 +30,18 @@
     ]
   },
   "by_property": {
+    "-webkit-text-stroke": [
+      3,
+      3
+    ],
+    "-webkit-text-stroke-width": [
+      4,
+      4
+    ],
+    "accent-color": [
+      7,
+      7
+    ],
     "align-content": [
       22,
       22
@@ -378,13 +390,61 @@
       15,
       15
     ],
+    "column-count": [
+      6,
+      6
+    ],
+    "column-fill": [
+      5,
+      5
+    ],
     "column-gap": [
       7,
       7
     ],
+    "column-rule": [
+      5,
+      15
+    ],
+    "column-rule-color": [
+      8,
+      15
+    ],
+    "column-rule-style": [
+      20,
+      32
+    ],
+    "column-rule-width": [
+      4,
+      10
+    ],
+    "column-span": [
+      4,
+      4
+    ],
+    "column-width": [
+      5,
+      5
+    ],
+    "columns": [
+      27,
+      27
+    ],
     "contain": [
       17,
       17
+    ],
+    "contain-intrinsic-height": [
+      4,
+      4
+    ],
+    "contain-intrinsic-size": [
+      7,
+      7
+    ],
+    "contain-intrinsic-width": [
+      3,
+      3
     ],
     "content": [
       51,
@@ -610,9 +670,17 @@
       11,
       11
     ],
+    "hyphenate-character": [
+      5,
+      5
+    ],
     "hyphens": [
       5,
       5
+    ],
+    "image-orientation": [
+      4,
+      4
     ],
     "image-rendering": [
       12,
@@ -750,6 +818,10 @@
       9,
       9
     ],
+    "orphans": [
+      5,
+      5
+    ],
     "outline-color": [
       2,
       2
@@ -777,6 +849,10 @@
     "overflow-block": [
       5,
       5
+    ],
+    "overflow-clip-margin": [
+      25,
+      25
     ],
     "overflow-inline": [
       4,
@@ -886,9 +962,105 @@
       4,
       4
     ],
+    "scroll-margin": [
+      7,
+      7
+    ],
+    "scroll-margin-block": [
+      3,
+      3
+    ],
+    "scroll-margin-block-end": [
+      4,
+      4
+    ],
+    "scroll-margin-block-start": [
+      4,
+      4
+    ],
+    "scroll-margin-bottom": [
+      4,
+      4
+    ],
+    "scroll-margin-inline": [
+      3,
+      3
+    ],
+    "scroll-margin-inline-end": [
+      4,
+      4
+    ],
+    "scroll-margin-inline-start": [
+      4,
+      4
+    ],
+    "scroll-margin-left": [
+      4,
+      4
+    ],
+    "scroll-margin-right": [
+      4,
+      4
+    ],
+    "scroll-margin-top": [
+      4,
+      4
+    ],
+    "scroll-padding": [
+      16,
+      16
+    ],
+    "scroll-padding-block": [
+      9,
+      9
+    ],
+    "scroll-padding-block-end": [
+      8,
+      8
+    ],
+    "scroll-padding-block-start": [
+      8,
+      8
+    ],
+    "scroll-padding-bottom": [
+      9,
+      9
+    ],
+    "scroll-padding-inline": [
+      9,
+      9
+    ],
+    "scroll-padding-inline-end": [
+      8,
+      8
+    ],
+    "scroll-padding-inline-start": [
+      8,
+      8
+    ],
+    "scroll-padding-left": [
+      9,
+      9
+    ],
+    "scroll-padding-right": [
+      9,
+      9
+    ],
+    "scroll-padding-top": [
+      9,
+      9
+    ],
+    "scroll-snap-align": [
+      9,
+      9
+    ],
     "scroll-snap-stop": [
       4,
       4
+    ],
+    "scroll-snap-type": [
+      10,
+      10
     ],
     "scrollbar-color": [
       2,
@@ -1006,6 +1178,22 @@
       20,
       20
     ],
+    "text-emphasis": [
+      7,
+      7
+    ],
+    "text-emphasis-color": [
+      2,
+      2
+    ],
+    "text-emphasis-position": [
+      8,
+      9
+    ],
+    "text-emphasis-style": [
+      18,
+      20
+    ],
     "text-indent": [
       19,
       19
@@ -1026,9 +1214,21 @@
       13,
       13
     ],
+    "text-size-adjust": [
+      7,
+      8
+    ],
     "text-transform": [
       12,
       12
+    ],
+    "text-underline-offset": [
+      19,
+      19
+    ],
+    "text-underline-position": [
+      9,
+      9
     ],
     "text-wrap-mode": [
       4,
@@ -1098,6 +1298,14 @@
       6,
       6
     ],
+    "widows": [
+      5,
+      5
+    ],
+    "will-change": [
+      25,
+      25
+    ],
     "word-break": [
       7,
       7
@@ -1125,6 +1333,10 @@
     "z-index": [
       8,
       8
+    ],
+    "zoom": [
+      22,
+      24
     ]
   },
   "expected_from_engine_reads": {
@@ -1140,6 +1352,10 @@
       "css/css-fonts/inheritance.html": [
         2,
         2
+      ],
+      "css/css-gaps/parsing/gap-decorations-rule-shorthand-computed.html": [
+        1,
+        1
       ],
       "css/css-images/parsing/gradient-interpolation-method-computed.html": [
         932,
@@ -1157,6 +1373,14 @@
         3,
         3
       ],
+      "css/css-multicol/inheritance.html": [
+        2,
+        2
+      ],
+      "css/css-multicol/parsing/column-rule-computed.html": [
+        3,
+        3
+      ],
       "css/css-ui/inheritance.html": [
         6,
         6
@@ -1166,18 +1390,19 @@
         3
       ]
     },
-    "judged": 964,
-    "passed": 963
+    "judged": 970,
+    "passed": 969
   },
-  "judged": 11875,
+  "judged": 12355,
   "not_judged": {
+    "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 2683,
-    "pseudo-element other than ::before and ::after (not built yet)": 54,
+    "property not in our table": 2220,
+    "pseudo-element other than ::before and ::after (not built yet)": 58,
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 9908,
+  "passed": 10347,
   "recorded": 16452
 }

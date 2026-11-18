@@ -331,3 +331,69 @@ name = "overscroll-behavior"
 longhands = ["overscroll-behavior-x", "overscroll-behavior-y"]
 form = "pair"
 spec = "https://drafts.csswg.org/css-overscroll-1/#propdef-overscroll-behavior"
+
+[[shorthand]]
+name = "columns"
+longhands = ["column-width", "column-count", "column-height"]
+form = "columns"
+spec = "https://drafts.csswg.org/css-multicol-2/#propdef-columns"
+
+[[shorthand]]
+name = "column-rule"
+longhands = ["column-rule-width", "column-rule-style", "column-rule-color"]
+form = "line"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-column-rule"
+
+[[shorthand]]
+name = "-webkit-text-stroke"
+longhands = ["-webkit-text-stroke-width", "-webkit-text-stroke-color"]
+form = "any-order"
+spec = "https://compat.spec.whatwg.org/#propdef--webkit-text-stroke"
+
+[[shorthand]]
+name = "text-emphasis"
+longhands = ["text-emphasis-style", "text-emphasis-color"]
+form = "any-order"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-emphasis"
+
+[[shorthand]]
+name = "contain-intrinsic-size"
+longhands = ["contain-intrinsic-width", "contain-intrinsic-height"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-sizing-4/#propdef-contain-intrinsic-size"
+
+[[shorthand]]
+name = "scroll-margin"
+longhands = ["scroll-margin-top", "scroll-margin-right", "scroll-margin-bottom", "scroll-margin-left"]
+form = "four-sides"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-margin"
+
+[[shorthand]]
+name = "scroll-margin-block"
+longhands = ["scroll-margin-block-start", "scroll-margin-block-end"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-margin-block"
+
+[[shorthand]]
+name = "scroll-margin-inline"
+longhands = ["scroll-margin-inline-start", "scroll-margin-inline-end"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-margin-inline"
+
+[[shorthand]]
+name = "scroll-padding"
+longhands = ["scroll-padding-top", "scroll-padding-right", "scroll-padding-bottom", "scroll-padding-left"]
+form = "four-sides"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-padding"
+
+[[shorthand]]
+name = "scroll-padding-block"
+longhands = ["scroll-padding-block-start", "scroll-padding-block-end"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-padding-block"
+
+[[shorthand]]
+name = "scroll-padding-inline"
+longhands = ["scroll-padding-inline-start", "scroll-padding-inline-end"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-padding-inline"

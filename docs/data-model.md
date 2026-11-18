@@ -133,6 +133,15 @@ WPT `filter-computed.html` 剩 13 条不过, 都用了容器单位 `cqw` (还没
 `font-variant-emoji`、`font-variant-position`、`math-shift`、`math-style`、`mix-blend-mode`、`overscroll-behavior-x` / `-y` (逻辑的 `-inline` / `-block`, 简写 `overscroll-behavior`); 另有 `object-position` (`<position>`).
 WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测试, 28 条)、`scroll-snap-stop: before` (1 条).
 
+带值的一批 (2026-11-18): 多栏 (`column-count`、`column-width`、`column-height`、`column-fill`、`column-span`、`column-rule-width` / `-style` / `-color`, 简写 `columns` 和 `column-rule`)、
+滚动 (`scroll-margin-*` 和 `scroll-padding-*` 的物理、逻辑长写和简写, `scroll-snap-type`、`scroll-snap-align`)、`contain-intrinsic-width` / `-height` (逻辑的 `-inline-size` / `-block-size`, 简写 `contain-intrinsic-size`)、
+`overflow-clip-margin`、`zoom`、`orphans`、`widows`、`will-change`、`accent-color`、`image-orientation`、`hyphenate-character`、`text-underline-offset`、`text-underline-position`、
+`text-size-adjust` (别名 `-webkit-text-size-adjust`)、`text-emphasis-style` / `-color` / `-position` (简写 `text-emphasis`)、`-webkit-text-fill-color`、`-webkit-text-stroke-width` / `-color` (简写 `-webkit-text-stroke`).
+简写多了两种写法: `any-order` (几个长写任意顺序各至多一次, 没写的取初始值; 序列化第一个长写总写, 别的不是初始值才写) 和 `columns` (宽和栏数任意顺序, `auto` 归没写的那个, 后面可以跟 `/ 高`).
+线型简写 (`border-top`、`outline`、`column-rule`) 三个都是初始值时写 `medium` (原来写 `none`; WPT 的 `outline-valid.html` 两个都收, `column-rule-valid.html` 只收 `medium`).
+只做了值, 没做的效果: `zoom` 不缩放别的长度的计算值. WPT 剩的: `column-rule-*` 的列表写法 (css-gaps 的 gap decorations, `repeat()` 和逗号列表, 约 100 条)、`text-emphasis-position` 的初始值
+(WPT 要 `auto`, webref 是 `over right`, 照 webref, 1 条)、竖排时 `text-emphasis-style: filled` 的形状 (要 `sesame`, 计算时还拿不到书写方向, 2 条)、`sibling-index()` 和容器单位的几条.
+
 形状 (2026-11-18, `values/shape.rs`): `clip-path` (`none`、`url()`、基本形状和参考框任意顺序各至多一个)、`shape-outside` (`none`、图、基本形状和框)、`shape-margin`、`shape-image-threshold`.
 基本形状是 `inset()`、`xywh()`、`rect()`、`circle()`、`ellipse()`、`polygon()`、`path()`、`shape()`. 序列化写最短的: 四条边和圆角照 `margin` / `border-radius` 的规矩并, 圆角全 0 不写 `round`,
 `closest-side` 的半径、`nonzero`、`round 0px`、`ccw`、`small`、`rotate 0deg`、和形状连着写的默认框 (`clip-path` 是 `border-box`, `shape-outside` 是 `margin-box`) 都省掉;

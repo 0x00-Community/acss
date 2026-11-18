@@ -179,6 +179,8 @@ pub enum Form {
     ListStyle,
     TextDecoration,
     BorderRadius,
+    AnyOrder,
+    Columns,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]

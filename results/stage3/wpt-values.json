@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      3914,
-      3921
+      4339,
+      4346
     ],
     "test_shorthand_value": [
-      619,
-      653
+      707,
+      793
     ],
     "test_valid_value": [
-      6840,
-      14012
+      7162,
+      14396
     ]
   },
   "by_property": {
@@ -45,6 +45,10 @@
     "-webkit-transform": [
       7,
       9
+    ],
+    "accent-color": [
+      10,
+      10
     ],
     "align-content": [
       42,
@@ -450,13 +454,69 @@
       38,
       38
     ],
+    "column-count": [
+      9,
+      9
+    ],
+    "column-fill": [
+      5,
+      5
+    ],
     "column-gap": [
       13,
       13
     ],
+    "column-rule": [
+      47,
+      118
+    ],
+    "column-rule-color": [
+      11,
+      25
+    ],
+    "column-rule-style": [
+      17,
+      31
+    ],
+    "column-rule-width": [
+      19,
+      33
+    ],
+    "column-span": [
+      4,
+      4
+    ],
+    "column-width": [
+      8,
+      8
+    ],
+    "columns": [
+      41,
+      41
+    ],
     "contain": [
       27,
       27
+    ],
+    "contain-intrinsic-block-size": [
+      13,
+      13
+    ],
+    "contain-intrinsic-height": [
+      11,
+      11
+    ],
+    "contain-intrinsic-inline-size": [
+      11,
+      11
+    ],
+    "contain-intrinsic-size": [
+      21,
+      21
+    ],
+    "contain-intrinsic-width": [
+      11,
+      11
     ],
     "content": [
       175,
@@ -714,9 +774,17 @@
       33,
       159
     ],
+    "hyphenate-character": [
+      12,
+      12
+    ],
     "hyphens": [
       6,
       6
+    ],
+    "image-orientation": [
+      14,
+      14
     ],
     "image-rendering": [
       12,
@@ -954,6 +1022,10 @@
       6,
       6
     ],
+    "orphans": [
+      7,
+      7
+    ],
     "outline": [
       28,
       28
@@ -985,6 +1057,10 @@
     "overflow-block": [
       3,
       3
+    ],
+    "overflow-clip-margin": [
+      29,
+      29
     ],
     "overflow-inline": [
       3,
@@ -1146,9 +1222,105 @@
       5,
       5
     ],
+    "scroll-margin": [
+      31,
+      31
+    ],
+    "scroll-margin-block": [
+      13,
+      13
+    ],
+    "scroll-margin-block-end": [
+      6,
+      6
+    ],
+    "scroll-margin-block-start": [
+      6,
+      6
+    ],
+    "scroll-margin-bottom": [
+      7,
+      7
+    ],
+    "scroll-margin-inline": [
+      13,
+      13
+    ],
+    "scroll-margin-inline-end": [
+      6,
+      6
+    ],
+    "scroll-margin-inline-start": [
+      6,
+      6
+    ],
+    "scroll-margin-left": [
+      7,
+      7
+    ],
+    "scroll-margin-right": [
+      7,
+      7
+    ],
+    "scroll-margin-top": [
+      7,
+      7
+    ],
+    "scroll-padding": [
+      39,
+      39
+    ],
+    "scroll-padding-block": [
+      22,
+      22
+    ],
+    "scroll-padding-block-end": [
+      9,
+      9
+    ],
+    "scroll-padding-block-start": [
+      9,
+      9
+    ],
+    "scroll-padding-bottom": [
+      11,
+      11
+    ],
+    "scroll-padding-inline": [
+      22,
+      22
+    ],
+    "scroll-padding-inline-end": [
+      9,
+      9
+    ],
+    "scroll-padding-inline-start": [
+      9,
+      9
+    ],
+    "scroll-padding-left": [
+      11,
+      11
+    ],
+    "scroll-padding-right": [
+      11,
+      11
+    ],
+    "scroll-padding-top": [
+      11,
+      11
+    ],
+    "scroll-snap-align": [
+      10,
+      10
+    ],
     "scroll-snap-stop": [
       4,
       5
+    ],
+    "scroll-snap-type": [
+      28,
+      28
     ],
     "scrollbar-color": [
       13,
@@ -1266,6 +1438,10 @@
       19,
       19
     ],
+    "text-emphasis-position": [
+      10,
+      10
+    ],
     "text-indent": [
       21,
       21
@@ -1286,9 +1462,21 @@
       18,
       18
     ],
+    "text-size-adjust": [
+      10,
+      11
+    ],
     "text-transform": [
       38,
       38
+    ],
+    "text-underline-offset": [
+      20,
+      20
+    ],
+    "text-underline-position": [
+      15,
+      15
     ],
     "text-wrap-mode": [
       25,
@@ -1370,9 +1558,17 @@
       15,
       15
     ],
+    "widows": [
+      7,
+      7
+    ],
     "width": [
       114,
       251
+    ],
+    "will-change": [
+      147,
+      147
     ],
     "word-break": [
       14,
@@ -1401,6 +1597,10 @@
     "z-index": [
       10,
       15
+    ],
+    "zoom": [
+      16,
+      16
     ]
   },
   "failures_by_feature": {
@@ -1409,16 +1609,16 @@
     "color-layers()": 153,
     "contrast-color()": 16,
     "display: grid-lanes (tentative)": 6,
-    "other": 258,
+    "other": 371,
     "relative color syntax": 1207,
-    "sibling-index() / sibling-count()": 44
+    "sibling-index() / sibling-count()": 45
   },
-  "judged": 20585,
+  "judged": 21534,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16452,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 6861
+    "property not in our table": 6017
   },
-  "passed": 12237,
+  "passed": 13072,
   "recorded": 43398
 }

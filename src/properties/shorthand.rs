@@ -140,6 +140,90 @@ fn parse_line(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Decla
     ])
 }
 
+fn any_order(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    let mut found: Vec<Option<Declaration>> = vec![None; longhands.len()];
+    let mut any = false;
+    for _ in 0..longhands.len() {
+        let mut progressed = false;
+        for (slot, long) in found.iter_mut().zip(longhands) {
+            if slot.is_none()
+                && let Ok(d) = input.try_parse(|i| parse_longhand_value(*long, i))
+            {
+                *slot = Some(d);
+                progressed = true;
+                break;
+            }
+        }
+        if !progressed {
+            break;
+        }
+        any = true;
+    }
+    if !any {
+        return invalid();
+    }
+    found
+        .into_iter()
+        .zip(longhands)
+        .map(|(d, long)| match d {
+            Some(d) => Ok(d),
+            None => value(*long, long.initial_css()),
+        })
+        .collect()
+}
+
+fn parse_any_order(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    let out = any_order(input, longhands)?;
+    input.expect_exhausted()?;
+    Ok(out)
+}
+
+fn parse_columns(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    let [width, count, height] = longhands else { return invalid() };
+    let (mut w, mut c, mut autos) = (None, None, 0u8);
+    for _ in 0..2 {
+        if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
+            autos = autos.saturating_add(1);
+            continue;
+        }
+        if w.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(*width, i))
+        {
+            w = Some(d);
+            continue;
+        }
+        if c.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(*count, i))
+        {
+            c = Some(d);
+            continue;
+        }
+        break;
+    }
+    if autos == 0 && w.is_none() && c.is_none() {
+        return invalid();
+    }
+    let mut out = Vec::with_capacity(3);
+    for (found, long) in [(w, width), (c, count)] {
+        out.push(match found {
+            Some(d) => d,
+            None => value(*long, long.initial_css())?,
+        });
+    }
+    if input.try_parse(|i| i.expect_delim('/')).is_ok() {
+        out.push(parse_longhand_value(*height, input)?);
+    } else {
+        out.push(value(*height, height.initial_css())?);
+    }
+    input.expect_exhausted()?;
+    Ok(out)
+}
+
+fn any_order_text(texts: &[String], initial: impl Fn(usize) -> &'static str) -> String {
+    let parts: Vec<&str> = texts.iter().enumerate().filter(|(i, t)| t.as_str() != initial(*i)).map(|(_, t)| t.as_str()).collect();
+    if parts.is_empty() { initial(0).to_owned() } else { parts.join(" ") }
+}
+
 fn parse_flex(input: &mut Parser) -> PResult<Vec<Declaration>> {
     use LonghandId as L;
     if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
@@ -410,6 +494,8 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         Form::Place => return parse_place(input, id.longhands()),
         Form::Font => return parse_font(input),
         Form::Line => return parse_line(input, id.longhands()),
+        Form::AnyOrder => return parse_any_order(input, id.longhands()),
+        Form::Columns => return parse_columns(input, id.longhands()),
         Form::LineRepeat => {
             let longhands = id.longhands();
             let first: Vec<LonghandId> = longhands.iter().take(3).copied().collect();
@@ -448,6 +534,8 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         | Form::Background
         | Form::ListStyle
         | Form::TextDecoration
+        | Form::AnyOrder
+        | Form::Columns
         | Form::BorderRadius => {
             return invalid();
         }
@@ -533,6 +621,14 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
             }
         }
         (Form::Line, [width, style, color]) => line_text([width, style, color], [initial(0), initial(1), initial(2)]),
+        (Form::AnyOrder, texts) => {
+            let parts: Vec<&str> = texts.iter().enumerate().filter(|(i, t)| *i == 0 || t.as_str() != initial(*i)).map(|(_, t)| t.as_str()).collect();
+            parts.join(" ")
+        }
+        (Form::Columns, [width, count, height]) => {
+            let main = any_order_text(&[width.clone(), count.clone()], initial);
+            if height == initial(2) { main } else { format!("{main} / {height}") }
+        }
         (Form::Flex, [grow, shrink, basis]) => format!("{grow} {shrink} {basis}"),
         (Form::Transition, texts) => super::animation::join_transition(texts),
         (Form::Animation, texts) => super::animation::join_animation(texts, false),
@@ -602,5 +698,5 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
 
 fn line_text(texts: [&str; 3], initials: [&str; 3]) -> String {
     let parts: Vec<&str> = texts.iter().zip(initials).filter(|(t, initial)| *t != initial).map(|(t, _)| *t).collect();
-    if parts.is_empty() { "none".to_owned() } else { parts.join(" ") }
+    if parts.is_empty() { initials.first().copied().unwrap_or_default().to_owned() } else { parts.join(" ") }
 }

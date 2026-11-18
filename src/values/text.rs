@@ -243,3 +243,253 @@ impl ToComputed for TextOverflow {
 }
 
 resolved_as_computed!(TextOverflow);
+
+pub(crate) fn percentage(input: &mut Parser) -> PResult<LengthPercentage> {
+    let token = input.next()?.clone();
+    match token {
+        Token::Percentage { unit_value, .. } if unit_value >= 0.0 => Ok(LengthPercentage::Percentage(unit_value * 100.0)),
+        Token::Function(ref name) if super::calc::is_math_function(name) => {
+            let name = name.to_string();
+            Ok(LengthPercentage::Calc(Box::new(super::calc::parse_math_function(input, &name, super::calc::Accept::Percentage)?)))
+        }
+        _ => invalid(),
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum TextSizeAdjustOf<P> {
+    Auto,
+    None,
+    Percent(P),
+}
+
+pub type TextSizeAdjust = TextSizeAdjustOf<LengthPercentage>;
+pub type ComputedTextSizeAdjust = TextSizeAdjustOf<ComputedLp>;
+
+impl Parse for TextSizeAdjust {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
+            return Ok(TextSizeAdjustOf::Auto);
+        }
+        if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+            return Ok(TextSizeAdjustOf::None);
+        }
+        Ok(TextSizeAdjustOf::Percent(percentage(input)?))
+    }
+}
+
+impl<P: ToCss> ToCss for TextSizeAdjustOf<P> {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            TextSizeAdjustOf::Auto => dest.push_str("auto"),
+            TextSizeAdjustOf::None => dest.push_str("none"),
+            TextSizeAdjustOf::Percent(p) => p.to_css(dest),
+        }
+    }
+}
+
+impl ToComputed for TextSizeAdjust {
+    type Computed = ComputedTextSizeAdjust;
+    fn to_computed(&self, cx: &Context) -> ComputedTextSizeAdjust {
+        match self {
+            TextSizeAdjustOf::Auto => TextSizeAdjustOf::Auto,
+            TextSizeAdjustOf::None => TextSizeAdjustOf::Percent(ComputedLp::Percent(100.0)),
+            TextSizeAdjustOf::Percent(p) => TextSizeAdjustOf::Percent(p.compute(cx, Range::NonNegative)),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TextUnderlinePosition {
+    pub line: Option<bool>,
+    pub side: Option<bool>,
+}
+
+impl Parse for TextUnderlinePosition {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
+            return Ok(TextUnderlinePosition { line: None, side: None });
+        }
+        let mut value = TextUnderlinePosition { line: None, side: None };
+        while let Ok(word) = input.try_parse(|i| i.expect_ident().map(|w| w.to_ascii_lowercase())) {
+            match word.as_str() {
+                "from-font" | "under" if value.line.is_none() => value.line = Some(word == "under"),
+                "left" | "right" if value.side.is_none() => value.side = Some(word == "right"),
+                _ => return invalid(),
+            }
+        }
+        if value.line.is_none() && value.side.is_none() { invalid() } else { Ok(value) }
+    }
+}
+
+impl ToCss for TextUnderlinePosition {
+    fn to_css(&self, dest: &mut String) {
+        let line = self.line.map(|under| if under { "under" } else { "from-font" });
+        let side = self.side.map(|right| if right { "right" } else { "left" });
+        match (line, side) {
+            (None, None) => dest.push_str("auto"),
+            (Some(a), Some(b)) => {
+                dest.push_str(a);
+                dest.push(' ');
+                dest.push_str(b);
+            }
+            (Some(a), None) | (None, Some(a)) => dest.push_str(a),
+        }
+    }
+}
+
+impl ToComputed for TextUnderlinePosition {
+    type Computed = TextUnderlinePosition;
+    fn to_computed(&self, _cx: &Context) -> TextUnderlinePosition {
+        *self
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum HyphenateCharacter {
+    Auto,
+    String(Box<str>),
+}
+
+impl Parse for HyphenateCharacter {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
+            return Ok(HyphenateCharacter::Auto);
+        }
+        Ok(HyphenateCharacter::String(input.expect_string()?.as_ref().into()))
+    }
+}
+
+impl ToCss for HyphenateCharacter {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            HyphenateCharacter::Auto => dest.push_str("auto"),
+            HyphenateCharacter::String(s) => write_string(dest, s),
+        }
+    }
+}
+
+impl ToComputed for HyphenateCharacter {
+    type Computed = HyphenateCharacter;
+    fn to_computed(&self, _cx: &Context) -> HyphenateCharacter {
+        self.clone()
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum TextEmphasisStyle {
+    None,
+    Mark { open: bool, shape: Option<&'static str> },
+    String(Box<str>),
+}
+
+impl Parse for TextEmphasisStyle {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+            return Ok(TextEmphasisStyle::None);
+        }
+        if let Ok(s) = input.try_parse(|i| i.expect_string().map(|s| Box::<str>::from(s.as_ref()))) {
+            return Ok(TextEmphasisStyle::String(s));
+        }
+        let mut fill = None;
+        let mut shape = None;
+        for _ in 0..2 {
+            let word = input.try_parse(|i| -> PResult<(Option<bool>, Option<&'static str>)> {
+                let word = i.expect_ident()?.to_ascii_lowercase();
+                let known = ["dot", "circle", "double-circle", "triangle", "sesame"].into_iter().find(|s| *s == word);
+                match (word.as_str(), known) {
+                    ("filled" | "open", _) if fill.is_none() => Ok((Some(word == "open"), None)),
+                    (_, Some(s)) if shape.is_none() => Ok((None, Some(s))),
+                    _ => invalid(),
+                }
+            });
+            match word {
+                Ok((Some(open), _)) => fill = Some(open),
+                Ok((_, Some(s))) => shape = Some(s),
+                _ => break,
+            }
+        }
+        if fill.is_none() && shape.is_none() {
+            return invalid();
+        }
+        Ok(TextEmphasisStyle::Mark { open: fill.unwrap_or(false), shape })
+    }
+}
+
+impl ToCss for TextEmphasisStyle {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            TextEmphasisStyle::None => dest.push_str("none"),
+            TextEmphasisStyle::String(s) => write_string(dest, s),
+            TextEmphasisStyle::Mark { open, shape } => match (open, shape) {
+                (false, None) => dest.push_str("filled"),
+                (true, None) => dest.push_str("open"),
+                (false, Some(s)) => dest.push_str(s),
+                (true, Some(s)) => {
+                    dest.push_str("open ");
+                    dest.push_str(s);
+                }
+            },
+        }
+    }
+}
+
+impl ToComputed for TextEmphasisStyle {
+    type Computed = TextEmphasisStyle;
+    fn to_computed(&self, _cx: &Context) -> TextEmphasisStyle {
+        match self {
+            TextEmphasisStyle::Mark { open, shape: None } => TextEmphasisStyle::Mark { open: *open, shape: Some("circle") },
+            other => other.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TextEmphasisPosition {
+    Auto,
+    Side { under: bool, left: bool },
+}
+
+impl Parse for TextEmphasisPosition {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
+            return Ok(TextEmphasisPosition::Auto);
+        }
+        let mut under = None;
+        let mut left = None;
+        while let Ok(word) = input.try_parse(|i| i.expect_ident().map(|w| w.to_ascii_lowercase())) {
+            match word.as_str() {
+                "over" | "under" if under.is_none() => under = Some(word == "under"),
+                "left" | "right" if left.is_none() => left = Some(word == "left"),
+                _ => return invalid(),
+            }
+        }
+        match under {
+            Some(under) => Ok(TextEmphasisPosition::Side { under, left: left.unwrap_or(false) }),
+            None => invalid(),
+        }
+    }
+}
+
+impl ToCss for TextEmphasisPosition {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            TextEmphasisPosition::Auto => dest.push_str("auto"),
+            TextEmphasisPosition::Side { under, left } => {
+                dest.push_str(if *under { "under" } else { "over" });
+                if *left {
+                    dest.push_str(" left");
+                }
+            }
+        }
+    }
+}
+
+impl ToComputed for TextEmphasisPosition {
+    type Computed = TextEmphasisPosition;
+    fn to_computed(&self, _cx: &Context) -> TextEmphasisPosition {
+        *self
+    }
+}
+
+resolved_as_computed!(ComputedTextSizeAdjust, TextUnderlinePosition, HyphenateCharacter, TextEmphasisStyle, TextEmphasisPosition);

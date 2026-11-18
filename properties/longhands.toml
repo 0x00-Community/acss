@@ -3044,3 +3044,485 @@ group = "flow"
 animation = "interpolate"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-images-3/#propdef-object-position"
+
+[[longhand]]
+name = "zoom"
+value = "Zoom"
+initial = "1"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-viewport/#propdef-zoom"
+
+[[longhand]]
+name = "orphans"
+value = "PositiveInteger"
+initial = "2"
+inherited = true
+group = "inherited_box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-break-4/#propdef-orphans"
+
+[[longhand]]
+name = "widows"
+value = "PositiveInteger"
+initial = "2"
+inherited = true
+group = "inherited_box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-break-4/#propdef-widows"
+
+[[longhand]]
+name = "will-change"
+value = "WillChange"
+initial = "auto"
+inherited = false
+group = "box"
+animation = "none"
+affects = "stacking"
+spec = "https://drafts.csswg.org/css-will-change-1/#propdef-will-change"
+
+[[longhand]]
+name = "text-underline-offset"
+value = "Margin"
+initial = "auto"
+inherited = true
+group = "inherited_text"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-underline-offset"
+
+[[longhand]]
+name = "text-underline-position"
+value = "TextUnderlinePosition"
+initial = "auto"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-underline-position"
+
+[[longhand]]
+name = "text-size-adjust"
+aliases = ["-webkit-text-size-adjust"]
+value = "TextSizeAdjust"
+initial = "auto"
+inherited = true
+group = "inherited_text"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-size-adjust-1/#propdef-text-size-adjust"
+
+[[longhand]]
+name = "accent-color"
+value = "AutoColor"
+initial = "auto"
+inherited = true
+group = "inherited_ui"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-ui-4/#propdef-accent-color"
+
+[[longhand]]
+name = "hyphenate-character"
+value = "HyphenateCharacter"
+initial = "auto"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-hyphenate-character"
+
+[[longhand]]
+name = "image-orientation"
+keywords = ["from-image", "none"]
+initial = "from-image"
+inherited = true
+group = "inherited_box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-images-3/#propdef-image-orientation"
+
+[[longhand]]
+name = "column-count"
+value = "ColumnCount"
+initial = "auto"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-multicol-2/#propdef-column-count"
+
+[[longhand]]
+name = "column-width"
+value = "ColumnWidth"
+initial = "auto"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-sizing-3/#column-sizing"
+
+[[longhand]]
+name = "column-height"
+value = "ColumnWidth"
+initial = "auto"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-multicol-2/#propdef-column-height"
+
+[[longhand]]
+name = "column-fill"
+keywords = ["auto", "balance", "balance-all"]
+initial = "balance"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-multicol-2/#propdef-column-fill"
+
+[[longhand]]
+name = "column-span"
+keywords = ["none", "all", "auto"]
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-multicol-2/#propdef-column-span"
+
+[[longhand]]
+name = "column-rule-width"
+value = "LineWidth"
+initial = "medium"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-column-rule-width"
+
+[[longhand]]
+name = "column-rule-style"
+keywords = ["none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"]
+keyword_type = "BorderStyle"
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-column-rule-style"
+
+[[longhand]]
+name = "column-rule-color"
+value = "Color"
+initial = "currentcolor"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-column-rule-color"
+
+[[longhand]]
+name = "scroll-snap-type"
+value = "ScrollSnapType"
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "none"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-snap-type"
+
+[[longhand]]
+name = "scroll-snap-align"
+value = "ScrollSnapAlign"
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "none"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-snap-align"
+
+[[longhand]]
+name = "overflow-clip-margin"
+value = "OverflowClipMargin"
+initial = "0px"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "overflow"
+spec = "https://drafts.csswg.org/css-overflow-4/#propdef-overflow-clip-margin"
+
+[[longhand]]
+name = "-webkit-text-fill-color"
+value = "Color"
+initial = "currentcolor"
+inherited = true
+group = "inherited_text"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://compat.spec.whatwg.org/#propdef--webkit-text-fill-color"
+
+[[longhand]]
+name = "-webkit-text-stroke-width"
+value = "LineWidth"
+initial = "0"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "repaint"
+spec = "https://compat.spec.whatwg.org/#propdef--webkit-text-stroke-width"
+
+[[longhand]]
+name = "-webkit-text-stroke-color"
+value = "Color"
+initial = "currentcolor"
+inherited = true
+group = "inherited_text"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://compat.spec.whatwg.org/#propdef--webkit-text-stroke-color"
+
+[[longhand]]
+name = "text-emphasis-style"
+value = "TextEmphasisStyle"
+initial = "none"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-emphasis-style"
+
+[[longhand]]
+name = "text-emphasis-color"
+value = "Color"
+initial = "currentcolor"
+inherited = true
+group = "inherited_text"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-emphasis-color"
+
+[[longhand]]
+name = "text-emphasis-position"
+value = "TextEmphasisPosition"
+initial = "over right"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-emphasis-position"
+
+[[longhand]]
+name = "scroll-margin-top"
+value = "ScrollMargin"
+physical = { group = "scroll-margin", side = "top" }
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "none"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-margin-top"
+
+[[longhand]]
+name = "scroll-margin-right"
+value = "ScrollMargin"
+physical = { group = "scroll-margin", side = "right" }
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "none"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-margin-right"
+
+[[longhand]]
+name = "scroll-margin-bottom"
+value = "ScrollMargin"
+physical = { group = "scroll-margin", side = "bottom" }
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "none"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-margin-bottom"
+
+[[longhand]]
+name = "scroll-margin-left"
+value = "ScrollMargin"
+physical = { group = "scroll-margin", side = "left" }
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "none"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-margin-left"
+
+[[longhand]]
+name = "scroll-margin-block-start"
+value = "ScrollMargin"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "none"
+logical = { group = "scroll-margin", side = "block-start" }
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-margin-block-start"
+
+[[longhand]]
+name = "scroll-margin-block-end"
+value = "ScrollMargin"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "none"
+logical = { group = "scroll-margin", side = "block-end" }
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-margin-block-end"
+
+[[longhand]]
+name = "scroll-margin-inline-start"
+value = "ScrollMargin"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "none"
+logical = { group = "scroll-margin", side = "inline-start" }
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-margin-inline-start"
+
+[[longhand]]
+name = "scroll-margin-inline-end"
+value = "ScrollMargin"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "none"
+logical = { group = "scroll-margin", side = "inline-end" }
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-margin-inline-end"
+
+[[longhand]]
+name = "scroll-padding-top"
+value = "ScrollPadding"
+physical = { group = "scroll-padding", side = "top" }
+initial = "auto"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "none"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-padding-top"
+
+[[longhand]]
+name = "scroll-padding-right"
+value = "ScrollPadding"
+physical = { group = "scroll-padding", side = "right" }
+initial = "auto"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "none"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-padding-right"
+
+[[longhand]]
+name = "scroll-padding-bottom"
+value = "ScrollPadding"
+physical = { group = "scroll-padding", side = "bottom" }
+initial = "auto"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "none"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-padding-bottom"
+
+[[longhand]]
+name = "scroll-padding-left"
+value = "ScrollPadding"
+physical = { group = "scroll-padding", side = "left" }
+initial = "auto"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "none"
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-padding-left"
+
+[[longhand]]
+name = "scroll-padding-block-start"
+value = "ScrollPadding"
+initial = "auto"
+inherited = false
+animation = "interpolate"
+affects = "none"
+logical = { group = "scroll-padding", side = "block-start" }
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-padding-block-start"
+
+[[longhand]]
+name = "scroll-padding-block-end"
+value = "ScrollPadding"
+initial = "auto"
+inherited = false
+animation = "interpolate"
+affects = "none"
+logical = { group = "scroll-padding", side = "block-end" }
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-padding-block-end"
+
+[[longhand]]
+name = "scroll-padding-inline-start"
+value = "ScrollPadding"
+initial = "auto"
+inherited = false
+animation = "interpolate"
+affects = "none"
+logical = { group = "scroll-padding", side = "inline-start" }
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-padding-inline-start"
+
+[[longhand]]
+name = "scroll-padding-inline-end"
+value = "ScrollPadding"
+initial = "auto"
+inherited = false
+animation = "interpolate"
+affects = "none"
+logical = { group = "scroll-padding", side = "inline-end" }
+spec = "https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-padding-inline-end"
+
+[[longhand]]
+name = "contain-intrinsic-width"
+value = "ContainIntrinsic"
+physical = { group = "contain-intrinsic-size", side = "horizontal" }
+initial = "none"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-sizing-4/#propdef-contain-intrinsic-width"
+
+[[longhand]]
+name = "contain-intrinsic-height"
+value = "ContainIntrinsic"
+physical = { group = "contain-intrinsic-size", side = "vertical" }
+initial = "none"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-sizing-4/#propdef-contain-intrinsic-height"
+
+[[longhand]]
+name = "contain-intrinsic-inline-size"
+value = "ContainIntrinsic"
+initial = "none"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+logical = { group = "contain-intrinsic-size", side = "inline" }
+spec = "https://drafts.csswg.org/css-sizing-4/#propdef-contain-intrinsic-inline-size"
+
+[[longhand]]
+name = "contain-intrinsic-block-size"
+value = "ContainIntrinsic"
+initial = "none"
+inherited = false
+animation = "interpolate"
+affects = "layout"
+logical = { group = "contain-intrinsic-size", side = "block" }
+spec = "https://drafts.csswg.org/css-sizing-4/#propdef-contain-intrinsic-block-size"

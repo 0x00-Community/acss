@@ -27,6 +27,7 @@ pub const TRANSFORM_FUNCTIONS: usize = 1024;
 pub const LINEAR_STOPS: usize = 1024;
 pub const SHADOWS: usize = 1024;
 pub const FILTERS: usize = 1024;
+pub const WILL_CHANGE: usize = 1024;
 pub const CONTENT_ITEMS: usize = 1024;
 pub const GRID_TRACKS: usize = 4096;
 pub const GRID_LINE_NAMES: usize = 1024;

@@ -5,6 +5,7 @@ pub mod background;
 pub mod border;
 pub mod calc;
 pub mod color;
+pub mod columns;
 pub mod content;
 pub mod decoration;
 pub mod display;
@@ -19,6 +20,7 @@ pub mod list;
 pub mod mask;
 pub mod number;
 pub mod outline;
+pub mod scroll;
 pub mod shape;
 pub mod svg;
 pub mod text;
@@ -37,6 +39,7 @@ pub use animation::{
 pub use background::{Attachments, BlendModes, Clips, Origins, PositionsX, PositionsY, Repeats, Sizes};
 pub use border::LineWidth;
 pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};
+pub use columns::{ColumnCount, ColumnWidth, PositiveInteger};
 pub use content::{Content, CounterIncrement, CounterReset, CounterSet, Quotes};
 pub use decoration::{Corner, DecorationLine, Thickness};
 pub use display::Display;
@@ -50,11 +53,15 @@ pub use list::ListStyleType;
 pub use mask::{Composites, MaskClips, MaskModes, MaskOrigins, MaskPositions};
 pub use number::{Opacity, ZIndex};
 pub use outline::{AutoColor, CaretColor, OutlineOffset};
+pub use scroll::{ScrollMargin, ScrollPadding, ScrollSnapAlign, ScrollSnapType};
 pub use shape::{ClipPath, ShapeOutside};
 pub use svg::{BaselineShift, Coordinate, DashArray, Paint, PaintOrder, PathData, Radius, StrokeDashoffset, StrokeWidth, UrlOrNone};
-pub use text::{LetterSpacing, TextIndent, TextOverflow, TextTransform, WordSpacing};
+pub use text::{
+    HyphenateCharacter, LetterSpacing, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextOverflow, TextSizeAdjust, TextTransform, TextUnderlinePosition,
+    WordSpacing,
+};
 pub use transform::{Perspective, PositionPair, Rotate, Scale, Transform, TransformOrigin, Translate};
-pub use ui::{BorderSpacing, ColorScheme, Cursor, FontVariantNumeric, TabSize, TouchAction};
+pub use ui::{BorderSpacing, ColorScheme, ContainIntrinsic, Cursor, FontVariantNumeric, OverflowClipMargin, TabSize, TouchAction, WillChange, Zoom};
 
 pub type PResult<T> = Result<T, ParseError<()>>;
 
