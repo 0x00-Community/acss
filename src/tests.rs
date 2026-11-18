@@ -1429,6 +1429,20 @@ mod cascade {
     }
 
     #[test]
+    fn hidden_lines_keep_their_width_for_inheritance() {
+        let css = "div { border-top: 5px none; outline: 4px none } p { border-top-style: solid; border-top-width: inherit; outline-style: solid; outline-width: inherit }";
+        let (mut p, ids) = page(css, &[("div", None, &[]), ("p", Some(0), &[])]);
+        assert_eq!(p.value(ids[0], "border-top-width"), "0px");
+        assert_eq!(p.value(ids[0], "border-block-start-width"), "0px");
+        assert_eq!(p.value(ids[0], "outline-width"), "0px");
+        assert_eq!(p.value(ids[1], "border-top-width"), "5px");
+        assert_eq!(p.value(ids[1], "outline-width"), "4px");
+        let (mut p, ids) = page("div { border-style: hidden; border-width: 5px }", &[("div", None, &[])]);
+        assert_eq!(p.value(ids[0], "border-left-width"), "0px");
+        assert_eq!(p.value(ids[0], "border-width"), "0px");
+    }
+
+    #[test]
     fn nesting_selector_edge_cases() {
         let spec: &[Spec] = &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("q", Some(1), &[("class", "c")])];
         let (mut p, ids) = page("p { color: green } *, ::before { & * { color: red } }", spec);

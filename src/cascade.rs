@@ -508,36 +508,6 @@ fn fixup_overflow(groups: &mut Groups) {
     }
 }
 
-fn fixup_borders(groups: &mut Groups) {
-    use crate::properties::keywords::BorderStyle;
-    use crate::values::border::ComputedLineWidth;
-    let hidden = |s: BorderStyle| matches!(s, BorderStyle::None | BorderStyle::Hidden);
-    let zero = ComputedLineWidth(0.0);
-    let sides = [
-        (hidden(*groups.border_top_style()), *groups.border_top_width()),
-        (hidden(*groups.border_right_style()), *groups.border_right_width()),
-        (hidden(*groups.border_bottom_style()), *groups.border_bottom_width()),
-        (hidden(*groups.border_left_style()), *groups.border_left_width()),
-    ];
-    if sides.iter().all(|(h, w)| !h || *w == zero) {
-        return;
-    }
-    let border = Arc::make_mut(&mut groups.border);
-    let [top, right, bottom, left] = sides;
-    if top.0 {
-        border.border_top_width = zero;
-    }
-    if right.0 {
-        border.border_right_width = zero;
-    }
-    if bottom.0 {
-        border.border_bottom_width = zero;
-    }
-    if left.0 {
-        border.border_left_width = zero;
-    }
-}
-
 fn fixup_justify_items(groups: &mut Groups, inputs: &Inputs) {
     if groups.justify_items().value != "legacy" {
         return;
@@ -586,21 +556,12 @@ fn fixup_text_align(groups: &mut Groups, inputs: &Inputs) {
 
 fn fixup_outline(groups: &mut Groups) {
     use crate::properties::keywords::OutlineStyle;
-    use crate::values::border::ComputedLineWidth;
     use crate::values::outline::AutoOr;
-    let style = *groups.outline_style();
-    let zero_width = style == OutlineStyle::None && *groups.outline_width() != ComputedLineWidth(0.0);
-    let auto_color = style != OutlineStyle::Auto && matches!(groups.outline_color(), AutoOr::Auto);
-    if !zero_width && !auto_color {
+    if *groups.outline_style() == OutlineStyle::Auto || !matches!(groups.outline_color(), AutoOr::Auto) {
         return;
     }
     let outline = Arc::make_mut(&mut groups.outline);
-    if zero_width {
-        outline.outline_width = ComputedLineWidth(0.0);
-    }
-    if auto_color {
-        outline.outline_color = AutoOr::Color(crate::values::ComputedColor::CurrentColor);
-    }
+    outline.outline_color = AutoOr::Color(crate::values::ComputedColor::CurrentColor);
 }
 
 fn fixup(groups: &mut Groups, inputs: &Inputs) {
@@ -611,7 +572,6 @@ fn fixup(groups: &mut Groups, inputs: &Inputs) {
     fixup_outline(groups);
     fixup_text_align(groups, inputs);
     fixup_justify_items(groups, inputs);
-    fixup_borders(groups);
     let display = *groups.display();
     let position = *groups.position();
     let float = *groups.r#float();

@@ -83,8 +83,24 @@ impl ComputedStyle {
         WritingAxes::new(*self.groups.writing_mode(), *self.groups.direction())
     }
 
+    fn line_is_absent(&self, physical: LonghandId) -> bool {
+        use crate::properties::keywords::{BorderStyle, OutlineStyle};
+        let hidden = |s: &BorderStyle| matches!(s, BorderStyle::None | BorderStyle::Hidden);
+        match physical {
+            LonghandId::BorderTopWidth => hidden(self.groups.border_top_style()),
+            LonghandId::BorderRightWidth => hidden(self.groups.border_right_style()),
+            LonghandId::BorderBottomWidth => hidden(self.groups.border_bottom_style()),
+            LonghandId::BorderLeftWidth => hidden(self.groups.border_left_style()),
+            LonghandId::OutlineWidth => *self.groups.outline_style() == OutlineStyle::None,
+            _ => false,
+        }
+    }
+
     pub fn longhand_css(&self, id: LonghandId) -> String {
         let physical = self.axes.to_physical(id);
+        if self.line_is_absent(physical) {
+            return "0px".to_owned();
+        }
         let cx = ResolveContext { color: self.color(), font_size: self.font_size() };
         let mut out = String::new();
         write_computed(&self.groups, physical, &cx, &mut out);
