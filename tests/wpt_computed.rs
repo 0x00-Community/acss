@@ -6,12 +6,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use acss::properties::PropertyId;
-use acss::{Engine, HTML_NAMESPACE, Host, NodeId, Origin, Shared};
-use common::html::{Dom, id, index, parse_html};
+use acss::{Host, NodeId, Origin, Shared};
+use common::html::{Dom, id, load_wpt_page};
 use serde::Deserialize;
 use serde_json::Value;
-
-const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
 
 #[derive(Deserialize)]
 struct FileCalls {
@@ -177,38 +175,7 @@ struct Page {
 
 impl Page {
     fn load(wpt: &Path, file: &Path, ua: Option<&Shared>) -> Option<Page> {
-        let text = std::fs::read_to_string(file).ok()?;
-        let mut dom = Dom::load_with(parse_html(&text), ua.map_or_else(Engine::new, Engine::with_shared));
-        let served = file.strip_prefix(wpt).ok().map(|p| format!("http://web-platform.test:8000/{}", p.to_string_lossy()));
-        dom.engine.set_base_url(served.as_deref());
-        let root = dom.document_element().map(index)?;
-        dom.html_states(root);
-        let mut all = vec![root];
-        dom.descendants(root, &mut all);
-        for i in all {
-            if !dom.is_element(i) {
-                continue;
-            }
-            let html = dom.nodes[i].ns == HTML_NAMESPACE;
-            let local = dom.nodes[i].local.clone();
-            if local == "style" && (html || dom.nodes[i].ns == SVG_NAMESPACE) {
-                let css: String = dom.nodes[i].children.iter().map(|c| dom.nodes[*c].text.clone()).collect();
-                let media = dom.attr_value(i, "", "media").unwrap_or("").to_owned();
-                dom.engine.add_sheet(&css, Origin::Author, &media, None);
-            } else if html
-                && local == "link"
-                && dom.attr_value(i, "", "rel").is_some_and(|r| r.split_whitespace().any(|w| w.eq_ignore_ascii_case("stylesheet")))
-                && let Some(href) = dom.attr_value(i, "", "href")
-            {
-                let path = if let Some(rest) = href.strip_prefix('/') { wpt.join(rest) } else { file.parent().map(|d| d.join(href)).unwrap_or_default() };
-                if let Ok(css) = std::fs::read_to_string(&path) {
-                    dom.engine.add_sheet(&css, Origin::Author, "", None);
-                }
-            }
-            if let Some(style) = dom.attr_value(i, "", "style").map(str::to_owned) {
-                dom.engine.set_inline_style(id(i), Some(&style)).unwrap();
-            }
-        }
+        let (dom, root) = load_wpt_page(wpt, file, ua)?;
         Some(Page { dom, root })
     }
 

@@ -92,6 +92,10 @@ acdert 的 WPT 基线里整体超时 (没有逐条的数字).
 如 `width`、`margin-*`); 期望值是页面运行时读出来而重放不了的 (能重放的单独计数, 见下面「期望值是测试运行时读出来的」); 自定义比较函数; 伪元素. 录调用的脚本同时按顺序记下测试之外对 DOM 的写 (设 style、`setAttribute`…):
 按 id 找到元素再改样式的那些照样重放, 重放不了的 (比如 `createElement`) 之后的调用归入「脚本改了 DOM」, 不判. 2026-11-18 有 27 个文件在调用之前这样改过 DOM.
 
+**查差异的工具** `tests/page_dump.rs` (不是裁判): 用同一套读页面的办法 (`tests/common/html.rs` 的 `load_wpt_page`) 读几个 WPT 文件, 打出每个元素几个属性的计算值,
+用来在开发机上复现影子模式报的差异: `WPT_DIR=… UA_SHEET=… PAGES="css/a.html css/b.html" PROPS=color,background-color cargo test --test page_dump -- --ignored --nocapture`.
+不跑脚本, 所以靠脚本改 DOM 的测试复现不了.
+
 2026-11-18 (`results/stage3/wpt-computed.json`): 16165 次里表中属性的 8769 次判了, 过 6954. 没过的 1815 次: 相对颜色 1697、`color-mix()` 的边角 (近灰色的色相算不算「无力」、
 hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (还没有 `@container`, `cq*` 现在退回视口) 11、`random-item()` 14、`grid-lanes` 6、颜色分量是无穷的 2.
 
