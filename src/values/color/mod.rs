@@ -53,6 +53,11 @@ impl AbsoluteColor {
         let (a, b, c) = space::convert(self.space, space, self.values());
         let f = |v: f64| super::finite(v as f32);
         let mut out = AbsoluteColor { space, c0: f(a), c1: f(b), c2: f(c), alpha: super::finite(self.alpha), missing: self.missing & MISSING_ALPHA };
+        match space.hue_index() {
+            Some(0) if a.is_nan() => out.missing |= MISSING_0,
+            Some(2) if c.is_nan() => out.missing |= MISSING_2,
+            _ => {}
+        }
         out.mark_powerless();
         out.missing |= carried_missing(self.space, space, self.missing);
         out

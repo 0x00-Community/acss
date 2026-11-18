@@ -133,17 +133,12 @@ fn prophoto_from_linear(c: f64) -> f64 {
     if a >= 1.0 / 512.0 { c.signum() * a.powf(1.0 / 1.8) } else { 16.0 * c }
 }
 
-const REC_ALPHA: f64 = 1.099_296_826_809_44;
-const REC_BETA: f64 = 0.018_053_968_510_807;
-
 fn rec2020_to_linear(c: f64) -> f64 {
-    let a = c.abs();
-    if a < REC_BETA * 4.5 { c / 4.5 } else { c.signum() * ((a + REC_ALPHA - 1.0) / REC_ALPHA).powf(1.0 / 0.45) }
+    c.signum() * c.abs().powf(2.4)
 }
 
 fn rec2020_from_linear(c: f64) -> f64 {
-    let a = c.abs();
-    if a > REC_BETA { c.signum() * (REC_ALPHA * a.powf(0.45) - (REC_ALPHA - 1.0)) } else { 4.5 * c }
+    c.signum() * c.abs().powf(1.0 / 2.4)
 }
 
 const SRGB_TO_XYZ: M3 = [
@@ -285,24 +280,34 @@ pub fn hsl_to_srgb(v: V3) -> V3 {
     (f(0.0), f(8.0), f(4.0))
 }
 
+const HUE_EPSILON: f64 = 1.0 / 100_000.0;
+
+fn srgb_hue(v: V3) -> f64 {
+    let (r, g, b) = v;
+    let max = r.max(g).max(b);
+    let d = max - r.min(g).min(b);
+    if d == 0.0 {
+        return f64::NAN;
+    }
+    let h = if max == r {
+        (g - b) / d + if g < b { 6.0 } else { 0.0 }
+    } else if max == g {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    };
+    h * 60.0
+}
+
 pub fn srgb_to_hsl(v: V3) -> V3 {
     let (r, g, b) = v;
     let max = r.max(g).max(b);
     let min = r.min(g).min(b);
     let l = (min + max) / 2.0;
-    let d = max - min;
-    let mut h = f64::NAN;
+    let mut h = srgb_hue(v);
     let mut s = 0.0;
-    if d != 0.0 {
-        s = if l == 0.0 || l == 1.0 { 0.0 } else { (max - l) / l.min(1.0 - l) };
-        h = if max == r {
-            (g - b) / d + if g < b { 6.0 } else { 0.0 }
-        } else if max == g {
-            (b - r) / d + 2.0
-        } else {
-            (r - g) / d + 4.0
-        };
-        h *= 60.0;
+    if max != min {
+        s = if l.abs() <= HUE_EPSILON || (1.0 - l).abs() < HUE_EPSILON { 0.0 } else { (max - l) / l.min(1.0 - l) };
     }
     if s < 0.0 {
         h += 180.0;
@@ -310,6 +315,10 @@ pub fn srgb_to_hsl(v: V3) -> V3 {
     }
     if h >= 360.0 {
         h -= 360.0;
+    }
+    if s <= HUE_EPSILON {
+        h = f64::NAN;
+        s = 0.0;
     }
     (h, s * 100.0, l * 100.0)
 }
@@ -327,10 +336,10 @@ pub fn hwb_to_srgb(v: V3) -> V3 {
 }
 
 pub fn srgb_to_hwb(v: V3) -> V3 {
-    let (h, _, _) = srgb_to_hsl(v);
     let (r, g, b) = v;
     let white = r.min(g).min(b);
     let black = 1.0 - r.max(g).max(b);
+    let h = if white + black >= 1.0 - HUE_EPSILON { f64::NAN } else { srgb_hue(v) };
     (h, white * 100.0, black * 100.0)
 }
 
