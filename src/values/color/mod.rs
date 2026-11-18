@@ -88,6 +88,11 @@ impl AbsoluteColor {
         }
     }
 
+    fn components(&self) -> [f32; 4] {
+        let (r, g, b) = self.values();
+        [r as f32, g as f32, b as f32, self.alpha_value()]
+    }
+
     pub fn to_srgb(&self) -> [f32; 4] {
         let c = self.to_space(Space::Srgb);
         let (r, g, b) = c.values();
@@ -339,6 +344,7 @@ pub enum Color {
     LightDark(Box<Color>, Box<Color>),
     Mix(Box<Mix<Color, Pct>>),
     Relative(Box<Relative>),
+    Contrast(Box<Color>),
 }
 
 impl Color {
@@ -405,6 +411,7 @@ fn parse_function(input: &mut Parser, name: &str) -> PResult<Color> {
         }
         "color-mix" => return input.parse_nested_block(|i| Ok(Color::Mix(Box::new(Mix::parse(i)?)))),
         "alpha" => return input.parse_nested_block(|i| Ok(Color::Relative(Box::new(relative::parse_alpha(i)?)))),
+        "contrast-color" => return input.parse_nested_block(|i| Ok(Color::Contrast(Box::new(Color::parse(i)?)))),
         _ => {}
     }
     let syntax = match lower.as_str() {
@@ -678,6 +685,11 @@ impl ToCss for Color {
             }
             Color::Mix(m) => m.to_css(dest),
             Color::Relative(r) => r.to_css(dest),
+            Color::Contrast(c) => {
+                dest.push_str("contrast-color(");
+                c.to_css(dest);
+                dest.push(')');
+            }
         }
     }
 }
@@ -688,6 +700,7 @@ pub enum ComputedColor {
     CurrentColor,
     Mix(Box<Mix<ComputedColor, f32>>),
     Relative(Box<ComputedRelative>),
+    Contrast(Box<ComputedColor>),
 }
 
 impl ComputedColor {
@@ -699,8 +712,17 @@ impl ComputedColor {
             ComputedColor::CurrentColor => *current,
             ComputedColor::Mix(m) => m.resolve(current),
             ComputedColor::Relative(r) => r.apply(&r.origin.resolve(current)),
+            ComputedColor::Contrast(c) => contrast(&c.resolve(current)),
         }
     }
+}
+
+fn contrast(color: &AbsoluteColor) -> AbsoluteColor {
+    let [r, g, b, _] = color.to_space(Space::SrgbLinear).components();
+    let luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b).clamp(0.0, 1.0);
+    let with_white = 1.05 / (luminance + 0.05);
+    let with_black = (luminance + 0.05) / 0.05;
+    if with_white >= with_black { AbsoluteColor::rgb_u32(0xffffff) } else { AbsoluteColor::BLACK }
 }
 
 fn system_color(name: &str, dark: bool) -> AbsoluteColor {
@@ -730,6 +752,10 @@ impl ToComputed for Color {
                 ComputedColor::Absolute(origin) => ComputedColor::Absolute(r.map_origin((), cx).apply(&origin)),
                 origin => ComputedColor::Relative(Box::new(r.map_origin(origin, cx))),
             },
+            Color::Contrast(c) => match c.to_computed(cx) {
+                ComputedColor::Absolute(a) => ComputedColor::Absolute(contrast(&a)),
+                other => ComputedColor::Contrast(Box::new(other)),
+            },
         }
     }
 }
@@ -741,6 +767,11 @@ impl ToCss for ComputedColor {
             ComputedColor::CurrentColor => dest.push_str("currentcolor"),
             ComputedColor::Mix(m) => m.to_css(dest),
             ComputedColor::Relative(r) => r.to_css(dest),
+            ComputedColor::Contrast(c) => {
+                dest.push_str("contrast-color(");
+                c.to_css(dest);
+                dest.push(')');
+            }
         }
     }
 }
@@ -933,6 +964,9 @@ mod tests {
             ("alpha(from rgba(255, 0, 0, 0.8) / calc(alpha + 0.1))", "alpha(from rgba(255, 0, 0, 0.8) / calc(0.1 + alpha))", "color(srgb 1 0 0 / 0.9)"),
             ("alpha(from color(display-p3 1 0 0) / 0.5)", "alpha(from color(display-p3 1 0 0) / 0.5)", "color(display-p3 1 0 0 / 0.5)"),
             ("alpha(from red / none)", "alpha(from red / none)", "color(srgb 1 0 0 / none)"),
+            ("contrast-color(white)", "contrast-color(white)", "rgb(0, 0, 0)"),
+            ("contrast-color(navy)", "contrast-color(navy)", "rgb(255, 255, 255)"),
+            ("contrast-color(color(srgb -10 -10 -10))", "contrast-color(color(srgb -10 -10 -10))", "rgb(255, 255, 255)"),
         ] {
             let c = parse(text).unwrap_or_else(|| panic!("{text}"));
             assert_eq!(c.css(), specified, "{text}");

@@ -199,6 +199,7 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 指定值保持原样 (不钳、`25deg`、`20%` 照写); 计算值: `rgb` / `hsl` / `hwb` 的结果是 `color(srgb …)` (不钳, 可以出色域), `hsl` / `hwb` 有缺的分量时保留 `hsl()` / `hwb()`;
 亮度钳到范围、色度不小于 0、色相模 360、alpha 钳到 0–1, 都过 `finite()`. 起点是 `currentcolor` (或含它的 `color-mix()`) 时计算值留着 `ComputedColor::Relative`,
 分量里 `em` 这类先按元素自己的上下文折掉, 到用的时候拿当前颜色算 (子元素继承的是折好的).
+`contrast-color(<颜色>)` 算成黑或白 (规范没定算法, WPT 两个都收): 用 WCAG 2.1 的相对亮度, 和白的对比度不小于和黑的就取白; 颜色里有 `currentcolor` 时留到用的时候算.
 `alpha(from <颜色> / <alpha>)` 是只换 alpha 的相对颜色 (`/ alpha` 必须写, 只有 `alpha` 一个通道名), 结果留在起点的空间 (旧式写法的颜色变 `color(srgb …)`).
 同一天按 css-color-4 现在的写法改了两处换算: `rec2020` 的传递函数是 gamma 2.4 (BT.1886, 原来是 BT.2020 的分段函数); `hwb` 的色相不跟着 `hsl` 的「饱和度为负时转 180°」走,
 `hsl` 饱和度、`hwb` 的 w + b 离边界不到 1/100000 时色相算无力 (`none`).
