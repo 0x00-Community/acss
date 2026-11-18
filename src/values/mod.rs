@@ -9,7 +9,7 @@ use std::cell::Cell;
 
 use cssparser::{ParseError, Parser};
 
-pub use color::{AbsoluteColor, Color, ComputedColor};
+pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};
 pub use display::Display;
 pub use font::{FontSize, LineHeight};
 pub use length::{LengthPercentage, Margin, Size};
@@ -88,6 +88,7 @@ pub struct Context<'a> {
     pub for_font_size: bool,
     pub for_line_height: bool,
     pub dark: bool,
+    pub parent_color: AbsoluteColor,
     pub uses: Cell<Uses>,
 }
 

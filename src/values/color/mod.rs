@@ -728,6 +728,40 @@ impl ToResolved for ComputedColor {
     }
 }
 
+#[derive(Clone, PartialEq, Debug)]
+pub struct ForegroundColor(pub Color);
+
+impl Parse for ForegroundColor {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        Ok(ForegroundColor(Color::parse(input)?))
+    }
+}
+
+impl ToCss for ForegroundColor {
+    fn to_css(&self, dest: &mut String) {
+        self.0.to_css(dest);
+    }
+}
+
+impl ToComputed for ForegroundColor {
+    type Computed = AbsoluteColor;
+    fn to_computed(&self, cx: &Context) -> AbsoluteColor {
+        self.0.to_computed(cx).resolve(&cx.parent_color)
+    }
+}
+
+impl ToCss for AbsoluteColor {
+    fn to_css(&self, dest: &mut String) {
+        self.write(dest);
+    }
+}
+
+impl ToResolved for AbsoluteColor {
+    fn to_resolved(&self, _cx: &ResolveContext, dest: &mut String) {
+        self.write(dest);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -750,6 +784,7 @@ mod tests {
             for_font_size: false,
             for_line_height: false,
             dark: false,
+            parent_color: AbsoluteColor::BLACK,
             uses: Default::default(),
         }
     }

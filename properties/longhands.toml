@@ -48,7 +48,7 @@ spec = "https://drafts.csswg.org/css-inline-3/#propdef-line-height"
 
 [[longhand]]
 name = "color"
-value = "Color"
+value = "ForegroundColor"
 initial = "canvastext"
 inherited = true
 group = "inherited_text"
