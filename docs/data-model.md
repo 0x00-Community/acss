@@ -163,6 +163,9 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 
 `attr()` 的类型 (2026-11-19, css-values-5): `attr(名字 类型?, 后备?)`. 不写类型或 `raw-string` 给属性值的字符串, 属性不存在又没后备时是空串 (`content: attr(x)` 这种, 整轮 `css/` 对照里看出来的: 以前当无效);
 `number` 和单位 (`px`、`%` …) 把属性值当数字再接上单位; `type(<语法>)` 用 `@property` 的语法检查属性值 (里面有 `var()` / `attr()` 这类的不收), 合语法就原样换进去, 否则用后备, 没后备就在计算值时无效.
+来自属性的值不能变成地址 (css-values-5 的 attr 污染): (1) 带类型的 `attr()`, 属性值里有 `url()`、`src()`、`image-set()`、`image()`、`cross-fade()` 的不收; (2) `attr()` 出现在这些函数里面时整条声明在计算值时无效
+(`image-set(attr(data-u))`); (3) 自定义属性的值是经 `attr()` 来的 (含经 `var()` / `inherit()` 传下去的), 它的名字记进元素的污染名单 (`ComputedStyle::custom_taint`, 随继承走, 重新声明成普通值就摘掉),
+名单里的名字在上述函数里被 `var()` / `inherit()` 引用时同样无效. 不这样的话页面能用 `image-set(attr(...))` 把元素属性里的数据拼进请求地址发出去.
 
 容器的取值 (2026-11-19): `container-type`、`container-name` 和简写 `container` (`名字 / 类型`). 只有值; `@container` 规则和容器单位在失效那一阶段做.
 

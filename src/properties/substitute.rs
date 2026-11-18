@@ -12,6 +12,7 @@ use crate::style::{CustomMap, custom_lookup};
 pub struct Scope<'a> {
     pub parent: Option<&'a CustomMap>,
     pub parent_own: Option<&'a CustomMap>,
+    pub parent_taint: Option<&'a Taint>,
     pub registry: Option<&'a Registry>,
     pub attr: &'a dyn Fn(&str) -> Option<String>,
 }
@@ -71,11 +72,32 @@ impl Scope<'_> {
     }
 }
 
+pub type Taint = std::collections::BTreeSet<Name>;
+
+const URL_FUNCTIONS: [&str; 7] = ["url", "src", "image-set", "-webkit-image-set", "image", "cross-fade", "-webkit-cross-fade"];
+
 pub struct Substitution<'a> {
     pub customs: &'a CustomMap,
     pub own: Option<&'a CustomMap>,
     pub scope: &'a Scope<'a>,
     pub budget: usize,
+    pub taint: Option<&'a Taint>,
+    pub tainted: bool,
+    pub url_depth: u32,
+}
+
+impl<'a> Substitution<'a> {
+    pub fn new(customs: &'a CustomMap, own: Option<&'a CustomMap>, scope: &'a Scope<'a>, budget: usize, taint: Option<&'a Taint>) -> Self {
+        Substitution { customs, own, scope, budget, taint, tainted: false, url_depth: 0 }
+    }
+
+    fn taint_from_attribute(&mut self) -> Result<(), ()> {
+        if self.url_depth > 0 {
+            return Err(());
+        }
+        self.tainted = true;
+        Ok(())
+    }
 }
 
 struct Out {
@@ -158,7 +180,14 @@ impl Substitution<'_> {
                     };
                     let opening = input.slice_from(start).to_owned();
                     out.push_token_text(&opening, ty, TokenSerializationType::Nothing);
+                    let takes_url = matches!(&token, Token::Function(name) if URL_FUNCTIONS.iter().any(|f| name.eq_ignore_ascii_case(f)));
+                    if takes_url {
+                        self.url_depth = self.url_depth.saturating_add(1);
+                    }
                     let inner = input.parse_nested_block(|i| self.walk(i, out, depth + 1).map_err(|()| cssparser::ParseError::<()>::custom(())));
+                    if takes_url {
+                        self.url_depth = self.url_depth.saturating_sub(1);
+                    }
                     if inner.is_err() {
                         return Err(());
                     }
@@ -200,13 +229,23 @@ impl Substitution<'_> {
                 if !name.starts_with("--") || name.contains(char::is_whitespace) {
                     return Err(());
                 }
-                custom_lookup(self.customs, self.own.or(Some(self.customs)), self.scope.registry, &Name::new(name)).map(|v| v.to_string())
+                let custom = Name::new(name);
+                let found = custom_lookup(self.customs, self.own.or(Some(self.customs)), self.scope.registry, &custom).map(|v| v.to_string());
+                if found.is_some() && self.taint.is_some_and(|t| t.contains(&custom)) {
+                    self.taint_from_attribute()?;
+                }
+                found
             }
             "inherit" => {
                 if !name.starts_with("--") || name.contains(char::is_whitespace) {
                     return Err(());
                 }
-                self.scope.parent_value(&Name::new(name)).map(|v| v.to_string())
+                let custom = Name::new(name);
+                let found = self.scope.parent_value(&custom).map(|v| v.to_string());
+                if found.is_some() && self.scope.parent_taint.is_some_and(|t| t.contains(&custom)) {
+                    self.taint_from_attribute()?;
+                }
+                found
             }
             "env" => {
                 let mut parts = name.split_whitespace();
@@ -217,8 +256,8 @@ impl Substitution<'_> {
             }
             "attr" => {
                 let Some((attribute, kind)) = attr_spec(name) else { return Err(()) };
-                let value = (self.scope.attr)(&attribute);
-                match (kind, value) {
+                let value = (self.scope.attr)(&attribute).filter(|v| v.len() <= limits::VAR_VALUE);
+                let substituted = match (kind, value) {
                     (AttrKind::Raw, Some(v)) => Some(quoted(&v)),
                     (AttrKind::Raw, None) if !has_fallback => Some(quoted("")),
                     (AttrKind::Number(unit), Some(v)) => v.trim().parse::<f32>().ok().filter(|n| n.is_finite()).map(|n| {
@@ -227,12 +266,21 @@ impl Substitution<'_> {
                         s.push_str(&unit);
                         s
                     }),
-                    (AttrKind::Syntax(syntax), Some(v)) => {
-                        let plain = !substitution_functions(&v);
-                        syntax.filter(|syntax| plain && syntax.matches(trim_css(&v))).map(|_| trim_css(&v).to_owned())
+                    (AttrKind::Syntax(Some(syntax)), Some(v)) => {
+                        let text = trim_css(&v);
+                        let cost = syntax.match_cost(text);
+                        if cost > self.budget {
+                            return Err(());
+                        }
+                        self.budget -= cost;
+                        (!unsafe_in_attribute(text) && syntax.matches(text)).then(|| text.to_owned())
                     }
                     _ => None,
+                };
+                if substituted.is_some() {
+                    self.taint_from_attribute()?;
                 }
+                substituted
             }
             _ => None,
         };
@@ -296,7 +344,7 @@ fn attr_spec(text: &str) -> Option<(String, AttrKind)> {
     parser.is_exhausted().then_some((name, kind))
 }
 
-fn substitution_functions(text: &str) -> bool {
+fn unsafe_in_attribute(text: &str) -> bool {
     fn walk(parser: &mut Parser, depth: u8) -> bool {
         if depth > limits::PARSE_NESTING {
             return true;
@@ -308,7 +356,8 @@ fn substitution_functions(text: &str) -> bool {
             };
             match token {
                 cssparser::Token::Function(name) => {
-                    if ["var", "attr", "env", "inherit", "if"].iter().any(|f| name.eq_ignore_ascii_case(f)) || name.starts_with("--") {
+                    let reference = ["var", "attr", "env", "inherit", "if"].iter().any(|f| name.eq_ignore_ascii_case(f)) || name.starts_with("--");
+                    if reference || URL_FUNCTIONS.iter().any(|f| name.eq_ignore_ascii_case(f)) {
                         return true;
                     }
                     if parser.parse_nested_block(|i| Ok::<_, cssparser::ParseError<()>>(walk(i, depth.saturating_add(1)))).unwrap_or(true) {
@@ -320,7 +369,7 @@ fn substitution_functions(text: &str) -> bool {
                         return true;
                     }
                 }
-                cssparser::Token::BadString(_) | cssparser::Token::BadUrl(_) => return true,
+                cssparser::Token::BadString(_) | cssparser::Token::BadUrl(_) | cssparser::Token::UnquotedUrl(_) => return true,
                 _ => {}
             }
         }
@@ -382,7 +431,7 @@ pub fn lone_wide_keyword(text: &str) -> Option<CssWide> {
     Some(wide)
 }
 
-pub fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<(Name, Arc<str>)>, budget: &mut usize) -> Vec<(Name, CssWide)> {
+pub fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<(Name, Arc<str>)>, budget: &mut usize, taint: &mut Taint) -> Vec<(Name, CssWide)> {
     let mut reverted = Vec::new();
     let index: HashMap<Name, usize> = pending.iter().enumerate().map(|(i, (n, _))| (n.clone(), i)).collect();
     let edges: Vec<Vec<usize>> = pending.iter().map(|(_, v)| references(v).iter().filter_map(|r| index.get(r).copied()).collect()).collect();
@@ -456,20 +505,37 @@ pub fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<(Name, A
                 scope.invalid_at_computed_value_time(map, name);
                 continue;
             }
-            let mut sub = Substitution { customs: map, own: None, scope, budget: *budget };
-            let result = sub.run(value);
-            *budget = sub.budget;
+            let (result, tainted) = {
+                let mut sub = Substitution::new(map, None, scope, *budget, Some(&*taint));
+                let result = sub.run(value);
+                *budget = sub.budget;
+                (result, sub.tainted)
+            };
+            let from_parent = |taint: &mut Taint| {
+                if scope.parent_taint.is_some_and(|t| t.contains(name)) && scope.registration(name).is_none_or(|r| r.inherits) {
+                    taint.insert(name.clone());
+                }
+            };
             match result.as_deref().map(|text| (text, lone_wide_keyword(text))) {
                 Some((text, None)) => {
                     let text = trim_css(text);
                     if scope.accepts(name, text, budget) {
                         map.insert(name.clone(), Some(Arc::from(text)));
+                        if tainted {
+                            taint.insert(name.clone());
+                        }
                     } else {
                         scope.invalid_at_computed_value_time(map, name);
                     }
                 }
-                Some((_, Some(CssWide::Inherit))) => scope.inherit(map, name),
-                Some((_, Some(CssWide::Unset))) => scope.unset(map, name),
+                Some((_, Some(CssWide::Inherit))) => {
+                    scope.inherit(map, name);
+                    from_parent(taint);
+                }
+                Some((_, Some(CssWide::Unset))) => {
+                    scope.unset(map, name);
+                    from_parent(taint);
+                }
                 Some((_, Some(wide @ (CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule)))) => {
                     map.remove(name);
                     reverted.push((name.clone(), wide));
@@ -494,8 +560,8 @@ mod tests {
 
     fn run(text: &str, customs: &CustomMap) -> Option<String> {
         let attr = |n: &str| (n == "data-x").then(|| "hi".to_owned());
-        let scope = Scope { parent: None, parent_own: None, registry: None, attr: &attr };
-        Substitution { customs, own: None, scope: &scope, budget: limits::VAR_ELEMENT }.run(text)
+        let scope = Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &attr };
+        Substitution::new(customs, None, &scope, limits::VAR_ELEMENT, None).run(text)
     }
 
     #[test]
@@ -526,7 +592,13 @@ mod tests {
             (Name::new("--self"), Arc::from("var(--self)")),
         ];
         let mut budget = limits::VAR_ELEMENT;
-        resolve_customs(&mut m, &Scope { parent: None, parent_own: None, registry: None, attr: &|_| None }, pending, &mut budget);
+        resolve_customs(
+            &mut m,
+            &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_| None },
+            pending,
+            &mut budget,
+            &mut Taint::new(),
+        );
         assert!(!m.contains_key(&Name::new("--x")));
         assert!(!m.contains_key(&Name::new("--y")));
         assert!(!m.contains_key(&Name::new("--self")));
@@ -540,7 +612,13 @@ mod tests {
         let pending: Vec<(Name, Arc<str>)> = (0..50_000).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{})", i + 1).as_str()))).collect();
         m.insert(Name::new("--v50000"), Some(Arc::from("7")));
         let mut budget = limits::VAR_ELEMENT;
-        resolve_customs(&mut m, &Scope { parent: None, parent_own: None, registry: None, attr: &|_| None }, pending, &mut budget);
+        resolve_customs(
+            &mut m,
+            &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_| None },
+            pending,
+            &mut budget,
+            &mut Taint::new(),
+        );
         assert_eq!(m.get(&Name::new("--v0")).cloned().flatten().map(|v| v.to_string()).as_deref(), Some("7"));
     }
 
@@ -550,7 +628,13 @@ mod tests {
         let pending: Vec<(Name, Arc<str>)> =
             (1..40).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{p}) var(--v{p})", p = i - 1).as_str()))).collect();
         let mut budget = limits::VAR_ELEMENT;
-        resolve_customs(&mut m, &Scope { parent: None, parent_own: None, registry: None, attr: &|_| None }, pending, &mut budget);
+        resolve_customs(
+            &mut m,
+            &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_| None },
+            pending,
+            &mut budget,
+            &mut Taint::new(),
+        );
         assert!(!m.contains_key(&Name::new("--v39")));
         assert!(m.values().flatten().all(|v| v.len() <= limits::VAR_VALUE));
     }

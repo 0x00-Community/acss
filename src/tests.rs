@@ -1443,6 +1443,37 @@ mod cascade {
     }
 
     #[test]
+    fn attribute_values_cannot_become_urls() {
+        let spec: &[Spec] = &[
+            ("div", None, &[("data-u", "http://example.test/a.png"), ("data-url", "url(http://example.test/a.png)"), ("data-set", "image-set('x.png' 1x)")]),
+            ("p", Some(0), &[]),
+        ];
+        let image = |css: &str, node: usize| {
+            let (mut p, ids) = page(css, spec);
+            p.value(ids[node], "background-image")
+        };
+        assert_eq!(image("div { background-image: image-set(attr(data-u)) }", 0), "none");
+        assert_eq!(image("div { background-image: image-set(attr(data-u, 'x.png') 1x) }", 0), "none");
+        assert_eq!(image("div { background-image: src(attr(data-u)) }", 0), "none");
+        assert_eq!(image("div { --x: attr(data-u); background-image: image-set(var(--x)) }", 0), "none");
+        assert_eq!(image("div { --x: attr(data-u); --y: var(--x); background-image: image-set(var(--y) 2x) }", 0), "none");
+        assert_eq!(image("div { --x: attr(data-u) } p { background-image: image-set(var(--x)) }", 1), "none");
+        assert_eq!(image("div { --x: attr(data-u) } p { background-image: image-set(inherit(--x)) }", 1), "none");
+        assert_eq!(image("div { background-image: attr(data-url type(<url>)) }", 0), "none");
+        assert_eq!(image("div { background-image: attr(data-url type(*)) }", 0), "none");
+        assert_eq!(image("div { background-image: attr(data-set type(<image>)) }", 0), "none");
+        assert_eq!(image("div { --x: attr(data-u) } p { --x: 'ok.png'; background-image: image-set(var(--x)) }", 1), "image-set(url(\"ok.png\") 1dppx)");
+        assert_eq!(image("div { --img: 'a.png'; background-image: image-set(var(--img) 2x) }", 0), "image-set(url(\"a.png\") 2dppx)");
+        assert_eq!(image("div { --x: attr(data-u); background-image: image-set('b.png' 1x); color: var(--x, red) }", 0), "image-set(url(\"b.png\") 1dppx)");
+        let (mut p, ids) = page("div { --x: attr(data-u) } div::before { content: var(--x) attr(data-u) }", spec);
+        p.engine.restyle(&p.dom);
+        assert_eq!(
+            p.engine.pseudo_computed_value(&p.dom, ids[0], crate::Pseudo::Before, "content").as_deref(),
+            Some("\"http://example.test/a.png\" \"http://example.test/a.png\"")
+        );
+    }
+
+    #[test]
     fn nesting_selector_edge_cases() {
         let spec: &[Spec] = &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("q", Some(1), &[("class", "c")])];
         let (mut p, ids) = page("p { color: green } *, ::before { & * { color: red } }", spec);

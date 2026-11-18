@@ -49,6 +49,8 @@
 | `box-shadow`、`text-shadow` 的阴影个数 | 1024 | 这条声明当无效 |
 | `filter`、`backdrop-filter` 的函数个数 | 1024 | 这条声明当无效 |
 | `will-change` 的项数 | 1024 | 这条声明当无效 |
+| `attr()` 取到的属性值长度 | 2 MiB (同 `var()` 单个值) | 当属性不存在 (用后备或无效) |
+| `attr(… type(<语法>))` 的语法匹配 | 计入每元素的 `var()` 预算 | 预算不够时这条声明在计算值时无效 |
 | `font-feature-settings`、`font-variation-settings` 的项数, `font-variant-alternates` 里的名字数 | 各 1024 | 这条声明当无效 |
 | `content` 的项数 (替代文字另算)、`quotes` 的对数、计数器属性里的计数器个数 | 各 1024 | 这条声明当无效 |
 | 过渡、动画属性的列表项数 | 1024 (同背景的层数) | 这条声明当无效 |

@@ -7,7 +7,7 @@ use crate::properties::block::parse_property_value;
 use crate::properties::custom::{CustomDeclaration, Name};
 use crate::properties::keywords::{Float, Position};
 use crate::properties::registry::Registry;
-use crate::properties::substitute::{Scope, Substitution, resolve_customs};
+use crate::properties::substitute::{Scope, Substitution, Taint, resolve_customs};
 use crate::properties::{CssWide, Declaration, DeclarationBlock, Groups, LonghandId, LonghandSet, PropertyId, Unparsed, WritingAxes, apply, copy};
 use crate::style::{ComputedStyle, CustomMap};
 use crate::stylesheets::Origin;
@@ -245,7 +245,7 @@ impl Applier<'_> {
 
     fn substitute(&mut self, unparsed: &Unparsed, declared: LonghandId) -> Option<Declaration> {
         let scope = scope(self.inputs);
-        let mut sub = Substitution { customs: &self.customs.inherited, own: self.customs.own.as_deref(), scope: &scope, budget: self.budget };
+        let mut sub = Substitution::new(&self.customs.inherited, self.customs.own.as_deref(), &scope, self.budget, self.customs.taint.as_deref());
         let text = sub.run(&unparsed.css);
         self.budget = sub.budget;
         let text = text?;
@@ -314,12 +314,14 @@ impl Applier<'_> {
 struct Customs {
     inherited: Arc<CustomMap>,
     own: Option<Arc<CustomMap>>,
+    taint: Option<Arc<Taint>>,
 }
 
 fn scope<'a>(inputs: &'a Inputs) -> Scope<'a> {
     Scope {
         parent: inputs.parent.map(|p| &*p.custom),
         parent_own: inputs.parent.and_then(|p| p.custom_own.as_deref()),
+        parent_taint: inputs.parent.and_then(|p| p.custom_taint.as_deref()),
         registry: inputs.registry.map(|r| &**r),
         attr: inputs.attr,
     }
@@ -342,13 +344,30 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Customs {
                 pick.offer(item);
             }
         }
+        let mut taint: Taint = match scope.parent_taint {
+            Some(parent) => parent.iter().filter(|n| scope.registration(n).is_none_or(|r| r.inherits)).cloned().collect(),
+            None => Taint::new(),
+        };
+        let shared = |taint: Taint| match (inputs.parent.and_then(|p| p.custom_taint.as_ref()), taint.is_empty()) {
+            (_, true) => None,
+            (Some(parent), false) if **parent == taint => Some(parent.clone()),
+            (_, false) => Some(Arc::new(taint)),
+        };
         if order.is_empty() {
-            return Customs { inherited: parent_map, own: None };
+            return Customs { inherited: parent_map, own: None, taint: shared(taint) };
         }
         let mut map: CustomMap = (*parent_map).clone();
         let mut pending = Vec::new();
         for name in &order {
             let Some(pick) = picks.get(name) else { continue };
+            let keeps_parent = match pick.get() {
+                Some(Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Inherit))) => true,
+                Some(Declaration::Custom(_, CustomDeclaration::Value(_) | CustomDeclaration::Wide(CssWide::Initial))) => false,
+                _ => scope.registration(name).is_none_or(|r| r.inherits),
+            };
+            if !keeps_parent {
+                taint.remove(*name);
+            }
             match pick.get() {
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) if v.references => {
                     pending.push(((*name).clone(), v.css.clone()));
@@ -367,7 +386,7 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Customs {
                 _ => scope.unset(&mut map, name),
             }
         }
-        let reverted = resolve_customs(&mut map, &scope, pending, budget);
+        let reverted = resolve_customs(&mut map, &scope, pending, budget, &mut taint);
         if reverted.is_empty() || rounds == limits::VAR_REVERTS {
             let mut own = CustomMap::new();
             for name in &order {
@@ -377,7 +396,7 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Customs {
                     own.insert((*name).clone(), value);
                 }
             }
-            return Customs { inherited: Arc::new(map), own: if own.is_empty() { None } else { Some(Arc::new(own)) } };
+            return Customs { inherited: Arc::new(map), own: if own.is_empty() { None } else { Some(Arc::new(own)) }, taint: shared(taint) };
         }
         rounds += 1;
         for (name, wide) in reverted {
@@ -490,7 +509,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let uses = applier.uses;
 
     fixup(&mut groups, &inputs);
-    ComputedStyle { groups, custom: custom.inherited, custom_own: custom.own, registry: inputs.registry.cloned(), axes, uses }
+    ComputedStyle { groups, custom: custom.inherited, custom_own: custom.own, custom_taint: custom.taint, registry: inputs.registry.cloned(), axes, uses }
 }
 
 fn fixup_overflow(groups: &mut Groups) {

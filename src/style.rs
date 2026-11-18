@@ -26,6 +26,7 @@ pub struct ComputedStyle {
     pub groups: Groups,
     pub custom: Arc<CustomMap>,
     pub custom_own: Option<Arc<CustomMap>>,
+    pub custom_taint: Option<Arc<crate::properties::substitute::Taint>>,
     pub registry: Option<Arc<Registry>>,
     pub axes: WritingAxes,
     pub uses: Uses,
@@ -60,7 +61,7 @@ impl ComputedStyle {
         };
         let groups = build_initial(&mut values, &cx)?;
         let axes = WritingAxes::new(*groups.writing_mode(), *groups.direction());
-        Some(ComputedStyle { groups, custom: Arc::new(CustomMap::new()), custom_own: None, registry: None, axes, uses: Uses::default() })
+        Some(ComputedStyle { groups, custom: Arc::new(CustomMap::new()), custom_own: None, custom_taint: None, registry: None, axes, uses: Uses::default() })
     }
 
     pub fn custom_value(&self, name: &Name) -> Option<Arc<str>> {
