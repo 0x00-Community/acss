@@ -1,16 +1,16 @@
 {
   "by_helper": {
     "assert_inherited": [
-      15,
-      15
+      22,
+      22
     ],
     "assert_initial": [
-      70,
-      70
+      78,
+      78
     ],
     "assert_not_inherited": [
-      61,
-      61
+      62,
+      62
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      1898,
-      1995
+      1989,
+      2108
     ]
   },
   "by_property": {
@@ -298,6 +298,10 @@
       25,
       25
     ],
+    "letter-spacing": [
+      11,
+      11
+    ],
     "line-height": [
       18,
       21
@@ -362,6 +366,26 @@
       4,
       4
     ],
+    "text-align": [
+      9,
+      9
+    ],
+    "text-align-last": [
+      10,
+      10
+    ],
+    "text-indent": [
+      19,
+      19
+    ],
+    "text-overflow": [
+      7,
+      7
+    ],
+    "text-transform": [
+      12,
+      12
+    ],
     "text-wrap-mode": [
       4,
       4
@@ -374,9 +398,17 @@
       5,
       5
     ],
+    "white-space": [
+      28,
+      50
+    ],
     "white-space-collapse": [
       6,
       6
+    ],
+    "word-spacing": [
+      11,
+      11
     ],
     "writing-mode": [
       5,
@@ -387,15 +419,15 @@
       8
     ]
   },
-  "judged": 9463,
+  "judged": 9592,
   "not_judged": {
     "expected value read from the page at run time (not judged)": 14,
     "other helper": 1,
-    "property not in our table": 6115,
-    "pseudo-element styles (not built yet)": 15,
+    "property not in our table": 5985,
+    "pseudo-element styles (not built yet)": 19,
     "resolved value needs layout (not judged)": 318,
-    "script changed the DOM outside a test (not replayable)": 309
+    "script changed the DOM outside a test (not replayable)": 314
   },
-  "passed": 7631,
+  "passed": 7738,
   "recorded": 16165
 }
