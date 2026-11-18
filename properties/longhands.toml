@@ -2231,3 +2231,73 @@ group = "timing"
 animation = "none"
 affects = "none"
 spec = "https://drafts.csswg.org/css-animations-2/#propdef-animation-timeline"
+
+[[longhand]]
+name = "box-shadow"
+value = "BoxShadow"
+initial = "none"
+inherited = false
+group = "effects"
+animation = "interpolate"
+affects = "overflow"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-box-shadow"
+
+[[longhand]]
+name = "text-shadow"
+value = "TextShadow"
+initial = "none"
+inherited = true
+group = "inherited_text"
+animation = "interpolate"
+affects = "overflow"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-shadow"
+
+[[longhand]]
+name = "contain"
+value = "Contain"
+initial = "none"
+inherited = false
+group = "effects"
+animation = "none"
+affects = "rebuild"
+spec = "https://drafts.csswg.org/css-contain-2/#propdef-contain"
+
+[[longhand]]
+name = "clip"
+value = "ClipRect"
+initial = "auto"
+inherited = false
+group = "effects"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-clip"
+
+[[longhand]]
+name = "scrollbar-width"
+keywords = ["auto", "thin", "none"]
+initial = "auto"
+inherited = false
+group = "ui"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-scrollbars-1/#propdef-scrollbar-width"
+
+[[longhand]]
+name = "scrollbar-gutter"
+value = "ScrollbarGutter"
+initial = "auto"
+inherited = false
+group = "ui"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-overflow-3/#propdef-scrollbar-gutter"
+
+[[longhand]]
+name = "scrollbar-color"
+value = "ScrollbarColor"
+initial = "auto"
+inherited = true
+group = "inherited_ui"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-scrollbars-1/#propdef-scrollbar-color"

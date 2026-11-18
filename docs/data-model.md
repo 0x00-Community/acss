@@ -115,6 +115,10 @@ SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `
 序列化省掉初始值: `transition` 是「属性 时长 缓动 延迟 行为」, `animation` 是「时长 缓动 延迟 次数 方向 填充 状态 名字」; `animation` 还把 `animation-timeline` 重置成 `auto`,
 时间线不是 `auto` 时读不出简写. 没做的: `animation-range-*` (WPT 的简写测试里 6 条因此不过)、`sibling-index()` 这类 (9 条)、解析时就能算出常数的 `calc()` 的范围检查 (2 条).
 
+阴影和几个小的 (2026-11-18): `box-shadow`、`text-shadow` (颜色、两到四个长度、`inset` 任意顺序, 长度要连着; 序列化是「颜色 x y 模糊 扩展 inset」, 指定值只写给了的;
+计算值没写颜色的是 `currentcolor`, `box-shadow` 总是四个长度、`text-shadow` 三个), `contain` (按 `size`、`layout`、`style`、`paint` 的顺序写; 计算值里 `layout style paint` 并成 `content`,
+再加 `size` 并成 `strict`), `clip` (`rect()` 四条边用逗号或全用空格), `scrollbar-width`、`scrollbar-gutter`、`scrollbar-color`.
+
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
 影响什么、标记是我们的设计, 手写. 不看 stylo 的属性表 (AGENTS.md 硬规矩).

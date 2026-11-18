@@ -34,6 +34,12 @@ fn seed(default: u64) -> Rng {
 }
 
 const TOKENS: &[&str] = &[
+    "inset",
+    "rect(1px, auto, 3e38px, -3e38px)",
+    "strict",
+    "paint",
+    "thin",
+    "both-edges",
     "linear(0, 1e38 50% 1e30%, 1)",
     "steps(4, jump-none)",
     "cubic-bezier(0, 3e38, 1, -3e38)",
