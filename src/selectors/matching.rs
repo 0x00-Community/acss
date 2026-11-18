@@ -52,6 +52,7 @@ impl<'a, H: Host> Ctx<'a, H> {
 }
 
 pub(crate) fn matches_element<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, node: NodeId) -> bool {
+    ctx.element_steps = 0;
     ctx.steps = 0;
     ctx.over_budget = false;
     let matched = matches_list(ctx, list, node);

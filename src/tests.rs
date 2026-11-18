@@ -875,6 +875,22 @@ mod selectors {
     }
 }
 
+#[test]
+fn query_budget_is_per_element() {
+    let mut p = Page::new();
+    let root = p.element("ul");
+    p.set_root(Some(root));
+    let mut items = Vec::new();
+    for _ in 0..5000 {
+        let li = p.element("li");
+        p.append(root, li);
+        items.push(li);
+    }
+    let found = p.engine.query_all(&p.dom, &[root], None, "li:nth-child(odd)").unwrap();
+    assert_eq!(found.len(), 2500);
+    assert_eq!(found.last(), items.get(4998));
+}
+
 mod cascade {
     use super::*;
     use crate::{Device, Origin, Shared};
