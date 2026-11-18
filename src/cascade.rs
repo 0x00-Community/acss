@@ -11,7 +11,9 @@ use crate::properties::substitute::{Scope, Substitution, resolve_customs};
 use crate::properties::{CssWide, Declaration, DeclarationBlock, Groups, LonghandId, LonghandSet, PropertyId, Unparsed, WritingAxes, apply, copy};
 use crate::style::{ComputedStyle, CustomMap};
 use crate::stylesheets::Origin;
-use crate::stylist::{Applied, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, Priority, origin_of};
+use crate::stylist::{
+    Applied, LEVEL_AUTHOR_IMPORTANT, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, LEVEL_UA_IMPORTANT, LEVEL_USER_IMPORTANT, Priority, origin_of,
+};
 use crate::values::display::Inside;
 use crate::values::{Context, Device, Display, Uses};
 
@@ -34,7 +36,16 @@ pub(crate) struct Inputs<'a> {
 enum Floor {
     Open,
     BelowOrigin(Origin),
-    BelowLayer(u8, u32),
+    BelowLayer(Origin, (u8, u32)),
+}
+
+fn layer_rank(p: &Priority) -> (u8, u32) {
+    match p.level {
+        LEVEL_HINTS => (0, 0),
+        LEVEL_INLINE_NORMAL | LEVEL_INLINE_IMPORTANT => (2, 0),
+        LEVEL_AUTHOR_IMPORTANT | LEVEL_USER_IMPORTANT | LEVEL_UA_IMPORTANT => (1, u32::MAX - p.layer),
+        _ => (1, p.layer),
+    }
 }
 
 impl Floor {
@@ -42,7 +53,10 @@ impl Floor {
         match self {
             Floor::Open => true,
             Floor::BelowOrigin(o) => origin_of(p.level) < o,
-            Floor::BelowLayer(level, layer) => (p.level, p.layer) < (level, layer),
+            Floor::BelowLayer(o, rank) => {
+                let origin = origin_of(p.level);
+                origin < o || (origin == o && layer_rank(p) < rank)
+            }
         }
     }
 }
@@ -57,7 +71,7 @@ enum Pick<'a> {
 impl<'a> Pick<'a> {
     fn below(wide: CssWide, p: &Priority) -> Pick<'a> {
         match wide {
-            CssWide::RevertLayer => Pick::Undecided(Floor::BelowLayer(p.level, p.layer)),
+            CssWide::RevertLayer => Pick::Undecided(Floor::BelowLayer(origin_of(p.level), layer_rank(p))),
             _ => match origin_of(p.level) {
                 Origin::UserAgent => Pick::Unset,
                 origin => Pick::Undecided(Floor::BelowOrigin(origin)),

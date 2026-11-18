@@ -1055,6 +1055,20 @@ mod cascade {
     }
 
     #[test]
+    fn important_revert_layer_goes_to_earlier_layers() {
+        let css = "@layer { q { color: green } } @layer { q { color: red; color: red !important; color: revert-layer !important } } \
+                   @layer { q { color: red; color: red !important } }";
+        let (mut p, ids) = page(css, &[("div", None, &[]), ("q", Some(0), &[])]);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        let css = "@layer a { q { color: green !important } } @layer b { q { color: revert-layer !important } } q { color: red }";
+        let (mut p, ids) = page(css, &[("div", None, &[]), ("q", Some(0), &[])]);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        let css = "@layer a { q { color: green } } @layer b { q { color: revert-layer } } @layer a { q { margin-top: 1px } }";
+        let (mut p, ids) = page(css, &[("div", None, &[]), ("q", Some(0), &[])]);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+    }
+
+    #[test]
     fn revert_layer_from_var_fallback() {
         let (mut p, ids) = page(
             "@layer { #child { --x:PASS; margin: 1px; padding-left: 1px; } }

@@ -162,7 +162,7 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
   类型和属性选择器按小写和原样两个原子各放一份 (HTML 元素存的是小写, 别的元素原样). 没有 bloom filter. 带伪元素的选择器不进索引 (伪元素的样式还没做).
 - **层叠** (`src/cascade.rs`): 层叠的级别从低到高: UA 普通、用户普通、呈现提示、作者普通、内联普通、作者 important、内联 important、用户 important、
   UA important. 同级内比 layer (important 时 layer 反过来)、特异性、出现顺序. layer 的先后按第一次出现建树, 后序编号: 子 layer 在父 layer 自己的规则之前,
-  不在任何 layer 里的规则最后. `revert` 退到更低的来源 (UA 里的 `revert` 等于 `unset`), `revert-layer` 退到更低的 (级别, layer).
+  不在任何 layer 里的规则最后. `revert` 退到更低的来源 (UA 里的 `revert` 等于 `unset`), `revert-layer` 退到同一来源里声明得更早的 layer (不分是不是 `!important`: 带 `!important` 的 `revert-layer` 也是回到更早的 layer 的规则里去挑, 而不是回到 `!important` 次序里排在它下面的更晚的 layer; WPT `css-cascade/revert-layer-005.html`), 再往下是更低的来源; 内联样式排在所有 layer 之上, 呈现提示在所有 layer 之下.
   自定义属性先层叠, 然后在一个元素里按引用关系求 (Tarjan 找强连通分量, 显式栈; 成环的全部无效), 替换的长度受上限管. 注册过的名字:
   `initial` 回到注册的初始值, `unset` 按 `inherits` 当 `inherit` 或 `initial`, `inherit` 从父取 (父的不继承的值也取得到); 值不合注册的语法、
   `var()` 找不到、成环, 都是「计算值时无效」: 语法是 `*` 的变成明确无效 (读出来是空), 有类型的当 `unset` (WPT `invalid-at-computed-value-time.html`).
