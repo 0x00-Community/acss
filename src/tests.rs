@@ -1104,6 +1104,18 @@ mod cascade {
     }
 
     #[test]
+    fn legacy_names_set_the_real_property() {
+        let css =
+            "div { -webkit-transform: scale(2); -webkit-box-shadow: 1px 1px red; -webkit-transition: color 1s; -webkit-flex: 2; -webkit-border-radius: 3px }";
+        let (mut p, ids) = page(css, &[("div", None, &[])]);
+        assert_eq!(p.value(ids[0], "transform"), "scale(2)");
+        assert_eq!(p.value(ids[0], "box-shadow"), "rgb(255, 0, 0) 1px 1px 0px 0px");
+        assert_eq!(p.value(ids[0], "transition-duration"), "1s");
+        assert_eq!(p.value(ids[0], "flex-grow"), "2");
+        assert_eq!(p.value(ids[0], "border-top-left-radius"), "3px");
+    }
+
+    #[test]
     fn nesting_selector_edge_cases() {
         let spec: &[Spec] = &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("q", Some(1), &[("class", "c")])];
         let (mut p, ids) = page("p { color: green } *, ::before { & * { color: red } }", spec);

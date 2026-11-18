@@ -212,6 +212,7 @@ spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-position-
 
 [[longhand]]
 name = "background-size"
+aliases = ["-webkit-background-size"]
 value = "Sizes"
 initial = "auto"
 inherited = false
@@ -242,6 +243,7 @@ spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-attachmen
 
 [[longhand]]
 name = "background-origin"
+aliases = ["-webkit-background-origin"]
 value = "Origins"
 initial = "padding-box"
 inherited = false
@@ -252,6 +254,7 @@ spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-origin"
 
 [[longhand]]
 name = "background-clip"
+aliases = ["-webkit-background-clip"]
 value = "Clips"
 initial = "border-box"
 inherited = false
@@ -696,6 +699,7 @@ spec = "https://drafts.csswg.org/css-display-4/#propdef-visibility"
 
 [[longhand]]
 name = "box-sizing"
+aliases = ["-webkit-box-sizing"]
 keywords = ["content-box", "border-box"]
 initial = "content-box"
 inherited = false
@@ -810,6 +814,7 @@ spec = "https://drafts.csswg.org/compositing-2/#propdef-isolation"
 
 [[longhand]]
 name = "flex-direction"
+aliases = ["-webkit-flex-direction"]
 keywords = ["row", "row-reverse", "column", "column-reverse"]
 initial = "row"
 inherited = false
@@ -820,6 +825,7 @@ spec = "https://drafts.csswg.org/css-flexbox-2/#propdef-flex-direction"
 
 [[longhand]]
 name = "flex-wrap"
+aliases = ["-webkit-flex-wrap"]
 keywords = ["nowrap", "wrap", "wrap-reverse"]
 initial = "nowrap"
 inherited = false
@@ -1142,6 +1148,7 @@ spec = "https://drafts.csswg.org/css-logical-1/#propdef-border-inline-end-color"
 
 [[longhand]]
 name = "flex-grow"
+aliases = ["-webkit-flex-grow"]
 value = "NonNegativeNumber"
 initial = "0"
 inherited = false
@@ -1152,6 +1159,7 @@ spec = "https://drafts.csswg.org/css-flexbox-1/#propdef-flex-grow"
 
 [[longhand]]
 name = "flex-shrink"
+aliases = ["-webkit-flex-shrink"]
 value = "NonNegativeNumber"
 initial = "1"
 inherited = false
@@ -1162,6 +1170,7 @@ spec = "https://drafts.csswg.org/css-flexbox-1/#propdef-flex-shrink"
 
 [[longhand]]
 name = "flex-basis"
+aliases = ["-webkit-flex-basis"]
 value = "FlexBasis"
 initial = "auto"
 inherited = false
@@ -1172,6 +1181,7 @@ spec = "https://drafts.csswg.org/css-flexbox-1/#propdef-flex-basis"
 
 [[longhand]]
 name = "order"
+aliases = ["-webkit-order"]
 value = "Integer"
 initial = "0"
 inherited = false
@@ -1182,6 +1192,7 @@ spec = "https://drafts.csswg.org/css-display-4/#propdef-order"
 
 [[longhand]]
 name = "align-content"
+aliases = ["-webkit-align-content"]
 value = "AlignContent"
 initial = "normal"
 inherited = false
@@ -1192,6 +1203,7 @@ spec = "https://drafts.csswg.org/css-align-3/#propdef-align-content"
 
 [[longhand]]
 name = "justify-content"
+aliases = ["-webkit-justify-content"]
 value = "JustifyContent"
 initial = "normal"
 inherited = false
@@ -1202,6 +1214,7 @@ spec = "https://drafts.csswg.org/css-align-3/#propdef-justify-content"
 
 [[longhand]]
 name = "align-items"
+aliases = ["-webkit-align-items"]
 value = "AlignItems"
 initial = "normal"
 inherited = false
@@ -1212,6 +1225,7 @@ spec = "https://drafts.csswg.org/css-align-3/#propdef-align-items"
 
 [[longhand]]
 name = "align-self"
+aliases = ["-webkit-align-self"]
 value = "AlignSelf"
 initial = "auto"
 inherited = false
@@ -1448,6 +1462,7 @@ spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-thick
 
 [[longhand]]
 name = "border-top-left-radius"
+aliases = ["-webkit-border-top-left-radius"]
 value = "Corner"
 initial = "0"
 inherited = false
@@ -1458,6 +1473,7 @@ spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-left-radi
 
 [[longhand]]
 name = "border-top-right-radius"
+aliases = ["-webkit-border-top-right-radius"]
 value = "Corner"
 initial = "0"
 inherited = false
@@ -1468,6 +1484,7 @@ spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-right-rad
 
 [[longhand]]
 name = "border-bottom-right-radius"
+aliases = ["-webkit-border-bottom-right-radius"]
 value = "Corner"
 initial = "0"
 inherited = false
@@ -1478,6 +1495,7 @@ spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom-right-
 
 [[longhand]]
 name = "border-bottom-left-radius"
+aliases = ["-webkit-border-bottom-left-radius"]
 value = "Corner"
 initial = "0"
 inherited = false
@@ -1981,6 +1999,7 @@ spec = "https://w3c.github.io/svgwg/svg2-draft/paths.html#DProperty"
 
 [[longhand]]
 name = "transform"
+aliases = ["-webkit-transform"]
 value = "Transform"
 initial = "none"
 inherited = false
@@ -1992,6 +2011,7 @@ spec = "https://drafts.csswg.org/css-transforms-1/#propdef-transform"
 
 [[longhand]]
 name = "transform-origin"
+aliases = ["-webkit-transform-origin"]
 value = "TransformOrigin"
 initial = "50% 50%"
 inherited = false
@@ -2013,6 +2033,7 @@ spec = "https://drafts.csswg.org/css-transforms-1/#propdef-transform-box"
 
 [[longhand]]
 name = "transform-style"
+aliases = ["-webkit-transform-style"]
 keywords = ["flat", "preserve-3d"]
 initial = "flat"
 inherited = false
@@ -2053,6 +2074,7 @@ spec = "https://drafts.csswg.org/css-transforms-2/#propdef-scale"
 
 [[longhand]]
 name = "perspective"
+aliases = ["-webkit-perspective"]
 value = "Perspective"
 initial = "none"
 inherited = false
@@ -2063,6 +2085,7 @@ spec = "https://drafts.csswg.org/css-transforms-2/#propdef-perspective"
 
 [[longhand]]
 name = "perspective-origin"
+aliases = ["-webkit-perspective-origin"]
 value = "PositionPair"
 initial = "50% 50%"
 inherited = false
@@ -2074,6 +2097,7 @@ spec = "https://drafts.csswg.org/css-transforms-2/#propdef-perspective-origin"
 
 [[longhand]]
 name = "backface-visibility"
+aliases = ["-webkit-backface-visibility"]
 keywords = ["visible", "hidden"]
 initial = "visible"
 inherited = false
@@ -2084,6 +2108,7 @@ spec = "https://drafts.csswg.org/css-transforms-2/#propdef-backface-visibility"
 
 [[longhand]]
 name = "transition-property"
+aliases = ["-webkit-transition-property"]
 value = "TransitionProperties"
 initial = "all"
 inherited = false
@@ -2094,6 +2119,7 @@ spec = "https://drafts.csswg.org/css-transitions-1/#propdef-transition-property"
 
 [[longhand]]
 name = "transition-duration"
+aliases = ["-webkit-transition-duration"]
 value = "Durations"
 initial = "0s"
 inherited = false
@@ -2104,6 +2130,7 @@ spec = "https://drafts.csswg.org/css-transitions-1/#propdef-transition-duration"
 
 [[longhand]]
 name = "transition-timing-function"
+aliases = ["-webkit-transition-timing-function"]
 value = "Easings"
 initial = "ease"
 inherited = false
@@ -2114,6 +2141,7 @@ spec = "https://drafts.csswg.org/css-transitions-1/#propdef-transition-timing-fu
 
 [[longhand]]
 name = "transition-delay"
+aliases = ["-webkit-transition-delay"]
 value = "Delays"
 initial = "0s"
 inherited = false
@@ -2134,6 +2162,7 @@ spec = "https://drafts.csswg.org/css-transitions-2/#propdef-transition-behavior"
 
 [[longhand]]
 name = "animation-name"
+aliases = ["-webkit-animation-name"]
 value = "AnimationNames"
 initial = "none"
 inherited = false
@@ -2144,6 +2173,7 @@ spec = "https://drafts.csswg.org/css-animations-1/#propdef-animation-name"
 
 [[longhand]]
 name = "animation-duration"
+aliases = ["-webkit-animation-duration"]
 value = "AnimationDurations"
 initial = "auto"
 inherited = false
@@ -2154,6 +2184,7 @@ spec = "https://drafts.csswg.org/css-animations-2/#propdef-animation-duration"
 
 [[longhand]]
 name = "animation-timing-function"
+aliases = ["-webkit-animation-timing-function"]
 value = "Easings"
 initial = "ease"
 inherited = false
@@ -2164,6 +2195,7 @@ spec = "https://drafts.csswg.org/css-animations-1/#propdef-animation-timing-func
 
 [[longhand]]
 name = "animation-delay"
+aliases = ["-webkit-animation-delay"]
 value = "Delays"
 initial = "0s"
 inherited = false
@@ -2174,6 +2206,7 @@ spec = "https://drafts.csswg.org/css-animations-2/#propdef-animation-delay"
 
 [[longhand]]
 name = "animation-iteration-count"
+aliases = ["-webkit-animation-iteration-count"]
 value = "IterationCounts"
 initial = "1"
 inherited = false
@@ -2184,6 +2217,7 @@ spec = "https://drafts.csswg.org/css-animations-1/#propdef-animation-iteration-c
 
 [[longhand]]
 name = "animation-direction"
+aliases = ["-webkit-animation-direction"]
 value = "Directions"
 initial = "normal"
 inherited = false
@@ -2194,6 +2228,7 @@ spec = "https://drafts.csswg.org/css-animations-1/#propdef-animation-direction"
 
 [[longhand]]
 name = "animation-fill-mode"
+aliases = ["-webkit-animation-fill-mode"]
 value = "FillModes"
 initial = "none"
 inherited = false
@@ -2204,6 +2239,7 @@ spec = "https://drafts.csswg.org/css-animations-1/#propdef-animation-fill-mode"
 
 [[longhand]]
 name = "animation-play-state"
+aliases = ["-webkit-animation-play-state"]
 value = "PlayStates"
 initial = "running"
 inherited = false
@@ -2234,6 +2270,7 @@ spec = "https://drafts.csswg.org/css-animations-2/#propdef-animation-timeline"
 
 [[longhand]]
 name = "box-shadow"
+aliases = ["-webkit-box-shadow"]
 value = "BoxShadow"
 initial = "none"
 inherited = false
@@ -2304,6 +2341,7 @@ spec = "https://drafts.csswg.org/css-scrollbars-1/#propdef-scrollbar-color"
 
 [[longhand]]
 name = "mask-image"
+aliases = ["-webkit-mask-image"]
 value = "Images"
 initial = "none"
 inherited = false
@@ -2324,6 +2362,7 @@ spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-mode"
 
 [[longhand]]
 name = "mask-repeat"
+aliases = ["-webkit-mask-repeat"]
 value = "Repeats"
 initial = "repeat"
 inherited = false
@@ -2334,6 +2373,7 @@ spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-repeat"
 
 [[longhand]]
 name = "mask-position"
+aliases = ["-webkit-mask-position"]
 value = "MaskPositions"
 initial = "0% 0%"
 inherited = false
@@ -2344,6 +2384,7 @@ spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-position"
 
 [[longhand]]
 name = "mask-clip"
+aliases = ["-webkit-mask-clip"]
 value = "MaskClips"
 initial = "border-box"
 inherited = false
@@ -2354,6 +2395,7 @@ spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-clip"
 
 [[longhand]]
 name = "mask-origin"
+aliases = ["-webkit-mask-origin"]
 value = "MaskOrigins"
 initial = "border-box"
 inherited = false
@@ -2364,6 +2406,7 @@ spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-origin"
 
 [[longhand]]
 name = "mask-size"
+aliases = ["-webkit-mask-size"]
 value = "Sizes"
 initial = "auto"
 inherited = false
@@ -2374,6 +2417,7 @@ spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-size"
 
 [[longhand]]
 name = "mask-composite"
+aliases = ["-webkit-mask-composite"]
 value = "Composites"
 initial = "add"
 inherited = false
@@ -2536,6 +2580,7 @@ spec = "https://drafts.csswg.org/css-lists-3/#propdef-counter-set"
 
 [[longhand]]
 name = "filter"
+aliases = ["-webkit-filter"]
 value = "Filter"
 initial = "none"
 inherited = false

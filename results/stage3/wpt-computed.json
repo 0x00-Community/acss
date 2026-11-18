@@ -1029,9 +1029,9 @@
   "not_judged": {
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 2914,
+    "property not in our table": 2911,
     "pseudo-element other than ::before and ::after (not built yet)": 45,
-    "resolved value needs layout (not judged)": 772,
+    "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
   "passed": 9668,
