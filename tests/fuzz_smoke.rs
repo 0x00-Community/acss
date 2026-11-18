@@ -286,6 +286,10 @@ fn selectors() {
 
 #[test]
 fn cases_found_by_cargo_fuzz() {
+    let slow = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/fuzz/declaration-all-var-timeout.bin")).unwrap_or_default();
+    let started = std::time::Instant::now();
+    fuzz_props::declaration(&slow);
+    assert!(started.elapsed().as_secs() < 5, "all: var() input took {:?}", started.elapsed());
     fuzz_props::declaration("--\u{1c}: :".as_bytes());
     fuzz_props::declaration(b"transition:inf4\0");
     for name in [

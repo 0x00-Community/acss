@@ -236,6 +236,7 @@ struct Applier<'a> {
     budget: usize,
     revert_steps: usize,
     uses: Uses,
+    substituted: Option<(*const Unparsed, Option<Vec<Declaration>>)>,
 }
 
 impl Applier<'_> {
@@ -250,6 +251,18 @@ impl Applier<'_> {
     }
 
     fn substitute(&mut self, unparsed: &Unparsed, declared: LonghandId) -> Option<Declaration> {
+        if let Some((key, decls)) = &self.substituted
+            && std::ptr::eq(*key, unparsed)
+        {
+            return decls.as_ref()?.iter().find(|d| d.longhand() == Some(declared)).cloned();
+        }
+        let decls = self.substitute_all(unparsed, declared);
+        let found = decls.as_ref().and_then(|decls| decls.iter().find(|d| d.longhand() == Some(declared)).cloned());
+        self.substituted = Some((unparsed as *const Unparsed, decls));
+        found
+    }
+
+    fn substitute_all(&mut self, unparsed: &Unparsed, declared: LonghandId) -> Option<Vec<Declaration>> {
         let scope = scope(self.inputs);
         let mut sub = Substitution::new(&self.customs.inherited, self.customs.own.as_deref(), &scope, self.budget, self.customs.taint.as_deref());
         let text = sub.run(&unparsed.css);
@@ -261,8 +274,7 @@ impl Applier<'_> {
         };
         let mut parser = cssparser::Parser::new(&text);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
-        let decls = parser.parse_entirely(|p| parse_property_value(&id, p, unparsed.mode)).ok()?;
-        decls.into_iter().find(|d| d.longhand() == Some(declared))
+        parser.parse_entirely(|p| parse_property_value(&id, p, unparsed.mode)).ok()
     }
 
     fn apply(&mut self, groups: &mut Groups, target: LonghandId, decl: &Declaration, cx: &Context) -> Option<CssWide> {
@@ -507,7 +519,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         }
     }
     let mut state = (budget, limits::VAR_REVERT_STEPS, Uses::default());
-    let mut applier = Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2 };
+    let mut applier = Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2, substituted: None };
     for id in LonghandId::ALL.into_iter().filter(|id| LonghandSet::EARLY.contains(*id)) {
         let pick = early.get(id.index()).copied().unwrap_or(Pick::Unset);
         let source = Metrics::new(&inputs, &groups);
@@ -543,7 +555,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         compute_typed(&mut custom, &inputs, &cx, &color, &mut state.0);
         state.2 = state.2.union(cx.uses.get());
     }
-    let mut applier = Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2 };
+    let mut applier = Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2, substituted: None };
 
     let mut rest: [Pick; LonghandId::COUNT] = [Pick::Undecided(Floor::Open); LonghandId::COUNT];
     for item in &seq.items {
