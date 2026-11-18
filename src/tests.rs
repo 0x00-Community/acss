@@ -2256,6 +2256,30 @@ mod cascade {
     }
 
     #[test]
+    fn supports_functions_are_strict() {
+        let (mut p, _) = page("", &[("div", None, &[])]);
+        assert!(p.engine.supports("at-rule(@supports) and at-rule(@media)"));
+        assert!(!p.engine.supports("at-rule(@bogus)"));
+        assert!(p.engine.supports("selector(:is(.a))"));
+        for strict in ["selector(:is(:foo, .a))", "selector(:where(:foo, .a))", "selector(:has(:foo, .a))", "selector(:not(:foo, .a))"] {
+            assert!(!p.engine.supports(strict), "{strict}");
+        }
+        assert!(!p.engine.supports("selector(div, div)"));
+        assert!(!p.engine.supports("selector(::-webkit-unknown-pseudo)"));
+        assert!(p.engine.supports("selector(input::details-content::before)"));
+        assert!(!p.engine.supports("selector(x|y)"));
+        let (mut p, ids) = page(
+            "@namespace x \"http://www.w3.org/1999/xlink\"; .a { color: red } @supports selector(x|y) { .a { color: green } } .b { color: green } @supports selector(y|x) { .b { color: red } } @media { .c { color: green } }",
+            &[("div", None, &[]), ("p", Some(0), &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("p", Some(0), &[("class", "c")])],
+        );
+        for id in &ids[1..] {
+            assert_eq!(p.value(*id, "color"), "rgb(0, 128, 0)");
+        }
+        let (mut p, ids) = page("div { color: red } div::-webkit-unknown { color: blue } p { color: green }", &[("div", None, &[]), ("p", Some(0), &[])]);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+    }
+
+    #[test]
     fn custom_property_names_in_references() {
         for css in [
             "p { color: red; } p { color: orange; --0: green; color: var(--\\30); }",
@@ -2273,7 +2297,6 @@ mod cascade {
         let mut p = Page::new();
         assert!(p.engine.register_property("--", "*", true, None).is_err());
     }
-
 
     #[test]
     fn custom_values_are_shared_not_copied() {

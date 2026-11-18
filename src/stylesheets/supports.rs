@@ -7,6 +7,8 @@ use crate::values::{PResult, invalid};
 
 pub type SelectorCheck<'a> = &'a mut dyn FnMut(&str) -> bool;
 
+pub const SUPPORTED_AT_RULES: &[&str] = &["media", "supports", "layer", "namespace", "import", "scope", "property"];
+
 pub fn declaration_supported(name: &str, value: &str, mode: ParseMode) -> bool {
     let Some(id) = PropertyId::parse(name) else { return false };
     let mut parser = Parser::new(value);
@@ -42,6 +44,14 @@ fn in_parens(input: &mut Parser, depth: u8, selector: SelectorCheck, mode: Parse
             }
             while i.next().is_ok() {}
             Ok(false)
+        }),
+        Token::Function(ref name) if name.eq_ignore_ascii_case("at-rule") => input.parse_nested_block(|i| {
+            let supported = match i.next()? {
+                Token::AtKeyword(rule) => SUPPORTED_AT_RULES.iter().any(|r| rule.eq_ignore_ascii_case(r)),
+                _ => return invalid(),
+            };
+            i.expect_exhausted()?;
+            Ok(supported)
         }),
         Token::Function(ref name) => {
             let lower = name.to_ascii_lowercase();
@@ -117,6 +127,11 @@ mod tests {
         assert_eq!(check("(color: red !important)"), Some(true));
         assert_eq!(check("(--x: anything)"), Some(true));
         assert_eq!(check("font-tech(color-COLRv1)"), Some(false));
+        assert_eq!(check("at-rule(@supports) and at-rule( @media )"), Some(true));
+        assert_eq!(check("at-rule(@support\\73)"), Some(true));
+        assert_eq!(check("at-rule(@keyframes-bogus)"), Some(false));
+        assert_eq!(check("at-rule(supports)"), None);
+        assert_eq!(check("at-rule(@media screen)"), None);
         assert_eq!(check("color: red"), None);
     }
 }

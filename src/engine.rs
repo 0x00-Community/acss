@@ -358,7 +358,7 @@ impl Engine {
 
     pub fn supports(&mut self, condition: &str) -> bool {
         let atoms = &mut self.atoms;
-        crate::stylesheets::supports::parse_condition_text(condition, &mut |text| parse_list(&mut ParseContext::new(atoms), text).is_some()).unwrap_or(false)
+        crate::stylesheets::supports::parse_condition_text(condition, &mut |text| crate::selectors::supports_selector(atoms, None, text)).unwrap_or(false)
     }
 
     pub fn supports_declaration(&self, name: &str, value: &str) -> bool {

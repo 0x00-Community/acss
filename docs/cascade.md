@@ -152,11 +152,15 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
 `compute` (收集 → 层叠) 不变. `display: none` 的元素自己有样式, 它的后代不算不存; `computed_value` / `style_of_undisplayed` 从最近的有样式的祖先往下现算,
 不存 (有测试保证和正常遍历算出的一样).
 
-- **样式表** (`src/stylesheets/`): 样式规则、`@media`、`@supports` (解析时求值, 含 `selector()`)、`@layer` (块和语句, 匿名的)、`@import` (只记地址,
+- **样式表** (`src/stylesheets/`): 样式规则、`@media`、`@supports` (解析时求值, 含 `selector()` 和 `at-rule()`: `at-rule()` 只对 acss 当规则解析的
+  `@media` / `@supports` / `@layer` / `@namespace` / `@import` / `@scope` / `@property` 给真 (`supports::SUPPORTED_AT_RULES`), 解析后忽略的那些做了再加. `selector()` 比样式规则里的选择器严:
+  只能是一个复合选择器, 用样式表的 `@namespace` 前缀, `:is()` 这类宽容列表里有一项不认得就是假, 不认得的 `::-webkit-*` 伪元素是假 (样式规则里照兼容规则收下它, 只是从不匹配);
+  WPT `css-conditional/at-supports-*`)、`@layer` (块和语句, 匿名的)、`@import` (只记地址,
   宿主还取不来, `Engine::sheet_imports` 列出; 没加载的 `@import` 计数在 `Stylist::skipped_imports`). `@property` 解析成注册 (描述符不全、语法或初始值不合法的整条丢掉),
   `@keyframes`、`@font-face` 这些解析后忽略并计数. 样式规则里嵌套的规则 (CSS Nesting) 见下「嵌套规则」 (`SheetStats::nested_style_rules` 留着, 现在总是 0). 伪元素里 `::before` / `::after` 的规则进索引 (各一个桶, 见下「伪元素」); 别的伪元素 (`::marker`、`::placeholder` …) 的规则还不进, 选择器个数
   计在 `SheetStats::pseudo_element_selectors`; 影子模式的总数行把这两个数加起来报, 让「没比到的」看得见.
 - **媒体查询** (`media.rs`): Media Queries 4 的语法 (含范围写法、`not` / `only`、`and` / `or`), 三值逻辑 (认不得的特征是「不知道」, 整条不命中).
+  `@media` 后面什么都不写是空列表, 和 `all` 一样命中 (WPT `mq-invalid-media-type-006.html`); 逗号之间空着的那一项才是 `not all`.
   特征见代码里的 `FEATURES`; 长度里的 `em` 按初始字号 16px 算.
 - **规则索引** (`src/stylist.rs`): 现在是每次样式表或设备变了就整个重建 (单条插删在阶段 4). 分桶照上文: 最右一段的 id → class → 属性名 → 标签 → 通用;
   类型和属性选择器按小写和原样两个原子各放一份 (HTML 元素存的是小写, 别的元素原样). 没有 bloom filter. 带 `::before` / `::after` 的选择器各进自己的一个桶, 不进元素的桶, 所以元素的匹配不受影响; 上面「伪元素」列的那 9 个之外的伪元素的选择器不进索引.

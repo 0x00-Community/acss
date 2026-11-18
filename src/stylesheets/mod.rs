@@ -11,7 +11,9 @@ use crate::properties::block::parse_declaration;
 use crate::properties::custom::Name;
 use crate::properties::registry::Registration;
 use crate::properties::{DeclarationBlock, ParseMode};
-use crate::selectors::{Namespaces, Nest, ParseContext, Scope, SelectorList, parse_list, parse_nested_list, parse_scope_end, parse_scope_start};
+use crate::selectors::{
+    Namespaces, Nest, ParseContext, Scope, SelectorList, parse_list, parse_nested_list, parse_scope_end, parse_scope_start, supports_selector,
+};
 use crate::values::{PResult, invalid};
 pub use media::MediaList;
 
@@ -305,7 +307,8 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
             "media" => Ok(Prelude::Media(MediaList::parse(input))),
             "supports" => {
                 let atoms = &mut *self.atoms;
-                let enabled = supports::condition(input, 0, &mut |text| parse_list(&mut ParseContext::new(atoms), text).is_some(), self.mode)?;
+                let namespaces = &*self.namespaces;
+                let enabled = supports::condition(input, 0, &mut |text| supports_selector(atoms, Some(namespaces), text), self.mode)?;
                 Ok(Prelude::Supports(enabled))
             }
             "layer" => {

@@ -16,15 +16,16 @@ pub(crate) struct ParseContext<'a> {
     nesting: Option<Specificity>,
     nesting_seen: usize,
     scoped: bool,
+    supports: bool,
 }
 
 impl<'a> ParseContext<'a> {
     pub fn new(atoms: &'a mut Atoms) -> Self {
-        ParseContext { atoms, components: 0, namespaces: None, nesting: None, nesting_seen: 0, scoped: false }
+        ParseContext { atoms, components: 0, namespaces: None, nesting: None, nesting_seen: 0, scoped: false, supports: false }
     }
 
     pub fn with_namespaces(atoms: &'a mut Atoms, namespaces: &'a Namespaces) -> Self {
-        ParseContext { atoms, components: 0, namespaces: Some(namespaces), nesting: None, nesting_seen: 0, scoped: false }
+        ParseContext { atoms, components: 0, namespaces: Some(namespaces), nesting: None, nesting_seen: 0, scoped: false, supports: false }
     }
 
     fn prefixed(&self, prefix: &str) -> Option<NsMatch> {
@@ -60,6 +61,7 @@ enum PseudoKind {
     Part,
     Slotted,
     Picker,
+    ElementBacked,
     Other,
 }
 
@@ -107,6 +109,8 @@ fn pseudo_kind(text: &str) -> PseudoKind {
         PseudoKind::Slotted
     } else if text.starts_with("::picker(") {
         PseudoKind::Picker
+    } else if text == "::details-content" {
+        PseudoKind::ElementBacked
     } else {
         PseudoKind::Other
     }
@@ -117,6 +121,7 @@ fn pseudo_element_may_follow(last: Option<PseudoKind>, next: &str) -> bool {
     match last {
         None => true,
         Some(PseudoKind::Part) => !matches!(kind, PseudoKind::Part | PseudoKind::Slotted),
+        Some(PseudoKind::ElementBacked) => !matches!(kind, PseudoKind::Part | PseudoKind::Slotted | PseudoKind::ElementBacked),
         Some(PseudoKind::BeforeAfter) => next == "::marker",
         Some(PseudoKind::Slotted) => AFTER_SLOTTED.contains(&next) || kind == PseudoKind::Picker || next.starts_with("::scroll-button("),
         Some(PseudoKind::Picker) => AFTER_PICKER.contains(&next) || kind == PseudoKind::Picker,
@@ -149,6 +154,11 @@ pub(crate) fn parse_list(ctx: &mut ParseContext<'_>, text: &str) -> Option<Selec
     if list.0.is_empty() { None } else { Some(list) }
 }
 
+pub(crate) fn supports_selector(atoms: &mut Atoms, namespaces: Option<&Namespaces>, text: &str) -> bool {
+    let mut ctx = ParseContext { atoms, components: 0, namespaces, nesting: None, nesting_seen: 0, scoped: false, supports: true };
+    parse_list(&mut ctx, text).is_some_and(|list| list.0.len() == 1)
+}
+
 pub(crate) fn parse_nested_list(ctx: &mut ParseContext<'_>, text: &str, parent: Specificity, scoped: bool) -> Option<SelectorList> {
     ctx.nesting = Some(parent);
     ctx.scoped = scoped;
@@ -171,7 +181,7 @@ fn invalid(_: &Parser<'_>) -> Error {
 }
 
 fn selector_list<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> Result<SelectorList, Error> {
-    if flags.forgiving {
+    if flags.forgiving && !ctx.supports {
         let mut list = Vec::new();
         loop {
             let start = p.position();
@@ -324,7 +334,7 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
             Token::Colon => {
                 let context = match last_pseudo {
                     None => flags.context,
-                    Some(PseudoKind::Part) => Context::Part,
+                    Some(PseudoKind::Part | PseudoKind::ElementBacked) => Context::Part,
                     Some(PseudoKind::Slotted) => Context::Nothing,
                     Some(_) => Context::UserAction,
                 };
@@ -583,7 +593,7 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
     match p.next_including_whitespace()?.clone() {
         Token::Ident(name) => {
             let lower = name.to_ascii_lowercase();
-            if PSEUDO_ELEMENTS.contains(&lower.as_str()) || lower.starts_with("-webkit-") {
+            if PSEUDO_ELEMENTS.contains(&lower.as_str()) || (lower.starts_with("-webkit-") && !ctx.supports) {
                 let mut text = String::from("::");
                 let _ = serialize_identifier(&lower, &mut text);
                 Ok(Simple::PseudoElement(text.into()))

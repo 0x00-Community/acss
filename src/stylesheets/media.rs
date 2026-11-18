@@ -440,6 +440,9 @@ fn parse_query(input: &mut Parser) -> PResult<MediaQuery> {
 
 impl MediaList {
     pub fn parse(input: &mut Parser) -> MediaList {
+        if input.is_exhausted() {
+            return MediaList::default();
+        }
         let mut queries = Vec::new();
         loop {
             let q = input.parse_until_before(cssparser::Delimiter::Comma, |i| {
