@@ -1494,6 +1494,31 @@ mod cascade {
     }
 
     #[test]
+    fn registered_custom_properties_compute_by_type() {
+        let css = "@property --w { syntax: '<length>'; inherits: true; initial-value: 0px } \
+                   @property --c { syntax: '<color>'; inherits: false; initial-value: black } \
+                   @property --n { syntax: '<number>+'; inherits: true; initial-value: 1 } \
+                   @property --p { syntax: '<length-percentage> | auto'; inherits: true; initial-value: auto } \
+                   @property --a { syntax: '<angle>#'; inherits: true; initial-value: 0deg } \
+                   @property --u { syntax: '*'; inherits: true } \
+                   div { font-size: 20px; --w: 2em; --c: RED; --n: calc(1 + 1) 3.0; --p: calc(1em + 10%); --a: 0.5turn, 100grad; --u: 2em; --t: 1em } \
+                   p { font-size: 10px; width: var(--w); margin-left: var(--u); padding-left: var(--p); --c: currentColor }";
+        let (mut p, ids) = page(css, &[("div", None, &[]), ("p", Some(0), &[])]);
+        assert_eq!(p.value(ids[0], "--w"), "40px");
+        assert_eq!(p.value(ids[0], "--c"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[0], "--n"), "2 3");
+        assert_eq!(p.value(ids[0], "--p"), "calc(10% + 20px)");
+        assert_eq!(p.value(ids[0], "--a"), "180deg, 90deg");
+        assert_eq!(p.value(ids[0], "--u"), "2em");
+        assert_eq!(p.value(ids[0], "--t"), "1em");
+        assert_eq!(p.value(ids[1], "--w"), "40px");
+        assert_eq!(p.value(ids[1], "width"), "40px");
+        assert_eq!(p.value(ids[1], "margin-left"), "20px");
+        assert_eq!(p.value(ids[1], "padding-left"), "calc(10% + 20px)");
+        assert_eq!(p.value(ids[1], "--c"), "currentcolor");
+    }
+
+    #[test]
     fn nesting_selector_edge_cases() {
         let spec: &[Spec] = &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("q", Some(1), &[("class", "c")])];
         let (mut p, ids) = page("p { color: green } *, ::before { & * { color: red } }", spec);

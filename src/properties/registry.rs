@@ -144,6 +144,120 @@ impl Syntax {
     }
 }
 
+impl Syntax {
+    pub fn compute(&self, value: &str, cx: &crate::values::Context) -> Option<String> {
+        let Syntax::Components(components) = self else { return None };
+        components.iter().find_map(|c| {
+            let mut parser = Parser::new(value);
+            parser.set_nested_block_limit(limits::PARSE_NESTING);
+            let mut out = String::new();
+            parser.parse_entirely(|i| computed_component(i, c, cx, &mut out)).ok().map(|()| out)
+        })
+    }
+}
+
+fn computed_component(input: &mut Parser, component: &Component, cx: &crate::values::Context, out: &mut String) -> PResult<()> {
+    match component.multiplier {
+        Multiplier::One => computed_term(input, &component.term, cx, out),
+        Multiplier::Space => {
+            computed_term(input, &component.term, cx, out)?;
+            while !input.is_exhausted() {
+                out.push(' ');
+                computed_term(input, &component.term, cx, out)?;
+            }
+            Ok(())
+        }
+        Multiplier::Comma => {
+            let mut first = true;
+            input
+                .parse_comma_separated(|i| {
+                    if !std::mem::replace(&mut first, false) {
+                        out.push_str(", ");
+                    }
+                    computed_term(i, &component.term, cx, out)
+                })
+                .map(|_| ())
+        }
+    }
+}
+
+fn computed_dimension(input: &mut Parser, base: Base, accept: Accept, cx: &crate::values::Context, canonical: &str, out: &mut String) -> PResult<()> {
+    use crate::values::calc::Node;
+    let token = input.next()?.clone();
+    let value = match token {
+        Token::Dimension { value, ref unit, .. } => match Unit::from_name(unit) {
+            Some(u) if u.base() == Some(base) => value * u.canonical_factor().unwrap_or(1.0),
+            _ => return invalid(),
+        },
+        Token::Function(ref name) if is_math_function(name) => {
+            let name = name.to_string();
+            match parse_math_function(input, &name, accept)?.compute(cx) {
+                Node::Leaf(l) => l.value * l.unit.canonical_factor().unwrap_or(1.0),
+                _ => return invalid(),
+            }
+        }
+        _ => return invalid(),
+    };
+    crate::values::write_number(out, crate::values::finite(value));
+    out.push_str(canonical);
+    Ok(())
+}
+
+fn computed_term(input: &mut Parser, term: &Term, cx: &crate::values::Context, out: &mut String) -> PResult<()> {
+    use crate::values::{ToComputed, ToCss};
+    let kind = match term {
+        Term::Ident(wanted) => {
+            let ident = input.expect_ident()?;
+            if ident.as_ref() != wanted.as_ref() {
+                return invalid();
+            }
+            out.push_str(wanted);
+            return Ok(());
+        }
+        Term::Type(kind) => *kind,
+    };
+    match kind {
+        Kind::Length => LengthPercentage::parse_with(input, Range::All, false)?.compute(cx, Range::All).to_css(out),
+        Kind::LengthPercentage => LengthPercentage::parse_with(input, Range::All, true)?.compute(cx, Range::All).to_css(out),
+        Kind::Number => crate::values::write_number(out, crate::values::finite(NumberOrCalc::parse_with(input, Accept::Number)?.compute(cx))),
+        Kind::Integer => out.push_str(&IntegerOrCalc::parse(input)?.compute(cx).to_string()),
+        Kind::Percentage => {
+            let token = input.next()?.clone();
+            let value = match token {
+                Token::Percentage { unit_value, .. } => unit_value * 100.0,
+                Token::Function(ref name) if is_math_function(name) => {
+                    let name = name.to_string();
+                    match parse_math_function(input, &name, Accept::Percentage)?.compute(cx) {
+                        crate::values::calc::Node::Leaf(l) => l.value,
+                        _ => return invalid(),
+                    }
+                }
+                _ => return invalid(),
+            };
+            crate::values::write_number(out, crate::values::finite(value));
+            out.push('%');
+        }
+        Kind::Angle => computed_dimension(input, Base::Angle, Accept::Angle, cx, "deg", out)?,
+        Kind::Time => computed_dimension(input, Base::Time, Accept::Time, cx, "s", out)?,
+        Kind::Resolution => computed_dimension(input, Base::Resolution, Accept::Resolution, cx, "dppx", out)?,
+        Kind::Color => Color::parse(input)?.to_computed(cx).to_css(out),
+        Kind::Url | Kind::Image => {
+            let url = crate::values::image::parse_url(input)?;
+            crate::values::image::write_url(out, &crate::values::image::resolve_url(cx, &url));
+        }
+        Kind::CustomIdent => {
+            let ident = input.expect_ident()?.clone();
+            if is_reserved_ident(&ident) {
+                return invalid();
+            }
+            let _ = cssparser::serialize_identifier(&ident, out);
+        }
+        Kind::String => crate::values::write_string(out, input.expect_string()?),
+        Kind::TransformFunction | Kind::TransformList => return invalid(),
+    }
+    Ok(())
+}
+
 fn component_value(input: &mut Parser, component: &Component) -> PResult<()> {
     match component.multiplier {
         Multiplier::One => term(input, &component.term),

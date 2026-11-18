@@ -171,6 +171,11 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 
 逻辑圆角 (2026-11-19): `border-start-start-radius`、`border-start-end-radius`、`border-end-start-radius`、`border-end-end-radius`. 逻辑映射原来只按边, 加了按角 (块方向的边和行方向的边各映射一次, 合成一个角). 页面集的调试日志里看到 Mantine 在用, 之前整条声明被丢掉. webref 例外因此少了 4 条 (四个物理圆角的逻辑组), 现在 5 条.
 
+注册的自定义属性按类型算 (2026-11-19): 语法不是 `*` 的注册属性, 在声明它的元素上把值换成计算值再存 (`<length>` 成 px、`<length-percentage>` 成计算后的长度百分比、`<number>` / `<integer>` 算掉 `calc()`、
+`<color>` 成计算色、`<angle>` 成 `deg`、`<time>` 成 `s`、`<resolution>` 成 `dppx`、`<url>` 成绝对地址, 带 `+` / `#` 的逐项算), 所以子元素继承到的、`var()` 换进去的、`getComputedStyle` 读到的都是计算值
+(`--w: 2em` 在 20px 的元素上是 `40px`, 10px 的子元素继承到的还是 `40px`). 时机在字体那几个属性算完之后、其余属性之前 (要用到自己的字号); 字体属性自己引用的注册属性看到的还是原文.
+没做: 注册的初始值没有归一 (照注册时的原文)、`<transform-function>` / `<transform-list>` (语法匹配也还不收)、`<image>` 里的渐变.
+
 容器的取值 (2026-11-19): `container-type`、`container-name` 和简写 `container` (`名字 / 类型`). 只有值; `@container` 规则和容器单位在失效那一阶段做.
 
 形状 (2026-11-18, `values/shape.rs`): `clip-path` (`none`、`url()`、基本形状和参考框任意顺序各至多一个)、`shape-outside` (`none`、图、基本形状和框)、`shape-margin`、`shape-image-threshold`.

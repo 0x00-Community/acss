@@ -315,6 +315,24 @@ struct Customs {
     inherited: Arc<CustomMap>,
     own: Option<Arc<CustomMap>>,
     taint: Option<Arc<Taint>>,
+    typed: Vec<Name>,
+}
+
+fn compute_typed(custom: &mut Customs, inputs: &Inputs, cx: &Context) {
+    let Some(registry) = inputs.registry else { return };
+    for name in std::mem::take(&mut custom.typed) {
+        let Some(registration) = registry.get(&name) else { continue };
+        let map = match (registration.inherits, custom.own.as_mut()) {
+            (true, _) => &mut custom.inherited,
+            (false, Some(own)) => own,
+            (false, None) => continue,
+        };
+        let Some(Some(text)) = map.get(&name) else { continue };
+        let Some(computed) = registration.syntax.compute(text, cx) else { continue };
+        if computed != **text {
+            Arc::make_mut(map).insert(name, Some(Arc::from(computed)));
+        }
+    }
 }
 
 fn scope<'a>(inputs: &'a Inputs) -> Scope<'a> {
@@ -354,7 +372,7 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Customs {
             (_, false) => Some(Arc::new(taint)),
         };
         if order.is_empty() {
-            return Customs { inherited: parent_map, own: None, taint: shared(taint) };
+            return Customs { inherited: parent_map, own: None, taint: shared(taint), typed: Vec::new() };
         }
         let mut map: CustomMap = (*parent_map).clone();
         let mut pending = Vec::new();
@@ -396,7 +414,8 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Customs {
                     own.insert((*name).clone(), value);
                 }
             }
-            return Customs { inherited: Arc::new(map), own: if own.is_empty() { None } else { Some(Arc::new(own)) }, taint: shared(taint) };
+            let typed = order.iter().filter(|n| scope.registration(n).is_some_and(|r| !r.syntax.is_universal())).map(|n| (*n).clone()).collect();
+            return Customs { inherited: Arc::new(map), own: if own.is_empty() { None } else { Some(Arc::new(own)) }, taint: shared(taint), typed };
         }
         rounds += 1;
         for (name, wide) in reverted {
@@ -439,7 +458,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         seq.items.retain(|item| item.decl.longhand().is_none_or(|id| accepted.contains(id)));
     }
     let mut budget = limits::VAR_ELEMENT;
-    let custom = customs(&seq, &inputs, &mut budget);
+    let mut custom = customs(&seq, &inputs, &mut budget);
 
     let mut groups = inputs.initial.groups.clone();
     groups.inherit_from(&inputs.parent.unwrap_or(inputs.initial).groups, &inputs.initial.groups);
@@ -453,7 +472,8 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             slot.offer(item);
         }
     }
-    let mut applier = Applier { inputs: &inputs, customs: &custom, budget, revert_steps: limits::VAR_REVERT_STEPS, uses: Uses::default() };
+    let mut state = (budget, limits::VAR_REVERT_STEPS, Uses::default());
+    let mut applier = Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2 };
     for id in LonghandId::ALL.into_iter().filter(|id| LonghandSet::EARLY.contains(*id)) {
         let pick = early.get(id.index()).copied().unwrap_or(Pick::Unset);
         let source = Metrics::new(&inputs, &groups);
@@ -480,6 +500,15 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         }
     }
     let axes = WritingAxes::new(*groups.writing_mode(), *groups.direction());
+    state = (applier.budget, applier.revert_steps, applier.uses);
+    if !custom.typed.is_empty() {
+        let source = Metrics::new(&inputs, &groups);
+        let metrics = |which: MetricsOf| source.get(which);
+        let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics);
+        compute_typed(&mut custom, &inputs, &cx);
+        state.2 = state.2.union(cx.uses.get());
+    }
+    let mut applier = Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2 };
 
     let mut rest: [Pick; LonghandId::COUNT] = [Pick::Undecided(Floor::Open); LonghandId::COUNT];
     for item in &seq.items {
