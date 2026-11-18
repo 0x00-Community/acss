@@ -1073,6 +1073,14 @@ mod cascade {
         assert_eq!(p.value(ids[1], "margin-top"), "0px");
         assert_eq!(p.value(ids[1], "--x"), "");
         assert!(started.elapsed().as_secs() < 5, "took {:?}", started.elapsed());
+        let mut css = String::from("@layer base { q { margin-top: 5px } }");
+        for i in 0..20_000 {
+            css.push_str(&format!("@layer a{i} {{ q {{ all: var(--u, revert-layer) }} }}"));
+        }
+        let (mut p, ids) = page(&css, &[("div", None, &[]), ("q", Some(0), &[])]);
+        let started = std::time::Instant::now();
+        assert_eq!(p.value(ids[1], "margin-top"), "0px");
+        assert!(started.elapsed().as_secs() < 5, "took {:?}", started.elapsed());
     }
 
     #[test]

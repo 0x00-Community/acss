@@ -134,6 +134,7 @@ struct Applier<'a> {
     inputs: &'a Inputs<'a>,
     customs: &'a CustomMap,
     budget: usize,
+    revert_steps: usize,
     uses: Uses,
 }
 
@@ -194,11 +195,12 @@ impl Applier<'_> {
             match pick {
                 Pick::Decided(decl, p) => {
                     let Some(wide) = self.apply(groups, target, decl, cx) else { return true };
-                    if reverts == limits::VAR_REVERTS {
+                    if reverts == limits::VAR_REVERTS || self.revert_steps < seq.items.len() {
                         self.wide(groups, target, CssWide::Unset);
                         return true;
                     }
                     reverts += 1;
+                    self.revert_steps -= seq.items.len();
                     pick = Pick::below(wide, &p);
                     for (decl, p) in seq.items.iter().filter(|(d, _)| aims(d)) {
                         pick.offer(decl, p);
@@ -265,8 +267,8 @@ fn customs(seq: &Sequence, inputs: &Inputs, budget: &mut usize) -> Arc<CustomMap
         }
         rounds += 1;
         for (name, wide) in reverted {
-            if let Some((name, Pick::Decided(_, p))) = order.iter().find(|n| ***n == name).and_then(|n| picks.get(*n).map(|pick| (*n, *pick))) {
-                starts.insert(name, Pick::below(wide, &p));
+            if let Some((name, Pick::Decided(_, p))) = picks.get_key_value(&name) {
+                starts.insert(*name, Pick::below(wide, p));
             }
         }
     }
@@ -308,7 +310,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             slot.offer(decl, p);
         }
     }
-    let mut applier = Applier { inputs: &inputs, customs: &custom, budget, uses: Uses::default() };
+    let mut applier = Applier { inputs: &inputs, customs: &custom, budget, revert_steps: limits::VAR_REVERT_STEPS, uses: Uses::default() };
     for id in LonghandId::ALL.into_iter().filter(|id| LonghandSet::EARLY.contains(*id)) {
         let pick = early.get(id.index()).copied().unwrap_or(Pick::Unset);
         let mut cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root);
