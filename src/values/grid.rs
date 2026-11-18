@@ -240,7 +240,7 @@ fn line_name(ident: &str) -> bool {
     CssWide::from_ident(ident).is_none() && !["span", "auto", "default"].iter().any(|k| ident.eq_ignore_ascii_case(k))
 }
 
-fn line_names(input: &mut Parser) -> PResult<Vec<String>> {
+pub(crate) fn line_names(input: &mut Parser) -> PResult<Vec<String>> {
     input.expect_square_bracket_block()?;
     input.parse_nested_block(|i| {
         let mut names = Vec::new();

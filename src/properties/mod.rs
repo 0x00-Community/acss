@@ -3,6 +3,7 @@ pub(crate) mod background;
 pub mod block;
 pub mod custom;
 pub(crate) mod decoration;
+pub(crate) mod grid;
 pub(crate) mod list;
 pub(crate) mod mask;
 pub mod registry;
@@ -181,6 +182,8 @@ pub enum Form {
     BorderRadius,
     AnyOrder,
     BorderImage,
+    GridTemplate,
+    Grid,
     FontVariant,
     Columns,
 }
