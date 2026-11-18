@@ -1006,7 +1006,7 @@
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
     "property not in our table": 3207,
-    "pseudo-element styles (not built yet)": 45,
+    "pseudo-element other than ::before and ::after (not built yet)": 45,
     "resolved value needs layout (not judged)": 772,
     "script changed the DOM outside a test (not replayable)": 317
   },
