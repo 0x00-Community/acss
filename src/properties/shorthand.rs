@@ -324,6 +324,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
     let max = match id.form() {
         Form::FourSides => 4,
         Form::Pair => 2,
+        Form::Same => 1,
         Form::All
         | Form::Font
         | Form::Line
@@ -348,7 +349,9 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         }
     }
     input.expect_exhausted()?;
+    let same = vec![0; longhands.len()];
     let order: &[usize] = match (id.form(), values.len()) {
+        (Form::Same, 1) => &same,
         (Form::FourSides, 1) => &[0, 0, 0, 0],
         (Form::FourSides, 2) => &[0, 1, 0, 1],
         (Form::FourSides, 3) => &[0, 1, 2, 1],
@@ -406,6 +409,10 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
                 format!("{t} {r} {b} {l}")
             }
         }
+        (Form::Same, texts) => match texts.split_first() {
+            Some((first, rest)) if rest.iter().all(|t| t == first) => first.clone(),
+            _ => String::new(),
+        },
         (Form::Pair, [a, b]) => {
             if a == b {
                 a.clone()

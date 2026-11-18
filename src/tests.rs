@@ -1121,7 +1121,7 @@ mod cascade {
         assert_eq!(p.value(ids[1], "--x"), "");
         assert!(started.elapsed().as_secs() < 5, "took {:?}", started.elapsed());
         let mut css = String::from("@layer base { q { margin-top: 5px } }");
-        for i in 0..20_000 {
+        for i in 0..3_000_000 / crate::properties::LonghandId::ALL.len() {
             css.push_str(&format!("@layer a{i} {{ q {{ all: var(--u, revert-layer) }} }}"));
         }
         let (mut p, ids) = page(&css, &[("div", None, &[]), ("q", Some(0), &[])]);

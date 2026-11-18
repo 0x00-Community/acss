@@ -1337,7 +1337,7 @@ spec = "https://drafts.csswg.org/css-text-4/#propdef-word-spacing"
 
 [[longhand]]
 name = "pointer-events"
-keywords = ["auto", "none"]
+keywords = ["auto", "bounding-box", "visiblepainted", "visiblefill", "visiblestroke", "visible", "painted", "fill", "stroke", "all", "none"]
 initial = "auto"
 inherited = true
 group = "inherited_box"
@@ -1568,3 +1568,403 @@ group = "inherited_box"
 animation = "interpolate"
 affects = "layout"
 spec = "https://drafts.csswg.org/css-tables-3/#propdef-border-spacing"
+
+[[longhand]]
+name = "fill"
+value = "Paint"
+initial = "black"
+inherited = true
+group = "inherited_svg"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://w3c.github.io/svgwg/svg2-draft/painting.html#FillProperty"
+
+[[longhand]]
+name = "fill-rule"
+keywords = ["nonzero", "evenodd"]
+initial = "nonzero"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/fill-stroke-3/#propdef-fill-rule"
+
+[[longhand]]
+name = "fill-opacity"
+value = "Opacity"
+initial = "1"
+inherited = true
+group = "inherited_svg"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/fill-stroke-3/#propdef-fill-opacity"
+
+[[longhand]]
+name = "stroke"
+value = "Paint"
+initial = "none"
+inherited = true
+group = "inherited_svg"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://w3c.github.io/svgwg/svg2-draft/painting.html#StrokeProperty"
+
+[[longhand]]
+name = "stroke-width"
+value = "StrokeWidth"
+initial = "1px"
+inherited = true
+group = "inherited_svg"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-width"
+
+[[longhand]]
+name = "stroke-linecap"
+keywords = ["butt", "round", "square"]
+initial = "butt"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-linecap"
+
+[[longhand]]
+name = "stroke-linejoin"
+keywords = ["miter", "miter-clip", "round", "bevel", "arcs"]
+initial = "miter"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-linejoin"
+
+[[longhand]]
+name = "stroke-miterlimit"
+value = "NonNegativeNumber"
+initial = "4"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-miterlimit"
+
+[[longhand]]
+name = "stroke-dasharray"
+value = "DashArray"
+initial = "none"
+inherited = true
+group = "inherited_svg"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-dasharray"
+
+[[longhand]]
+name = "stroke-dashoffset"
+value = "StrokeDashoffset"
+initial = "0"
+inherited = true
+group = "inherited_svg"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-dashoffset"
+
+[[longhand]]
+name = "stroke-opacity"
+value = "Opacity"
+initial = "1"
+inherited = true
+group = "inherited_svg"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-opacity"
+
+[[longhand]]
+name = "paint-order"
+value = "PaintOrder"
+initial = "normal"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://w3c.github.io/svgwg/svg2-draft/painting.html#PaintOrderProperty"
+
+[[longhand]]
+name = "marker-start"
+value = "UrlOrNone"
+initial = "none"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://w3c.github.io/svgwg/svg2-draft/painting.html#MarkerStartProperty"
+
+[[longhand]]
+name = "marker-mid"
+value = "UrlOrNone"
+initial = "none"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://w3c.github.io/svgwg/svg2-draft/painting.html#MarkerMidProperty"
+
+[[longhand]]
+name = "marker-end"
+value = "UrlOrNone"
+initial = "none"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://w3c.github.io/svgwg/svg2-draft/painting.html#MarkerEndProperty"
+
+[[longhand]]
+name = "color-interpolation"
+keywords = ["auto", "srgb", "linearrgb"]
+initial = "srgb"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://w3c.github.io/svgwg/svg2-draft/painting.html#ColorInterpolationProperty"
+
+[[longhand]]
+name = "color-interpolation-filters"
+keywords = ["auto", "srgb", "linearrgb"]
+initial = "linearrgb"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/filter-effects-1/#propdef-color-interpolation-filters"
+
+[[longhand]]
+name = "shape-rendering"
+keywords = ["auto", "optimizespeed", "crispedges", "geometricprecision"]
+initial = "auto"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://w3c.github.io/svgwg/svg2-draft/painting.html#ShapeRenderingProperty"
+
+[[longhand]]
+name = "text-rendering"
+keywords = ["auto", "optimizespeed", "optimizelegibility", "geometricprecision"]
+initial = "auto"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "layout"
+spec = "https://w3c.github.io/svgwg/svg2-draft/painting.html#TextRenderingProperty"
+
+[[longhand]]
+name = "image-rendering"
+keywords = ["auto", "smooth", "high-quality", "pixelated", "crisp-edges", "optimizespeed", "optimizequality"]
+initial = "auto"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-images-3/#propdef-image-rendering"
+
+[[longhand]]
+name = "text-anchor"
+keywords = ["start", "middle", "end"]
+initial = "start"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "layout"
+spec = "https://w3c.github.io/svgwg/svg2-draft/text.html#TextAnchorProperty"
+
+[[longhand]]
+name = "dominant-baseline"
+keywords = ["auto", "text-bottom", "alphabetic", "ideographic", "middle", "central", "mathematical", "hanging", "text-top"]
+initial = "auto"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-inline-3/#propdef-dominant-baseline"
+
+[[longhand]]
+name = "clip-rule"
+keywords = ["nonzero", "evenodd"]
+initial = "nonzero"
+inherited = true
+group = "inherited_svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-clip-rule"
+
+[[longhand]]
+name = "alignment-baseline"
+keywords = ["baseline", "text-bottom", "alphabetic", "ideographic", "middle", "central", "mathematical", "hanging", "text-top"]
+initial = "baseline"
+inherited = false
+group = "svg"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-inline-3/#propdef-alignment-baseline"
+
+[[longhand]]
+name = "baseline-shift"
+value = "BaselineShift"
+initial = "0"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-inline-3/#propdef-baseline-shift"
+
+[[longhand]]
+name = "vector-effect"
+keywords = ["none", "non-scaling-stroke", "non-scaling-size", "non-rotation", "fixed-position"]
+initial = "none"
+inherited = false
+group = "svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://w3c.github.io/svgwg/svg2-draft/coords.html#VectorEffectProperty"
+
+[[longhand]]
+name = "mask-type"
+keywords = ["luminance", "alpha"]
+initial = "luminance"
+inherited = false
+group = "svg"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-type"
+
+[[longhand]]
+name = "stop-color"
+value = "Color"
+initial = "black"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://w3c.github.io/svgwg/svg2-draft/pservers.html#StopColorProperty"
+
+[[longhand]]
+name = "stop-opacity"
+value = "Opacity"
+initial = "1"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://w3c.github.io/svgwg/svg2-draft/pservers.html#StopOpacityProperty"
+
+[[longhand]]
+name = "flood-color"
+value = "Color"
+initial = "black"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/filter-effects-1/#propdef-flood-color"
+
+[[longhand]]
+name = "flood-opacity"
+value = "Opacity"
+initial = "1"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/filter-effects-1/#propdef-flood-opacity"
+
+[[longhand]]
+name = "lighting-color"
+value = "Color"
+initial = "white"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/filter-effects-1/#propdef-lighting-color"
+
+[[longhand]]
+name = "cx"
+value = "Coordinate"
+initial = "0"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "layout"
+spec = "https://w3c.github.io/svgwg/svg2-draft/geometry.html#CxProperty"
+
+[[longhand]]
+name = "cy"
+value = "Coordinate"
+initial = "0"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "layout"
+spec = "https://w3c.github.io/svgwg/svg2-draft/geometry.html#CyProperty"
+
+[[longhand]]
+name = "r"
+value = "Padding"
+initial = "0"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "layout"
+spec = "https://w3c.github.io/svgwg/svg2-draft/geometry.html#RProperty"
+
+[[longhand]]
+name = "rx"
+value = "Radius"
+initial = "auto"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "layout"
+spec = "https://w3c.github.io/svgwg/svg2-draft/geometry.html#RxProperty"
+
+[[longhand]]
+name = "ry"
+value = "Radius"
+initial = "auto"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "layout"
+spec = "https://w3c.github.io/svgwg/svg2-draft/geometry.html#RyProperty"
+
+[[longhand]]
+name = "x"
+value = "Coordinate"
+initial = "0"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "layout"
+spec = "https://w3c.github.io/svgwg/svg2-draft/geometry.html#XProperty"
+
+[[longhand]]
+name = "y"
+value = "Coordinate"
+initial = "0"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "layout"
+spec = "https://w3c.github.io/svgwg/svg2-draft/geometry.html#YProperty"
+
+[[longhand]]
+name = "d"
+value = "PathData"
+initial = "none"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "layout"
+spec = "https://w3c.github.io/svgwg/svg2-draft/paths.html#DProperty"

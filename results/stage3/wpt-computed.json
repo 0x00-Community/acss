@@ -1,16 +1,16 @@
 {
   "by_helper": {
     "assert_inherited": [
-      31,
-      31
+      55,
+      55
     ],
     "assert_initial": [
-      109,
-      109
+      148,
+      148
     ],
     "assert_not_inherited": [
-      79,
-      79
+      94,
+      94
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      2532,
-      2736
+      2770,
+      2961
     ]
   },
   "by_property": {
@@ -37,6 +37,10 @@
     "align-self": [
       25,
       25
+    ],
+    "alignment-baseline": [
+      11,
+      11
     ],
     "appearance": [
       2,
@@ -59,7 +63,7 @@
       21
     ],
     "background-color": [
-      10,
+      11,
       56
     ],
     "background-image": [
@@ -89,6 +93,10 @@
     "background-size": [
       22,
       22
+    ],
+    "baseline-shift": [
+      10,
+      10
     ],
     "border-block-color": [
       4,
@@ -219,7 +227,7 @@
       3
     ],
     "border-spacing": [
-      18,
+      19,
       19
     ],
     "border-style": [
@@ -262,9 +270,21 @@
       10,
       10
     ],
+    "clip-rule": [
+      4,
+      4
+    ],
     "color": [
       6742,
       8502
+    ],
+    "color-interpolation": [
+      5,
+      5
+    ],
+    "color-interpolation-filters": [
+      5,
+      5
     ],
     "color-scheme": [
       15,
@@ -278,6 +298,18 @@
       38,
       41
     ],
+    "cx": [
+      8,
+      8
+    ],
+    "cy": [
+      8,
+      8
+    ],
+    "d": [
+      5,
+      5
+    ],
     "direction": [
       4,
       4
@@ -285,6 +317,22 @@
     "display": [
       110,
       116
+    ],
+    "dominant-baseline": [
+      11,
+      11
+    ],
+    "fill": [
+      8,
+      8
+    ],
+    "fill-opacity": [
+      8,
+      8
+    ],
+    "fill-rule": [
+      4,
+      4
     ],
     "flex": [
       12,
@@ -317,6 +365,14 @@
     "float": [
       9,
       9
+    ],
+    "flood-color": [
+      10,
+      10
+    ],
+    "flood-opacity": [
+      10,
+      10
     ],
     "font-family": [
       14,
@@ -366,6 +422,10 @@
       6,
       6
     ],
+    "image-rendering": [
+      12,
+      12
+    ],
     "isolation": [
       4,
       4
@@ -386,6 +446,10 @@
       11,
       11
     ],
+    "lighting-color": [
+      3,
+      3
+    ],
     "line-height": [
       18,
       21
@@ -405,6 +469,26 @@
     "list-style-type": [
       29,
       29
+    ],
+    "marker": [
+      2,
+      2
+    ],
+    "marker-end": [
+      4,
+      4
+    ],
+    "marker-mid": [
+      4,
+      4
+    ],
+    "marker-start": [
+      4,
+      4
+    ],
+    "mask-type": [
+      4,
+      4
     ],
     "object-fit": [
       7,
@@ -458,6 +542,10 @@
       5,
       5
     ],
+    "paint-order": [
+      18,
+      18
+    ],
     "place-content": [
       25,
       25
@@ -471,16 +559,72 @@
       23
     ],
     "pointer-events": [
-      4,
+      13,
       13
     ],
     "position": [
       7,
       7
     ],
+    "r": [
+      8,
+      8
+    ],
     "row-gap": [
       8,
       8
+    ],
+    "rx": [
+      9,
+      9
+    ],
+    "ry": [
+      9,
+      9
+    ],
+    "shape-rendering": [
+      6,
+      6
+    ],
+    "stop-color": [
+      12,
+      12
+    ],
+    "stop-opacity": [
+      8,
+      8
+    ],
+    "stroke": [
+      7,
+      7
+    ],
+    "stroke-dasharray": [
+      10,
+      10
+    ],
+    "stroke-dashoffset": [
+      14,
+      14
+    ],
+    "stroke-linecap": [
+      5,
+      5
+    ],
+    "stroke-linejoin": [
+      5,
+      5
+    ],
+    "stroke-miterlimit": [
+      6,
+      6
+    ],
+    "stroke-opacity": [
+      8,
+      8
+    ],
+    "stroke-width": [
+      11,
+      11
     ],
     "tab-size": [
       10,
@@ -498,12 +642,16 @@
       10,
       10
     ],
+    "text-anchor": [
+      5,
+      5
+    ],
     "text-decoration": [
       14,
       14
     ],
     "text-decoration-color": [
-      6,
+      8,
       8
     ],
     "text-decoration-line": [
@@ -525,6 +673,10 @@
     "text-overflow": [
       7,
       7
+    ],
+    "text-rendering": [
+      6,
+      6
     ],
     "text-transform": [
       12,
@@ -565,6 +717,14 @@
     "writing-mode": [
       5,
       5
+    ],
+    "x": [
+      8,
+      8
+    ],
+    "y": [
+      8,
+      8
     ],
     "z-index": [
       8,
@@ -613,15 +773,15 @@
     "judged": 964,
     "passed": 963
   },
-  "judged": 10277,
+  "judged": 10580,
   "not_judged": {
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 1,
-    "property not in our table": 4651,
+    "property not in our table": 4387,
     "pseudo-element styles (not built yet)": 26,
     "resolved value needs layout (not judged)": 331,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 8338,
+  "passed": 8654,
   "recorded": 16452
 }

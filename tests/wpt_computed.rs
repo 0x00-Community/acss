@@ -11,6 +11,8 @@ use common::html::{Dom, id, index, parse_html};
 use serde::Deserialize;
 use serde_json::Value;
 
+const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
+
 #[derive(Deserialize)]
 struct FileCalls {
     file: String,
@@ -180,18 +182,21 @@ impl Page {
         let served = file.strip_prefix(wpt).ok().map(|p| format!("http://web-platform.test:8000/{}", p.to_string_lossy()));
         dom.engine.set_base_url(served.as_deref());
         let root = dom.document_element().map(index)?;
+        dom.html_states(root);
         let mut all = vec![root];
         dom.descendants(root, &mut all);
         for i in all {
-            if !dom.is_element(i) || dom.nodes[i].ns != HTML_NAMESPACE {
+            if !dom.is_element(i) {
                 continue;
             }
+            let html = dom.nodes[i].ns == HTML_NAMESPACE;
             let local = dom.nodes[i].local.clone();
-            if local == "style" {
+            if local == "style" && (html || dom.nodes[i].ns == SVG_NAMESPACE) {
                 let css: String = dom.nodes[i].children.iter().map(|c| dom.nodes[*c].text.clone()).collect();
                 let media = dom.attr_value(i, "", "media").unwrap_or("").to_owned();
                 dom.engine.add_sheet(&css, Origin::Author, &media, None);
-            } else if local == "link"
+            } else if html
+                && local == "link"
                 && dom.attr_value(i, "", "rel").is_some_and(|r| r.split_whitespace().any(|w| w.eq_ignore_ascii_case("stylesheet")))
                 && let Some(href) = dom.attr_value(i, "", "href")
             {

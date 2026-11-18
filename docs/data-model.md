@@ -89,6 +89,15 @@ SVG 的那些值还没有)、`text-overflow`, 简写 `white-space` (还没有 `w
 `list-style-image`, 简写 `list-style` (`none` 设给没另外写的那一个或两个; 序列化按位置、图、类型只写不是初始值的, 全是初始值写 `outside`, 类型名正好是
 `inside` / `outside` 时位置也写上). 渐变的计算值把有两个位置的色标拆成两个色标 (WPT `list-style-image-computed.sub.html`). WPT 自己有一处矛盾: `background-position-x: x-start` 期望算成 `x-start`, 同一个文件里列表 `0.5em, x-start, x-end` 又期望 `20px, 0%, 100%`, 两个不能都对, 现在过前者. 几个属性共用一组关键字时写 `keyword_type = "名字"`, 生成一个共用的枚举 (逻辑组里的属性值类型必须一样). 自定义属性不在表里, 按名字的 `--` 认.
 
+SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `fill` / `stroke` (`none`、`context-fill` / `context-stroke`、颜色、`url()` 后面可跟 `none` 或颜色作后备;
+计算值里颜色算好、网址变绝对), `fill-rule`、`fill-opacity`、`stroke-width` (长度、百分比或不带单位的数, 计算值是 px)、`stroke-linecap`、`stroke-linejoin`
+(照 WPT 收 `miter-clip`、`arcs`)、`stroke-miterlimit`、`stroke-dasharray` (逗号或空格分隔, 序列化用逗号)、`stroke-dashoffset`、`stroke-opacity`、
+`paint-order` (序列化写最短的: 后两个是缺省顺序时只写第一个)、`marker-start` / `-mid` / `-end` 和简写 `marker` (`form = "same"`: 一个值给每个长写, 读回来要三个相同),
+`color-interpolation`、`color-interpolation-filters`、`shape-rendering`、`text-rendering`、`image-rendering` (含 SVG 的旧写法 `optimizespeed` / `optimizequality`)、
+`text-anchor`、`dominant-baseline`、`clip-rule`; 不继承的 `alignment-baseline`、`baseline-shift`、`vector-effect`、`mask-type`、`stop-color`、`stop-opacity`、
+`flood-color`、`flood-opacity`、`lighting-color`, 几何属性 `cx`、`cy`、`r`、`rx`、`ry`、`x`、`y`, 和路径 `d` (`path("…")`: 指定值把数字和空白规整、保留相对命令,
+计算值全换成绝对命令; 路径数据不合语法时整条声明无效). `pointer-events` 补上了 SVG 的取值 (序列化成小写). 关键字里带大写的 (`optimizeSpeed`) 表里写小写, 解析不分大小写.
+
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
 影响什么、标记是我们的设计, 手写. 不看 stylo 的属性表 (AGENTS.md 硬规矩).
@@ -96,7 +105,7 @@ SVG 的那些值还没有)、`text-overflow`, 简写 `white-space` (还没有 `w
 **和 webref 对.** webref 的 `css.json` 放进测试数据, 一个测试拿我们的表和它比: 我们有的每个属性, 是否继承、简写展开成哪些、逻辑属性组要一致
 (不一致的逐条列在一个例外文件里, 每条写原因); 同时数出「webref 有、我们没有」的个数, 这个数上记分板. webref 是我们改不了的, 所以它是属性表的裁判.
 webref 的简写有时列的是子简写 (`border` 列 `border-width` …), 测试先把它们展开成长写再按集合比. 测试是 `tests/webref.rs`, 例外文件是 `properties/webref-exceptions.toml` (例外里列了的、其实已经一致的, 测试也报错, 免得例外只增不减).
-2026-11-18: webref 的 758 个属性 (不算 64 个别名) 里表中有 153 个, 没有例外 (第一批时 `width` 的逻辑组有一条例外, 加了 `inline-size` 之后测试提示它不再需要, 删了).
+2026-11-18 (SVG 那一批之后): webref 的 758 个属性 (不算 64 个别名) 里表中有 234 个, 例外 8 条 (都是逻辑属性组和简写展开, 见例外文件). 早先: 表中 153 个时没有例外 (第一批时 `width` 的逻辑组有一条例外, 加了 `inline-size` 之后测试提示它不再需要, 删了).
 
 **生成什么.** 属性编号的枚举和按名字查 (含别名); 声明的枚举 (每个长写一个变体, 加「CSS 全局关键字」「带 `var()` 的未解析值」「自定义属性」);
 每个属性的元数据的常量数组; 长写属性的位集和几个固定的集合 (继承的、先算的、逻辑的、能直接盖动画值的); 计算值各组的结构体和读写; 层叠时

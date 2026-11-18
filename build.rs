@@ -92,6 +92,7 @@ const PHYSICAL_SIDES: &[&str] = &["top", "right", "bottom", "left", "horizontal"
 const FORMS: &[(&str, &str)] = &[
     ("four-sides", "FourSides"),
     ("pair", "Pair"),
+    ("same", "Same"),
     ("all", "All"),
     ("font", "Font"),
     ("line", "Line"),
@@ -446,13 +447,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     writeln!(s, "        out\n    }}")?;
     writeln!(s, "}}\n")?;
 
-    writeln!(s, "pub fn build_initial(values: &mut dyn FnMut(LonghandId) -> Option<Declaration>, cx: &crate::values::Context) -> Option<Groups> {{")?;
+    writeln!(
+        s,
+        "pub fn build_initial(initial_of: &mut dyn FnMut(LonghandId) -> Option<Declaration>, initial_cx: &crate::values::Context) -> Option<Groups> {{"
+    )?;
     writeln!(s, "    use crate::values::ToComputed;")?;
     for p in &props {
         if p.l.group.is_some() {
             writeln!(
                 s,
-                "    let {} = match values(LonghandId::{})? {{ Declaration::{}(v) => v.to_computed(cx), _ => return None }};",
+                "    let {} = match initial_of(LonghandId::{})? {{ Declaration::{}(v) => v.to_computed(initial_cx), _ => return None }};",
                 field(&p.l.name),
                 p.variant,
                 p.variant

@@ -34,6 +34,13 @@ fn seed(default: u64) -> Rng {
 }
 
 const TOKENS: &[&str] = &[
+    "path(\"m 3e38 3e38 l 3e38 3e38 h 3e38 v -3e38 a 1 1 0 0 1 3e38 3e38 z\")",
+    "path(\"M 1 2 q 3 4 5 6 t 7 8 s 1 2 3 4 Z\")",
+    "context-fill",
+    "markers",
+    "stroke",
+    "fill",
+    "url(a)",
     "0",
     "1",
     "-1",

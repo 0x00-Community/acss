@@ -14,6 +14,7 @@ pub mod length;
 pub mod list;
 pub mod number;
 pub mod outline;
+pub mod svg;
 pub mod text;
 pub mod ui;
 
@@ -34,6 +35,7 @@ pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};
 pub use list::ListStyleType;
 pub use number::{Opacity, ZIndex};
 pub use outline::{AutoColor, CaretColor, OutlineOffset};
+pub use svg::{BaselineShift, Coordinate, DashArray, Paint, PaintOrder, PathData, Radius, StrokeDashoffset, StrokeWidth, UrlOrNone};
 pub use text::{LetterSpacing, TextIndent, TextOverflow, TextTransform, WordSpacing};
 pub use ui::{BorderSpacing, ColorScheme, Cursor, FontVariantNumeric, TabSize, TouchAction};
 

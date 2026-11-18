@@ -158,6 +158,7 @@ pub enum PhysicalSide {
 pub enum Form {
     FourSides,
     Pair,
+    Same,
     All,
     Font,
     Line,
