@@ -1,0 +1,131 @@
+{
+  "by_helper": {
+    "fuzzy_test_valid_color": [
+      864,
+      1999
+    ],
+    "test_invalid_value": [
+      1022,
+      1022
+    ],
+    "test_shorthand_value": [
+      32,
+      32
+    ],
+    "test_valid_value": [
+      1087,
+      2878
+    ]
+  },
+  "by_property": {
+    "background-color": [
+      171,
+      189
+    ],
+    "color": [
+      2379,
+      3745
+    ],
+    "direction": [
+      4,
+      4
+    ],
+    "display": [
+      163,
+      169
+    ],
+    "float": [
+      8,
+      8
+    ],
+    "font-size": [
+      19,
+      19
+    ],
+    "line-height": [
+      16,
+      16
+    ],
+    "margin": [
+      32,
+      158
+    ],
+    "margin-block": [
+      13,
+      139
+    ],
+    "margin-block-end": [
+      2,
+      128
+    ],
+    "margin-block-start": [
+      3,
+      129
+    ],
+    "margin-bottom": [
+      2,
+      128
+    ],
+    "margin-inline": [
+      11,
+      137
+    ],
+    "margin-inline-end": [
+      2,
+      128
+    ],
+    "margin-inline-start": [
+      2,
+      128
+    ],
+    "margin-left": [
+      1,
+      132
+    ],
+    "margin-right": [
+      3,
+      129
+    ],
+    "margin-top": [
+      4,
+      130
+    ],
+    "opacity": [
+      35,
+      37
+    ],
+    "position": [
+      7,
+      7
+    ],
+    "width": [
+      113,
+      251
+    ],
+    "writing-mode": [
+      5,
+      5
+    ],
+    "z-index": [
+      10,
+      15
+    ]
+  },
+  "failures_by_feature": {
+    "anchor-size() (anchor positioning)": 1528,
+    "color-layers()": 153,
+    "contrast-color()": 16,
+    "display: grid-lanes (tentative)": 6,
+    "random-item()": 2,
+    "relative color syntax": 1206,
+    "sibling-index() / sibling-count()": 15
+  },
+  "judged": 5931,
+  "not_judged": {
+    "computed-value calls (judged after the cascade lands)": 16165,
+    "files with a script error (calls before it still count)": 1,
+    "property not in our table": 20651
+  },
+  "passed": 3005,
+  "recorded": 42723
+}

@@ -73,6 +73,18 @@ acdert 的 WPT 基线里整体超时 (没有逐条的数字).
 `.foo-*` 23) 42 处; 滚动按钮、分栏、`::checkmark` 这几个新伪元素后面能跟什么 22 处; `::part()` 后的媒体 / WebVTT / XR 状态类 8 处; `:dir()` 3 处;
 `:host-context()` 2 处.
 
+| `wpt_values.rs` | `css/` 下所有调 `test_valid_value` / `test_invalid_value` / `test_shorthand_value` / `fuzzy_test_valid_color` 这些辅助函数的文件 | 照辅助函数的 JS 原样做: 在一个声明块上 `set_property` 再读回来, 有效的要等于期望 (颜色的模糊比较照 `color-testcommon.js`: 数字差在 epsilon 内、去掉数字后的文字相同) 并且读回的再写一遍不变; 无效的读回要是空串; 简写要把每个长写设成期望的值、且不碰别的长写 |
+
+跑法: 先录调用 `bun scripts/judge/wpt-values.ts <WPT 检出> target/judge/wpt-values.json`, 再 `WPT_VALUES=target/judge/wpt-values.json cargo test --test wpt_values -- --ignored --nocapture`
+(加 `WPT_VALUES_SUMMARY=results/stage3/wpt-values.json` 写摘要). 录调用的脚本在 node 的 `vm` 里跑每个测试文件的脚本 (内联的和 `src` 引的, 除了 testharness 和被替换的几个
+`*-testcommon.js`), DOM、`CSS`、`getComputedStyle` 是什么都答应的空壳, 辅助函数换成只记参数的版本. 所以循环、模板字符串、数组表驱动的调用都录得到 (2026-11-18: 1425 个文件
+42723 次调用, 字面量提取只有约 15.6k); 只有 1 个文件因为脚本出错没录到. 算的、继承的 (`test_computed_value`、`assert_inherited` …) 也录了, 等层叠做好再判.
+分母是录到的全部调用, 表里没有的属性单独计数, 不从分母里去掉.
+
+2026-11-18 (`results/stage3/wpt-values.json`): 42723 次调用里, 表中属性的解析类 5931 次, 过 3005; 16165 次是算计算值的 (还没判), 20651 次的属性表里没有.
+没过的 2926 次全在还没做的功能上: `anchor-size()` 1528 (锚点定位, 功能范围里写了不做, 要不要至少能解析待定)、相对颜色 1206、`color-layers()` 153、`contrast-color()` 16、
+`sibling-index()` / `sibling-count()` 15、`display: grid-lanes` (试验中) 6、`random-item()` 2.
+
 **和 Chrome 比** 的规则:
 
 - 页面是一个目录 (冻结出来的, 或者手写的 `index.html`). 同一份文件由同一个静态服务器 (`serve.ts`) 发给两边: Chrome 直接连, acdert 里是一个应用的后端

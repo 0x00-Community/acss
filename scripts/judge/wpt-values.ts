@@ -1,0 +1,195 @@
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import vm from 'node:vm'
+
+const [wpt, out] = process.argv.slice(2)
+if (!wpt || !out) {
+  console.error('usage: bun scripts/judge/wpt-values.ts <wpt checkout> <out.json>')
+  process.exit(2)
+}
+
+const HELPERS = [
+  'test_valid_value',
+  'test_invalid_value',
+  'test_computed_value',
+  'assert_inherited',
+  'assert_not_inherited',
+  'test_shorthand_value',
+  'fuzzy_test_valid_color',
+  'fuzzy_test_valid_color_property',
+  'fuzzy_test_computed_color',
+  'fuzzy_test_computed_color_property',
+  'test_pseudo_computed_value',
+  'testComputedValueGreaterOrLowerThan',
+  'testTransformValuesCloseTo',
+]
+const REPLACED = /\/css\/support\/(parsing|computed|inheritance|shorthand|color)-testcommon\.js$/
+const HARNESS = /\/resources\/(testharness|testharnessreport|testdriver|testdriver-vendor|testdriver-actions)\.js$/
+
+type Call = { helper: string; args: unknown[]; custom?: boolean; epsilon?: number }
+type FileResult = { file: string; calls: Call[]; errors: string[] }
+
+function walk(dir: string, found: string[]) {
+  for (const name of readdirSync(dir).sort()) {
+    const path = join(dir, name)
+    const st = statSync(path)
+    if (st.isDirectory()) walk(path, found)
+    else if (/\.(html?|xht|xhtml)$/.test(name)) found.push(path)
+  }
+}
+
+function stub(): any {
+  const target = function () {}
+  const handler: ProxyHandler<any> = {
+    get(_t, key) {
+      if (key === Symbol.toPrimitive) return () => ''
+      if (key === Symbol.iterator) return function* () {}
+      if (key === 'length') return 0
+      if (key === 'then')
+        return (resolve?: (v?: unknown) => unknown) => {
+          try {
+            resolve?.()
+          } catch {}
+          return proxy
+        }
+      return proxy
+    },
+    apply: () => proxy,
+    construct: () => proxy,
+    set: () => true,
+    has: () => true,
+  }
+  const proxy: any = new Proxy(target, handler)
+  return proxy
+}
+
+function plain(value: unknown, depth = 0): unknown {
+  if (depth > 8) return null
+  if (value === null || value === undefined) return value ?? null
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value
+  if (Array.isArray(value)) return value.map((v) => plain(v, depth + 1))
+  if (typeof value === 'function') return { __function: true }
+  if (typeof value === 'object') {
+    const o: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value as object)) o[k] = plain(v, depth + 1)
+    return o
+  }
+  return String(value)
+}
+
+function scripts(html: string): { src?: string; text?: string }[] {
+  const found: { src?: string; text?: string }[] = []
+  const re = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
+  for (const m of html.matchAll(re)) {
+    const attrs = m[1] ?? ''
+    const src = /\bsrc\s*=\s*["']?([^"'\s>]+)/i.exec(attrs)?.[1]
+    const type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(attrs)?.[1]
+    if (type && !/javascript|module/i.test(type)) continue
+    found.push(src ? { src } : { text: m[2] })
+  }
+  return found
+}
+
+function resolveSrc(file: string, src: string): string | null {
+  if (/^https?:/.test(src)) return null
+  if (src.startsWith('/')) return join(wpt, src.split('?')[0]!)
+  return join(file, '..', src.split('?')[0]!)
+}
+
+function run(file: string): FileResult {
+  const result: FileResult = { file: relative(wpt, file), calls: [], errors: [] }
+  const html = readFileSync(file, 'utf8')
+  const record = (helper: string) =>
+    (...args: unknown[]) => {
+      const options = args.find((a) => a && typeof a === 'object' && !Array.isArray(a) && 'comparisonFunction' in (a as object))
+      result.calls.push({ helper, args: plain(args) as unknown[], custom: options ? true : undefined })
+    }
+  const recordFuzzy = (helper: string, withProperty: boolean) =>
+    (...args: unknown[]) => {
+      const epsilon = args[withProperty ? 3 : 2]
+      result.calls.push({ helper, args: plain(args) as unknown[], epsilon: typeof epsilon === 'number' ? epsilon : 0.01 })
+    }
+  const sandbox: Record<string, unknown> = {
+    document: stub(),
+    CSS: stub(),
+    getComputedStyle: stub(),
+    navigator: stub(),
+    location: stub(),
+    performance: stub(),
+    requestAnimationFrame: () => 0,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    console: { log() {}, warn() {}, error() {} },
+    test: () => {},
+    promise_test: () => {},
+    async_test: () => stub(),
+    setup: () => {},
+    done: () => {},
+    promise_setup: () => {},
+    add_completion_callback: () => {},
+    step_timeout: () => 0,
+    format_value: (v: unknown) => String(v),
+    HTMLElement: stub(),
+    Element: stub(),
+    Node: stub(),
+    DOMException: stub(),
+  }
+  for (const m of html.matchAll(/\bid\s*=\s*["']?([A-Za-z_$][\w$]*)/g)) {
+    const id = m[1]!
+    if (!(id in sandbox)) sandbox[id] = stub()
+  }
+  sandbox.window = sandbox
+  sandbox.self = sandbox
+  sandbox.globalThis = sandbox
+  const context = vm.createContext(sandbox)
+  vm.runInContext('for (const n of ["assert_equals","assert_true","assert_false","assert_in_array","assert_not_equals","assert_throws_dom","assert_throws_js","assert_approx_equals","assert_array_equals","assert_array_approx_equals","assert_less_than","assert_greater_than","assert_less_than_equal","assert_greater_than_equal","assert_unreached","assert_implements","assert_implements_optional","assert_class_string","assert_regexp_match"]) globalThis[n] = () => {};', context)
+  const define = () => {
+    for (const h of HELPERS) {
+      if (h.startsWith('fuzzy_')) sandbox[h] = recordFuzzy(h, h.endsWith('_property'))
+      else sandbox[h] = record(h)
+    }
+  }
+  define()
+  for (const s of scripts(html)) {
+    let code: string
+    let label: string
+    if (s.src) {
+      if (HARNESS.test(s.src) || REPLACED.test(s.src)) continue
+      const path = resolveSrc(file, s.src)
+      if (!path) continue
+      try {
+        code = readFileSync(path, 'utf8')
+      } catch {
+        result.errors.push(`missing ${s.src}`)
+        continue
+      }
+      label = s.src
+    } else {
+      code = s.text ?? ''
+      label = 'inline'
+    }
+    try {
+      vm.runInContext(code, context, { timeout: 2000, filename: label })
+    } catch (e) {
+      result.errors.push(`${label}: ${String(e).slice(0, 200)}`)
+    }
+    define()
+  }
+  return result
+}
+
+const files: string[] = []
+walk(join(wpt, 'css'), files)
+const results: FileResult[] = []
+const needle = new RegExp(HELPERS.join('|'))
+for (const file of files) {
+  const text = readFileSync(file, 'utf8')
+  if (!needle.test(text)) continue
+  const r = run(file)
+  if (r.calls.length || r.errors.length) results.push(r)
+}
+writeFileSync(out, JSON.stringify(results))
+const calls = results.reduce((n, r) => n + r.calls.length, 0)
+const errored = results.filter((r) => r.errors.length).length
+const empty = results.filter((r) => !r.calls.length).length
+console.log(`${results.length} files, ${calls} calls; ${errored} files had script errors, ${empty} of them recorded no call`)
