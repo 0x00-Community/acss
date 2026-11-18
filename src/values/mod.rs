@@ -15,6 +15,7 @@ pub mod list;
 pub mod number;
 pub mod outline;
 pub mod text;
+pub mod ui;
 
 use std::cell::Cell;
 
@@ -34,6 +35,7 @@ pub use list::ListStyleType;
 pub use number::{Opacity, ZIndex};
 pub use outline::{AutoColor, CaretColor, OutlineOffset};
 pub use text::{LetterSpacing, TextIndent, TextOverflow, TextTransform, WordSpacing};
+pub use ui::{BorderSpacing, ColorScheme, Cursor, FontVariantNumeric, TabSize, TouchAction};
 
 pub type PResult<T> = Result<T, ParseError<()>>;
 

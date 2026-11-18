@@ -1,16 +1,16 @@
 {
   "by_helper": {
     "assert_inherited": [
-      25,
-      25
+      32,
+      32
     ],
     "assert_initial": [
-      99,
-      99
+      108,
+      108
     ],
     "assert_not_inherited": [
-      83,
-      83
+      85,
+      85
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      2411,
-      3531
+      2502,
+      3627
     ]
   },
   "by_property": {
@@ -37,6 +37,10 @@
     "align-self": [
       25,
       25
+    ],
+    "appearance": [
+      2,
+      2
     ],
     "aspect-ratio": [
       16,
@@ -214,6 +218,10 @@
       3,
       3
     ],
+    "border-spacing": [
+      14,
+      14
+    ],
     "border-style": [
       4,
       4
@@ -258,9 +266,17 @@
       6742,
       8502
     ],
+    "color-scheme": [
+      15,
+      15
+    ],
     "column-gap": [
       7,
       7
+    ],
+    "cursor": [
+      38,
+      41
     ],
     "direction": [
       4,
@@ -321,6 +337,10 @@
     "font-variant-caps": [
       9,
       9
+    ],
+    "font-variant-numeric": [
+      13,
+      13
     ],
     "font-weight": [
       25,
@@ -426,6 +446,10 @@
       4,
       4
     ],
+    "overflow-wrap": [
+      5,
+      5
+    ],
     "overflow-x": [
       5,
       5
@@ -453,6 +477,10 @@
     "row-gap": [
       8,
       8
+    ],
+    "tab-size": [
+      10,
+      12
     ],
     "table-layout": [
       4,
@@ -506,6 +534,10 @@
       8,
       8
     ],
+    "user-select": [
+      7,
+      7
+    ],
     "visibility": [
       5,
       5
@@ -522,6 +554,10 @@
       11,
       11
     ],
+    "word-wrap": [
+      5,
+      5
+    ],
     "writing-mode": [
       5,
       5
@@ -531,15 +567,15 @@
       8
     ]
   },
-  "judged": 11060,
+  "judged": 11174,
   "not_judged": {
     "expected value read from the page at run time (not judged)": 17,
     "other helper": 1,
-    "property not in our table": 4532,
-    "pseudo-element styles (not built yet)": 22,
+    "property not in our table": 4423,
+    "pseudo-element styles (not built yet)": 26,
     "resolved value needs layout (not judged)": 318,
     "script changed the DOM outside a test (not replayable)": 314
   },
-  "passed": 8205,
+  "passed": 8314,
   "recorded": 16165
 }

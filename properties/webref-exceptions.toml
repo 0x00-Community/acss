@@ -9,7 +9,7 @@ reason = "webref lists no longhands for all (css-cascade defines them in prose: 
 [[exception]]
 property = "font"
 field = "longhands"
-reason = "webref lists the shorthand font-variant and the legacy name font-stretch; our table expands font into longhands only (font-variant-caps is the only font-variant-* we have, the one font's grammar can set) and uses font-width, of which font-stretch is an alias"
+reason = "webref lists the shorthand font-variant and the legacy name font-stretch; our table expands font into longhands only (of the font-variant-* longhands we have font-variant-caps, which font's grammar can set, and font-variant-numeric, which font resets) and uses font-width, of which font-stretch is an alias"
 
 [[exception]]
 property = "background-position-x"

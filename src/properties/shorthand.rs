@@ -26,6 +26,7 @@ fn parse_font(input: &mut Parser) -> PResult<Vec<Declaration>> {
             value(L::FontSize, size)?,
             value(L::LineHeight, "normal")?,
             value(L::FontFamily, "system-ui")?,
+            value(L::FontVariantNumeric, "normal")?,
         ]);
     }
     let mut style = None;
@@ -91,6 +92,7 @@ fn parse_font(input: &mut Parser) -> PResult<Vec<Declaration>> {
         size,
         line_height,
         family,
+        value(L::FontVariantNumeric, "normal")?,
     ])
 }
 
@@ -441,8 +443,8 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
                 _ => String::new(),
             }
         }
-        (Form::Font, [style, caps, weight, width, size, line_height, family]) => {
-            if !matches!(caps.as_str(), "normal" | "small-caps") {
+        (Form::Font, [style, caps, weight, width, size, line_height, family, numeric]) => {
+            if !matches!(caps.as_str(), "normal" | "small-caps") || numeric != "normal" {
                 return String::new();
             }
             let width = match width.strip_suffix('%').and_then(|v| v.parse::<f32>().ok()) {

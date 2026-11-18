@@ -129,7 +129,7 @@ fn context<'a>(device: &'a Device, groups: &Groups, parent: Option<&ComputedStyl
         root_line_height: root_lh,
         for_font_size: false,
         for_line_height: false,
-        dark: device.dark,
+        dark: groups.color_scheme().is_dark(device.dark),
         parent_color: parent.map_or(crate::values::AbsoluteColor::BLACK, |p| *p.color()),
         font: crate::values::font::FontContext {
             parent_weight: parent.map_or(400.0, |p| p.groups.font_weight().0),

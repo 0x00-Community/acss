@@ -99,6 +99,17 @@ early = true
 spec = "https://drafts.csswg.org/css-inline-3/#propdef-line-height"
 
 [[longhand]]
+name = "color-scheme"
+value = "ColorScheme"
+initial = "normal"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "repaint"
+early = true
+spec = "https://drafts.csswg.org/css-color-adjust-1/#propdef-color-scheme"
+
+[[longhand]]
 name = "color"
 value = "ForegroundColor"
 initial = "canvastext"
@@ -1474,3 +1485,86 @@ group = "border"
 animation = "interpolate"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom-left-radius"
+
+[[longhand]]
+name = "cursor"
+value = "Cursor"
+initial = "auto"
+inherited = true
+group = "inherited_ui"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-ui-4/#propdef-cursor"
+
+[[longhand]]
+name = "tab-size"
+value = "TabSize"
+initial = "8"
+inherited = true
+group = "inherited_text"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-tab-size"
+
+[[longhand]]
+name = "overflow-wrap"
+aliases = ["word-wrap"]
+keywords = ["normal", "break-word", "anywhere"]
+initial = "normal"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-overflow-wrap"
+
+[[longhand]]
+name = "user-select"
+aliases = ["-webkit-user-select"]
+keywords = ["auto", "text", "none", "contain", "all"]
+initial = "auto"
+inherited = false
+group = "ui"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-ui-4/#propdef-user-select"
+
+[[longhand]]
+name = "touch-action"
+value = "TouchAction"
+initial = "auto"
+inherited = false
+group = "ui"
+animation = "discrete"
+affects = "repaint"
+spec = "https://w3c.github.io/pointerevents/#the-touch-action-css-property"
+
+[[longhand]]
+name = "appearance"
+aliases = ["-webkit-appearance"]
+keywords = ["none", "auto", "base", "base-select", "menulist-button", "textfield", "searchfield", "textarea", "checkbox", "radio", "menulist", "listbox", "meter", "progress-bar", "button"]
+initial = "none"
+inherited = false
+group = "ui"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-ui-4/#propdef-appearance"
+
+[[longhand]]
+name = "font-variant-numeric"
+value = "FontVariantNumeric"
+initial = "normal"
+inherited = true
+group = "font"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-numeric"
+
+[[longhand]]
+name = "border-spacing"
+value = "BorderSpacing"
+initial = "0"
+inherited = true
+group = "inherited_box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-tables-3/#propdef-border-spacing"

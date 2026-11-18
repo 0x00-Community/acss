@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      2438,
-      2440
+      2491,
+      2493
     ],
     "test_shorthand_value": [
       396,
       414
     ],
     "test_valid_value": [
-      4968,
-      12073
+      5061,
+      12172
     ]
   },
   "by_property": {
@@ -258,6 +258,10 @@
       1,
       1
     ],
+    "border-spacing": [
+      8,
+      8
+    ],
     "border-style": [
       26,
       26
@@ -310,9 +314,17 @@
       2380,
       3745
     ],
+    "color-scheme": [
+      38,
+      38
+    ],
     "column-gap": [
       13,
       13
+    ],
+    "cursor": [
+      52,
+      58
     ],
     "direction": [
       4,
@@ -377,6 +389,10 @@
     "font-variant-caps": [
       9,
       9
+    ],
+    "font-variant-numeric": [
+      20,
+      20
     ],
     "font-weight": [
       24,
@@ -602,6 +618,10 @@
       3,
       3
     ],
+    "overflow-wrap": [
+      6,
+      6
+    ],
     "overflow-x": [
       7,
       7
@@ -678,6 +698,10 @@
       11,
       11
     ],
+    "tab-size": [
+      9,
+      9
+    ],
     "table-layout": [
       4,
       4
@@ -734,6 +758,10 @@
       8,
       8
     ],
+    "user-select": [
+      7,
+      7
+    ],
     "visibility": [
       5,
       5
@@ -754,6 +782,10 @@
       12,
       12
     ],
+    "word-wrap": [
+      6,
+      6
+    ],
     "writing-mode": [
       5,
       5
@@ -769,16 +801,16 @@
     "color-layers()": 153,
     "contrast-color()": 16,
     "display: grid-lanes (tentative)": 6,
-    "other": 185,
+    "other": 191,
     "relative color syntax": 1207,
     "sibling-index() / sibling-count()": 29
   },
-  "judged": 16926,
+  "judged": 17078,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16165,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 9948
+    "property not in our table": 9796
   },
-  "passed": 8666,
+  "passed": 8812,
   "recorded": 42723
 }

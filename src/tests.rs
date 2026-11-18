@@ -1374,6 +1374,28 @@ mod cascade {
     }
 
     #[test]
+    fn color_scheme_picks_the_light_dark_branch() {
+        let (mut p, ids) = page(
+            "p { color: light-dark(black, white) } .d { color-scheme: dark } .ld { color-scheme: light dark } .only { color-scheme: dark only }",
+            &[
+                ("div", None, &[]),
+                ("p", Some(0), &[]),
+                ("p", Some(0), &[("class", "d")]),
+                ("p", Some(0), &[("class", "ld")]),
+                ("p", Some(0), &[("class", "only")]),
+            ],
+        );
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 0)");
+        assert_eq!(p.value(ids[2], "color"), "rgb(255, 255, 255)");
+        assert_eq!(p.value(ids[3], "color"), "rgb(0, 0, 0)");
+        assert_eq!(p.value(ids[4], "color"), "rgb(255, 255, 255)");
+        assert_eq!(p.value(ids[4], "color-scheme"), "dark only");
+        p.engine.set_device(Device { dark: true, ..Device::default() });
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 0)");
+        assert_eq!(p.value(ids[3], "color"), "rgb(255, 255, 255)");
+    }
+
+    #[test]
     fn custom_properties() {
         let (mut p, ids) = page(
             "div { --c: red; --m: 4px; --loop1: var(--loop2); --loop2: var(--loop1); color: blue }

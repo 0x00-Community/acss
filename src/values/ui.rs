@@ -1,0 +1,401 @@
+use cssparser::{Parser, Token};
+
+use super::calc::{Accept, ComputedLp};
+use super::image::{ComputedImage, Image, ImageOf, parse_url};
+use super::length::{LengthPercentage, Range};
+use super::number::NumberOrCalc;
+use super::{Context, PResult, Parse, ToComputed, ToCss, finite, invalid, resolved_as_computed, write_number};
+use crate::limits;
+use crate::properties::CssWide;
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum ColorScheme {
+    Normal,
+    List { names: Vec<Box<str>>, only: bool },
+}
+
+impl ColorScheme {
+    pub fn is_dark(&self, prefers_dark: bool) -> bool {
+        let ColorScheme::List { names, .. } = self else { return false };
+        let has = |w: &str| names.iter().any(|n| &**n == w);
+        match (has("light"), has("dark")) {
+            (_, true) if prefers_dark => true,
+            (true, _) => false,
+            (false, dark) => dark,
+        }
+    }
+}
+
+impl Parse for ColorScheme {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("normal")).is_ok() {
+            return Ok(ColorScheme::Normal);
+        }
+        let only_first = input.try_parse(|i| i.expect_ident_matching("only")).is_ok();
+        let mut names = Vec::new();
+        let mut only_last = false;
+        while let Ok(ident) = input.try_parse(|i| i.expect_ident().map(|s| s.as_ref().to_owned())) {
+            let lower = ident.to_ascii_lowercase();
+            if lower == "only" {
+                if only_first || only_last {
+                    return invalid();
+                }
+                only_last = true;
+                continue;
+            }
+            if only_last || lower == "normal" || lower == "default" || CssWide::from_ident(&lower).is_some() || names.len() == limits::COLOR_SCHEMES {
+                return invalid();
+            }
+            names.push(Box::<str>::from(ident.as_str()));
+        }
+        if names.is_empty() {
+            return invalid();
+        }
+        Ok(ColorScheme::List { names, only: only_first || only_last })
+    }
+}
+
+impl ToCss for ColorScheme {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            ColorScheme::Normal => dest.push_str("normal"),
+            ColorScheme::List { names, only } => {
+                for (i, n) in names.iter().enumerate() {
+                    if i > 0 {
+                        dest.push(' ');
+                    }
+                    let _ = cssparser::serialize_identifier(n, dest);
+                }
+                if *only {
+                    dest.push_str(" only");
+                }
+            }
+        }
+    }
+}
+
+impl ToComputed for ColorScheme {
+    type Computed = ColorScheme;
+    fn to_computed(&self, _cx: &Context) -> ColorScheme {
+        self.clone()
+    }
+}
+
+resolved_as_computed!(ColorScheme);
+
+const CURSORS: &[&str] = &[
+    "auto",
+    "default",
+    "none",
+    "context-menu",
+    "help",
+    "pointer",
+    "progress",
+    "wait",
+    "cell",
+    "crosshair",
+    "text",
+    "vertical-text",
+    "alias",
+    "copy",
+    "move",
+    "no-drop",
+    "not-allowed",
+    "grab",
+    "grabbing",
+    "e-resize",
+    "n-resize",
+    "ne-resize",
+    "nw-resize",
+    "s-resize",
+    "se-resize",
+    "sw-resize",
+    "w-resize",
+    "ew-resize",
+    "ns-resize",
+    "nesw-resize",
+    "nwse-resize",
+    "col-resize",
+    "row-resize",
+    "all-scroll",
+    "zoom-in",
+    "zoom-out",
+];
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct CursorImage<I> {
+    pub image: I,
+    pub hotspot: Option<(f32, f32)>,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct CursorOf<I> {
+    pub images: Vec<CursorImage<I>>,
+    pub keyword: &'static str,
+}
+
+pub type Cursor = CursorOf<Image>;
+pub type ComputedCursor = CursorOf<ComputedImage>;
+
+fn number(input: &mut Parser) -> PResult<f32> {
+    Ok(finite(match NumberOrCalc::parse_with(input, Accept::Number)? {
+        NumberOrCalc::Value(v) => v,
+        NumberOrCalc::Calc(c) => match c.numeric() {
+            Some(leaf) => leaf.value,
+            None => return invalid(),
+        },
+    }))
+}
+
+impl Parse for Cursor {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let mut images = Vec::new();
+        while let Ok(image) = input.try_parse(|i| parse_url(i).map(ImageOf::Url)) {
+            if images.len() == limits::CURSOR_IMAGES {
+                return invalid();
+            }
+            let hotspot = input.try_parse(|i| Ok::<_, cssparser::ParseError<()>>((number(i)?, number(i)?))).ok();
+            input.expect_comma()?;
+            images.push(CursorImage { image, hotspot });
+        }
+        let ident = input.expect_ident()?.to_ascii_lowercase();
+        match CURSORS.iter().find(|k| **k == ident) {
+            Some(keyword) => Ok(CursorOf { images, keyword }),
+            None => invalid(),
+        }
+    }
+}
+
+impl<I: ToCss> ToCss for CursorOf<I> {
+    fn to_css(&self, dest: &mut String) {
+        for image in &self.images {
+            image.image.to_css(dest);
+            if let Some((x, y)) = image.hotspot {
+                dest.push(' ');
+                write_number(dest, x);
+                dest.push(' ');
+                write_number(dest, y);
+            }
+            dest.push_str(", ");
+        }
+        dest.push_str(self.keyword);
+    }
+}
+
+impl ToComputed for Cursor {
+    type Computed = ComputedCursor;
+    fn to_computed(&self, cx: &Context) -> ComputedCursor {
+        CursorOf { images: self.images.iter().map(|i| CursorImage { image: i.image.to_computed(cx), hotspot: i.hotspot }).collect(), keyword: self.keyword }
+    }
+}
+
+resolved_as_computed!(ComputedCursor);
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum TabSizeOf<N, L> {
+    Number(N),
+    Length(L),
+}
+
+pub type TabSize = TabSizeOf<NumberOrCalc, LengthPercentage>;
+pub type ComputedTabSize = TabSizeOf<f32, ComputedLp>;
+
+impl Parse for TabSize {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if let Ok(n) = input.try_parse(|i| NumberOrCalc::parse_with(i, Accept::Number)) {
+            if let NumberOrCalc::Value(v) = n
+                && v < 0.0
+            {
+                return invalid();
+            }
+            return Ok(TabSizeOf::Number(n));
+        }
+        Ok(TabSizeOf::Length(LengthPercentage::parse_with(input, Range::NonNegative, false)?))
+    }
+}
+
+impl<N: ToCss, L: ToCss> ToCss for TabSizeOf<N, L> {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            TabSizeOf::Number(n) => n.to_css(dest),
+            TabSizeOf::Length(l) => l.to_css(dest),
+        }
+    }
+}
+
+impl ToComputed for TabSize {
+    type Computed = ComputedTabSize;
+    fn to_computed(&self, cx: &Context) -> ComputedTabSize {
+        match self {
+            TabSizeOf::Number(n) => TabSizeOf::Number(finite(n.compute(cx)).max(0.0)),
+            TabSizeOf::Length(l) => TabSizeOf::Length(l.compute(cx, Range::NonNegative)),
+        }
+    }
+}
+
+resolved_as_computed!(ComputedTabSize);
+
+const NUMERIC: [&[&str]; 5] =
+    [&["lining-nums", "oldstyle-nums"], &["proportional-nums", "tabular-nums"], &["diagonal-fractions", "stacked-fractions"], &["ordinal"], &["slashed-zero"]];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct FontVariantNumeric(pub [Option<&'static str>; 5]);
+
+impl Parse for FontVariantNumeric {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("normal")).is_ok() {
+            return Ok(FontVariantNumeric([None; 5]));
+        }
+        let mut slots = [None; 5];
+        while let Ok(word) = input.try_parse(|i| i.expect_ident().map(|s| s.to_ascii_lowercase())) {
+            let found = NUMERIC.iter().enumerate().find_map(|(i, group)| group.iter().find(|w| **w == word).map(|w| (i, *w)));
+            match found {
+                Some((i, w)) if slots.get(i).is_some_and(Option::is_none) => {
+                    if let Some(slot) = slots.get_mut(i) {
+                        *slot = Some(w);
+                    }
+                }
+                _ => return invalid(),
+            }
+        }
+        if slots.iter().all(Option::is_none) { invalid() } else { Ok(FontVariantNumeric(slots)) }
+    }
+}
+
+impl ToCss for FontVariantNumeric {
+    fn to_css(&self, dest: &mut String) {
+        let words: Vec<&str> = self.0.iter().flatten().copied().collect();
+        dest.push_str(if words.is_empty() { "normal" } else { "" });
+        dest.push_str(&words.join(" "));
+    }
+}
+
+impl ToComputed for FontVariantNumeric {
+    type Computed = FontVariantNumeric;
+    fn to_computed(&self, _cx: &Context) -> FontVariantNumeric {
+        *self
+    }
+}
+
+resolved_as_computed!(FontVariantNumeric);
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct SpacingPairOf<L> {
+    pub horizontal: L,
+    pub vertical: L,
+}
+
+pub type BorderSpacing = SpacingPairOf<LengthPercentage>;
+pub type ComputedBorderSpacing = SpacingPairOf<ComputedLp>;
+
+impl Parse for BorderSpacing {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let horizontal = LengthPercentage::parse_with(input, Range::NonNegative, false)?;
+        let vertical = input.try_parse(|i| LengthPercentage::parse_with(i, Range::NonNegative, false)).unwrap_or_else(|_| horizontal.clone());
+        Ok(SpacingPairOf { horizontal, vertical })
+    }
+}
+
+impl<L: ToCss + PartialEq> ToCss for SpacingPairOf<L> {
+    fn to_css(&self, dest: &mut String) {
+        self.horizontal.to_css(dest);
+        if self.vertical != self.horizontal {
+            dest.push(' ');
+            self.vertical.to_css(dest);
+        }
+    }
+}
+
+impl ToComputed for BorderSpacing {
+    type Computed = ComputedBorderSpacing;
+    fn to_computed(&self, cx: &Context) -> ComputedBorderSpacing {
+        SpacingPairOf { horizontal: self.horizontal.compute(cx, Range::NonNegative), vertical: self.vertical.compute(cx, Range::NonNegative) }
+    }
+}
+
+resolved_as_computed!(ComputedBorderSpacing);
+
+const PAN_X: &[&str] = &["pan-x", "pan-left", "pan-right"];
+const PAN_Y: &[&str] = &["pan-y", "pan-up", "pan-down"];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TouchAction {
+    Auto,
+    None,
+    Manipulation,
+    Pan { x: Option<&'static str>, y: Option<&'static str>, pinch: bool },
+}
+
+impl Parse for TouchAction {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let first = input.expect_ident()?.to_ascii_lowercase();
+        match first.as_str() {
+            "auto" => return Ok(TouchAction::Auto),
+            "none" => return Ok(TouchAction::None),
+            "manipulation" => return Ok(TouchAction::Manipulation),
+            _ => {}
+        }
+        let (mut x, mut y, mut pinch) = (None, None, false);
+        let mut take = |word: &str| -> bool {
+            if let Some(w) = PAN_X.iter().find(|w| **w == word) {
+                if x.is_some() {
+                    return false;
+                }
+                x = Some(*w);
+            } else if let Some(w) = PAN_Y.iter().find(|w| **w == word) {
+                if y.is_some() {
+                    return false;
+                }
+                y = Some(*w);
+            } else if word == "pinch-zoom" && !pinch {
+                pinch = true;
+            } else {
+                return false;
+            }
+            true
+        };
+        if !take(&first) {
+            return invalid();
+        }
+        while let Ok(word) = input.try_parse(|i| -> PResult<String> {
+            let token = i.next()?.clone();
+            match token {
+                Token::Ident(w) => Ok(w.to_ascii_lowercase()),
+                _ => invalid(),
+            }
+        }) {
+            if !take(&word) {
+                return invalid();
+            }
+        }
+        Ok(TouchAction::Pan { x, y, pinch })
+    }
+}
+
+impl ToCss for TouchAction {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            TouchAction::Auto => dest.push_str("auto"),
+            TouchAction::None => dest.push_str("none"),
+            TouchAction::Manipulation => dest.push_str("manipulation"),
+            TouchAction::Pan { x, y, pinch } => {
+                let mut words: Vec<&str> = Vec::new();
+                words.extend(x);
+                words.extend(y);
+                if *pinch {
+                    words.push("pinch-zoom");
+                }
+                dest.push_str(&words.join(" "));
+            }
+        }
+    }
+}
+
+impl ToComputed for TouchAction {
+    type Computed = TouchAction;
+    fn to_computed(&self, _cx: &Context) -> TouchAction {
+        *self
+    }
+}
+
+resolved_as_computed!(TouchAction);
