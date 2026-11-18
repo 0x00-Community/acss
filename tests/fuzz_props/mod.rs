@@ -148,7 +148,8 @@ pub fn selector(data: &[u8]) {
     let mut engine = tree.engine();
     let Ok(serialized) = engine.selector_text(&text) else { return };
     assert_eq!(engine.selector_text(&serialized).as_deref(), Ok(serialized.as_str()), "{text:?} -> {serialized:?} does not round-trip");
-    let Ok(all) = engine.query_all(&tree, &[tree.ids()[0]], None, &text) else { return };
+    let roots: Vec<NodeId> = tree.ids().into_iter().take(1).collect();
+    let Ok(all) = engine.query_all(&tree, &roots, None, &text) else { return };
     for node in tree.ids() {
         let matched = engine.matches(&tree, node, &text).unwrap_or(false);
         assert_eq!(matched, all.contains(&node), "{text:?}: matches() and querySelectorAll disagree");

@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 // Runs the fuzz targets' property checks (tests/fuzz_props) on stable over seeded random token soup,
 // so they are exercised on every `cargo test`; the long runs use cargo-fuzz (fuzz/).
 mod fuzz_props;
