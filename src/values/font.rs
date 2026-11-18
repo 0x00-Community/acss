@@ -1,11 +1,27 @@
+use std::sync::Arc;
+
 use cssparser::{Parser, Token};
 
-use super::calc::{Accept, ComputedLp, is_math_function, parse_math_function};
+use super::calc::{Accept, ComputedLp, Unit, is_math_function, parse_math_function};
 use super::length::{LengthPercentage, Range};
 use super::number::NumberOrCalc;
 use super::{Context, PResult, Parse, ResolveContext, ToComputed, ToCss, ToResolved, invalid, resolved_as_computed, write_number};
 
 pub const MEDIUM: f32 = 16.0;
+pub const MONOSPACE_MEDIUM: f32 = 13.0;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct FontContext {
+    pub parent_weight: f32,
+    pub parent_keyword: Option<(AbsoluteSize, f32)>,
+    pub monospace: bool,
+}
+
+impl Default for FontContext {
+    fn default() -> Self {
+        FontContext { parent_weight: 400.0, parent_keyword: None, monospace: false }
+    }
+}
 const LARGER: f32 = 1.2;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -34,6 +50,10 @@ impl AbsoluteSize {
 
     fn from_ident(ident: &str) -> Option<AbsoluteSize> {
         AbsoluteSize::ALL.iter().find(|(_, n, _)| ident.eq_ignore_ascii_case(n)).map(|(s, _, _)| *s)
+    }
+
+    pub fn px(self, monospace: bool) -> f32 {
+        (if monospace { MONOSPACE_MEDIUM } else { MEDIUM }) * self.entry().1
     }
 
     fn entry(self) -> (&'static str, f32) {
@@ -81,29 +101,47 @@ impl ToCss for FontSize {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub struct ComputedFontSize(pub f32);
+pub struct ComputedFontSize {
+    pub px: f32,
+    pub keyword: Option<(AbsoluteSize, f32)>,
+}
+
+impl ComputedFontSize {
+    pub fn rebased(self, monospace: bool) -> ComputedFontSize {
+        match self.keyword {
+            Some((k, factor)) => ComputedFontSize { px: k.px(monospace) * factor, keyword: self.keyword },
+            None => self,
+        }
+    }
+}
 
 impl ToComputed for FontSize {
     type Computed = ComputedFontSize;
     fn to_computed(&self, cx: &Context) -> ComputedFontSize {
         let parent = cx.parent_font_size;
-        let px = match self {
-            FontSize::Absolute(a) => MEDIUM * a.entry().1,
-            FontSize::Larger => parent * LARGER,
-            FontSize::Smaller => parent / LARGER,
-            FontSize::Math => parent,
+        let scaled = |factor: f32| cx.font.parent_keyword.map(|(k, f)| (k, f * factor));
+        let (px, keyword) = match self {
+            FontSize::Absolute(a) => (a.px(cx.font.monospace), Some((*a, 1.0))),
+            FontSize::Larger => (parent * LARGER, scaled(LARGER)),
+            FontSize::Smaller => (parent / LARGER, scaled(1.0 / LARGER)),
+            FontSize::Math => (parent, cx.font.parent_keyword),
             FontSize::Lp(lp) => {
                 cx.note(super::Uses::FONT);
-                lp.compute(cx, Range::NonNegative).resolve(parent)
+                let keyword = match lp {
+                    LengthPercentage::Percentage(p) => scaled(p / 100.0),
+                    LengthPercentage::Length(v, Unit::Em) => scaled(*v),
+                    _ => None,
+                };
+                (lp.compute(cx, Range::NonNegative).resolve(parent), keyword)
             }
         };
-        ComputedFontSize(super::finite(px).max(0.0))
+        ComputedFontSize { px: super::finite(px).max(0.0), keyword }
     }
 }
 
 impl ToCss for ComputedFontSize {
     fn to_css(&self, dest: &mut String) {
-        write_number(dest, self.0);
+        write_number(dest, self.px);
         dest.push_str("px");
     }
 }
@@ -214,3 +252,389 @@ impl ToResolved for ComputedLineHeight {
         }
     }
 }
+
+const GENERICS: &[&str] = &[
+    "serif",
+    "sans-serif",
+    "cursive",
+    "fantasy",
+    "monospace",
+    "system-ui",
+    "math",
+    "emoji",
+    "fangsong",
+    "ui-serif",
+    "ui-sans-serif",
+    "ui-monospace",
+    "ui-rounded",
+];
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Family {
+    Generic(&'static str),
+    Named(Arc<str>),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct FontFamily(pub Arc<[Family]>);
+
+impl FontFamily {
+    pub fn is_monospace(&self) -> bool {
+        matches!(&*self.0, [Family::Generic("monospace")])
+    }
+}
+
+fn is_reserved_family_word(word: &str) -> bool {
+    GENERICS.iter().any(|g| word.eq_ignore_ascii_case(g))
+        || ["inherit", "initial", "unset", "revert", "revert-layer", "revert-rule", "default"].iter().any(|k| word.eq_ignore_ascii_case(k))
+}
+
+fn plain_ident(word: &str) -> bool {
+    let mut s = String::new();
+    super::write_ident(&mut s, word);
+    s == word
+}
+
+impl Parse for FontFamily {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let families = input.parse_comma_separated(|i| {
+            if let Ok(name) = i.try_parse(|i| i.expect_string().map(|s| s.as_ref().to_owned())) {
+                return Ok(Family::Named(Arc::from(name)));
+            }
+            let first = i.expect_ident()?.as_ref().to_owned();
+            let mut words = vec![first];
+            while let Ok(w) = i.try_parse(|i| i.expect_ident().map(|s| s.as_ref().to_owned())) {
+                words.push(w);
+            }
+            if let [only] = words.as_slice() {
+                if let Some(g) = GENERICS.iter().find(|g| only.eq_ignore_ascii_case(g)) {
+                    return Ok(Family::Generic(g));
+                }
+                if is_reserved_family_word(only) {
+                    return invalid();
+                }
+            } else if words.iter().any(|w| is_reserved_family_word(w)) {
+                return invalid();
+            }
+            Ok(Family::Named(Arc::from(words.join(" "))))
+        })?;
+        Ok(FontFamily(Arc::from(families)))
+    }
+}
+
+impl ToCss for FontFamily {
+    fn to_css(&self, dest: &mut String) {
+        for (i, f) in self.0.iter().enumerate() {
+            if i > 0 {
+                dest.push_str(", ");
+            }
+            match f {
+                Family::Generic(g) => dest.push_str(g),
+                Family::Named(name) => {
+                    let words: Vec<&str> = name.split(' ').collect();
+                    let as_idents =
+                        !name.is_empty() && words.iter().all(|w| !w.is_empty() && plain_ident(w)) && !(words.len() == 1 && is_reserved_family_word(name));
+                    if as_idents {
+                        dest.push_str(name);
+                    } else {
+                        super::write_string(dest, name);
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl ToComputed for FontFamily {
+    type Computed = FontFamily;
+    fn to_computed(&self, _cx: &Context) -> FontFamily {
+        self.clone()
+    }
+}
+
+resolved_as_computed!(FontFamily);
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum FontWeight {
+    Normal,
+    Bold,
+    Bolder,
+    Lighter,
+    Number(NumberOrCalc),
+}
+
+impl Parse for FontWeight {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if let Ok(ident) = input.try_parse(|i| i.expect_ident().map(|s| s.to_ascii_lowercase())) {
+            return Ok(match ident.as_str() {
+                "normal" => FontWeight::Normal,
+                "bold" => FontWeight::Bold,
+                "bolder" => FontWeight::Bolder,
+                "lighter" => FontWeight::Lighter,
+                _ => return invalid(),
+            });
+        }
+        let n = NumberOrCalc::parse_with(input, Accept::Number)?;
+        if let NumberOrCalc::Value(v) = n
+            && !(1.0..=1000.0).contains(&v)
+        {
+            return invalid();
+        }
+        Ok(FontWeight::Number(n))
+    }
+}
+
+impl ToCss for FontWeight {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            FontWeight::Normal => dest.push_str("normal"),
+            FontWeight::Bold => dest.push_str("bold"),
+            FontWeight::Bolder => dest.push_str("bolder"),
+            FontWeight::Lighter => dest.push_str("lighter"),
+            FontWeight::Number(n) => n.to_css(dest),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ComputedFontWeight(pub f32);
+
+impl ToComputed for FontWeight {
+    type Computed = ComputedFontWeight;
+    fn to_computed(&self, cx: &Context) -> ComputedFontWeight {
+        let parent = cx.font.parent_weight;
+        let w = match self {
+            FontWeight::Normal => 400.0,
+            FontWeight::Bold => 700.0,
+            FontWeight::Bolder => {
+                if parent < 350.0 {
+                    400.0
+                } else if parent < 550.0 {
+                    700.0
+                } else if parent < 900.0 {
+                    900.0
+                } else {
+                    parent
+                }
+            }
+            FontWeight::Lighter => {
+                if parent < 100.0 {
+                    parent
+                } else if parent < 550.0 {
+                    100.0
+                } else if parent < 750.0 {
+                    400.0
+                } else {
+                    700.0
+                }
+            }
+            FontWeight::Number(n) => n.compute(cx),
+        };
+        ComputedFontWeight(super::finite(w).clamp(1.0, 1000.0))
+    }
+}
+
+impl ToCss for ComputedFontWeight {
+    fn to_css(&self, dest: &mut String) {
+        write_number(dest, self.0);
+    }
+}
+
+resolved_as_computed!(ComputedFontWeight);
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum FontStyle {
+    Normal,
+    Italic,
+    Oblique(Option<AngleOrCalc>),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum AngleOrCalc {
+    Value(f32, Unit),
+    Calc(Box<super::calc::Calc>),
+}
+
+impl AngleOrCalc {
+    fn degrees(&self, cx: &Context) -> f32 {
+        match self {
+            AngleOrCalc::Value(v, u) => super::calc::Leaf { value: *v, unit: *u }.degrees(),
+            AngleOrCalc::Calc(c) => match c.compute(cx) {
+                super::calc::Node::Leaf(l) => l.degrees(),
+                _ => 0.0,
+            },
+        }
+    }
+}
+
+impl Parse for FontStyle {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let ident = input.expect_ident()?.to_ascii_lowercase();
+        match ident.as_str() {
+            "normal" => Ok(FontStyle::Normal),
+            "italic" => Ok(FontStyle::Italic),
+            "oblique" => {
+                let angle = input.try_parse(|i| -> PResult<AngleOrCalc> {
+                    let token = i.next()?.clone();
+                    match token {
+                        Token::Dimension { value, ref unit, .. } => match Unit::from_name(unit) {
+                            Some(u) if u.base() == Some(super::calc::Base::Angle) => {
+                                let deg = super::calc::Leaf { value, unit: u }.degrees();
+                                if (-90.0..=90.0).contains(&deg) { Ok(AngleOrCalc::Value(value, u)) } else { invalid() }
+                            }
+                            _ => invalid(),
+                        },
+                        Token::Function(ref name) if is_math_function(name) => {
+                            let name = name.to_string();
+                            Ok(AngleOrCalc::Calc(Box::new(parse_math_function(i, &name, Accept::Angle)?)))
+                        }
+                        _ => invalid(),
+                    }
+                });
+                match angle {
+                    Ok(AngleOrCalc::Value(0.0, _)) => Ok(FontStyle::Normal),
+                    Ok(a) => Ok(FontStyle::Oblique(Some(a))),
+                    Err(_) => Ok(FontStyle::Oblique(None)),
+                }
+            }
+            _ => invalid(),
+        }
+    }
+}
+
+impl ToCss for FontStyle {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            FontStyle::Normal => dest.push_str("normal"),
+            FontStyle::Italic => dest.push_str("italic"),
+            FontStyle::Oblique(None) => dest.push_str("oblique"),
+            FontStyle::Oblique(Some(a)) => {
+                dest.push_str("oblique ");
+                match a {
+                    AngleOrCalc::Value(v, u) => {
+                        write_number(dest, *v);
+                        dest.push_str(u.name());
+                    }
+                    AngleOrCalc::Calc(c) => c.to_css(dest),
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ComputedFontStyle {
+    Normal,
+    Italic,
+    Oblique(Option<f32>),
+}
+
+impl ToComputed for FontStyle {
+    type Computed = ComputedFontStyle;
+    fn to_computed(&self, cx: &Context) -> ComputedFontStyle {
+        match self {
+            FontStyle::Normal => ComputedFontStyle::Normal,
+            FontStyle::Italic => ComputedFontStyle::Italic,
+            FontStyle::Oblique(None) => ComputedFontStyle::Oblique(None),
+            FontStyle::Oblique(Some(a)) => {
+                let deg = super::finite(a.degrees(cx)).clamp(-90.0, 90.0);
+                if deg == 0.0 { ComputedFontStyle::Normal } else { ComputedFontStyle::Oblique(Some(deg)) }
+            }
+        }
+    }
+}
+
+impl ToCss for ComputedFontStyle {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            ComputedFontStyle::Normal => dest.push_str("normal"),
+            ComputedFontStyle::Italic => dest.push_str("italic"),
+            ComputedFontStyle::Oblique(None) => dest.push_str("oblique"),
+            ComputedFontStyle::Oblique(Some(d)) => {
+                dest.push_str("oblique ");
+                write_number(dest, *d);
+                dest.push_str("deg");
+            }
+        }
+    }
+}
+
+resolved_as_computed!(ComputedFontStyle);
+
+pub const WIDTH_KEYWORDS: [(&str, f32); 9] = [
+    ("ultra-condensed", 50.0),
+    ("extra-condensed", 62.5),
+    ("condensed", 75.0),
+    ("semi-condensed", 87.5),
+    ("normal", 100.0),
+    ("semi-expanded", 112.5),
+    ("expanded", 125.0),
+    ("extra-expanded", 150.0),
+    ("ultra-expanded", 200.0),
+];
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum FontWidth {
+    Keyword(&'static str, f32),
+    Percent(NumberOrCalc),
+}
+
+impl Parse for FontWidth {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if let Ok(ident) = input.try_parse(|i| i.expect_ident().map(|s| s.to_ascii_lowercase())) {
+            return match WIDTH_KEYWORDS.iter().find(|(k, _)| *k == ident) {
+                Some((k, v)) => Ok(FontWidth::Keyword(k, *v)),
+                None => invalid(),
+            };
+        }
+        let token = input.next()?.clone();
+        match token {
+            Token::Percentage { unit_value, .. } if unit_value >= 0.0 => Ok(FontWidth::Percent(NumberOrCalc::Value(unit_value * 100.0))),
+            Token::Function(ref name) if is_math_function(name) => {
+                let name = name.to_string();
+                Ok(FontWidth::Percent(NumberOrCalc::Calc(Box::new(parse_math_function(input, &name, Accept::Percentage)?))))
+            }
+            _ => invalid(),
+        }
+    }
+}
+
+impl ToCss for FontWidth {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            FontWidth::Keyword(k, _) => dest.push_str(k),
+            FontWidth::Percent(NumberOrCalc::Value(v)) => {
+                write_number(dest, *v);
+                dest.push('%');
+            }
+            FontWidth::Percent(n) => n.to_css(dest),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct ComputedFontWidth(pub f32);
+
+impl ToComputed for FontWidth {
+    type Computed = ComputedFontWidth;
+    fn to_computed(&self, cx: &Context) -> ComputedFontWidth {
+        let v = match self {
+            FontWidth::Keyword(_, v) => *v,
+            FontWidth::Percent(NumberOrCalc::Value(v)) => *v,
+            FontWidth::Percent(NumberOrCalc::Calc(c)) => match c.compute_keeping_percentages(cx) {
+                super::calc::Node::Leaf(l) => l.value,
+                _ => 100.0,
+            },
+        };
+        ComputedFontWidth(super::finite(v).max(0.0))
+    }
+}
+
+impl ToCss for ComputedFontWidth {
+    fn to_css(&self, dest: &mut String) {
+        write_number(dest, self.0);
+        dest.push('%');
+    }
+}
+
+resolved_as_computed!(ComputedFontWidth);

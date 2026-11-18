@@ -46,7 +46,7 @@ pub struct Scan {
 }
 
 pub fn is_reference_function(name: &str) -> bool {
-    has_reference_arguments(name) || name.eq_ignore_ascii_case("if") || name.starts_with("--")
+    has_reference_arguments(name) || name.eq_ignore_ascii_case("if") || name.eq_ignore_ascii_case("random-item") || name.starts_with("--")
 }
 
 pub fn has_reference_arguments(name: &str) -> bool {
@@ -97,6 +97,9 @@ fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<Shape> 
                 } else if name.starts_with("--") {
                     out.references = true;
                     input.parse_nested_block(|i| scan_dashed_arguments(i, depth.saturating_add(1), out))?;
+                } else if name.eq_ignore_ascii_case("random-item") {
+                    out.references = true;
+                    input.parse_nested_block(|i| scan_random_item(i, depth.saturating_add(1), out))?;
                 } else if is_reference_function(name) {
                     out.references = true;
                     input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, false))?;
@@ -119,6 +122,31 @@ fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<Shape> 
         }
     }
     Ok(shape)
+}
+
+fn scan_random_item(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<()> {
+    let mut index = 0;
+    loop {
+        let shape = input.parse_until_before(cssparser::Delimiter::Comma, |i| {
+            let start = i.state();
+            while let Ok(t) = i.next() {
+                if matches!(t, Token::Delim('!') | Token::Semicolon) {
+                    return invalid();
+                }
+            }
+            i.reset(&start);
+            scan_tokens(i, depth, out)
+        })?;
+        let empty = shape.curly == 0 && shape.other == 0;
+        if (index == 0 && empty) || (shape.curly > 0 && (shape.other > 0 || shape.curly > 1)) {
+            return invalid();
+        }
+        index += 1;
+        if input.is_exhausted() {
+            return if index >= 2 { Ok(()) } else { invalid() };
+        }
+        input.expect_comma()?;
+    }
 }
 
 fn scan_dashed_arguments(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<()> {

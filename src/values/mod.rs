@@ -11,7 +11,7 @@ use cssparser::{ParseError, Parser};
 
 pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};
 pub use display::Display;
-pub use font::{FontSize, LineHeight};
+pub use font::{FontFamily, FontSize, FontStyle, FontWeight, FontWidth, LineHeight};
 pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};
 pub use number::{Opacity, ZIndex};
 
@@ -105,6 +105,7 @@ pub struct Context<'a> {
     pub for_line_height: bool,
     pub dark: bool,
     pub parent_color: AbsoluteColor,
+    pub font: font::FontContext,
     pub uses: Cell<Uses>,
 }
 

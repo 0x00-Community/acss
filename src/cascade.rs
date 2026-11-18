@@ -98,7 +98,7 @@ impl<'a> Sequence<'a> {
 fn context<'a>(device: &'a Device, groups: &Groups, parent: Option<&ComputedStyle>, root: Option<&ComputedStyle>, is_root: bool) -> Context<'a> {
     let parent_font = parent.map_or(crate::values::font::MEDIUM, ComputedStyle::font_size);
     let parent_lh = parent.map_or(crate::values::font::MEDIUM * crate::values::font::NORMAL_LINE_HEIGHT, ComputedStyle::line_height_px);
-    let font = groups.font_size().0;
+    let font = groups.font_size().px;
     let lh = groups.line_height().px(font);
     let (root_font, root_lh) = match (is_root, root) {
         (true, _) | (false, None) => (font, lh),
@@ -116,6 +116,11 @@ fn context<'a>(device: &'a Device, groups: &Groups, parent: Option<&ComputedStyl
         for_line_height: false,
         dark: device.dark,
         parent_color: parent.map_or(crate::values::AbsoluteColor::BLACK, |p| *p.color()),
+        font: crate::values::font::FontContext {
+            parent_weight: parent.map_or(400.0, |p| p.groups.font_weight().0),
+            parent_keyword: parent.map_or(Some((crate::values::font::AbsoluteSize::Medium, 1.0)), |p| p.groups.font_size().keyword),
+            monospace: groups.font_family().is_monospace(),
+        },
         uses: Cell::new(Uses::default()),
     }
 }
@@ -258,6 +263,15 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             if matches!(pick, Pick::Unset) {
                 applier.wide(&mut groups, id, CssWide::Unset);
             }
+            if id == LonghandId::FontSize {
+                let monospace = groups.font_family().is_monospace();
+                if monospace != inputs.parent.is_some_and(|p| p.groups.font_family().is_monospace()) {
+                    let rebased = groups.font_size().rebased(monospace);
+                    if rebased != *groups.font_size() {
+                        Arc::make_mut(&mut groups.font).font_size = rebased;
+                    }
+                }
+            }
             continue;
         };
         let mut cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root);
@@ -292,6 +306,8 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         }
     }
     let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root);
+    let mut font_cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root);
+    font_cx.for_font_size = true;
     for id in LonghandId::ALL {
         if LonghandSet::EARLY.contains(id) || LonghandSet::LOGICAL.contains(id) {
             continue;
@@ -299,8 +315,9 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         let pick = rest.get(id.index()).copied().unwrap_or(Pick::Unset);
         match pick.get() {
             Some(decl) => {
+                let cx = if id.name().starts_with("font-") { &font_cx } else { &cx };
                 cx.uses.set(Uses::default());
-                applier.apply(&mut groups, id, decl, &cx);
+                applier.apply(&mut groups, id, decl, cx);
             }
             None if matches!(pick, Pick::Unset) => applier.wide(&mut groups, id, CssWide::Unset),
             None => {}

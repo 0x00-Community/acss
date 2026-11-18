@@ -156,7 +156,8 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
   UA important. 同级内比 layer (important 时 layer 反过来)、特异性、出现顺序. layer 的先后按第一次出现建树, 后序编号: 子 layer 在父 layer 自己的规则之前,
   不在任何 layer 里的规则最后. `revert` 退到更低的来源 (UA 里的 `revert` 等于 `unset`), `revert-layer` 退到更低的 (级别, layer).
   自定义属性先层叠, 然后在一个元素里按引用关系求 (Tarjan 找强连通分量, 显式栈; 成环的全部无效), 替换的长度受上限管. 先算的属性按属性表的顺序算
-  (表里的顺序就是依赖顺序: 书写模式、方向、字号、行高、颜色), 再按算出的书写模式把逻辑属性换成物理属性, 同一个物理属性先见到的赢.
+  (表里的顺序就是依赖顺序: 书写模式、方向、字体族、字号、行高、颜色), 再按算出的书写模式把逻辑属性换成物理属性, 同一个物理属性先见到的赢.
+  `font-*` 属性 (除 `font-size` 自己已经这样) 里的 `em` 这类字体相对单位按父元素的字号算 (WPT `using-font-relative-units-in-font-properties.html`).
   带 `var()` 的值替换后按属性的语法再解析, 不合法就当 `unset`. 最后修正: 根元素、绝对 / 固定定位、浮动、弹性和网格的子项 blockify (`inline-block` 变 `block`),
   绝对定位时 `float` 变 `none`; `overflow` 的一个轴是 `hidden` / `scroll` / `auto` 时另一个轴的 `visible` 变 `auto` (`clip` 不变, 照 WPT 现在的期望).
 - **UA 样式表** 由宿主给文字 (`Shared::new(文字)`), 每个文档用自己的原子表解析一遍 (原子还没有「进程共享」那一层). 影子模式里 acss 拿到的必须是 blitz 给

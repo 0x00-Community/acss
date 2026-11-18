@@ -65,7 +65,9 @@
 和它们的逻辑写法 (`*-block-start` …), `width` / `height` / `min-*` / `max-*` 和逻辑的 `inline-size` / `block-size` (逻辑尺寸按「轴」换: 表里写 `side = "inline"` / `"block"`,
 物理的是 `"horizontal"` / `"vertical"`). 简写 `margin`、`padding`、`inset` 和它们的 `-block` / `-inline`. 第三批是只有关键字的: `visibility`、`box-sizing`、`clear`、`overflow-x` / `-y` 和逻辑的
 `overflow-inline` / `-block` (简写 `overflow`)、`table-layout`、`border-collapse`、`list-style-position`、`object-fit`、`isolation`、`flex-direction`、`flex-wrap`、`unicode-bidi`、
-`text-wrap-mode`、`white-space-collapse`. 几个属性共用一组关键字时写 `keyword_type = "名字"`, 生成一个共用的枚举 (逻辑组里的属性值类型必须一样). 自定义属性不在表里, 按名字的 `--` 认.
+`text-wrap-mode`、`white-space-collapse`. 第四批是字体: `font-family`、`font-style`、`font-weight`、`font-width` (别名 `font-stretch`)、`font-variant-caps` 和简写 `font`
+(含系统字体 `caption` …; 系统字体展开成 13.3333px 的 `system-ui`, 照 Chrome). `font-family` 是先算的, 排在 `font-size` 前面: 关键字字号的基准取决于字体族 (只有一个 `monospace`
+时 `medium` 是 13px, 不然 16px), 计算值记着「从哪个关键字乘了多少」, 孩子换了等宽 / 非等宽而字号是继承的, 按关键字重新算 (照 Chrome). 几个属性共用一组关键字时写 `keyword_type = "名字"`, 生成一个共用的枚举 (逻辑组里的属性值类型必须一样). 自定义属性不在表里, 按名字的 `--` 认.
 
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
@@ -74,7 +76,7 @@
 **和 webref 对.** webref 的 `css.json` 放进测试数据, 一个测试拿我们的表和它比: 我们有的每个属性, 是否继承、简写展开成哪些、逻辑属性组要一致
 (不一致的逐条列在一个例外文件里, 每条写原因); 同时数出「webref 有、我们没有」的个数, 这个数上记分板. webref 是我们改不了的, 所以它是属性表的裁判.
 测试是 `tests/webref.rs`, 例外文件是 `properties/webref-exceptions.toml` (例外里列了的、其实已经一致的, 测试也报错, 免得例外只增不减).
-2026-11-18: webref 的 758 个属性 (不算 64 个别名) 里表中有 74 个, 没有例外 (第一批时 `width` 的逻辑组有一条例外, 加了 `inline-size` 之后测试提示它不再需要, 删了).
+2026-11-18: webref 的 758 个属性 (不算 64 个别名) 里表中有 81 个, 没有例外 (第一批时 `width` 的逻辑组有一条例外, 加了 `inline-size` 之后测试提示它不再需要, 删了).
 
 **生成什么.** 属性编号的枚举和按名字查 (含别名); 声明的枚举 (每个长写一个变体, 加「CSS 全局关键字」「带 `var()` 的未解析值」「自定义属性」);
 每个属性的元数据的常量数组; 长写属性的位集和几个固定的集合 (继承的、先算的、逻辑的、能直接盖动画值的); 计算值各组的结构体和读写; 层叠时

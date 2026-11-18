@@ -147,6 +147,7 @@ pub enum Form {
     FourSides,
     Pair,
     All,
+    Font,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]

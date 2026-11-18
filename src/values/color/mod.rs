@@ -790,6 +790,7 @@ mod tests {
             for_line_height: false,
             dark: false,
             parent_color: AbsoluteColor::BLACK,
+            font: Default::default(),
             uses: Default::default(),
         }
     }

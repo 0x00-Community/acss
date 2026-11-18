@@ -1067,6 +1067,48 @@ mod cascade {
     }
 
     #[test]
+    fn fonts() {
+        let (mut p, ids) = page(
+            "div { font: italic bold 20px/1.5 \"Helvetica Neue\", sans-serif } code { font-family: monospace } p { font-weight: bolder; font-stretch: condensed } q { font-size: 2em; font-family: monospace }",
+            &[("div", None, &[]), ("code", Some(0), &[]), ("p", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[0], "font-size"), "20px");
+        assert_eq!(p.value(ids[0], "line-height"), "30px");
+        assert_eq!(p.value(ids[0], "font-family"), "Helvetica Neue, sans-serif");
+        assert_eq!(p.value(ids[0], "font-weight"), "700");
+        assert_eq!(p.value(ids[0], "font"), "italic 700 20px / 30px Helvetica Neue, sans-serif");
+        assert_eq!(p.value(ids[1], "font-size"), "20px");
+        assert_eq!(p.value(ids[2], "font-weight"), "900");
+        assert_eq!(p.value(ids[2], "font-width"), "75%");
+        let mut block = crate::properties::DeclarationBlock::default();
+        assert!(block.set_property("font", "12px/2 serif", ""));
+        assert_eq!(block.property_value("font"), "12px / 2 serif");
+        assert!(block.set_property("font", "small-caps condensed 300 12px monospace", ""));
+        assert_eq!(block.property_value("font"), "small-caps 300 condensed 12px monospace");
+        assert!(block.set_property("font", "caption", ""));
+        assert!(!block.set_property("font", "bold serif", ""));
+    }
+
+    #[test]
+    fn monospace_keyword_sizes() {
+        let (mut p, ids) = page(
+            "code { font-family: monospace } .px { font-size: 20px } .big { font-size: large }",
+            &[
+                ("div", None, &[]),
+                ("code", Some(0), &[]),
+                ("code", Some(0), &[("class", "px")]),
+                ("code", Some(0), &[("class", "big")]),
+                ("span", Some(1), &[]),
+            ],
+        );
+        assert_eq!(p.value(ids[0], "font-size"), "16px");
+        assert_eq!(p.value(ids[1], "font-size"), "13px");
+        assert_eq!(p.value(ids[2], "font-size"), "20px");
+        assert_eq!(p.value(ids[3], "font-size"), "15.6px");
+        assert_eq!(p.value(ids[4], "font-size"), "13px");
+    }
+
+    #[test]
     fn logical_properties_follow_writing_mode() {
         let (mut p, ids) = page(
             "p { margin-inline-start: 5px; margin-block-start: 6px } .rtl { direction: rtl } .v { writing-mode: vertical-rl }

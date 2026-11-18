@@ -66,3 +66,9 @@ name = "all"
 longhands = []
 form = "all"
 spec = "https://drafts.csswg.org/css-cascade-5/#propdef-all"
+
+[[shorthand]]
+name = "font"
+longhands = ["font-style", "font-variant-caps", "font-weight", "font-width", "font-size", "line-height", "font-family"]
+form = "font"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font"

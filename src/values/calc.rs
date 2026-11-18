@@ -320,6 +320,15 @@ impl Leaf {
         Leaf { value, unit: Unit::Number }
     }
 
+    pub fn degrees(self) -> f32 {
+        match self.unit {
+            Unit::Rad => self.value.to_degrees(),
+            Unit::Grad => self.value * 0.9,
+            Unit::Turn => self.value * 360.0,
+            _ => self.value,
+        }
+    }
+
     fn canonical(self) -> Leaf {
         match self.unit.canonical_factor() {
             Some(f) => Leaf { value: self.value * f, unit: self.unit.canonical() },

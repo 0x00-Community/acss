@@ -25,6 +25,58 @@ early = true
 spec = "https://drafts.csswg.org/css-writing-modes-4/#propdef-direction"
 
 [[longhand]]
+name = "font-family"
+value = "FontFamily"
+initial = "serif"
+inherited = true
+group = "font"
+animation = "discrete"
+affects = "layout"
+early = true
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-family"
+
+[[longhand]]
+name = "font-style"
+value = "FontStyle"
+initial = "normal"
+inherited = true
+group = "font"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-style"
+
+[[longhand]]
+name = "font-weight"
+value = "FontWeight"
+initial = "normal"
+inherited = true
+group = "font"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-weight"
+
+[[longhand]]
+name = "font-width"
+aliases = ["font-stretch"]
+value = "FontWidth"
+initial = "normal"
+inherited = true
+group = "font"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-width"
+
+[[longhand]]
+name = "font-variant-caps"
+keywords = ["normal", "small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase", "titling-caps"]
+initial = "normal"
+inherited = true
+group = "font"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-caps"
+
+[[longhand]]
 name = "font-size"
 value = "FontSize"
 initial = "medium"

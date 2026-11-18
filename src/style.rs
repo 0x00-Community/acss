@@ -29,6 +29,7 @@ pub(crate) fn root_context(device: &Device) -> Context<'_> {
         for_line_height: false,
         dark: device.dark,
         parent_color: AbsoluteColor::BLACK,
+        font: Default::default(),
         uses: Default::default(),
     }
 }
@@ -46,7 +47,7 @@ impl ComputedStyle {
     }
 
     pub fn font_size(&self) -> f32 {
-        self.groups.font_size().0
+        self.groups.font_size().px
     }
 
     pub fn line_height_px(&self) -> f32 {
