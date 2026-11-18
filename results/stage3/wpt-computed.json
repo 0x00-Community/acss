@@ -5,12 +5,12 @@
       15
     ],
     "assert_initial": [
-      33,
-      33
+      53,
+      53
     ],
     "assert_not_inherited": [
-      20,
-      20
+      44,
+      44
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      1516,
-      1610
+      1603,
+      1698
     ]
   },
   "by_property": {
@@ -30,9 +30,141 @@
       10,
       56
     ],
+    "border-block-color": [
+      4,
+      4
+    ],
+    "border-block-end-color": [
+      4,
+      4
+    ],
+    "border-block-end-style": [
+      7,
+      7
+    ],
+    "border-block-end-width": [
+      3,
+      3
+    ],
+    "border-block-start-color": [
+      4,
+      4
+    ],
+    "border-block-start-style": [
+      7,
+      7
+    ],
+    "border-block-start-width": [
+      3,
+      3
+    ],
+    "border-block-style": [
+      3,
+      3
+    ],
+    "border-block-width": [
+      3,
+      3
+    ],
+    "border-bottom-color": [
+      3,
+      3
+    ],
+    "border-bottom-style": [
+      3,
+      3
+    ],
+    "border-bottom-width": [
+      3,
+      3
+    ],
     "border-collapse": [
       4,
       4
+    ],
+    "border-color": [
+      4,
+      4
+    ],
+    "border-inline-color": [
+      4,
+      4
+    ],
+    "border-inline-end-color": [
+      4,
+      4
+    ],
+    "border-inline-end-style": [
+      7,
+      7
+    ],
+    "border-inline-end-width": [
+      3,
+      3
+    ],
+    "border-inline-start-color": [
+      4,
+      4
+    ],
+    "border-inline-start-style": [
+      7,
+      7
+    ],
+    "border-inline-start-width": [
+      3,
+      3
+    ],
+    "border-inline-style": [
+      3,
+      3
+    ],
+    "border-inline-width": [
+      3,
+      3
+    ],
+    "border-left-color": [
+      3,
+      3
+    ],
+    "border-left-style": [
+      3,
+      3
+    ],
+    "border-left-width": [
+      3,
+      3
+    ],
+    "border-right-color": [
+      3,
+      3
+    ],
+    "border-right-style": [
+      3,
+      3
+    ],
+    "border-right-width": [
+      3,
+      3
+    ],
+    "border-style": [
+      4,
+      4
+    ],
+    "border-top-color": [
+      3,
+      3
+    ],
+    "border-top-style": [
+      3,
+      3
+    ],
+    "border-top-width": [
+      3,
+      3
+    ],
+    "border-width": [
+      11,
+      12
     ],
     "box-sizing": [
       6,
@@ -167,15 +299,15 @@
       8
     ]
   },
-  "judged": 9000,
+  "judged": 9132,
   "not_judged": {
-    "expected value read from the page at run time (not judged)": 8,
+    "expected value read from the page at run time (not judged)": 14,
     "other helper": 1,
-    "property not in our table": 6547,
+    "property not in our table": 6429,
     "pseudo-element styles (not built yet)": 15,
     "resolved value needs layout (not judged)": 318,
     "script changed the DOM outside a test (not replayable)": 309
   },
-  "passed": 7171,
+  "passed": 7302,
   "recorded": 16165
 }

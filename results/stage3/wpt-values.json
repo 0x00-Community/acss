@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      1440,
-      1440
+      1557,
+      1557
     ],
     "test_shorthand_value": [
-      96,
-      96
+      185,
+      190
     ],
     "test_valid_value": [
-      1872,
-      8814
+      2520,
+      9466
     ]
   },
   "by_property": {
@@ -30,9 +30,185 @@
       17,
       143
     ],
+    "border": [
+      21,
+      27
+    ],
+    "border-block": [
+      2,
+      2
+    ],
+    "border-block-color": [
+      6,
+      6
+    ],
+    "border-block-end": [
+      2,
+      2
+    ],
+    "border-block-end-color": [
+      8,
+      8
+    ],
+    "border-block-end-style": [
+      6,
+      6
+    ],
+    "border-block-end-width": [
+      5,
+      5
+    ],
+    "border-block-start": [
+      2,
+      2
+    ],
+    "border-block-start-color": [
+      8,
+      8
+    ],
+    "border-block-start-style": [
+      7,
+      7
+    ],
+    "border-block-start-width": [
+      7,
+      7
+    ],
+    "border-block-style": [
+      6,
+      6
+    ],
+    "border-block-width": [
+      5,
+      5
+    ],
+    "border-bottom": [
+      5,
+      5
+    ],
+    "border-bottom-color": [
+      150,
+      150
+    ],
+    "border-bottom-style": [
+      1,
+      1
+    ],
+    "border-bottom-width": [
+      1,
+      1
+    ],
     "border-collapse": [
       4,
       4
+    ],
+    "border-color": [
+      26,
+      26
+    ],
+    "border-inline": [
+      2,
+      2
+    ],
+    "border-inline-color": [
+      6,
+      6
+    ],
+    "border-inline-end": [
+      2,
+      2
+    ],
+    "border-inline-end-color": [
+      8,
+      8
+    ],
+    "border-inline-end-style": [
+      6,
+      6
+    ],
+    "border-inline-end-width": [
+      5,
+      5
+    ],
+    "border-inline-start": [
+      2,
+      2
+    ],
+    "border-inline-start-color": [
+      8,
+      8
+    ],
+    "border-inline-start-style": [
+      7,
+      7
+    ],
+    "border-inline-start-width": [
+      7,
+      7
+    ],
+    "border-inline-style": [
+      6,
+      6
+    ],
+    "border-inline-width": [
+      5,
+      5
+    ],
+    "border-left": [
+      5,
+      5
+    ],
+    "border-left-color": [
+      150,
+      150
+    ],
+    "border-left-style": [
+      1,
+      1
+    ],
+    "border-left-width": [
+      1,
+      2
+    ],
+    "border-right": [
+      5,
+      5
+    ],
+    "border-right-color": [
+      150,
+      150
+    ],
+    "border-right-style": [
+      1,
+      1
+    ],
+    "border-right-width": [
+      1,
+      1
+    ],
+    "border-style": [
+      26,
+      26
+    ],
+    "border-top": [
+      5,
+      5
+    ],
+    "border-top-color": [
+      150,
+      150
+    ],
+    "border-top-style": [
+      1,
+      1
+    ],
+    "border-top-width": [
+      1,
+      1
+    ],
+    "border-width": [
+      25,
+      27
     ],
     "bottom": [
       7,
@@ -353,16 +529,16 @@
     "color-layers()": 153,
     "contrast-color()": 16,
     "display: grid-lanes (tentative)": 6,
-    "other": 9,
+    "other": 18,
     "relative color syntax": 1206,
     "sibling-index() / sibling-count()": 23
   },
-  "judged": 12349,
+  "judged": 13212,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16165,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 14281
+    "property not in our table": 13495
   },
-  "passed": 4272,
+  "passed": 5126,
   "recorded": 42723
 }
