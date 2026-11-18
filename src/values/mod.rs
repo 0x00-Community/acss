@@ -67,11 +67,13 @@ pub use text::{
     HyphenateCharacter, LetterSpacing, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextOverflow, TextSizeAdjust, TextTransform, TextUnderlinePosition,
     WordSpacing,
 };
+pub use text::{TextDecorationInset, TextJustify};
 pub use transform::{Perspective, PositionPair, Rotate, Scale, Transform, TransformOrigin, Translate};
 pub use ui::{
     BorderSpacing, ColorScheme, ContainIntrinsic, ContainerName, ContainerType, Cursor, FontVariantNumeric, OverflowClipMargin, TabSize, TouchAction,
     WillChange, Zoom,
 };
+pub use ui::{ViewTransitionClass, ViewTransitionName};
 
 pub type PResult<T> = Result<T, ParseError<()>>;
 

@@ -3680,3 +3680,43 @@ group = "box"
 animation = "none"
 affects = "layout"
 spec = "https://drafts.csswg.org/css-conditional-5/#propdef-container-name"
+
+[[longhand]]
+name = "text-justify"
+value = "TextJustify"
+initial = "auto"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-text-justify"
+
+[[longhand]]
+name = "text-decoration-inset"
+value = "TextDecorationInset"
+initial = "0"
+inherited = false
+group = "text_decoration"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-inset"
+
+[[longhand]]
+name = "view-transition-name"
+value = "ViewTransitionName"
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "none"
+spec = "https://drafts.csswg.org/css-view-transitions-2/#propdef-view-transition-name"
+
+[[longhand]]
+name = "view-transition-class"
+value = "ViewTransitionClass"
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "none"
+spec = "https://drafts.csswg.org/css-view-transitions-2/#propdef-view-transition-class"

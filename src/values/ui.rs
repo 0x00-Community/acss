@@ -705,3 +705,82 @@ impl ToComputed for ContainerName {
 }
 
 resolved_as_computed!(ContainerType, ContainerName);
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum ViewTransitionName {
+    None,
+    Named(Box<str>),
+}
+
+fn transition_ident(input: &mut Parser) -> PResult<Box<str>> {
+    let ident = input.expect_ident()?.clone();
+    if ident.eq_ignore_ascii_case("default") || CssWide::from_ident(&ident).is_some() { invalid() } else { Ok(Box::from(ident.as_ref())) }
+}
+
+impl Parse for ViewTransitionName {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let name = transition_ident(input)?;
+        Ok(if name.eq_ignore_ascii_case("none") { ViewTransitionName::None } else { ViewTransitionName::Named(name) })
+    }
+}
+
+impl ToCss for ViewTransitionName {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            ViewTransitionName::None => dest.push_str("none"),
+            ViewTransitionName::Named(name) => {
+                let _ = cssparser::serialize_identifier(name, dest);
+            }
+        }
+    }
+}
+
+impl ToComputed for ViewTransitionName {
+    type Computed = ViewTransitionName;
+    fn to_computed(&self, _cx: &Context) -> ViewTransitionName {
+        self.clone()
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct ViewTransitionClass(pub Vec<Box<str>>);
+
+impl Parse for ViewTransitionClass {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let first = transition_ident(input)?;
+        if first.eq_ignore_ascii_case("none") {
+            return Ok(ViewTransitionClass(Vec::new()));
+        }
+        let mut names = vec![first];
+        while let Ok(name) = input.try_parse(transition_ident) {
+            if name.eq_ignore_ascii_case("none") || names.len() == limits::WILL_CHANGE {
+                return invalid();
+            }
+            names.push(name);
+        }
+        Ok(ViewTransitionClass(names))
+    }
+}
+
+impl ToCss for ViewTransitionClass {
+    fn to_css(&self, dest: &mut String) {
+        if self.0.is_empty() {
+            dest.push_str("none");
+        }
+        for (i, name) in self.0.iter().enumerate() {
+            if i > 0 {
+                dest.push(' ');
+            }
+            let _ = cssparser::serialize_identifier(name, dest);
+        }
+    }
+}
+
+impl ToComputed for ViewTransitionClass {
+    type Computed = ViewTransitionClass;
+    fn to_computed(&self, _cx: &Context) -> ViewTransitionClass {
+        self.clone()
+    }
+}
+
+resolved_as_computed!(ViewTransitionName, ViewTransitionClass);

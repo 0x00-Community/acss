@@ -493,3 +493,88 @@ impl ToComputed for TextEmphasisPosition {
 }
 
 resolved_as_computed!(ComputedTextSizeAdjust, TextUnderlinePosition, HyphenateCharacter, TextEmphasisStyle, TextEmphasisPosition);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TextJustify {
+    Auto,
+    None,
+    InterWord,
+    InterCharacter,
+}
+
+impl Parse for TextJustify {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        Ok(match input.expect_ident()?.to_ascii_lowercase().as_str() {
+            "auto" => TextJustify::Auto,
+            "none" => TextJustify::None,
+            "inter-word" => TextJustify::InterWord,
+            "inter-character" | "distribute" => TextJustify::InterCharacter,
+            _ => return invalid(),
+        })
+    }
+}
+
+impl ToCss for TextJustify {
+    fn to_css(&self, dest: &mut String) {
+        dest.push_str(match self {
+            TextJustify::Auto => "auto",
+            TextJustify::None => "none",
+            TextJustify::InterWord => "inter-word",
+            TextJustify::InterCharacter => "inter-character",
+        });
+    }
+}
+
+impl ToComputed for TextJustify {
+    type Computed = TextJustify;
+    fn to_computed(&self, _cx: &Context) -> TextJustify {
+        *self
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum TextDecorationInsetOf<L> {
+    Auto,
+    Sides(L, L),
+}
+
+pub type TextDecorationInset = TextDecorationInsetOf<LengthPercentage>;
+pub type ComputedTextDecorationInset = TextDecorationInsetOf<ComputedLp>;
+
+impl Parse for TextDecorationInset {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
+            return Ok(TextDecorationInsetOf::Auto);
+        }
+        let start = LengthPercentage::parse_with(input, Range::All, true)?;
+        let end = input.try_parse(|i| LengthPercentage::parse_with(i, Range::All, true)).unwrap_or_else(|_| start.clone());
+        Ok(TextDecorationInsetOf::Sides(start, end))
+    }
+}
+
+impl<L: ToCss + PartialEq> ToCss for TextDecorationInsetOf<L> {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            TextDecorationInsetOf::Auto => dest.push_str("auto"),
+            TextDecorationInsetOf::Sides(start, end) => {
+                start.to_css(dest);
+                if end != start {
+                    dest.push(' ');
+                    end.to_css(dest);
+                }
+            }
+        }
+    }
+}
+
+impl ToComputed for TextDecorationInset {
+    type Computed = ComputedTextDecorationInset;
+    fn to_computed(&self, cx: &Context) -> ComputedTextDecorationInset {
+        match self {
+            TextDecorationInsetOf::Auto => TextDecorationInsetOf::Auto,
+            TextDecorationInsetOf::Sides(start, end) => TextDecorationInsetOf::Sides(start.compute(cx, Range::All), end.compute(cx, Range::All)),
+        }
+    }
+}
+
+resolved_as_computed!(TextJustify, ComputedTextDecorationInset);

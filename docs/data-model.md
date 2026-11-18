@@ -167,6 +167,8 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 (`image-set(attr(data-u))`); (3) 自定义属性的值是经 `attr()` 来的 (含经 `var()` / `inherit()` 传下去的), 它的名字记进元素的污染名单 (`ComputedStyle::custom_taint`, 随继承走, 重新声明成普通值就摘掉),
 名单里的名字在上述函数里被 `var()` / `inherit()` 引用时同样无效. 不这样的话页面能用 `image-set(attr(...))` 把元素属性里的数据拼进请求地址发出去.
 
+`text-justify` (`distribute` 算成 `inter-character`)、`text-decoration-inset`、`view-transition-name`、`view-transition-class` (2026-11-19): 只有值. 整轮 `css/` 对照里 stylo 有而表里没有的属性剩下: `offset-path`、四个 `corner-*-shape`、锚点定位的两个 (`position-area`、`position-try-fallbacks`)、`math-depth`、`animation-range-start` / `-end`、blitz 自己的 `flex-line-count`、`-moz-min-font-size-ratio`、`-webkit-text-security`.
+
 容器的取值 (2026-11-19): `container-type`、`container-name` 和简写 `container` (`名字 / 类型`). 只有值; `@container` 规则和容器单位在失效那一阶段做.
 
 形状 (2026-11-18, `values/shape.rs`): `clip-path` (`none`、`url()`、基本形状和参考框任意顺序各至多一个)、`shape-outside` (`none`、图、基本形状和框)、`shape-margin`、`shape-image-threshold`.
