@@ -178,7 +178,8 @@ style trait, taffy 是懒读的, 不存 `taffy::Style`), `stylo_to_parley`、`st
 `computed_value_to_string` (解析后的计算值, 不用排版结果). 用 stylo 序列化的文字而不是原始文字, 是为了让 CSSOM 改过的表和 `<link>` 取来的表走同一条路. 有一处例外: 一个声明块里某个带 `var()` 的简写的长写被后面的声明盖掉一个时,
 stylo 把这个简写的其余长写都写成空值 (`font-size: ;`), 所以样式规则 (含 `@media`、`@supports`、`@container`、`@layer`、`@starting-style` 和嵌套里的) 和内联样式由 blitz
 自己按块写: 在这种简写处切开, 切开的几段仍由 stylo 写 (简写照样写回简写, acss 的简写解析也在比的范围里), 这种简写写回它的原文;
-代价是 stylo 解析时丢掉的东西 acss 也看不到, 所以影子模式只说明「同样的输入, 两个引擎算得一样不一样」. 差异按属性计数, 按可能的原因分桶: 不是 HTML 元素
+代价是 stylo 解析时丢掉的东西 acss 也看不到, 所以影子模式只说明「同样的输入, 两个引擎算得一样不一样」. 后果要记住 (2026-11-19 踩过): stylo 不认的规则和声明两边都没有, 「没有差异」可能是空的. `@scope` 在 servo 模式的 stylo 里默认关着, 做完 `@scope` 后第一轮对照因此什么也没比;
+现在影子模式会打开 stylo 的 `layout.css.at-scope.enabled`. acss 有而 stylo 没有的 (`revert-rule`、带类型的 `attr()` …) 影子模式验不了, 只能靠 WPT 裁判和单元测试. 给新功能写影子模式的测试时要同时断言 acss 算出的值, 不能只断言没有差异. 差异按属性计数, 按可能的原因分桶: 不是 HTML 元素
 (2026-11-18 之前 acss 没有 `@namespace`, UA 表里 `svg|` 的规则丢了、HTML 的规则也配到 SVG 元素上; 现在有了)、怪异模式、stylo 的字号量化、`-moz-` 和 `-webkit-` 的写法 (见 [roadmap.md](roadmap.md)
 「阶段 3: 影子模式里列出的差异」)、有 acss 没加载的 `@import`、其余算「说不清」. stylo 问不到的属性 (servo 模式没有 `writing-mode`) 单独计数.
 每个文档里每种不同的 (属性, acss 的值, stylo 的值) 第一次出现时写一条警告 (最多 200 条, 字号量化的不写), 文档销毁时写一行总数 (含单次比的最多元素数);
