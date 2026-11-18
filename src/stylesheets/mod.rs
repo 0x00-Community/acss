@@ -7,11 +7,11 @@ use cssparser::{AtRuleParser, CowRcStr, Parser, ParserState, QualifiedRuleParser
 
 use crate::atom::Atoms;
 use crate::limits;
-use crate::properties::block::parse_rule_body;
+use crate::properties::block::parse_declaration;
 use crate::properties::custom::Name;
 use crate::properties::registry::Registration;
 use crate::properties::{DeclarationBlock, ParseMode};
-use crate::selectors::{Namespaces, ParseContext, SelectorList, parse_list};
+use crate::selectors::{Namespaces, Nest, ParseContext, SelectorList, parse_list, parse_nested_list};
 use crate::values::{PResult, invalid};
 pub use media::MediaList;
 
@@ -28,6 +28,8 @@ pub type LayerName = Vec<Box<str>>;
 pub(crate) struct StyleRule {
     pub selectors: Arc<SelectorList>,
     pub block: Arc<DeclarationBlock>,
+    pub nest: Option<Arc<Nest>>,
+    pub nested: Vec<Rule>,
 }
 
 #[derive(Debug)]
@@ -149,6 +151,11 @@ fn property_descriptors(input: &mut Parser) -> Option<Registration> {
     Registration::new(&syntax, inherits, descriptors.initial.as_deref()).ok()
 }
 
+struct StyleContext {
+    nest: Arc<Nest>,
+    own: bool,
+}
+
 struct TopParser<'a> {
     atoms: &'a mut Atoms,
     mode: ParseMode,
@@ -156,6 +163,11 @@ struct TopParser<'a> {
     seen_other: bool,
     nested: bool,
     namespaces: Arc<Namespaces>,
+    style: Option<StyleContext>,
+    lead: DeclarationBlock,
+    pending: DeclarationBlock,
+    seen_rule: bool,
+    out: Vec<Rule>,
 }
 
 fn parse_layer_name(input: &mut Parser) -> PResult<LayerName> {
@@ -178,7 +190,27 @@ fn parse_layer_name(input: &mut Parser) -> PResult<LayerName> {
 }
 
 impl TopParser<'_> {
-    fn rules_in(&mut self, input: &mut Parser) -> Vec<Rule> {
+    fn flush(&mut self) {
+        let Some(style) = &self.style else { return };
+        if self.pending.is_empty() {
+            return;
+        }
+        let block = std::mem::take(&mut self.pending);
+        self.out.push(Rule::Style(StyleRule {
+            selectors: style.nest.list.clone(),
+            block: Arc::new(block),
+            nest: style.nest.parent.clone(),
+            nested: Vec::new(),
+        }));
+    }
+
+    fn emit(&mut self, rule: Rule) {
+        self.flush();
+        self.seen_rule = true;
+        self.out.push(rule);
+    }
+
+    fn body(&mut self, input: &mut Parser, style: Option<StyleContext>) -> (DeclarationBlock, Vec<Rule>) {
         let mut nested = TopParser {
             atoms: &mut *self.atoms,
             mode: self.mode,
@@ -186,26 +218,34 @@ impl TopParser<'_> {
             seen_other: true,
             nested: true,
             namespaces: Arc::clone(&self.namespaces),
+            style,
+            lead: DeclarationBlock::default(),
+            pending: DeclarationBlock::default(),
+            seen_rule: false,
+            out: Vec::new(),
         };
-        let mut rules = Vec::new();
         let mut invalid_rules = 0;
         {
             let body = RuleBodyParser::new(input, &mut nested);
             for item in body {
-                match item {
-                    Ok(Some(rule)) => rules.push(rule),
-                    Ok(None) => {}
-                    Err(_) => invalid_rules += 1,
+                if item.is_err() {
+                    invalid_rules += 1;
                 }
             }
         }
+        nested.flush();
         nested.stats.invalid_rules += invalid_rules;
         let inner = nested.stats;
         self.stats.nested_style_rules += inner.nested_style_rules;
         self.stats.ignored_at_rules += inner.ignored_at_rules;
         self.stats.invalid_rules += inner.invalid_rules;
         self.stats.pseudo_element_selectors += inner.pseudo_element_selectors;
-        rules
+        (nested.lead, nested.out)
+    }
+
+    fn rules_in(&mut self, input: &mut Parser) -> Vec<Rule> {
+        let style = self.style.as_ref().map(|s| StyleContext { nest: s.nest.clone(), own: false });
+        self.body(input, style).1
     }
 }
 
@@ -218,7 +258,12 @@ impl<'i> QualifiedRuleParser<'i> for TopParser<'_> {
         let start = input.position();
         while input.next_including_whitespace_and_comments().is_ok() {}
         let text = input.slice_from(start);
-        match parse_list(&mut ParseContext::with_namespaces(self.atoms, &self.namespaces), text) {
+        let mut ctx = ParseContext::with_namespaces(self.atoms, &self.namespaces);
+        let list = match &self.style {
+            Some(style) => parse_nested_list(&mut ctx, text, style.nest.specificity()),
+            None => parse_list(&mut ctx, text),
+        };
+        match list {
             Some(list) => {
                 self.stats.pseudo_element_selectors += list.0.iter().filter(|c| c.has_pseudo_element && c.pseudo.is_none()).count();
                 Ok(Arc::new(list))
@@ -229,9 +274,11 @@ impl<'i> QualifiedRuleParser<'i> for TopParser<'_> {
 
     fn parse_block(&mut self, prelude: Arc<SelectorList>, _start: &ParserState, input: &mut Parser<'i>) -> PResult<Option<Rule>> {
         self.seen_other = true;
-        let mut block = DeclarationBlock::default();
-        self.stats.nested_style_rules += parse_rule_body(input, &mut block, self.mode);
-        Ok(Some(Rule::Style(StyleRule { selectors: prelude, block: Arc::new(block) })))
+        let chain = self.style.as_ref().map(|s| s.nest.clone());
+        let nest = Arc::new(Nest { list: prelude.clone(), parent: chain.clone() });
+        let (block, nested) = self.body(input, Some(StyleContext { nest, own: true }));
+        self.emit(Rule::Style(StyleRule { selectors: prelude, block: Arc::new(block), nest: chain, nested }));
+        Ok(None)
     }
 }
 
@@ -285,8 +332,14 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
 
     fn rule_without_block(&mut self, prelude: Prelude, _start: &ParserState) -> Result<Option<Rule>, ()> {
         match prelude {
-            Prelude::Layer(names) if !names.is_empty() => Ok(Some(Rule::LayerStatement(names))),
-            Prelude::Import(url) => Ok(Some(Rule::Import { url })),
+            Prelude::Layer(names) if !names.is_empty() => {
+                self.emit(Rule::LayerStatement(names));
+                Ok(None)
+            }
+            Prelude::Import(url) => {
+                self.emit(Rule::Import { url });
+                Ok(None)
+            }
             Prelude::Namespace(prefix, url) => {
                 let entry = (self.atoms.intern(&url), Box::<str>::from(url.as_str()));
                 let namespaces = Arc::make_mut(&mut self.namespaces);
@@ -296,11 +349,13 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                     }
                     None => namespaces.default = Some(entry),
                 }
-                Ok(Some(Rule::Ignored))
+                self.emit(Rule::Ignored);
+                Ok(None)
             }
             Prelude::Ignored => {
                 self.stats.ignored_at_rules += 1;
-                Ok(Some(Rule::Ignored))
+                self.emit(Rule::Ignored);
+                Ok(None)
             }
             _ => Err(()),
         }
@@ -309,31 +364,51 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
     fn parse_block(&mut self, prelude: Prelude, _start: &ParserState, input: &mut Parser<'i>) -> PResult<Option<Rule>> {
         self.seen_other = true;
         match prelude {
-            Prelude::Media(media) => Ok(Some(Rule::Media { media, rules: self.rules_in(input) })),
-            Prelude::Supports(enabled) => Ok(Some(Rule::Supports { enabled, rules: self.rules_in(input) })),
-            Prelude::Layer(mut names) if names.len() <= 1 => Ok(Some(Rule::LayerBlock { name: names.pop(), rules: self.rules_in(input) })),
+            Prelude::Media(media) => {
+                let rules = self.rules_in(input);
+                self.emit(Rule::Media { media, rules });
+            }
+            Prelude::Supports(enabled) => {
+                let rules = self.rules_in(input);
+                self.emit(Rule::Supports { enabled, rules });
+            }
+            Prelude::Layer(mut names) if names.len() <= 1 => {
+                let rules = self.rules_in(input);
+                self.emit(Rule::LayerBlock { name: names.pop(), rules });
+            }
             Prelude::Property(name) => match property_descriptors(input) {
-                Some(registration) => Ok(Some(Rule::Property { name, registration: Arc::new(registration) })),
-                None => invalid(),
+                Some(registration) => self.emit(Rule::Property { name, registration: Arc::new(registration) }),
+                None => return invalid(),
             },
             Prelude::Ignored => {
                 while input.next().is_ok() {}
                 self.stats.ignored_at_rules += 1;
-                Ok(Some(Rule::Ignored))
+                self.emit(Rule::Ignored);
             }
-            _ => invalid(),
+            _ => return invalid(),
         }
+        Ok(None)
     }
 }
 
 impl<'i> cssparser::DeclarationParser<'i> for TopParser<'_> {
     type Declaration = Option<Rule>;
     type Error = ();
+
+    fn parse_value(&mut self, name: CowRcStr<'i>, input: &mut Parser<'i>, _start: &ParserState) -> PResult<Option<Rule>> {
+        let Some(own) = self.style.as_ref().map(|s| s.own) else { return invalid() };
+        let (decls, important) = parse_declaration(&name, input, self.mode)?;
+        let block = if own && !self.seen_rule { &mut self.lead } else { &mut self.pending };
+        for decl in decls {
+            block.push_parsed(decl, important);
+        }
+        Ok(None)
+    }
 }
 
 impl<'i> RuleBodyItemParser<'i, Option<Rule>, ()> for TopParser<'_> {
     fn parse_declarations(&self) -> bool {
-        false
+        self.style.is_some()
     }
 
     fn parse_qualified(&self) -> bool {
@@ -345,24 +420,31 @@ impl Stylesheet {
     pub(crate) fn parse(text: &str, atoms: &mut Atoms, mode: ParseMode) -> Stylesheet {
         let mut parser = Parser::new(text);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
-        let mut top = TopParser { atoms, mode, stats: ParseStats::default(), seen_other: false, nested: false, namespaces: Arc::new(Namespaces::default()) };
-        let mut rules = Vec::new();
+        let mut top = TopParser {
+            atoms,
+            mode,
+            stats: ParseStats::default(),
+            seen_other: false,
+            nested: false,
+            namespaces: Arc::new(Namespaces::default()),
+            style: None,
+            lead: DeclarationBlock::default(),
+            pending: DeclarationBlock::default(),
+            seen_rule: false,
+            out: Vec::new(),
+        };
         let mut invalid_rules = 0;
         {
             let sheet = StyleSheetParser::new(&mut parser, &mut top);
             for item in sheet {
-                match item {
-                    Ok(Some(rule)) => {
-                        rules.push(rule);
-                    }
-                    Ok(None) => {}
-                    Err(_) => invalid_rules += 1,
+                if item.is_err() {
+                    invalid_rules += 1;
                 }
             }
         }
         let mut stats = top.stats;
         stats.invalid_rules += invalid_rules;
-        Stylesheet { rules, stats }
+        Stylesheet { rules: top.out, stats }
     }
 
     pub fn imports(&self) -> Vec<String> {
@@ -374,7 +456,7 @@ impl Stylesheet {
             rules
                 .iter()
                 .map(|r| match r {
-                    Rule::Style(_) => 1,
+                    Rule::Style(s) => 1 + count(&s.nested),
                     Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } => count(rules),
                     _ => 0,
                 })
@@ -406,9 +488,9 @@ mod tests {
             &mut atoms,
             ParseMode::Author,
         );
-        assert_eq!(sheet.style_rule_count(), 7);
+        assert_eq!(sheet.style_rule_count(), 8);
         assert_eq!(sheet.stats.pseudo_element_selectors, 1);
-        assert_eq!(sheet.stats.nested_style_rules, 1);
+        assert_eq!(sheet.stats.nested_style_rules, 0);
         assert_eq!(sheet.stats.ignored_at_rules, 1);
         assert!(matches!(sheet.rules.first(), Some(Rule::Import { url }) if url == "a.css"));
         assert!(matches!(sheet.rules.get(1), Some(Rule::LayerStatement(names)) if names.len() == 2));

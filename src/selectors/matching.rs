@@ -1,4 +1,6 @@
-use super::{AttrOp, CASE_INSENSITIVE_ATTRIBUTES, CaseFlag, Combinator, Complex, Compound, NsMatch, Nth, NthKind, Pseudo, SelectorList, Simple, Structural};
+use super::{
+    AttrOp, CASE_INSENSITIVE_ATTRIBUTES, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth, NthKind, Pseudo, SelectorList, Simple, Structural,
+};
 use crate::atom::Atoms;
 use crate::engine::Host;
 use crate::limits;
@@ -29,11 +31,12 @@ pub(crate) struct Ctx<'a, H: Host> {
     over_budget: bool,
     pub exhausted: bool,
     pseudo: bool,
+    pub nesting: Option<&'a Nest>,
 }
 
 impl<'a, H: Host> Ctx<'a, H> {
     pub fn new(tree: &'a Tree, atoms: &'a Atoms, host: &'a H, scope: Option<NodeId>, nth: &'a mut NthCache) -> Self {
-        Ctx { tree, atoms, host, scope, nth, steps: 0, has_steps: 0, element_steps: 0, over_budget: false, exhausted: false, pseudo: false }
+        Ctx { tree, atoms, host, scope, nth, steps: 0, has_steps: 0, element_steps: 0, over_budget: false, exhausted: false, pseudo: false, nesting: None }
     }
 
     fn give_up(&mut self) -> bool {
@@ -279,6 +282,18 @@ fn structural<H: Host>(ctx: &mut Ctx<'_, H>, s: Structural, node: NodeId, e: &El
     match s {
         Structural::Root => ctx.tree.document_element == Some(node),
         Structural::Empty => e.first_child.is_none() && e.text_children == 0,
+        Structural::Nesting if ctx.nesting.is_some() => {
+            let Some(nest) = ctx.nesting else { return false };
+            if !ctx.tick() {
+                return false;
+            }
+            ctx.nesting = nest.parent.as_deref();
+            let pseudo = std::mem::replace(&mut ctx.pseudo, false);
+            let matched = matches_list(ctx, &nest.list, node);
+            ctx.pseudo = pseudo;
+            ctx.nesting = Some(nest);
+            matched
+        }
         Structural::Scope | Structural::Nesting => match ctx.scope {
             Some(scope) => scope == node,
             None => ctx.tree.document_element == Some(node),

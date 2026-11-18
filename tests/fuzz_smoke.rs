@@ -34,6 +34,9 @@ fn seed(default: u64) -> Rng {
 }
 
 const TOKENS: &[&str] = &[
+    "& &, & & {",
+    "&",
+    "> ",
     "counter(a, upper-roman)",
     "counters(a, \".\")",
     "open-quote",

@@ -1055,6 +1055,55 @@ mod cascade {
     }
 
     #[test]
+    fn nesting_that_fans_out_runs_into_the_match_budget() {
+        let mut css = String::from(".a, .a ");
+        for _ in 0..28 {
+            css.push_str("{ & &, & & ");
+        }
+        css.push_str("{ color: red }");
+        css.push_str(&"}".repeat(28));
+        css.push_str(" .a { margin-top: 1px }");
+        let (mut p, ids) = page(&css, &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "a")])]);
+        let started = std::time::Instant::now();
+        assert_eq!(p.value(ids[1], "margin-top"), "1px");
+        assert!(started.elapsed().as_secs() < 30, "took {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn nested_rules() {
+        let spec: &[Spec] = &[
+            ("div", None, &[("class", "a")]),
+            ("p", Some(0), &[("class", "b")]),
+            ("q", Some(1), &[("class", "c")]),
+            ("p", Some(0), &[("class", "a b")]),
+            ("i", Some(0), &[("class", "d")]),
+        ];
+        let css = ".a { color: red; .b { color: green } &.b { margin-top: 1px } > .d { margin-top: 2px } .b { .c { margin-top: 3px } } }";
+        let (mut p, ids) = page(css, spec);
+        assert_eq!(p.value(ids[0], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[1], "margin-top"), "0px");
+        assert_eq!(p.value(ids[3], "margin-top"), "1px");
+        assert_eq!(p.value(ids[4], "margin-top"), "2px");
+        assert_eq!(p.value(ids[2], "margin-top"), "3px");
+        let (mut p, ids) = page(".a { color: red; .zz { color: red } color: green; & { margin-top: 5px } margin-top: 6px }", spec);
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[0], "margin-top"), "6px");
+        let (mut p, ids) = page(".a { @media all { color: green } @media not all { color: red } @supports (color: red) { .b { margin-top: 7px } } }", spec);
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[1], "margin-top"), "7px");
+        let (mut p, ids) = page("#nope, .a { & .b { color: green } } .a .b.b { color: red } .d { .a & { margin-top: 8px } }", spec);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[4], "margin-top"), "8px");
+        let (mut p, ids) = page(".a { &::before { content: 'x'; color: green } + .zz, ~ .zz { color: red } }", spec);
+        p.engine.restyle(&p.dom);
+        assert_eq!(p.engine.pseudo_style(ids[0], crate::Pseudo::Before).and_then(|s| s.value("color")).as_deref(), Some("rgb(0, 128, 0)"));
+        let deep = format!("{}{}", ".a { ".repeat(40), "}".repeat(40));
+        let (mut p, ids) = page(&format!("{deep} .a {{ color: green }}"), spec);
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 128, 0)");
+    }
+
+    #[test]
     fn before_and_after_get_their_own_styles() {
         use crate::Pseudo;
         let css = "q { color: blue; font-size: 20px } q::before { content: 'x'; color: red; margin-left: 1em } q:after { color: inherit } \

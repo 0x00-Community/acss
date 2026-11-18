@@ -7,8 +7,8 @@ use crate::limits;
 use crate::properties::DeclarationBlock;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration, Registry};
-use crate::selectors::{Complex, Ctx, NthCache, Pseudo, SelectorList, Simple, matches_one, matches_pseudo, start_element};
-use crate::stylesheets::{LayerName, MediaList, Origin, Rule, Stylesheet};
+use crate::selectors::{Complex, Ctx, Nest, NthCache, Pseudo, SelectorList, Simple, matches_one, matches_pseudo, start_element};
+use crate::stylesheets::{LayerName, MediaList, Origin, Rule, StyleRule, Stylesheet};
 use crate::tree::{NodeId, Tree};
 use crate::values::Device;
 
@@ -71,6 +71,7 @@ struct IndexEntry {
     order: u32,
     block: Arc<DeclarationBlock>,
     base: Option<Arc<url::Url>>,
+    nest: Option<Arc<Nest>>,
 }
 
 #[derive(Default)]
@@ -176,7 +177,7 @@ impl Default for Stylist {
     }
 }
 
-type Emit<'e> = dyn FnMut(&Arc<SelectorList>, &Arc<DeclarationBlock>, u32) + 'e;
+type Emit<'e> = dyn FnMut(&StyleRule, u32) + 'e;
 
 struct Walk<'a> {
     device: &'a Device,
@@ -294,7 +295,10 @@ impl Stylist {
         fn walk(rules: &[Rule], out: &mut Vec<Atom>) {
             for r in rules {
                 match r {
-                    Rule::Style(s) => s.selectors.atoms(out),
+                    Rule::Style(s) => {
+                        s.selectors.atoms(out);
+                        walk(&s.nested, out);
+                    }
                     Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } => walk(rules, out),
                     _ => {}
                 }
@@ -316,7 +320,7 @@ impl Stylist {
             let active: Vec<&Sheet> = self.sheets.iter().filter(|s| s.origin == origin && !s.disabled && s.media.matches(device)).collect();
             let mut walk = Walk { device, layers: LayerTree::new(), registering: true, layer_of_node: Vec::new(), properties: Vec::new() };
             for sheet in &active {
-                walk.rules(&sheet.sheet.rules, 0, &mut |_, _, _| {}, &mut skipped_imports);
+                walk.rules(&sheet.sheet.rules, 0, &mut |_, _| {}, &mut skipped_imports);
             }
             walk.layer_of_node = walk.layers.ranks();
             let mut properties = std::mem::take(&mut walk.properties);
@@ -332,8 +336,12 @@ impl Stylist {
                 walk.rules(
                     &sheet.sheet.rules,
                     0,
-                    &mut |selectors: &Arc<SelectorList>, block: &Arc<DeclarationBlock>, layer: u32| {
+                    &mut |rule: &StyleRule, layer: u32| {
                         if index.entries.len() >= limits::RULES {
+                            return;
+                        }
+                        let (selectors, block) = (&rule.selectors, &rule.block);
+                        if block.is_empty() {
                             return;
                         }
                         for (i, complex) in selectors.0.iter().enumerate() {
@@ -351,6 +359,7 @@ impl Stylist {
                                 order,
                                 block: block.clone(),
                                 base: base.clone(),
+                                nest: rule.nest.clone(),
                             };
                             let id = index.entries.len() as u32;
                             index.entries.push(entry);
@@ -415,6 +424,7 @@ impl Stylist {
         for id in candidates {
             let Some(entry) = index.entries.get(id as usize) else { continue };
             let Some(complex) = entry.selectors.0.get(entry.complex) else { continue };
+            ctx.nesting = entry.nest.as_deref();
             let matched = match pseudo {
                 Some(pseudo) => matches_pseudo(&mut ctx, complex, node, pseudo),
                 None => matches_one(&mut ctx, complex, node),
@@ -501,8 +511,9 @@ impl Walk<'_> {
                 Rule::Style(s) => {
                     if !self.registering {
                         let rank = self.layer_of_node.get(layer).copied().unwrap_or(0);
-                        emit(&s.selectors, &s.block, rank);
+                        emit(s, rank);
                     }
+                    self.rules(&s.nested, layer, emit, skipped_imports);
                 }
                 Rule::Media { media, rules } => {
                     if media.matches(self.device) {

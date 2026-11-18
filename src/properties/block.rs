@@ -139,15 +139,19 @@ impl<'i> DeclarationParser<'i> for BlockParser {
     type Error = ();
 
     fn parse_value(&mut self, name: CowRcStr<'i>, input: &mut Parser<'i>, _start: &ParserState) -> PResult<(Vec<Declaration>, bool)> {
-        let Some(id) = PropertyId::parse(&name) else { return invalid() };
-        let start = input.position();
-        while input.next_including_whitespace_and_comments().is_ok() {}
-        let (text, important) = split_important(input.slice_from(start));
-        let mut parser = Parser::new(text);
-        parser.set_nested_block_limit(limits::PARSE_NESTING);
-        let decls = parser.parse_entirely(|p| parse_property_value(&id, p, self.mode))?;
-        Ok((decls, important))
+        parse_declaration(&name, input, self.mode)
     }
+}
+
+pub(crate) fn parse_declaration(name: &str, input: &mut Parser, mode: ParseMode) -> PResult<(Vec<Declaration>, bool)> {
+    let Some(id) = PropertyId::parse(name) else { return invalid() };
+    let start = input.position();
+    while input.next_including_whitespace_and_comments().is_ok() {}
+    let (text, important) = split_important(input.slice_from(start));
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    let decls = parser.parse_entirely(|p| parse_property_value(&id, p, mode))?;
+    Ok((decls, important))
 }
 
 impl<'i> cssparser::AtRuleParser<'i> for BlockParser {
@@ -298,7 +302,7 @@ impl DeclarationBlock {
         self.entries.push(entry);
     }
 
-    fn push_parsed(&mut self, decl: Declaration, important: bool) {
+    pub(crate) fn push_parsed(&mut self, decl: Declaration, important: bool) {
         let Some(key) = Key::of(&decl) else { return };
         if let Some(i) = self.position(&key) {
             if self.entries.get(i).is_some_and(|e| e.important) && !important {

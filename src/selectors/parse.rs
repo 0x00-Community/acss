@@ -13,15 +13,17 @@ pub(crate) struct ParseContext<'a> {
     pub atoms: &'a mut Atoms,
     components: usize,
     namespaces: Option<&'a Namespaces>,
+    nesting: Option<Specificity>,
+    nesting_seen: usize,
 }
 
 impl<'a> ParseContext<'a> {
     pub fn new(atoms: &'a mut Atoms) -> Self {
-        ParseContext { atoms, components: 0, namespaces: None }
+        ParseContext { atoms, components: 0, namespaces: None, nesting: None, nesting_seen: 0 }
     }
 
     pub fn with_namespaces(atoms: &'a mut Atoms, namespaces: &'a Namespaces) -> Self {
-        ParseContext { atoms, components: 0, namespaces: Some(namespaces) }
+        ParseContext { atoms, components: 0, namespaces: Some(namespaces), nesting: None, nesting_seen: 0 }
     }
 
     fn prefixed(&self, prefix: &str) -> Option<NsMatch> {
@@ -146,6 +148,13 @@ pub(crate) fn parse_list(ctx: &mut ParseContext<'_>, text: &str) -> Option<Selec
     if list.0.is_empty() { None } else { Some(list) }
 }
 
+pub(crate) fn parse_nested_list(ctx: &mut ParseContext<'_>, text: &str, parent: Specificity) -> Option<SelectorList> {
+    ctx.nesting = Some(parent);
+    let list = parse_list(ctx, text);
+    ctx.nesting = None;
+    list
+}
+
 fn invalid(_: &Parser<'_>) -> Error {
     ParseError::custom(())
 }
@@ -201,6 +210,16 @@ fn leading_combinator(p: &mut Parser<'_>) -> Combinator {
 
 fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> Result<Complex, Error> {
     p.skip_whitespace();
+    let nested_rule = flags.depth == 0 && ctx.nesting.is_some();
+    let seen_before = ctx.nesting_seen;
+    let led = if nested_rule {
+        match leading_combinator(p) {
+            Combinator::Descendant => None,
+            explicit => Some(explicit),
+        }
+    } else {
+        None
+    };
     let relative = if flags.relative { Some(leading_combinator(p)) } else { None };
     p.skip_whitespace();
     let mut compounds = Vec::new();
@@ -236,7 +255,17 @@ fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> 
     }
     compounds.reverse();
     combinators.reverse();
-    let specificity = compounds.iter().flat_map(|c| c.0.iter()).fold(Specificity::default(), |acc, s| acc.add(specificity(s)));
+    if nested_rule && (led.is_some() || ctx.nesting_seen == seen_before) {
+        compounds.push(Compound(vec![Simple::Structural(Structural::Nesting)]));
+        combinators.push(led.unwrap_or(Combinator::Descendant));
+    }
+    let parent = ctx.nesting;
+    let specificity = compounds.iter().flat_map(|c| c.0.iter()).fold(Specificity::default(), |acc, s| {
+        acc.add(match (s, parent) {
+            (Simple::Structural(Structural::Nesting), Some(parent)) => parent,
+            _ => specificity(s),
+        })
+    });
     let has_pseudo_element = compounds.first().is_some_and(|c| c.0.iter().any(|s| matches!(s, Simple::PseudoElement(_))));
     let pseudo = compounds.first().and_then(|c| match c.0.last() {
         Some(Simple::PseudoElement(text)) if c.0.iter().filter(|s| matches!(s, Simple::PseudoElement(_))).count() == 1 => Pseudo::parse(text),
@@ -268,7 +297,10 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
         };
         let plain = last_pseudo.is_none() && flags.context == Context::Normal;
         let simple = match token {
-            Token::Delim('&') if plain => Simple::Structural(Structural::Nesting),
+            Token::Delim('&') if plain => {
+                ctx.nesting_seen = ctx.nesting_seen.saturating_add(1);
+                Simple::Structural(Structural::Nesting)
+            }
             Token::IDHash(id) if plain => Simple::Id(ctx.atoms.intern(&id), id.as_ref().into()),
             Token::Delim('.') if plain => match p.next_including_whitespace()?.clone() {
                 Token::Ident(class) => Simple::Class(ctx.atoms.intern(&class), class.as_ref().into()),

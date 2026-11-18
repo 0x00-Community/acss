@@ -3,7 +3,7 @@ mod parse;
 mod serialize;
 
 pub(crate) use matching::{Ctx, NthCache, matches_element, matches_one, matches_pseudo, start_element};
-pub(crate) use parse::{ParseContext, parse_list};
+pub(crate) use parse::{ParseContext, parse_list, parse_nested_list};
 
 use crate::atom::Atom;
 use crate::tree::State;
@@ -19,6 +19,18 @@ pub(crate) struct Complex {
     pub specificity: Specificity,
     pub has_pseudo_element: bool,
     pub pseudo: Option<Pseudo>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Nest {
+    pub list: std::sync::Arc<SelectorList>,
+    pub parent: Option<std::sync::Arc<Nest>>,
+}
+
+impl Nest {
+    pub fn specificity(&self) -> Specificity {
+        self.list.0.iter().map(|c| c.specificity).max().unwrap_or_default()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
