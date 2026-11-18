@@ -1123,20 +1123,20 @@ mod cascade {
                    div::backdrop { background-color: black } p::first-letter { font-weight: 700 }";
         let (mut p, ids) = page(css, &[("div", None, &[]), ("li", Some(0), &[]), ("input", Some(0), &[]), ("p", Some(0), &[])]);
         p.engine.restyle(&p.dom);
-        let value = |p: &Page, node: NodeId, pseudo: Pseudo, name: &str| p.engine.pseudo_style(node, pseudo).and_then(|s| s.value(name));
-        assert_eq!(value(&p, ids[1], Pseudo::Marker, "color").as_deref(), Some("rgb(255, 0, 0)"));
-        assert_eq!(value(&p, ids[1], Pseudo::Marker, "font-size").as_deref(), Some("20px"));
-        assert_eq!(value(&p, ids[1], Pseudo::Marker, "display").as_deref(), Some("inline"));
-        assert_eq!(value(&p, ids[1], Pseudo::Marker, "margin-left").as_deref(), Some("0px"));
-        assert_eq!(value(&p, ids[2], Pseudo::Placeholder, "color").as_deref(), Some("rgb(0, 0, 255)"));
-        assert_eq!(value(&p, ids[2], Pseudo::Placeholder, "opacity").as_deref(), Some("0.5"));
-        assert_eq!(value(&p, ids[2], Pseudo::FileSelectorButton, "padding-left").as_deref(), Some("3px"));
-        assert_eq!(value(&p, ids[3], Pseudo::Selection, "background-color").as_deref(), Some("rgb(0, 128, 0)"));
-        assert_eq!(value(&p, ids[3], Pseudo::FirstLine, "letter-spacing").as_deref(), Some("2px"));
-        assert_eq!(value(&p, ids[3], Pseudo::FirstLetter, "font-weight").as_deref(), Some("700"));
-        assert_eq!(value(&p, ids[0], Pseudo::Backdrop, "background-color").as_deref(), Some("rgb(0, 0, 0)"));
-        assert_eq!(value(&p, ids[0], Pseudo::Marker, "color"), None);
-        assert_eq!(value(&p, ids[3], Pseudo::Before, "color"), None);
+        let value = |p: &mut Page, node: NodeId, pseudo: Pseudo, name: &str| p.engine.pseudo_computed_value(&p.dom, node, pseudo, name);
+        assert_eq!(value(&mut p, ids[1], Pseudo::Marker, "color").as_deref(), Some("rgb(255, 0, 0)"));
+        assert_eq!(value(&mut p, ids[1], Pseudo::Marker, "font-size").as_deref(), Some("20px"));
+        assert_eq!(value(&mut p, ids[1], Pseudo::Marker, "display").as_deref(), Some("inline"));
+        assert_eq!(value(&mut p, ids[1], Pseudo::Marker, "margin-left").as_deref(), Some("0px"));
+        assert_eq!(value(&mut p, ids[2], Pseudo::Placeholder, "color").as_deref(), Some("rgb(0, 0, 255)"));
+        assert_eq!(value(&mut p, ids[2], Pseudo::Placeholder, "opacity").as_deref(), Some("0.5"));
+        assert_eq!(value(&mut p, ids[2], Pseudo::FileSelectorButton, "padding-left").as_deref(), Some("3px"));
+        assert_eq!(value(&mut p, ids[3], Pseudo::Selection, "background-color").as_deref(), Some("rgb(0, 128, 0)"));
+        assert_eq!(value(&mut p, ids[3], Pseudo::FirstLine, "letter-spacing").as_deref(), Some("2px"));
+        assert_eq!(value(&mut p, ids[3], Pseudo::FirstLetter, "font-weight").as_deref(), Some("700"));
+        assert_eq!(value(&mut p, ids[0], Pseudo::Backdrop, "background-color").as_deref(), Some("rgb(0, 0, 0)"));
+        assert_eq!(value(&mut p, ids[0], Pseudo::Marker, "color"), None);
+        assert_eq!(value(&mut p, ids[3], Pseudo::Before, "color"), None);
     }
 
     #[test]
@@ -1161,6 +1161,26 @@ mod cascade {
         let block = crate::properties::DeclarationBlock::parse("font-variant: none");
         assert_eq!(block.property_value("font-variant-ligatures"), "none");
         assert_eq!(block.property_value("font-variant"), "none");
+    }
+
+    #[test]
+    fn a_reset_rule_does_not_store_pseudo_styles_for_every_element() {
+        use crate::Pseudo;
+        let mut spec: Vec<Spec> = vec![("div", None, &[])];
+        for i in 0..200usize {
+            spec.push(("p", Some(i / 20), &[]));
+        }
+        let reset = "*, ::after, ::before, ::backdrop, ::file-selector-button, ::marker, ::placeholder { margin: 0; color: green } p:first-child::before { content: 'x' }";
+        let (mut p, ids) = page(reset, &spec);
+        p.engine.restyle(&p.dom);
+        let stored = |p: &Page| ids.iter().map(|id| Pseudo::ALL.into_iter().filter(|ps| p.engine.pseudo_style(*id, *ps).is_some()).count()).sum::<usize>();
+        assert_eq!(stored(&p), 10);
+        assert_eq!(p.engine.pseudo_computed_value(&p.dom, ids[5], Pseudo::Before, "color").as_deref(), Some("rgb(0, 128, 0)"));
+        assert_eq!(p.engine.pseudo_computed_value(&p.dom, ids[5], Pseudo::Backdrop, "color").as_deref(), Some("rgb(0, 128, 0)"));
+        assert_eq!(stored(&p), 10);
+        let (mut p, ids) = page("::selection { color: red }", &spec);
+        p.engine.restyle(&p.dom);
+        assert_eq!(ids.iter().filter(|id| p.engine.pseudo_style(**id, Pseudo::Selection).is_some()).count(), ids.len());
     }
 
     #[test]
@@ -1194,11 +1214,13 @@ mod cascade {
         assert_eq!(value(&p, ids[1], Pseudo::Before, "content").as_deref(), Some("\"x\""));
         assert_eq!(value(&p, ids[1], Pseudo::Before, "font-size").as_deref(), Some("20px"));
         assert_eq!(value(&p, ids[1], Pseudo::Before, "margin-left").as_deref(), Some("20px"));
-        assert_eq!(value(&p, ids[1], Pseudo::After, "color").as_deref(), Some("rgb(0, 0, 255)"));
-        assert_eq!(value(&p, ids[1], Pseudo::After, "content").as_deref(), Some("none"));
-        assert_eq!(value(&p, ids[0], Pseudo::Before, "color").as_deref(), Some("rgb(255, 0, 0)"));
-        assert!(p.engine.pseudo_style(ids[2], Pseudo::Before).is_none());
-        assert!(p.engine.pseudo_style(ids[0], Pseudo::After).is_none());
+        assert!(p.engine.pseudo_style(ids[1], Pseudo::After).is_none());
+        assert!(p.engine.pseudo_style(ids[0], Pseudo::Before).is_none());
+        assert_eq!(p.engine.pseudo_computed_value(&p.dom, ids[1], Pseudo::After, "color").as_deref(), Some("rgb(0, 0, 255)"));
+        assert_eq!(p.engine.pseudo_computed_value(&p.dom, ids[1], Pseudo::After, "content").as_deref(), Some("none"));
+        assert_eq!(p.engine.pseudo_computed_value(&p.dom, ids[0], Pseudo::Before, "color").as_deref(), Some("rgb(255, 0, 0)"));
+        assert!(p.engine.pseudo_style_of(&p.dom, ids[2], Pseudo::Before).is_none());
+        assert!(p.engine.pseudo_style_of(&p.dom, ids[0], Pseudo::After).is_none());
         assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
         assert_eq!(p.value(ids[1], "content"), "normal");
         let (mut p, ids) = page("q { display: none } q::before { content: 'x' }", &[("div", None, &[]), ("q", Some(0), &[])]);

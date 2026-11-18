@@ -105,7 +105,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 - **影响范围** ([incremental.md](incremental.md)「影响范围」) 是 acss 按属性表给的通用的那部分 (重建盒 / 排版 / 溢出 / 层叠上下文 / 重画 / 无).
   宿主自己的更细的判断 (blitz-dom 的 `compute_layout_damage`) 用清单里的新旧样式自己算; 宿主的标记存在宿主的节点上, 不在 acss 里.
 - **样式的身份**: 重算出的值和旧值相等时, 元素留着旧的那个 `Arc`. 所以 `Arc::ptr_eq` 为真一定没变, 绘制缓存可以拿它当键.
-- 读: `style(node)`、`pseudo_style(node, 伪元素)`. `display: none` 的子树不算也不存; `getComputedStyle` 要的时候 `style_of_undisplayed(&host, node)`
+- 读: `style(node)`、`pseudo_style(node, 伪元素)` (只有预先算的: 会生成盒子的 `::before` / `::after` 和 `::selection`)、`pseudo_style_of(&host, node, 伪元素)` (别的伪元素, 要的时候算, 见 [cascade.md](cascade.md)「伪元素」). `display: none` 的子树不算也不存; `getComputedStyle` 要的时候 `style_of_undisplayed(&host, node)`
   现算 (从最近的有样式的祖先往下), 不存.
 - 匿名盒: `anonymous_style(父样式, display)` 给一个只继承的样式.
 - 动画: `needs_tick()` (有没有在跑的动画, 宿主据此出帧)、`take_events()` (animationstart / iteration / end / cancel, transitionrun / start / end / cancel).

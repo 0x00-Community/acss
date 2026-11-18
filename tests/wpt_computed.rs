@@ -373,7 +373,7 @@ fn pseudo_value(page: &mut Page, target: NodeId, pseudo: acss::Pseudo, property:
         let mut engine = std::mem::take(&mut page.dom.engine);
         let sheet = engine.add_sheet(&format!("#target{} {{ {property}: {value} }}", pseudo.selector()), Origin::Author, "", None);
         engine.restyle(&page.dom);
-        let read = engine.pseudo_computed_value(target, pseudo, property);
+        let read = engine.pseudo_computed_value(&page.dom, target, pseudo, property);
         if let Some(sheet) = sheet {
             engine.remove_sheet(sheet);
         }

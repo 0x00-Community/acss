@@ -243,6 +243,12 @@ impl Shared {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Eagerness {
+    Stored,
+    OnDemand,
+}
+
 impl Engine {
     pub fn new() -> Self {
         Self::default()
@@ -451,8 +457,10 @@ impl Engine {
         parent: Option<&ComputedStyle>,
         root: Option<&ComputedStyle>,
         parent_display: Option<Display>,
-        pseudo: Option<Pseudo>,
+        pseudo: Option<(Pseudo, Eagerness)>,
     ) -> Option<ComputedStyle> {
+        let eager = matches!(pseudo, Some((_, Eagerness::Stored)));
+        let pseudo = pseudo.map(|(p, _)| p);
         if self.initial.is_none() {
             self.initial = initial_style(&self.device);
         }
@@ -463,6 +471,9 @@ impl Engine {
         };
         let applied = self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, subject);
         if pseudo.is_some() && applied.is_empty() {
+            return None;
+        }
+        if eager && pseudo.is_some_and(Pseudo::generated) && !applied.iter().any(|a| a.block.longhands().contains(crate::properties::LonghandId::Content)) {
             return None;
         }
         let element = self.tree.get(node).filter(|_| pseudo.is_none());
@@ -495,11 +506,11 @@ impl Engine {
         let display = *style.groups.display();
         let parent_display = if display == Display::Contents { self.parent_display(self.tree.get(node).and_then(|e| e.parent)) } else { Some(display) };
         let mut out: Option<Box<PseudoStyles>> = None;
-        for pseudo in Pseudo::ALL {
+        for pseudo in Pseudo::EAGER {
             if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
                 continue;
             }
-            let Some(computed) = self.compute(host, node, Some(style), root, parent_display, Some(pseudo)) else { continue };
+            let Some(computed) = self.compute(host, node, Some(style), root, parent_display, Some((pseudo, Eagerness::Stored))) else { continue };
             if let Some(slot) = out.get_or_insert_with(Default::default).get_mut(pseudo.index()) {
                 *slot = Some(Arc::new(computed));
             }
@@ -511,8 +522,25 @@ impl Engine {
         self.tree.get(node)?.pseudo_styles.as_ref()?.get(pseudo.index())?.clone()
     }
 
-    pub fn pseudo_computed_value(&mut self, node: NodeId, pseudo: Pseudo, name: &str) -> Option<String> {
-        self.pseudo_style(node, pseudo)?.value(name)
+    pub fn pseudo_style_of(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo) -> Option<Arc<ComputedStyle>> {
+        if let Some(stored) = self.pseudo_style(node, pseudo) {
+            return Some(stored);
+        }
+        let element = self.tree.get(node)?;
+        let style = element.style.clone()?;
+        let parent = element.parent;
+        if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
+            return None;
+        }
+        self.nth_cache.clear();
+        let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
+        let display = *style.groups.display();
+        let parent_display = if display == Display::Contents { self.parent_display(parent) } else { Some(display) };
+        self.compute(host, node, Some(&style), root.as_deref(), parent_display, Some((pseudo, Eagerness::OnDemand))).map(Arc::new)
+    }
+
+    pub fn pseudo_computed_value(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo, name: &str) -> Option<String> {
+        self.pseudo_style_of(host, node, pseudo)?.value(name)
     }
 
     fn recompute(&mut self, host: &impl Host) {
