@@ -1301,6 +1301,43 @@ mod cascade {
     }
 
     #[test]
+    fn namespaces_scope_type_selectors() {
+        const SVG: &str = "http://www.w3.org/2000/svg";
+        let mut p = Page::new();
+        p.sheet(
+            "@namespace url(http://www.w3.org/1999/xhtml); @namespace svg url(http://www.w3.org/2000/svg);
+             div { margin-top: 1px } svg|rect { margin-top: 2px } svg|*:not(svg|svg) { margin-left: 3px }
+             *|div { margin-right: 4px } nope|div { margin-bottom: 9px } svg|svg > svg|div { padding-top: 5px }
+             @namespace late url(http://example.test/); late|div { margin-bottom: 9px }",
+        );
+        let root = p.element("html");
+        p.set_root(Some(root));
+        let html_div = p.element("div");
+        let svg = p.element_ns(SVG, "svg");
+        let rect = p.element_ns(SVG, "rect");
+        let svg_div = p.element_ns(SVG, "div");
+        p.append(root, html_div);
+        p.append(root, svg);
+        p.append(svg, rect);
+        p.append(svg, svg_div);
+        assert_eq!(p.value(html_div, "margin-top"), "1px");
+        assert_eq!(p.value(html_div, "margin-left"), "0px");
+        assert_eq!(p.value(html_div, "margin-right"), "4px");
+        assert_eq!(p.value(svg_div, "margin-top"), "0px");
+        assert_eq!(p.value(svg_div, "margin-right"), "4px");
+        assert_eq!(p.value(svg_div, "padding-top"), "5px");
+        assert_eq!(p.value(rect, "margin-top"), "2px");
+        assert_eq!(p.value(rect, "margin-left"), "3px");
+        assert_eq!(p.value(svg, "margin-left"), "0px");
+        for node in [html_div, svg_div, rect] {
+            assert_eq!(p.value(node, "margin-bottom"), "0px");
+        }
+        let found = p.engine.query_all(&p.dom, &[root], None, "div").unwrap();
+        assert_eq!(found, vec![html_div, svg_div]);
+        assert!(p.engine.query_all(&p.dom, &[root], None, "svg|rect").is_err());
+    }
+
+    #[test]
     fn custom_properties() {
         let (mut p, ids) = page(
             "div { --c: red; --m: 4px; --loop1: var(--loop2); --loop2: var(--loop1); color: blue }

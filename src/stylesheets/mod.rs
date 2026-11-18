@@ -11,7 +11,7 @@ use crate::properties::block::parse_rule_body;
 use crate::properties::custom::Name;
 use crate::properties::registry::Registration;
 use crate::properties::{DeclarationBlock, ParseMode};
-use crate::selectors::{ParseContext, SelectorList, parse_list};
+use crate::selectors::{Namespaces, ParseContext, SelectorList, parse_list};
 use crate::values::{PResult, invalid};
 pub use media::MediaList;
 
@@ -60,7 +60,6 @@ const IGNORED_AT_RULES: &[&str] = &[
     "-webkit-keyframes",
     "font-face",
     "counter-style",
-    "namespace",
     "page",
     "container",
     "scope",
@@ -76,6 +75,7 @@ enum Prelude {
     Supports(bool),
     Layer(Vec<LayerName>),
     Import(String),
+    Namespace(Option<String>, String),
     Property(Name),
     Ignored,
 }
@@ -154,6 +154,7 @@ struct TopParser<'a> {
     stats: ParseStats,
     seen_other: bool,
     nested: bool,
+    namespaces: Namespaces,
 }
 
 fn parse_layer_name(input: &mut Parser) -> PResult<LayerName> {
@@ -177,7 +178,14 @@ fn parse_layer_name(input: &mut Parser) -> PResult<LayerName> {
 
 impl TopParser<'_> {
     fn rules_in(&mut self, input: &mut Parser) -> Vec<Rule> {
-        let mut nested = TopParser { atoms: &mut *self.atoms, mode: self.mode, stats: ParseStats::default(), seen_other: true, nested: true };
+        let mut nested = TopParser {
+            atoms: &mut *self.atoms,
+            mode: self.mode,
+            stats: ParseStats::default(),
+            seen_other: true,
+            nested: true,
+            namespaces: self.namespaces.clone(),
+        };
         let mut rules = Vec::new();
         let mut invalid_rules = 0;
         {
@@ -208,7 +216,7 @@ impl<'i> QualifiedRuleParser<'i> for TopParser<'_> {
         let start = input.position();
         while input.next_including_whitespace_and_comments().is_ok() {}
         let text = input.slice_from(start);
-        match parse_list(&mut ParseContext::new(self.atoms), text) {
+        match parse_list(&mut ParseContext::with_namespaces(self.atoms, &self.namespaces), text) {
             Some(list) => Ok(Arc::new(list)),
             None => invalid(),
         }
@@ -246,7 +254,13 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 }
                 Ok(Prelude::Layer(names))
             }
-            "import" if !self.nested && !self.seen_other => {
+            "namespace" if !self.nested && !self.seen_other => {
+                let prefix = input.try_parse(|i| i.expect_ident().map(|p| p.as_ref().to_owned())).ok();
+                let url = input.expect_url_or_string()?.as_ref().to_owned();
+                input.expect_exhausted()?;
+                Ok(Prelude::Namespace(prefix, url))
+            }
+            "import" if !self.nested && !self.seen_other && self.namespaces.default.is_none() && self.namespaces.prefixes.is_empty() => {
                 let url = input.expect_url_or_string()?.as_ref().to_owned();
                 while input.next().is_ok() {}
                 Ok(Prelude::Import(url))
@@ -268,6 +282,16 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
         match prelude {
             Prelude::Layer(names) if !names.is_empty() => Ok(Some(Rule::LayerStatement(names))),
             Prelude::Import(url) => Ok(Some(Rule::Import { url })),
+            Prelude::Namespace(prefix, url) => {
+                let entry = (self.atoms.intern(&url), Box::<str>::from(url.as_str()));
+                match prefix {
+                    Some(p) => {
+                        self.namespaces.prefixes.insert(p.into(), entry);
+                    }
+                    None => self.namespaces.default = Some(entry),
+                }
+                Ok(Some(Rule::Ignored))
+            }
             Prelude::Ignored => {
                 self.stats.ignored_at_rules += 1;
                 Ok(Some(Rule::Ignored))
@@ -315,7 +339,7 @@ impl Stylesheet {
     pub(crate) fn parse(text: &str, atoms: &mut Atoms, mode: ParseMode) -> Stylesheet {
         let mut parser = Parser::new(text);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
-        let mut top = TopParser { atoms, mode, stats: ParseStats::default(), seen_other: false, nested: false };
+        let mut top = TopParser { atoms, mode, stats: ParseStats::default(), seen_other: false, nested: false, namespaces: Namespaces::default() };
         let mut rules = Vec::new();
         let mut invalid_rules = 0;
         {

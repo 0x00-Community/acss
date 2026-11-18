@@ -60,6 +60,13 @@ pub(crate) enum NsMatch {
     Unspecified,
     Any,
     NoNamespace,
+    Url { prefix: Option<Box<str>>, atom: Atom, url: Box<str> },
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Namespaces {
+    pub default: Option<(Atom, Box<str>)>,
+    pub prefixes: std::collections::HashMap<Box<str>, (Atom, Box<str>)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

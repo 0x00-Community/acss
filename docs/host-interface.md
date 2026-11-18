@@ -174,7 +174,7 @@ style trait, taffy 是懒读的, 不存 `taffy::Style`), `stylo_to_parley`、`st
 stylo 把这个简写的其余长写都写成空值 (`font-size: ;`), 所以样式规则 (含 `@media`、`@supports`、`@container`、`@layer`、`@starting-style` 和嵌套里的) 和内联样式由 blitz
 自己按块写: 在这种简写处切开, 切开的几段仍由 stylo 写 (简写照样写回简写, acss 的简写解析也在比的范围里), 这种简写写回它的原文;
 代价是 stylo 解析时丢掉的东西 acss 也看不到, 所以影子模式只说明「同样的输入, 两个引擎算得一样不一样」. 差异按属性计数, 按可能的原因分桶: 不是 HTML 元素
-(UA 样式表开头是 `@namespace`, acss 还没有, 带前缀的规则丢了)、怪异模式、stylo 的字号量化、`-moz-` 和 `-webkit-` 的写法 (见 [roadmap.md](roadmap.md)
+(2026-11-18 之前 acss 没有 `@namespace`, UA 表里 `svg|` 的规则丢了、HTML 的规则也配到 SVG 元素上; 现在有了)、怪异模式、stylo 的字号量化、`-moz-` 和 `-webkit-` 的写法 (见 [roadmap.md](roadmap.md)
 「阶段 3: 影子模式里列出的差异」)、有 acss 没加载的 `@import`、其余算「说不清」. stylo 问不到的属性 (servo 模式没有 `writing-mode`) 单独计数.
 每个文档里每种不同的 (属性, acss 的值, stylo 的值) 第一次出现时写一条警告 (最多 200 条, 字号量化的不写), 文档销毁时写一行总数 (含单次比的最多元素数);
 `ACSS_SHADOW_LOG=文件` 时这些行也追加到文件里.

@@ -42,8 +42,13 @@ fn ident(text: &str, out: &mut String) {
 }
 
 fn ns(ns: &NsMatch, out: &mut String) {
-    if *ns == NsMatch::NoNamespace {
-        out.push('|');
+    match ns {
+        NsMatch::NoNamespace => out.push('|'),
+        NsMatch::Url { prefix: Some(prefix), .. } => {
+            ident(prefix, out);
+            out.push('|');
+        }
+        _ => {}
     }
 }
 
@@ -58,7 +63,7 @@ fn compound(c: &Compound, out: &mut String) {
     for simple in &c.0 {
         match simple {
             Simple::Universal(n) => {
-                if only || *n == NsMatch::NoNamespace {
+                if only || *n == NsMatch::NoNamespace || matches!(n, NsMatch::Url { prefix: Some(_), .. }) {
                     ns(n, out);
                     out.push('*');
                 }
@@ -77,8 +82,13 @@ fn compound(c: &Compound, out: &mut String) {
             }
             Simple::Attr(attr) => {
                 out.push('[');
-                if attr.ns == NsMatch::Any {
-                    out.push_str("*|");
+                match &attr.ns {
+                    NsMatch::Any => out.push_str("*|"),
+                    NsMatch::Url { prefix: Some(prefix), .. } => {
+                        ident(prefix, out);
+                        out.push('|');
+                    }
+                    _ => {}
                 }
                 ident(&attr.name.text, out);
                 let op = match attr.op {

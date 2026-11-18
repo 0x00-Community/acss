@@ -170,6 +170,7 @@ fn namespace_ok(ctx: &Ctx<'_, impl Host>, ns: &NsMatch, e: &Element) -> bool {
     match ns {
         NsMatch::Unspecified | NsMatch::Any => true,
         NsMatch::NoNamespace => ctx.atoms.get("") == Some(e.namespace),
+        NsMatch::Url { atom, .. } => *atom == e.namespace,
     }
 }
 
@@ -184,9 +185,10 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
         Simple::Id(atom, _) => e.dom_id == Some(*atom),
         Simple::Class(atom, _) => e.classes.contains(atom),
         Simple::Attr(attr) => {
-            let ns = match attr.ns {
+            let ns = match &attr.ns {
                 NsMatch::Unspecified | NsMatch::NoNamespace => Some(""),
                 NsMatch::Any => None,
+                NsMatch::Url { url, .. } => Some(&**url),
             };
             let lower;
             let name: &str = if e.html {

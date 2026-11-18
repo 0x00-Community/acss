@@ -3,8 +3,8 @@ use cssparser::{Delimiter, ParseError, Parser, Token, parse_nth, serialize_ident
 use super::serialize::compound_to_string;
 
 use super::{
-    Attr, AttrOp, CaseFlag, Combinator, Complex, Compound, LEGACY_PSEUDO_ELEMENTS, NEVER_PSEUDO_CLASSES, Name, NsMatch, Nth, NthKind, PSEUDO_ELEMENTS,
-    STATE_PSEUDO_CLASSES, SelectorList, Simple, Specificity, Structural,
+    Attr, AttrOp, CaseFlag, Combinator, Complex, Compound, LEGACY_PSEUDO_ELEMENTS, NEVER_PSEUDO_CLASSES, Name, Namespaces, NsMatch, Nth, NthKind,
+    PSEUDO_ELEMENTS, STATE_PSEUDO_CLASSES, SelectorList, Simple, Specificity, Structural,
 };
 use crate::atom::{Atom, Atoms};
 use crate::limits;
@@ -12,11 +12,28 @@ use crate::limits;
 pub(crate) struct ParseContext<'a> {
     pub atoms: &'a mut Atoms,
     components: usize,
+    namespaces: Option<&'a Namespaces>,
 }
 
 impl<'a> ParseContext<'a> {
     pub fn new(atoms: &'a mut Atoms) -> Self {
-        ParseContext { atoms, components: 0 }
+        ParseContext { atoms, components: 0, namespaces: None }
+    }
+
+    pub fn with_namespaces(atoms: &'a mut Atoms, namespaces: &'a Namespaces) -> Self {
+        ParseContext { atoms, components: 0, namespaces: Some(namespaces) }
+    }
+
+    fn prefixed(&self, prefix: &str) -> Option<NsMatch> {
+        let (atom, url) = self.namespaces?.prefixes.get(prefix)?;
+        Some(NsMatch::Url { prefix: Some(prefix.into()), atom: *atom, url: url.clone() })
+    }
+
+    fn default_namespace(&self) -> NsMatch {
+        match self.namespaces.and_then(|n| n.default.as_ref()) {
+            Some((atom, url)) => NsMatch::Url { prefix: None, atom: *atom, url: url.clone() },
+            None => NsMatch::Unspecified,
+        }
     }
 
     fn name(&mut self, text: &str) -> Name {
@@ -304,8 +321,12 @@ fn type_selector<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>) -> Result<O
         Token::Ident(_) | Token::Delim('*') => {
             let after = p.state();
             match p.next_including_whitespace() {
-                Ok(Token::Delim('|')) => match first {
+                Ok(Token::Delim('|')) => match &first {
                     Token::Delim('*') => Some(NsMatch::Any),
+                    Token::Ident(prefix) => match ctx.prefixed(prefix) {
+                        Some(ns) => Some(ns),
+                        None => return Err(invalid(p)),
+                    },
                     _ => return Err(invalid(p)),
                 },
                 _ => {
@@ -323,7 +344,7 @@ fn type_selector<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>) -> Result<O
         Some(_) => p.next_including_whitespace()?.clone(),
         None => first,
     };
-    let ns = ns.unwrap_or(NsMatch::Unspecified);
+    let ns = ns.unwrap_or_else(|| ctx.default_namespace());
     match name_token {
         Token::Ident(name) => Ok(Some(Simple::Type(ns, ctx.name(&name)))),
         Token::Delim('*') => Ok(Some(Simple::Universal(ns))),
@@ -343,10 +364,15 @@ fn attribute<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>) -> Result<Simpl
         Token::Ident(name) => {
             let state = p.state();
             match p.next_including_whitespace() {
-                Ok(Token::Delim('|')) => return Err(invalid(p)),
-                _ => p.reset(&state),
+                Ok(Token::Delim('|')) => match ctx.prefixed(&name) {
+                    Some(ns) => (ns, ident_now(p)?),
+                    None => return Err(invalid(p)),
+                },
+                _ => {
+                    p.reset(&state);
+                    (NsMatch::Unspecified, name)
+                }
             }
-            (NsMatch::Unspecified, name)
         }
         _ => return Err(invalid(p)),
     };
