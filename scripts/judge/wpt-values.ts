@@ -34,7 +34,7 @@ function walk(dir: string, found: string[]) {
     const path = join(dir, name)
     const st = statSync(path)
     if (st.isDirectory()) walk(path, found)
-    else if (/\.(html?|xht|xhtml)$/.test(name)) found.push(path)
+    else if (/\.(html?|xht|xhtml|svg)$/.test(name)) found.push(path)
   }
 }
 
@@ -148,13 +148,14 @@ function plain(value: unknown, depth = 0): unknown {
 
 function scripts(html: string): { src?: string; text?: string }[] {
   const found: { src?: string; text?: string }[] = []
-  const re = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
+  // SVG test files are XML: scripts are <script> (src is href or xlink:href, text in CDATA) or XHTML <h:script src/> , maybe self-closed
+  const re = /<((?:[a-z]+:)?script)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1\s*>)/gi
   for (const m of html.matchAll(re)) {
-    const attrs = m[1] ?? ''
-    const src = /\bsrc\s*=\s*["']?([^"'\s>]+)/i.exec(attrs)?.[1]
+    const attrs = m[2] ?? ''
+    const src = /(?:^|\s)(?:src|href|xlink:href)\s*=\s*["']?([^"'\s>]+)/i.exec(attrs)?.[1]
     const type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(attrs)?.[1]
     if (type && !/javascript|module/i.test(type)) continue
-    found.push(src ? { src } : { text: m[2] })
+    found.push(src ? { src } : { text: (m[3] ?? '').replace(/<!\[CDATA\[/g, '').replace(/\]\]>/g, '') })
   }
   return found
 }
@@ -271,6 +272,7 @@ function run(file: string): FileResult {
 
 const files: string[] = []
 walk(join(wpt, 'css'), files)
+walk(join(wpt, 'svg'), files)
 const results: FileResult[] = []
 const needle = new RegExp(HELPERS.join('|'))
 for (const file of files) {

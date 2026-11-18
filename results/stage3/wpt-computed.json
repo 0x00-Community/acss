@@ -1,12 +1,12 @@
 {
   "by_helper": {
     "assert_inherited": [
-      30,
-      30
+      31,
+      31
     ],
     "assert_initial": [
-      108,
-      108
+      109,
+      109
     ],
     "assert_not_inherited": [
       79,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      2502,
-      2694
+      2532,
+      2736
     ]
   },
   "by_property": {
@@ -219,8 +219,8 @@
       3
     ],
     "border-spacing": [
-      14,
-      14
+      18,
+      19
     ],
     "border-style": [
       4,
@@ -470,6 +470,10 @@
       23,
       23
     ],
+    "pointer-events": [
+      4,
+      13
+    ],
     "position": [
       7,
       7
@@ -499,16 +503,16 @@
       14
     ],
     "text-decoration-color": [
-      5,
-      5
+      6,
+      8
     ],
     "text-decoration-line": [
-      20,
-      20
+      38,
+      38
     ],
     "text-decoration-style": [
-      7,
-      7
+      12,
+      12
     ],
     "text-decoration-thickness": [
       20,
@@ -609,15 +613,15 @@
     "judged": 964,
     "passed": 963
   },
-  "judged": 10233,
+  "judged": 10277,
   "not_judged": {
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 1,
-    "property not in our table": 4423,
+    "property not in our table": 4651,
     "pseudo-element styles (not built yet)": 26,
-    "resolved value needs layout (not judged)": 318,
-    "script changed the DOM outside a test (not replayable)": 314
+    "resolved value needs layout (not judged)": 331,
+    "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 8306,
-  "recorded": 16165
+  "passed": 8338,
+  "recorded": 16452
 }

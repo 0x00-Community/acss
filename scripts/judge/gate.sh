@@ -2,7 +2,7 @@
 # The per-batch gate (docs/verification.md "每一批的关"): format, lints, tests, then both WPT judges call by call
 # against the accepted baseline; a call that passed before and fails now stops it.
 #   gate.sh check    run everything, compare with target/judge/*-calls.base
-#   gate.sh accept   make the last check's results the baseline (after the commit)
+#   gate.sh accept   make the last check's results the baseline and copy the summaries to results/stage3 (commit them with the batch)
 # Needs WPT_DIR (default ~/Code/dopame/_local/wpt), UA_SHEET (default target/judge/default.css) and the recording
 # target/judge/wpt-values.json (bun scripts/judge/wpt-values.ts $WPT_DIR target/judge/wpt-values.json).
 set -euo pipefail
@@ -11,7 +11,7 @@ J=target/judge
 export WPT_DIR=${WPT_DIR:-$HOME/Code/dopame/_local/wpt} UA_SHEET=${UA_SHEET:-$J/default.css} WPT_VALUES=${WPT_VALUES:-$J/wpt-values.json}
 case "${1:-check}" in
   accept)
-    for k in values computed; do cp "$J/$k-calls.new" "$J/$k-calls.base"; done
+    for k in values computed; do cp "$J/$k-calls.new" "$J/$k-calls.base"; cp "$J/$k-summary.new.json" "results/stage3/wpt-$k.json"; done
     echo "baseline updated" ;;
   check)
     cargo fmt --all --check
