@@ -169,6 +169,8 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 
 `text-justify` (`distribute` 算成 `inter-character`)、`text-decoration-inset`、`view-transition-name`、`view-transition-class` (2026-11-19): 只有值. 整轮 `css/` 对照里 stylo 有而表里没有的属性剩下: `offset-path`、四个 `corner-*-shape`、锚点定位的两个 (`position-area`、`position-try-fallbacks`)、`math-depth`、`animation-range-start` / `-end`、blitz 自己的 `flex-line-count`、`-moz-min-font-size-ratio`、`-webkit-text-security`.
 
+逻辑圆角 (2026-11-19): `border-start-start-radius`、`border-start-end-radius`、`border-end-start-radius`、`border-end-end-radius`. 逻辑映射原来只按边, 加了按角 (块方向的边和行方向的边各映射一次, 合成一个角). 页面集的调试日志里看到 Mantine 在用, 之前整条声明被丢掉. webref 例外因此少了 4 条 (四个物理圆角的逻辑组), 现在 5 条.
+
 容器的取值 (2026-11-19): `container-type`、`container-name` 和简写 `container` (`名字 / 类型`). 只有值; `@container` 规则和容器单位在失效那一阶段做.
 
 形状 (2026-11-18, `values/shape.rs`): `clip-path` (`none`、`url()`、基本形状和参考框任意顺序各至多一个)、`shape-outside` (`none`、图、基本形状和框)、`shape-margin`、`shape-image-threshold`.

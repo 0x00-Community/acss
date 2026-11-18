@@ -1474,6 +1474,26 @@ mod cascade {
     }
 
     #[test]
+    fn logical_border_radii_follow_the_writing_mode() {
+        let css = "div { border-start-start-radius: 1px; border-start-end-radius: 2px; border-end-end-radius: 3px; border-end-start-radius: 4px } \
+                   .rtl { direction: rtl } .vrl { writing-mode: vertical-rl } .vlr { writing-mode: vertical-lr }";
+        let spec: &[Spec] =
+            &[("div", None, &[]), ("div", Some(0), &[("class", "rtl")]), ("div", Some(0), &[("class", "vrl")]), ("div", Some(0), &[("class", "vlr rtl")])];
+        let (mut p, ids) = page(css, spec);
+        let corners = |p: &mut Page, node: NodeId| {
+            ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"].map(|name| p.value(node, name))
+        };
+        assert_eq!(corners(&mut p, ids[0]), ["1px", "2px", "3px", "4px"]);
+        assert_eq!(corners(&mut p, ids[1]), ["2px", "1px", "4px", "3px"]);
+        assert_eq!(corners(&mut p, ids[2]), ["4px", "1px", "2px", "3px"]);
+        assert_eq!(corners(&mut p, ids[3]), ["2px", "3px", "4px", "1px"]);
+        assert_eq!(p.value(ids[1], "border-start-start-radius"), "1px");
+        assert_eq!(p.value(ids[0], "border-radius"), "1px 2px 3px 4px");
+        let (mut p, ids) = page("div { border-radius: 9px; border-end-end-radius: 5px 6px; border-top-left-radius: 7px }", &[("div", None, &[])]);
+        assert_eq!(p.value(ids[0], "border-radius"), "7px 9px 5px / 7px 9px 6px");
+    }
+
+    #[test]
     fn nesting_selector_edge_cases() {
         let spec: &[Spec] = &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("q", Some(1), &[("class", "c")])];
         let (mut p, ids) = page("p { color: green } *, ::before { & * { color: red } }", spec);

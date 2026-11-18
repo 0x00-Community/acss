@@ -148,6 +148,10 @@ pub enum LogicalSide {
     InlineEnd,
     Inline,
     Block,
+    StartStart,
+    StartEnd,
+    EndStart,
+    EndEnd,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -158,6 +162,10 @@ pub enum PhysicalSide {
     Left,
     Horizontal,
     Vertical,
+    TopLeft,
+    TopRight,
+    BottomRight,
+    BottomLeft,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -279,6 +287,23 @@ impl WritingAxes {
                     Vertical
                 }
             }
+            LogicalSide::StartStart => self.corner(LogicalSide::BlockStart, LogicalSide::InlineStart),
+            LogicalSide::StartEnd => self.corner(LogicalSide::BlockStart, LogicalSide::InlineEnd),
+            LogicalSide::EndStart => self.corner(LogicalSide::BlockEnd, LogicalSide::InlineStart),
+            LogicalSide::EndEnd => self.corner(LogicalSide::BlockEnd, LogicalSide::InlineEnd),
+        }
+    }
+
+    fn corner(self, block: LogicalSide, inline: LogicalSide) -> PhysicalSide {
+        use PhysicalSide::*;
+        let (a, b) = (self.physical(block), self.physical(inline));
+        let top = a == Top || b == Top;
+        let left = a == Left || b == Left;
+        match (top, left) {
+            (true, true) => TopLeft,
+            (true, false) => TopRight,
+            (false, false) => BottomRight,
+            (false, true) => BottomLeft,
         }
     }
 

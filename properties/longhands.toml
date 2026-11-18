@@ -1467,6 +1467,7 @@ spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-thick
 name = "border-top-left-radius"
 aliases = ["-webkit-border-top-left-radius"]
 value = "Corner"
+physical = { group = "border-radius", side = "top-left" }
 initial = "0"
 inherited = false
 group = "border"
@@ -1478,6 +1479,7 @@ spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-left-radi
 name = "border-top-right-radius"
 aliases = ["-webkit-border-top-right-radius"]
 value = "Corner"
+physical = { group = "border-radius", side = "top-right" }
 initial = "0"
 inherited = false
 group = "border"
@@ -1489,6 +1491,7 @@ spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-right-rad
 name = "border-bottom-right-radius"
 aliases = ["-webkit-border-bottom-right-radius"]
 value = "Corner"
+physical = { group = "border-radius", side = "bottom-right" }
 initial = "0"
 inherited = false
 group = "border"
@@ -1500,6 +1503,7 @@ spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom-right-
 name = "border-bottom-left-radius"
 aliases = ["-webkit-border-bottom-left-radius"]
 value = "Corner"
+physical = { group = "border-radius", side = "bottom-left" }
 initial = "0"
 inherited = false
 group = "border"
@@ -3720,3 +3724,43 @@ group = "box"
 animation = "discrete"
 affects = "none"
 spec = "https://drafts.csswg.org/css-view-transitions-2/#propdef-view-transition-class"
+
+[[longhand]]
+name = "border-start-start-radius"
+value = "Corner"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "repaint"
+logical = { group = "border-radius", side = "start-start" }
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-start-start-radius"
+
+[[longhand]]
+name = "border-start-end-radius"
+value = "Corner"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "repaint"
+logical = { group = "border-radius", side = "start-end" }
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-start-end-radius"
+
+[[longhand]]
+name = "border-end-start-radius"
+value = "Corner"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "repaint"
+logical = { group = "border-radius", side = "end-start" }
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-end-start-radius"
+
+[[longhand]]
+name = "border-end-end-radius"
+value = "Corner"
+initial = "0"
+inherited = false
+animation = "interpolate"
+affects = "repaint"
+logical = { group = "border-radius", side = "end-end" }
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-end-end-radius"

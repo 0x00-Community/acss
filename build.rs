@@ -87,8 +87,9 @@ fn field(name: &str) -> String {
 const ANIMATIONS: &[(&str, &str)] = &[("none", "None"), ("discrete", "Discrete"), ("interpolate", "Interpolate"), ("special", "Special")];
 const AFFECTS: &[(&str, &str)] =
     &[("rebuild", "Rebuild"), ("layout", "Layout"), ("overflow", "Overflow"), ("stacking", "Stacking"), ("repaint", "Repaint"), ("none", "Nothing")];
-const LOGICAL_SIDES: &[&str] = &["block-start", "block-end", "inline-start", "inline-end", "inline", "block"];
-const PHYSICAL_SIDES: &[&str] = &["top", "right", "bottom", "left", "horizontal", "vertical"];
+const LOGICAL_SIDES: &[&str] =
+    &["block-start", "block-end", "inline-start", "inline-end", "inline", "block", "start-start", "start-end", "end-start", "end-end"];
+const PHYSICAL_SIDES: &[&str] = &["top", "right", "bottom", "left", "horizontal", "vertical", "top-left", "top-right", "bottom-right", "bottom-left"];
 const FORMS: &[(&str, &str)] = &[
     ("four-sides", "FourSides"),
     ("pair", "Pair"),
