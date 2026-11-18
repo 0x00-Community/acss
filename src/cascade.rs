@@ -30,7 +30,7 @@ pub(crate) struct Inputs<'a> {
     pub attr: &'a dyn Fn(&str) -> Option<String>,
     pub registry: Option<&'a Arc<Registry>>,
     pub base: Option<&'a Arc<url::Url>>,
-    pub pseudo: bool,
+    pub pseudo: Option<crate::selectors::Pseudo>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -347,7 +347,10 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     }
     let mut applied = std::mem::take(&mut inputs.applied);
     applied.sort_by_key(|a| std::cmp::Reverse(a.priority));
-    let seq = Sequence::new(&applied, inputs.base.map(|b| &**b));
+    let mut seq = Sequence::new(&applied, inputs.base.map(|b| &**b));
+    if let Some(accepted) = inputs.pseudo.and_then(|p| p.accepted()) {
+        seq.items.retain(|item| item.decl.longhand().is_none_or(|id| accepted.contains(id)));
+    }
     let mut budget = limits::VAR_ELEMENT;
     let custom = customs(&seq, &inputs, &mut budget);
 
@@ -527,7 +530,7 @@ fn fixup_outline(groups: &mut Groups) {
 }
 
 fn fixup(groups: &mut Groups, inputs: &Inputs) {
-    if inputs.pseudo && *groups.content() == crate::values::content::ContentOf::Normal {
+    if inputs.pseudo.is_some_and(|p| p.generated()) && *groups.content() == crate::values::content::ContentOf::Normal {
         Arc::make_mut(&mut groups.content).content = crate::values::content::ContentOf::None;
     }
     fixup_overflow(groups);

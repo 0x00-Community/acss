@@ -11,7 +11,7 @@ use crate::selectors::{Ctx, NthCache, ParseContext, Pseudo, SelectorList, matche
 use crate::style::ComputedStyle;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
 use crate::stylist::{SheetId, Stylist, Subject};
-use crate::tree::{Element, NodeId, State, Tree};
+use crate::tree::{Element, NodeId, PseudoStyles, State, Tree};
 use crate::values::{Device, Display};
 
 pub const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
@@ -484,31 +484,31 @@ impl Engine {
             attr: &attr,
             registry: registry.as_ref(),
             base: self.base.as_ref(),
-            pseudo: pseudo.is_some(),
+            pseudo,
         }))
     }
 
-    fn compute_pseudos(&mut self, host: &impl Host, node: NodeId, style: &Arc<ComputedStyle>, root: Option<&ComputedStyle>) -> [Option<Arc<ComputedStyle>>; 2] {
-        let mut out = [None, None];
+    fn compute_pseudos(&mut self, host: &impl Host, node: NodeId, style: &Arc<ComputedStyle>, root: Option<&ComputedStyle>) -> Option<Box<PseudoStyles>> {
         if style.is_display_none() {
-            return out;
+            return None;
         }
         let display = *style.groups.display();
         let parent_display = if display == Display::Contents { self.parent_display(self.tree.get(node).and_then(|e| e.parent)) } else { Some(display) };
+        let mut out: Option<Box<PseudoStyles>> = None;
         for pseudo in Pseudo::ALL {
             if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
                 continue;
             }
-            let computed = self.compute(host, node, Some(style), root, parent_display, Some(pseudo)).map(Arc::new);
-            if let Some(slot) = out.get_mut(pseudo.index()) {
-                *slot = computed;
+            let Some(computed) = self.compute(host, node, Some(style), root, parent_display, Some(pseudo)) else { continue };
+            if let Some(slot) = out.get_or_insert_with(Default::default).get_mut(pseudo.index()) {
+                *slot = Some(Arc::new(computed));
             }
         }
         out
     }
 
     pub fn pseudo_style(&self, node: NodeId, pseudo: Pseudo) -> Option<Arc<ComputedStyle>> {
-        self.tree.get(node)?.pseudo_styles.get(pseudo.index())?.clone()
+        self.tree.get(node)?.pseudo_styles.as_ref()?.get(pseudo.index())?.clone()
     }
 
     pub fn pseudo_computed_value(&mut self, node: NodeId, pseudo: Pseudo, name: &str) -> Option<String> {
@@ -519,7 +519,7 @@ impl Engine {
         self.nth_cache.clear();
         for element in self.tree.iter_mut() {
             element.style = None;
-            element.pseudo_styles = [None, None];
+            element.pseudo_styles = None;
         }
         let Some(root) = self.tree.document_element else { return };
         let mut cursor = Some(root);
@@ -622,7 +622,7 @@ impl Engine {
             text_children: 0,
             in_document: false,
             style: None,
-            pseudo_styles: [None, None],
+            pseudo_styles: None,
             inline: None,
             hints: None,
         });
@@ -915,7 +915,7 @@ impl Engine {
                 text_children: facts.text_children,
                 in_document: false,
                 style: None,
-                pseudo_styles: [None, None],
+                pseudo_styles: None,
                 inline: kept.get(&node).and_then(|k| k.0.clone()),
                 hints: kept.get(&node).and_then(|k| k.1.clone()),
             });

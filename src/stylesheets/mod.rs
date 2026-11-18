@@ -478,7 +478,7 @@ mod tests {
              @layer reset, base.x;
              a, b > c { color: red; margin: 1px !important }
              @media (min-width: 10px) { p { opacity: .5 } @supports (color: red) { q { z-index: 1 } } }
-             @layer { i { color: blue } i::before, i::marker, i { color: red } }
+             @layer { i { color: blue } i::before, i::target-text, i { color: red } }
              @layer base { u { color: green } }
              @keyframes spin { from { opacity: 0 } }
              @import url(late.css);

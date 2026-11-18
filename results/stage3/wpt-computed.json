@@ -25,8 +25,8 @@
       4496
     ],
     "test_pseudo_computed_value": [
-      2,
-      2
+      58,
+      60
     ]
   },
   "by_property": {
@@ -59,44 +59,48 @@
       11
     ],
     "animation": [
-      13,
-      13
+      14,
+      14
     ],
     "animation-composition": [
-      1,
-      1
+      2,
+      2
     ],
     "animation-delay": [
-      5,
-      6
+      6,
+      7
     ],
     "animation-direction": [
-      3,
-      3
-    ],
-    "animation-duration": [
-      8,
-      9
-    ],
-    "animation-fill-mode": [
-      3,
-      3
-    ],
-    "animation-iteration-count": [
-      3,
+      4,
       4
     ],
+    "animation-duration": [
+      9,
+      10
+    ],
+    "animation-fill-mode": [
+      4,
+      4
+    ],
+    "animation-iteration-count": [
+      4,
+      5
+    ],
     "animation-name": [
-      29,
-      29
+      30,
+      30
     ],
     "animation-play-state": [
-      3,
-      3
+      4,
+      4
+    ],
+    "animation-timeline": [
+      0,
+      1
     ],
     "animation-timing-function": [
-      41,
-      41
+      42,
+      42
     ],
     "appearance": [
       2,
@@ -375,8 +379,8 @@
       4
     ],
     "color": [
-      6742,
-      8502
+      6743,
+      8503
     ],
     "color-interpolation": [
       5,
@@ -447,8 +451,8 @@
       3
     ],
     "content": [
-      51,
-      53
+      52,
+      54
     ],
     "content-visibility": [
       5,
@@ -467,8 +471,8 @@
       10
     ],
     "cursor": [
-      38,
-      41
+      39,
+      42
     ],
     "cx": [
       8,
@@ -483,12 +487,12 @@
       5
     ],
     "direction": [
-      4,
-      4
+      5,
+      5
     ],
     "display": [
-      110,
-      116
+      111,
+      117
     ],
     "dominant-baseline": [
       11,
@@ -547,8 +551,8 @@
       13
     ],
     "float": [
-      9,
-      9
+      10,
+      10
     ],
     "flood-color": [
       10,
@@ -558,49 +562,65 @@
       10,
       10
     ],
+    "font": [
+      1,
+      1
+    ],
     "font-family": [
-      14,
-      18
+      15,
+      19
     ],
     "font-kerning": [
-      5,
-      5
+      6,
+      6
     ],
     "font-optical-sizing": [
       4,
       4
     ],
     "font-size": [
-      8,
-      8
-    ],
-    "font-stretch": [
-      16,
-      17
-    ],
-    "font-style": [
-      20,
-      21
-    ],
-    "font-variant-caps": [
       9,
       9
+    ],
+    "font-stretch": [
+      17,
+      18
+    ],
+    "font-style": [
+      21,
+      22
+    ],
+    "font-synthesis-small-caps": [
+      1,
+      1
+    ],
+    "font-synthesis-style": [
+      1,
+      1
+    ],
+    "font-synthesis-weight": [
+      1,
+      1
+    ],
+    "font-variant-caps": [
+      10,
+      10
     ],
     "font-variant-emoji": [
       6,
       6
     ],
     "font-variant-numeric": [
-      13,
-      13
+      14,
+      14
     ],
     "font-variant-position": [
-      5,
-      5
+      6,
+      6
     ],
     "font-weight": [
-      25,
-      26
+      26,
+      27
     ],
     "font-width": [
       15,
@@ -675,8 +695,8 @@
       5
     ],
     "hyphens": [
-      5,
-      5
+      6,
+      6
     ],
     "image-orientation": [
       4,
@@ -711,36 +731,36 @@
       25
     ],
     "letter-spacing": [
-      11,
-      11
+      12,
+      12
     ],
     "lighting-color": [
       3,
       3
     ],
     "line-break": [
-      7,
-      7
+      8,
+      8
     ],
     "line-height": [
-      18,
-      21
+      19,
+      22
     ],
     "list-style": [
       5,
-      5
+      6
     ],
     "list-style-image": [
-      13,
-      13
+      14,
+      14
     ],
     "list-style-position": [
-      4,
-      4
+      5,
+      5
     ],
     "list-style-type": [
-      29,
-      29
+      30,
+      30
     ],
     "marker": [
       2,
@@ -859,8 +879,8 @@
       4
     ],
     "overflow-wrap": [
-      5,
-      5
+      6,
+      6
     ],
     "overflow-x": [
       5,
@@ -915,16 +935,16 @@
       13
     ],
     "position": [
-      7,
-      7
+      8,
+      8
     ],
     "print-color-adjust": [
       2,
       2
     ],
     "quotes": [
-      11,
-      11
+      12,
+      12
     ],
     "r": [
       8,
@@ -1131,8 +1151,8 @@
       11
     ],
     "tab-size": [
-      10,
-      12
+      11,
+      13
     ],
     "table-layout": [
       4,
@@ -1167,8 +1187,8 @@
       38
     ],
     "text-decoration-skip-ink": [
-      5,
-      5
+      6,
+      6
     ],
     "text-decoration-style": [
       12,
@@ -1179,20 +1199,20 @@
       20
     ],
     "text-emphasis": [
-      7,
-      7
+      8,
+      8
     ],
     "text-emphasis-color": [
-      2,
-      2
+      3,
+      3
     ],
     "text-emphasis-position": [
-      8,
-      9
+      9,
+      10
     ],
     "text-emphasis-style": [
-      18,
-      20
+      19,
+      21
     ],
     "text-indent": [
       19,
@@ -1211,16 +1231,16 @@
       6
     ],
     "text-shadow": [
-      13,
-      13
+      14,
+      14
     ],
     "text-size-adjust": [
       7,
       8
     ],
     "text-transform": [
-      12,
-      12
+      13,
+      13
     ],
     "text-underline-offset": [
       19,
@@ -1247,36 +1267,36 @@
       2
     ],
     "transition": [
-      20,
-      20
+      21,
+      21
     ],
     "transition-behavior": [
       2,
       2
     ],
     "transition-delay": [
-      3,
-      3
+      4,
+      4
     ],
     "transition-duration": [
-      5,
-      5
+      6,
+      6
     ],
     "transition-property": [
-      13,
-      13
+      14,
+      14
     ],
     "transition-timing-function": [
-      22,
-      24
+      23,
+      25
     ],
     "translate": [
       21,
       21
     ],
     "unicode-bidi": [
-      8,
-      8
+      9,
+      9
     ],
     "user-select": [
       7,
@@ -1291,8 +1311,8 @@
       5
     ],
     "white-space": [
-      28,
-      50
+      29,
+      51
     ],
     "white-space-collapse": [
       6,
@@ -1307,12 +1327,12 @@
       25
     ],
     "word-break": [
-      7,
-      7
+      8,
+      8
     ],
     "word-spacing": [
-      11,
-      11
+      12,
+      12
     ],
     "word-wrap": [
       5,
@@ -1393,16 +1413,15 @@
     "judged": 970,
     "passed": 969
   },
-  "judged": 12355,
+  "judged": 12413,
   "not_judged": {
     "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
     "property not in our table": 2220,
-    "pseudo-element other than ::before and ::after (not built yet)": 58,
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 10347,
+  "passed": 10403,
   "recorded": 16452
 }

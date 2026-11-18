@@ -84,7 +84,7 @@ struct Index {
     attrs: HashMap<Atom, Vec<u32>>,
     tags: HashMap<Atom, Vec<u32>>,
     universal: Vec<u32>,
-    pseudo: [Vec<u32>; 2],
+    pseudo: [Vec<u32>; Pseudo::COUNT],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]

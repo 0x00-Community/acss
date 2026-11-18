@@ -4,6 +4,8 @@ use crate::atom::Atom;
 use crate::properties::DeclarationBlock;
 use crate::style::ComputedStyle;
 
+pub type PseudoStyles = [Option<Arc<ComputedStyle>>; crate::selectors::Pseudo::COUNT];
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct NodeId(u64);
 
@@ -101,7 +103,7 @@ pub struct Element {
     pub text_children: u32,
     pub in_document: bool,
     pub style: Option<Arc<ComputedStyle>>,
-    pub pseudo_styles: [Option<Arc<ComputedStyle>>; 2],
+    pub pseudo_styles: Option<Box<PseudoStyles>>,
     pub inline: Option<Arc<DeclarationBlock>>,
     pub hints: Option<Arc<DeclarationBlock>>,
 }

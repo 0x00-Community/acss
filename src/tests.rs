@@ -1116,6 +1116,30 @@ mod cascade {
     }
 
     #[test]
+    fn other_pseudo_elements_get_styles() {
+        use crate::Pseudo;
+        let css = "li::marker { color: red; display: none; font-size: 20px; margin-left: 5px } input::placeholder { color: blue; opacity: 0.5 } \
+                   p::selection { background-color: green } p:first-line { letter-spacing: 2px } input::file-selector-button { padding-left: 3px } \
+                   div::backdrop { background-color: black } p::first-letter { font-weight: 700 }";
+        let (mut p, ids) = page(css, &[("div", None, &[]), ("li", Some(0), &[]), ("input", Some(0), &[]), ("p", Some(0), &[])]);
+        p.engine.restyle(&p.dom);
+        let value = |p: &Page, node: NodeId, pseudo: Pseudo, name: &str| p.engine.pseudo_style(node, pseudo).and_then(|s| s.value(name));
+        assert_eq!(value(&p, ids[1], Pseudo::Marker, "color").as_deref(), Some("rgb(255, 0, 0)"));
+        assert_eq!(value(&p, ids[1], Pseudo::Marker, "font-size").as_deref(), Some("20px"));
+        assert_eq!(value(&p, ids[1], Pseudo::Marker, "display").as_deref(), Some("inline"));
+        assert_eq!(value(&p, ids[1], Pseudo::Marker, "margin-left").as_deref(), Some("0px"));
+        assert_eq!(value(&p, ids[2], Pseudo::Placeholder, "color").as_deref(), Some("rgb(0, 0, 255)"));
+        assert_eq!(value(&p, ids[2], Pseudo::Placeholder, "opacity").as_deref(), Some("0.5"));
+        assert_eq!(value(&p, ids[2], Pseudo::FileSelectorButton, "padding-left").as_deref(), Some("3px"));
+        assert_eq!(value(&p, ids[3], Pseudo::Selection, "background-color").as_deref(), Some("rgb(0, 128, 0)"));
+        assert_eq!(value(&p, ids[3], Pseudo::FirstLine, "letter-spacing").as_deref(), Some("2px"));
+        assert_eq!(value(&p, ids[3], Pseudo::FirstLetter, "font-weight").as_deref(), Some("700"));
+        assert_eq!(value(&p, ids[0], Pseudo::Backdrop, "background-color").as_deref(), Some("rgb(0, 0, 0)"));
+        assert_eq!(value(&p, ids[0], Pseudo::Marker, "color"), None);
+        assert_eq!(value(&p, ids[3], Pseudo::Before, "color"), None);
+    }
+
+    #[test]
     fn nesting_selector_edge_cases() {
         let spec: &[Spec] = &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("q", Some(1), &[("class", "c")])];
         let (mut p, ids) = page("p { color: green } *, ::before { & * { color: red } }", spec);

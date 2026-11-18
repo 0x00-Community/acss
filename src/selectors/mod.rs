@@ -54,15 +54,65 @@ impl Nest {
 pub enum Pseudo {
     Before,
     After,
+    Marker,
+    Placeholder,
+    Selection,
+    FirstLine,
+    FirstLetter,
+    FileSelectorButton,
+    Backdrop,
 }
 
+const MARKER_PROPERTIES: &[&str] = &[
+    "line-height",
+    "white-space-collapse",
+    "text-wrap-mode",
+    "text-wrap-style",
+    "color",
+    "text-combine-upright",
+    "unicode-bidi",
+    "direction",
+    "content",
+    "quotes",
+    "hyphens",
+    "letter-spacing",
+    "line-break",
+    "overflow-wrap",
+    "tab-size",
+    "text-transform",
+    "word-break",
+    "word-spacing",
+    "text-decoration-skip-ink",
+    "text-shadow",
+    "cursor",
+];
+const MARKER_PREFIXES: &[&str] = &["font-", "animation-", "transition-", "text-emphasis-"];
+
 impl Pseudo {
-    pub const ALL: [Pseudo; 2] = [Pseudo::Before, Pseudo::After];
+    pub const COUNT: usize = 9;
+    pub const ALL: [Pseudo; Pseudo::COUNT] = [
+        Pseudo::Before,
+        Pseudo::After,
+        Pseudo::Marker,
+        Pseudo::Placeholder,
+        Pseudo::Selection,
+        Pseudo::FirstLine,
+        Pseudo::FirstLetter,
+        Pseudo::FileSelectorButton,
+        Pseudo::Backdrop,
+    ];
 
     pub fn index(self) -> usize {
         match self {
             Pseudo::Before => 0,
             Pseudo::After => 1,
+            Pseudo::Marker => 2,
+            Pseudo::Placeholder => 3,
+            Pseudo::Selection => 4,
+            Pseudo::FirstLine => 5,
+            Pseudo::FirstLetter => 6,
+            Pseudo::FileSelectorButton => 7,
+            Pseudo::Backdrop => 8,
         }
     }
 
@@ -70,12 +120,40 @@ impl Pseudo {
         match self {
             Pseudo::Before => "::before",
             Pseudo::After => "::after",
+            Pseudo::Marker => "::marker",
+            Pseudo::Placeholder => "::placeholder",
+            Pseudo::Selection => "::selection",
+            Pseudo::FirstLine => "::first-line",
+            Pseudo::FirstLetter => "::first-letter",
+            Pseudo::FileSelectorButton => "::file-selector-button",
+            Pseudo::Backdrop => "::backdrop",
         }
     }
 
     pub fn parse(text: &str) -> Option<Pseudo> {
         let name = text.trim_start_matches(':');
         Pseudo::ALL.into_iter().find(|p| p.selector().trim_start_matches(':').eq_ignore_ascii_case(name))
+    }
+
+    pub fn generated(self) -> bool {
+        matches!(self, Pseudo::Before | Pseudo::After)
+    }
+
+    pub(crate) fn accepted(self) -> Option<&'static crate::properties::LonghandSet> {
+        static MARKER: std::sync::LazyLock<crate::properties::LonghandSet> = std::sync::LazyLock::new(|| {
+            let mut set = crate::properties::LonghandSet::EMPTY;
+            for id in crate::properties::LonghandId::ALL {
+                let name = id.name();
+                if MARKER_PROPERTIES.contains(&name) || MARKER_PREFIXES.iter().any(|p| name.starts_with(p)) {
+                    set.insert(id);
+                }
+            }
+            set
+        });
+        match self {
+            Pseudo::Marker => Some(&MARKER),
+            _ => None,
+        }
     }
 }
 
