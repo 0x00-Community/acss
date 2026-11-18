@@ -7,16 +7,18 @@ fn ends_with_unescaped(slice: &str, c: char) -> bool {
     body.chars().rev().take_while(|b| *b == '\\').count() % 2 == 0
 }
 
-fn walk(input: &mut Parser, depth: u8, out: &mut String) -> (bool, usize) {
+struct TooDeep;
+
+fn walk(input: &mut Parser, depth: u8, out: &mut String) -> Result<(bool, usize), TooDeep> {
     if depth > limits::PARSE_NESTING {
-        return (false, input.position().byte_index());
+        return Err(TooDeep);
     }
     let mut unterminated = false;
     loop {
         let start = input.position();
         let token = match input.next_including_whitespace_and_comments() {
             Ok(t) => t.clone(),
-            Err(_) => return (unterminated, input.position().byte_index()),
+            Err(_) => return Ok((unterminated, input.position().byte_index())),
         };
         let slice = input.slice_from(start);
         match token {
@@ -45,8 +47,11 @@ fn walk(input: &mut Parser, depth: u8, out: &mut String) -> (bool, usize) {
                     Token::CurlyBracketBlock => '}',
                     _ => ')',
                 };
-                let (inner, inner_end) =
-                    input.parse_nested_block(|i| Ok::<(bool, usize), cssparser::ParseError<()>>(walk(i, depth.saturating_add(1), out))).unwrap_or((true, 0));
+                let nested = input.parse_nested_block(|i| Ok::<_, cssparser::ParseError<()>>(walk(i, depth.saturating_add(1), out)));
+                let (inner, inner_end) = match nested {
+                    Ok(Ok(found)) => found,
+                    Ok(Err(TooDeep)) | Err(_) => return Err(TooDeep),
+                };
                 if inner || input.position().byte_index() <= inner_end {
                     out.push(closer);
                     unterminated = true;
@@ -57,10 +62,11 @@ fn walk(input: &mut Parser, depth: u8, out: &mut String) -> (bool, usize) {
     }
 }
 
-pub fn close_open_blocks(text: &str) -> String {
+pub fn close_open_blocks(text: &str) -> Option<String> {
     let mut closers = String::new();
     let mut parser = Parser::new(text);
-    walk(&mut parser, 0, &mut closers);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    walk(&mut parser, 0, &mut closers).ok()?;
     let mut out = String::with_capacity(text.len() + closers.len() + 3);
     match text.strip_suffix('\\') {
         Some(body) if !body.ends_with('\\') || body.chars().rev().take_while(|c| *c == '\\').count() % 2 == 0 => {
@@ -70,7 +76,7 @@ pub fn close_open_blocks(text: &str) -> String {
         _ => out.push_str(text),
     }
     out.push_str(&closers);
-    out
+    Some(out)
 }
 
 #[cfg(test)]
@@ -78,18 +84,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn too_deep_is_refused() {
+        assert_eq!(close_open_blocks(&"(".repeat(100)), None);
+        assert!(close_open_blocks(&"(".repeat(40)).is_some());
+    }
+
+    #[test]
     fn closes_what_is_open() {
-        assert_eq!(close_open_blocks("max({'q'serif10px:is(\"str"), "max({'q'serif10px:is(\"str\")})");
-        assert_eq!(close_open_blocks("lab("), "lab()");
-        assert_eq!(close_open_blocks("a [b (c"), "a [b (c)]");
-        assert_eq!(close_open_blocks("ok(1) [x]"), "ok(1) [x]");
-        assert_eq!(close_open_blocks("\"a(\" b"), "\"a(\" b");
-        assert_eq!(close_open_blocks("x /* y"), "x /* y*/");
-        assert_eq!(close_open_blocks("url(color(;1"), "url(color(;1)");
-        assert_eq!(close_open_blocks("max(url(var(#abc"), "max(url(var(#abc))");
-        assert_eq!(close_open_blocks("f(url(a(b) c"), "f(url(a(b) c)");
-        assert_eq!(close_open_blocks("url(\"a(\""), "url(\"a(\")");
-        assert_eq!(close_open_blocks("calc(\\31 url(unset:where()"), "calc(\\31 url(unset:where()))");
-        assert_eq!(close_open_blocks("a\\"), "a\u{fffd}");
+        assert_eq!(close_open_blocks("max({'q'serif10px:is(\"str").as_deref(), Some("max({'q'serif10px:is(\"str\")})"));
+        assert_eq!(close_open_blocks("lab(").as_deref(), Some("lab()"));
+        assert_eq!(close_open_blocks("a [b (c").as_deref(), Some("a [b (c)]"));
+        assert_eq!(close_open_blocks("ok(1) [x]").as_deref(), Some("ok(1) [x]"));
+        assert_eq!(close_open_blocks("\"a(\" b").as_deref(), Some("\"a(\" b"));
+        assert_eq!(close_open_blocks("x /* y").as_deref(), Some("x /* y*/"));
+        assert_eq!(close_open_blocks("url(color(;1").as_deref(), Some("url(color(;1)"));
+        assert_eq!(close_open_blocks("max(url(var(#abc").as_deref(), Some("max(url(var(#abc))"));
+        assert_eq!(close_open_blocks("f(url(a(b) c").as_deref(), Some("f(url(a(b) c)"));
+        assert_eq!(close_open_blocks("url(\"a(\"").as_deref(), Some("url(\"a(\")"));
+        assert_eq!(close_open_blocks("calc(\\31 url(unset:where()").as_deref(), Some("calc(\\31 url(unset:where()))"));
+        assert_eq!(close_open_blocks("a\\").as_deref(), Some("a\u{fffd}"));
     }
 }

@@ -233,6 +233,7 @@ pub fn parse_custom(input: &mut Parser) -> PResult<CustomDeclaration> {
     input.reset(&state);
     let mut found = Scan::default();
     scan(input, 0, &mut found)?;
-    let css: Arc<str> = Arc::from(crate::text::close_open_blocks(trim_css(input.slice_from(start))));
+    let Some(closed) = crate::text::close_open_blocks(trim_css(input.slice_from(start))) else { return invalid() };
+    let css: Arc<str> = Arc::from(closed);
     Ok(CustomDeclaration::Value(Arc::new(CustomValue { css, references: found.references })))
 }

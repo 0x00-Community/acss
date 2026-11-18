@@ -82,7 +82,7 @@ pub fn parse_property_value(id: &PropertyId, input: &mut Parser) -> PResult<Vec<
     let mut found = Scan::default();
     custom::scan_property_value(input, &mut found)?;
     if found.references {
-        let css = crate::text::close_open_blocks(trim_css(input.slice_from(start)));
+        let Some(css) = crate::text::close_open_blocks(trim_css(input.slice_from(start))) else { return invalid() };
         if css.is_empty() {
             return invalid();
         }
