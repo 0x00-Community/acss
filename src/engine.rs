@@ -753,13 +753,17 @@ impl Engine {
         Ok(found)
     }
 
-    pub fn restyle(&mut self, host: &impl Host) {
+    pub fn maintain(&mut self, host: &impl Host) {
         if self.broken {
             self.rebuild(host);
         }
         if self.atoms.needs_sweep() {
             self.sweep_atoms();
         }
+    }
+
+    pub fn restyle(&mut self, host: &impl Host) {
+        self.maintain(host);
         if self.dirty {
             self.recompute(host);
             self.dirty = false;

@@ -96,7 +96,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 
 ## 重算和读样式
 
-`restyle(&host, now) -> Changes` 做完 [architecture.md](architecture.md)「一次重算怎么走」的全部, 返回改动清单. 清单里每个样式变了的元素一项:
+`maintain(&host)` 只做家务 (表坏了就重建、原子表该清扫就清扫), 不算样式: 只要元素表、不要样式的宿主 (阶段 2 的接入) 调它.
+`restyle(&host, now) -> Changes` 先做同样的家务, 再做完 [architecture.md](architecture.md)「一次重算怎么走」的全部, 返回改动清单. 清单里每个样式变了的元素一项:
 元素、旧的计算值 (第一次是空)、新的计算值、影响范围、哪些伪元素的样式变了. 宿主按清单建盒、标排版和重画, 不用扫整棵树.
 
 - **影响范围** ([incremental.md](incremental.md)「影响范围」) 是 acss 按属性表给的通用的那部分 (重建盒 / 排版 / 溢出 / 层叠上下文 / 重画 / 无).
