@@ -176,6 +176,9 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 (`--w: 2em` 在 20px 的元素上是 `40px`, 10px 的子元素继承到的还是 `40px`). 时机在字体那几个属性算完之后、其余属性之前 (要用到自己的字号); 字体属性自己引用的注册属性看到的还是原文.
 没做: 注册的初始值没有归一 (照注册时的原文)、`<transform-function>` / `<transform-list>` (语法匹配也还不收)、`<image>` 里的渐变.
 
+运动路径 (2026-11-19): `offset-path` (`none`、`url()`、`ray()`、基本形状, 可带参考框; 形状用 `clip-path` 的那套, `path()` 不许写填充规则)、`offset-distance`、`offset-rotate` (计算值把 `reverse` 并进角度: `auto 180deg`)、
+`offset-anchor`、`offset-position` 和简写 `offset`. 只有值.
+
 容器的取值 (2026-11-19): `container-type`、`container-name` 和简写 `container` (`名字 / 类型`). 只有值; `@container` 规则和容器单位在失效那一阶段做.
 
 形状 (2026-11-18, `values/shape.rs`): `clip-path` (`none`、`url()`、基本形状和参考框任意顺序各至多一个)、`shape-outside` (`none`、图、基本形状和框)、`shape-margin`、`shape-image-threshold`.

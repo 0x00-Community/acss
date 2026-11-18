@@ -864,6 +864,340 @@ impl super::ToResolved for ComputedShapeOutside {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RaySize {
+    ClosestSide,
+    ClosestCorner,
+    FarthestSide,
+    FarthestCorner,
+    Sides,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum OffsetShapeOf<S, P, A> {
+    Ray { angle: A, size: RaySize, contain: bool, at: Option<P> },
+    Basic(S),
+}
+
+pub type OffsetShape = OffsetShapeOf<BasicShape, PositionPair, AnglePercentage>;
+pub type ComputedOffsetShape = OffsetShapeOf<ComputedBasicShape, ComputedPositionPair, ComputedAngle>;
+
+fn ray(input: &mut Parser) -> PResult<OffsetShape> {
+    let (mut angle, mut size, mut contain, mut position) = (None, None, false, None);
+    for _ in 0..4 {
+        if angle.is_none()
+            && let Ok(a) = input.try_parse(|i| AnglePercentage::parse_with(i, false, false))
+        {
+            angle = Some(a);
+            continue;
+        }
+        if position.is_none()
+            && let Ok(p) = input.try_parse(|i| {
+                i.expect_ident_matching("at")?;
+                PositionPair::parse(i)
+            })
+        {
+            position = Some(p);
+            continue;
+        }
+        let word = input.try_parse(|i| -> PResult<Option<RaySize>> {
+            Ok(match keyword(i)?.as_str() {
+                "contain" if !contain => None,
+                "closest-side" if size.is_none() => Some(RaySize::ClosestSide),
+                "closest-corner" if size.is_none() => Some(RaySize::ClosestCorner),
+                "farthest-side" if size.is_none() => Some(RaySize::FarthestSide),
+                "farthest-corner" if size.is_none() => Some(RaySize::FarthestCorner),
+                "sides" if size.is_none() => Some(RaySize::Sides),
+                _ => return invalid(),
+            })
+        });
+        match word {
+            Ok(None) => contain = true,
+            Ok(Some(s)) => size = Some(s),
+            Err(_) => break,
+        }
+    }
+    let Some(angle) = angle else { return invalid() };
+    Ok(OffsetShapeOf::Ray { angle, size: size.unwrap_or(RaySize::ClosestSide), contain, at: position })
+}
+
+fn offset_shape(input: &mut Parser) -> PResult<OffsetShape> {
+    let name = input.expect_function()?.to_ascii_lowercase();
+    input.parse_nested_block(|i| {
+        let shape = match name.as_str() {
+            "ray" => ray(i)?,
+            "path" => {
+                let text = i.expect_string()?.to_string();
+                match parse_path(&text) {
+                    Some(commands) if !commands.is_empty() => OffsetShapeOf::Basic(ShapeOf::Path(FillRule::Nonzero, commands)),
+                    _ => return invalid(),
+                }
+            }
+            other => OffsetShapeOf::Basic(shape_function(i, other)?),
+        };
+        i.expect_exhausted()?;
+        Ok(shape)
+    })
+}
+
+impl<S: ToCss, P: ToCss, A: ToCss> ToCss for OffsetShapeOf<S, P, A> {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            OffsetShapeOf::Basic(shape) => shape.to_css(dest),
+            OffsetShapeOf::Ray { angle, size, contain, at } => {
+                dest.push_str("ray(");
+                angle.to_css(dest);
+                dest.push_str(match size {
+                    RaySize::ClosestSide => "",
+                    RaySize::ClosestCorner => " closest-corner",
+                    RaySize::FarthestSide => " farthest-side",
+                    RaySize::FarthestCorner => " farthest-corner",
+                    RaySize::Sides => " sides",
+                });
+                if *contain {
+                    dest.push_str(" contain");
+                }
+                write_at(dest, true, at);
+                dest.push(')');
+            }
+        }
+    }
+}
+
+pub type OffsetPath = ClipPathOf<OffsetShape>;
+pub type ComputedOffsetPath = ClipPathOf<ComputedOffsetShape>;
+
+impl Parse for OffsetPath {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+            return Ok(ClipPathOf::None);
+        }
+        if let Ok(url) = input.try_parse(parse_url) {
+            return Ok(ClipPathOf::Url(url));
+        }
+        let mut shape = None;
+        let mut reference = None;
+        for _ in 0..2 {
+            if shape.is_none()
+                && let Ok(s) = input.try_parse(offset_shape)
+            {
+                shape = Some(Box::new(s));
+                continue;
+            }
+            if reference.is_none()
+                && let Ok(b) = input.try_parse(|i| GeometryBox::parse(i, true))
+            {
+                if b == GeometryBox::MarginBox {
+                    return invalid();
+                }
+                reference = Some(b);
+                continue;
+            }
+            break;
+        }
+        match (shape, reference) {
+            (None, None) => invalid(),
+            (Some(shape), reference) => Ok(ClipPathOf::Shape(Some(shape), reference.filter(|b| *b != GeometryBox::BorderBox))),
+            (None, reference) => Ok(ClipPathOf::Shape(None, reference)),
+        }
+    }
+}
+
+impl ToComputed for OffsetPath {
+    type Computed = ComputedOffsetPath;
+    fn to_computed(&self, cx: &Context) -> ComputedOffsetPath {
+        match self {
+            ClipPathOf::None => ClipPathOf::None,
+            ClipPathOf::Url(url) => ClipPathOf::Url(resolve_url(cx, url)),
+            ClipPathOf::Shape(shape, reference) => ClipPathOf::Shape(
+                shape.as_ref().map(|s| {
+                    Box::new(match &**s {
+                        OffsetShapeOf::Basic(basic) => OffsetShapeOf::Basic(basic.compute(cx, false)),
+                        OffsetShapeOf::Ray { angle, size, contain, at } => {
+                            OffsetShapeOf::Ray { angle: angle.compute(cx), size: *size, contain: *contain, at: at.as_ref().map(|p| p.to_computed(cx)) }
+                        }
+                    })
+                }),
+                *reference,
+            ),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct OffsetRotateOf<A> {
+    pub auto: bool,
+    pub reverse: bool,
+    pub angle: Option<A>,
+}
+
+pub type OffsetRotate = OffsetRotateOf<AnglePercentage>;
+pub type ComputedOffsetRotate = OffsetRotateOf<f32>;
+
+impl Parse for OffsetRotate {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let (mut direction, mut angle) = (None, None);
+        for _ in 0..2 {
+            if direction.is_none()
+                && let Ok(reverse) = input.try_parse(|i| match keyword(i)?.as_str() {
+                    "auto" => Ok(false),
+                    "reverse" => Ok(true),
+                    _ => invalid(),
+                })
+            {
+                direction = Some(reverse);
+                continue;
+            }
+            if angle.is_none()
+                && let Ok(a) = input.try_parse(|i| AnglePercentage::parse_with(i, false, false))
+            {
+                angle = Some(a);
+                continue;
+            }
+            break;
+        }
+        if direction.is_none() && angle.is_none() {
+            return invalid();
+        }
+        Ok(OffsetRotateOf { auto: direction.is_some(), reverse: direction == Some(true), angle })
+    }
+}
+
+impl ToCss for OffsetRotate {
+    fn to_css(&self, dest: &mut String) {
+        if self.auto {
+            dest.push_str(if self.reverse { "reverse" } else { "auto" });
+        }
+        if let Some(angle) = &self.angle {
+            if self.auto {
+                dest.push(' ');
+            }
+            angle.to_css(dest);
+        }
+    }
+}
+
+impl ToComputed for OffsetRotate {
+    type Computed = ComputedOffsetRotate;
+    fn to_computed(&self, cx: &Context) -> ComputedOffsetRotate {
+        let degrees = match self.angle.as_ref().map(|a| a.compute(cx)) {
+            Some(ComputedAngle::Deg(d)) => d,
+            _ => 0.0,
+        };
+        let degrees = super::finite(degrees + if self.reverse { 180.0 } else { 0.0 });
+        OffsetRotateOf { auto: self.auto, reverse: false, angle: Some(degrees) }
+    }
+}
+
+impl ToCss for ComputedOffsetRotate {
+    fn to_css(&self, dest: &mut String) {
+        let degrees = self.angle.unwrap_or(0.0);
+        if self.auto {
+            dest.push_str("auto");
+            if degrees == 0.0 {
+                return;
+            }
+            dest.push(' ');
+        }
+        super::write_number(dest, degrees);
+        dest.push_str("deg");
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum OffsetPositionOf<P> {
+    Normal,
+    Auto,
+    Position(P),
+}
+
+pub type OffsetPosition = OffsetPositionOf<PositionPair>;
+pub type ComputedOffsetPosition = OffsetPositionOf<ComputedPositionPair>;
+
+fn offset_position(input: &mut Parser, normal: bool) -> PResult<OffsetPosition> {
+    if let Ok(word) = input.try_parse(|i| match keyword(i)?.as_str() {
+        "auto" => Ok(OffsetPositionOf::Auto),
+        "normal" if normal => Ok(OffsetPositionOf::Normal),
+        _ => invalid(),
+    }) {
+        return Ok(word);
+    }
+    Ok(OffsetPositionOf::Position(PositionPair::parse(input)?))
+}
+
+impl Parse for OffsetPosition {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        offset_position(input, true)
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct OffsetAnchor(pub OffsetPosition);
+
+impl Parse for OffsetAnchor {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        Ok(OffsetAnchor(offset_position(input, false)?))
+    }
+}
+
+impl<P: ToCss> ToCss for OffsetPositionOf<P> {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            OffsetPositionOf::Normal => dest.push_str("normal"),
+            OffsetPositionOf::Auto => dest.push_str("auto"),
+            OffsetPositionOf::Position(p) => p.to_css(dest),
+        }
+    }
+}
+
+impl ToCss for OffsetAnchor {
+    fn to_css(&self, dest: &mut String) {
+        self.0.to_css(dest);
+    }
+}
+
+impl ToComputed for OffsetPosition {
+    type Computed = ComputedOffsetPosition;
+    fn to_computed(&self, cx: &Context) -> ComputedOffsetPosition {
+        match self {
+            OffsetPositionOf::Normal => OffsetPositionOf::Normal,
+            OffsetPositionOf::Auto => OffsetPositionOf::Auto,
+            OffsetPositionOf::Position(p) => OffsetPositionOf::Position(p.to_computed(cx)),
+        }
+    }
+}
+
+impl ToComputed for OffsetAnchor {
+    type Computed = ComputedOffsetPosition;
+    fn to_computed(&self, cx: &Context) -> ComputedOffsetPosition {
+        self.0.to_computed(cx)
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct OffsetDistance(pub LengthPercentage);
+
+impl Parse for OffsetDistance {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        Ok(OffsetDistance(lp(input)?))
+    }
+}
+
+impl ToCss for OffsetDistance {
+    fn to_css(&self, dest: &mut String) {
+        self.0.to_css(dest);
+    }
+}
+
+impl ToComputed for OffsetDistance {
+    type Computed = ComputedLp;
+    fn to_computed(&self, cx: &Context) -> ComputedLp {
+        self.0.compute(cx, Range::All)
+    }
+}
+
+resolved_as_computed!(ComputedOffsetPath, ComputedOffsetRotate, ComputedOffsetPosition);
+
 #[cfg(test)]
 mod tests {
     use super::*;

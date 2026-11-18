@@ -433,3 +433,9 @@ name = "text-wrap"
 longhands = ["text-wrap-mode", "text-wrap-style"]
 form = "any-order-short"
 spec = "https://drafts.csswg.org/css-text-4/#propdef-text-wrap"
+
+[[shorthand]]
+name = "offset"
+longhands = ["offset-path", "offset-distance", "offset-rotate", "offset-anchor", "offset-position"]
+form = "offset"
+spec = "https://drafts.csswg.org/motion-1/#propdef-offset"

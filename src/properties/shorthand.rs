@@ -280,6 +280,42 @@ fn parse_border_image(input: &mut Parser, longhands: &[LonghandId]) -> PResult<V
         .collect()
 }
 
+fn parse_offset(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    let [path, distance, rotate, anchor, position] = longhands else { return invalid() };
+    let p = input.try_parse(|i| parse_longhand_value(*position, i)).ok();
+    let shape = input.try_parse(|i| parse_longhand_value(*path, i)).ok();
+    if p.is_none() && shape.is_none() {
+        return invalid();
+    }
+    let (mut d, mut r) = (None, None);
+    if shape.is_some() {
+        for _ in 0..2 {
+            if d.is_none()
+                && let Ok(v) = input.try_parse(|i| parse_longhand_value(*distance, i))
+            {
+                d = Some(v);
+                continue;
+            }
+            if r.is_none()
+                && let Ok(v) = input.try_parse(|i| parse_longhand_value(*rotate, i))
+            {
+                r = Some(v);
+                continue;
+            }
+            break;
+        }
+    }
+    let a = if input.try_parse(|i| i.expect_delim('/')).is_ok() { Some(parse_longhand_value(*anchor, input)?) } else { None };
+    input.expect_exhausted()?;
+    [(shape, path), (d, distance), (r, rotate), (a, anchor), (p, position)]
+        .into_iter()
+        .map(|(found, long)| match found {
+            Some(v) => Ok(v),
+            None => value(*long, long.initial_css()),
+        })
+        .collect()
+}
+
 fn parse_columns(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
     let [width, count, height] = longhands else { return invalid() };
     let (mut w, mut c, mut autos) = (None, None, 0u8);
@@ -597,6 +633,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         Form::Font => return parse_font(input, id.longhands()),
         Form::FontVariant => return parse_font_variant(input, id.longhands()),
         Form::BorderImage => return parse_border_image(input, id.longhands()),
+        Form::Offset => return parse_offset(input, id.longhands()),
         Form::Container => {
             let [name, kind] = id.longhands() else { return invalid() };
             let names = parse_longhand_value(*name, input)?;
@@ -649,6 +686,7 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         | Form::TextDecoration
         | Form::AnyOrder
         | Form::AnyOrderShort
+        | Form::Offset
         | Form::Container
         | Form::BorderImage
         | Form::GridTemplate
@@ -818,6 +856,29 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
             }
         }
         (Form::AnyOrderShort, texts) => any_order_text(texts, initial),
+        (Form::Offset, [path, distance, rotate, anchor, position]) => {
+            let mut parts: Vec<&str> = Vec::new();
+            if position != "normal" {
+                parts.push(position);
+            }
+            let turned = match rotate.strip_prefix("auto") {
+                Some("") => false,
+                Some(angle) => angle.trim().trim_end_matches(|c: char| c.is_ascii_alphabetic()).parse::<f32>() != Ok(0.0),
+                None => true,
+            };
+            let plain = distance == "0px" && !turned;
+            if path != "none" || !plain || parts.is_empty() {
+                parts.push(path);
+            }
+            if distance != "0px" {
+                parts.push(distance);
+            }
+            if turned {
+                parts.push(rotate);
+            }
+            let main = parts.join(" ");
+            if anchor == "auto" { main } else { format!("{main} / {anchor}") }
+        }
         (Form::FontVariant, texts) => {
             let rest_normal = texts.iter().skip(1).all(|t| t == "normal");
             match texts.first().map(String::as_str) {

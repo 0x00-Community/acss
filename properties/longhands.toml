@@ -3764,3 +3764,53 @@ animation = "interpolate"
 affects = "repaint"
 logical = { group = "border-radius", side = "end-end" }
 spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-end-end-radius"
+
+[[longhand]]
+name = "offset-path"
+value = "OffsetPath"
+initial = "none"
+inherited = false
+group = "transform"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/motion-1/#propdef-offset-path"
+
+[[longhand]]
+name = "offset-distance"
+value = "OffsetDistance"
+initial = "0"
+inherited = false
+group = "transform"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/motion-1/#propdef-offset-distance"
+
+[[longhand]]
+name = "offset-rotate"
+value = "OffsetRotate"
+initial = "auto"
+inherited = false
+group = "transform"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/motion-1/#propdef-offset-rotate"
+
+[[longhand]]
+name = "offset-anchor"
+value = "OffsetAnchor"
+initial = "auto"
+inherited = false
+group = "transform"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/motion-1/#propdef-offset-anchor"
+
+[[longhand]]
+name = "offset-position"
+value = "OffsetPosition"
+initial = "normal"
+inherited = false
+group = "transform"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/motion-1/#propdef-offset-position"

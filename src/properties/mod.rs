@@ -193,6 +193,7 @@ pub enum Form {
     BorderRadius,
     AnyOrder,
     AnyOrderShort,
+    Offset,
     Container,
     BorderImage,
     GridTemplate,
