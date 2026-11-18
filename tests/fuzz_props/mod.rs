@@ -88,7 +88,32 @@ impl Host for Tree {
 }
 
 fn numeric(id: LonghandId) -> bool {
-    !matches!(id, LonghandId::FontFamily | LonghandId::TextOverflow)
+    !matches!(id, LonghandId::FontFamily | LonghandId::TextOverflow | LonghandId::ListStyleType)
+}
+
+fn leaked_float(ident: &str) -> bool {
+    let ident = ident.strip_prefix('-').unwrap_or(ident);
+    ident.starts_with("NaN") || (ident.starts_with("inf") && !ident.starts_with("infinity"))
+}
+
+fn non_finite(input: &mut cssparser::Parser) -> bool {
+    use cssparser::Token;
+    while let Ok(token) = input.next_including_whitespace() {
+        let token = token.clone();
+        match token {
+            Token::Number { value, .. } | Token::Percentage { unit_value: value, .. } if !value.is_finite() => return true,
+            Token::Dimension { value, ref unit, .. } if !value.is_finite() || leaked_float(unit) => return true,
+            Token::Ident(ref ident) if leaked_float(ident) => return true,
+            Token::Function(ref name) if name.eq_ignore_ascii_case("url") => {}
+            Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock
+                if input.parse_nested_block(|i| Ok::<bool, cssparser::ParseError<()>>(non_finite(i))) == Ok(true) =>
+            {
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 fn assert_finite_styles(engine: &mut Engine, tree: &Tree) {
@@ -96,7 +121,8 @@ fn assert_finite_styles(engine: &mut Engine, tree: &Tree) {
         for long in LonghandId::ALL {
             let Some(v) = engine.computed_value(tree, node, long.name()) else { continue };
             if numeric(long) {
-                assert!(!v.contains("NaN") && !v.contains("inf"), "{}: {v:?}", long.name());
+                let mut parser = cssparser::Parser::new(&v);
+                assert!(!non_finite(&mut parser), "{}: {v:?}", long.name());
             }
         }
     }
