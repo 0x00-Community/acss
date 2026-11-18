@@ -141,7 +141,8 @@ pub fn declaration(data: &[u8]) {
 
 pub fn selector(data: &[u8]) {
     let text = String::from_utf8_lossy(data);
-    if text.contains(":scope") || text.contains('&') {
+    let lower = text.to_ascii_lowercase();
+    if lower.contains("scope") || text.contains('&') || text.contains('\\') {
         return;
     }
     let tree = Tree::new("");

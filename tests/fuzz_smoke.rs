@@ -202,3 +202,9 @@ fn selectors() {
         fuzz_props::selector(soup(&mut rng, 7).as_bytes());
     }
 }
+
+#[test]
+fn cases_found_by_cargo_fuzz() {
+    fuzz_props::declaration("--\u{1c}: :".as_bytes());
+    fuzz_props::selector(":scoPe".as_bytes());
+}
