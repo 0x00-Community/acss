@@ -80,6 +80,7 @@ pub enum CssWide {
     Unset,
     Revert,
     RevertLayer,
+    RevertRule,
 }
 
 impl CssWide {
@@ -90,6 +91,7 @@ impl CssWide {
             "unset" => CssWide::Unset,
             "revert" => CssWide::Revert,
             "revert-layer" => CssWide::RevertLayer,
+            "revert-rule" => CssWide::RevertRule,
             _ => return None,
         })
     }
@@ -101,6 +103,7 @@ impl CssWide {
             CssWide::Unset => "unset",
             CssWide::Revert => "revert",
             CssWide::RevertLayer => "revert-layer",
+            CssWide::RevertRule => "revert-rule",
         }
     }
 }

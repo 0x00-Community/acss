@@ -387,7 +387,7 @@ pub fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<(Name, A
                 }
                 Some((_, Some(CssWide::Inherit))) => scope.inherit(map, name),
                 Some((_, Some(CssWide::Unset))) => scope.unset(map, name),
-                Some((_, Some(wide @ (CssWide::Revert | CssWide::RevertLayer)))) => {
+                Some((_, Some(wide @ (CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule)))) => {
                     map.remove(name);
                     reverted.push((name.clone(), wide));
                 }

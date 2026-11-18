@@ -1215,6 +1215,35 @@ mod cascade {
     }
 
     #[test]
+    fn revert_rule_goes_to_the_previous_rule() {
+        let one: &[Spec] = &[("div", None, &[("id", "t")])];
+        let color = |css: &str| {
+            let (mut p, ids) = page(css, one);
+            p.value(ids[0], "color")
+        };
+        let green = "rgb(0, 128, 0)";
+        assert_eq!(color("#t { color: green } #t { color: red; color: revert-rule }"), green);
+        assert_eq!(color("#t { color: red } #t#t#t { color: red; color: revert-rule } #t#t { color: green }"), green);
+        assert_eq!(color("#t { color: revert-rule !important } #t { color: green }"), green);
+        assert_eq!(color("@layer { #t { color: revert-rule !important } } #t { color: green }"), green);
+        assert_eq!(color("#t { color: green } #t { color: revert-rule !important }"), green);
+        assert_eq!(color("@layer { #t { color: green } } @layer { #t { color: red; color: revert-rule } }"), green);
+        assert_eq!(color("@layer { #t { color: red } } @layer { #t { color: green } #t { color: red; color: revert-rule } }"), green);
+        assert_eq!(color("@layer { #t { color: green } } @layer { #t { color: red } #t { color: revert-layer } } @layer { #t { color: revert-rule } }"), green);
+        assert_eq!(color("#t { color: revert-rule }"), "rgb(0, 0, 0)");
+        let (mut p, ids) = page("#t { color: red } #t { color: green }", one);
+        p.engine.set_inline_style(ids[0], Some("color: red; color: revert-rule")).unwrap();
+        assert_eq!(p.value(ids[0], "color"), green);
+        let (mut p, ids) = page("#t { --a: red; --b: green } #t { --a: green; --b: revert-rule } #t { --a: revert-rule; --b: revert-rule }", one);
+        assert_eq!(p.value(ids[0], "--a"), "green");
+        assert_eq!(p.value(ids[0], "--b"), "green");
+        let (mut p, ids) =
+            page("#t { z-index: 1 } #t { z-index: 2 } #t { z-index: revert-rule } #t { z-index: revert-rule } #t { will-change: revert-rule, top }", one);
+        assert_eq!(p.value(ids[0], "z-index"), "2");
+        assert_eq!(p.value(ids[0], "will-change"), "auto");
+    }
+
+    #[test]
     fn nesting_selector_edge_cases() {
         let spec: &[Spec] = &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("q", Some(1), &[("class", "c")])];
         let (mut p, ids) = page("p { color: green } *, ::before { & * { color: red } }", spec);

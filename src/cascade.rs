@@ -40,6 +40,7 @@ enum Floor {
     Open,
     BelowOrigin(Origin),
     BelowLayer(Origin, (u8, u32)),
+    Below(Priority),
 }
 
 fn layer_rank(p: &Priority) -> (u8, u32) {
@@ -60,6 +61,7 @@ impl Floor {
                 let origin = origin_of(p.level);
                 origin < o || (origin == o && layer_rank(p) < rank)
             }
+            Floor::Below(rule) => *p < rule,
         }
     }
 }
@@ -75,6 +77,7 @@ impl<'a> Pick<'a> {
     fn below(wide: CssWide, p: &Priority) -> Pick<'a> {
         match wide {
             CssWide::RevertLayer => Pick::Undecided(Floor::BelowLayer(origin_of(p.level), layer_rank(p))),
+            CssWide::RevertRule => Pick::Undecided(Floor::Below(*p)),
             _ => match origin_of(p.level) {
                 Origin::UserAgent => Pick::Unset,
                 origin => Pick::Undecided(Floor::BelowOrigin(origin)),
@@ -88,8 +91,10 @@ impl<'a> Pick<'a> {
             return;
         }
         match item.decl {
-            Declaration::Wide(_, wide @ (CssWide::Revert | CssWide::RevertLayer))
-            | Declaration::Custom(_, CustomDeclaration::Wide(wide @ (CssWide::Revert | CssWide::RevertLayer))) => *self = Pick::below(*wide, &item.priority),
+            Declaration::Wide(_, wide @ (CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule))
+            | Declaration::Custom(_, CustomDeclaration::Wide(wide @ (CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule))) => {
+                *self = Pick::below(*wide, &item.priority)
+            }
             _ => *self = Pick::Decided(item),
         }
     }
@@ -258,7 +263,7 @@ impl Applier<'_> {
         match decl {
             Declaration::Wide(_, w) => self.wide(groups, target, *w),
             Declaration::Unparsed(declared, u) => match self.substitute(u, *declared) {
-                Some(Declaration::Wide(_, w @ (CssWide::Revert | CssWide::RevertLayer))) => return Some(w),
+                Some(Declaration::Wide(_, w @ (CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule))) => return Some(w),
                 Some(Declaration::Wide(_, w)) => self.wide(groups, target, w),
                 Some(Declaration::Unparsed(..)) | None => self.wide(groups, target, CssWide::Unset),
                 Some(d) => apply(groups, target, &d, cx),

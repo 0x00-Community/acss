@@ -474,7 +474,7 @@ impl Parse for WillChange {
                 return invalid();
             }
             let ident = i.expect_ident()?.clone();
-            let reserved = ["will-change", "none", "all", "auto", "default", "revert-rule"].iter().any(|r| ident.eq_ignore_ascii_case(r));
+            let reserved = ["will-change", "none", "all", "auto", "default"].iter().any(|r| ident.eq_ignore_ascii_case(r));
             if reserved || CssWide::from_ident(&ident).is_some() { invalid() } else { Ok(Box::from(ident.as_ref())) }
         })?;
         Ok(WillChange::Features(features))
