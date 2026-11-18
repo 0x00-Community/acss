@@ -4,6 +4,7 @@ pub mod background;
 pub mod border;
 pub mod calc;
 pub mod color;
+pub mod decoration;
 pub mod display;
 pub mod flex;
 pub mod font;
@@ -23,6 +24,7 @@ pub use align::{AlignContent, AlignItems, AlignSelf, JustifyContent, JustifyItem
 pub use background::{Attachments, BlendModes, Clips, Origins, PositionsX, PositionsY, Repeats, Sizes};
 pub use border::LineWidth;
 pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};
+pub use decoration::{Corner, DecorationLine, Thickness};
 pub use display::Display;
 pub use flex::{AspectRatio, FlexBasis, Gap, Integer, NonNegativeNumber};
 pub use font::{FontFamily, FontSize, FontStyle, FontWeight, FontWidth, LineHeight};

@@ -5,12 +5,12 @@
       25
     ],
     "assert_initial": [
-      92,
-      92
+      99,
+      99
     ],
     "assert_not_inherited": [
-      76,
-      76
+      83,
+      83
     ],
     "fuzzy_test_computed_color": [
       5587,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      2337,
-      3457
+      2411,
+      3531
     ]
   },
   "by_property": {
@@ -126,6 +126,14 @@
       3,
       3
     ],
+    "border-bottom-left-radius": [
+      3,
+      3
+    ],
+    "border-bottom-right-radius": [
+      3,
+      3
+    ],
     "border-bottom-style": [
       3,
       3
@@ -190,6 +198,10 @@
       3,
       3
     ],
+    "border-radius": [
+      9,
+      9
+    ],
     "border-right-color": [
       3,
       3
@@ -207,6 +219,14 @@
       4
     ],
     "border-top-color": [
+      3,
+      3
+    ],
+    "border-top-left-radius": [
+      4,
+      4
+    ],
+    "border-top-right-radius": [
       3,
       3
     ],
@@ -446,6 +466,26 @@
       10,
       10
     ],
+    "text-decoration": [
+      14,
+      14
+    ],
+    "text-decoration-color": [
+      5,
+      5
+    ],
+    "text-decoration-line": [
+      20,
+      20
+    ],
+    "text-decoration-style": [
+      7,
+      7
+    ],
+    "text-decoration-thickness": [
+      20,
+      20
+    ],
     "text-indent": [
       19,
       19
@@ -491,15 +531,15 @@
       8
     ]
   },
-  "judged": 10972,
+  "judged": 11060,
   "not_judged": {
     "expected value read from the page at run time (not judged)": 17,
     "other helper": 1,
-    "property not in our table": 4613,
+    "property not in our table": 4532,
     "pseudo-element styles (not built yet)": 22,
     "resolved value needs layout (not judged)": 318,
     "script changed the DOM outside a test (not replayable)": 314
   },
-  "passed": 8117,
+  "passed": 8205,
   "recorded": 16165
 }

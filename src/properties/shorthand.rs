@@ -295,6 +295,8 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         Form::Background => return super::background::parse_background(input),
         Form::BgPosition => return super::background::parse_position(input),
         Form::ListStyle => return super::list::parse_list_style(input),
+        Form::TextDecoration => return super::decoration::parse_text_decoration(input),
+        Form::BorderRadius => return super::decoration::parse_border_radius(input),
         Form::Flex => return parse_flex(input),
         Form::FlexFlow => return parse_flex_flow(input),
         Form::Place => return parse_place(input, id.longhands()),
@@ -330,7 +332,9 @@ pub fn parse(id: ShorthandId, input: &mut Parser) -> PResult<Vec<Declaration>> {
         | Form::WhiteSpace
         | Form::BgPosition
         | Form::Background
-        | Form::ListStyle => {
+        | Form::ListStyle
+        | Form::TextDecoration
+        | Form::BorderRadius => {
             return invalid();
         }
     };
@@ -391,6 +395,8 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
         (Form::BgPosition, [x, y]) => super::background::join_position(x, y),
         (Form::Background, texts) => super::background::join_background(texts),
         (Form::ListStyle, [position, image, kind]) => super::list::join_list_style(position, image, kind),
+        (Form::TextDecoration, texts) => super::decoration::join_text_decoration(texts, None),
+        (Form::BorderRadius, texts) => super::decoration::join_border_radius(texts),
         (Form::FourSides, [t, r, b, l]) => {
             if r == l {
                 if t == b { if t == r { t.clone() } else { format!("{t} {r}") } } else { format!("{t} {r} {b}") }

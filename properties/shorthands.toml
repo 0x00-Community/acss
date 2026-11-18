@@ -259,3 +259,15 @@ name = "outline"
 longhands = ["outline-width", "outline-style", "outline-color"]
 form = "line"
 spec = "https://drafts.csswg.org/css-ui-4/#propdef-outline"
+
+[[shorthand]]
+name = "text-decoration"
+longhands = ["text-decoration-line", "text-decoration-thickness", "text-decoration-style", "text-decoration-color"]
+form = "text-decoration"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration"
+
+[[shorthand]]
+name = "border-radius"
+longhands = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"]
+form = "border-radius"
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-radius"

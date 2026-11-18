@@ -1394,3 +1394,83 @@ group = "inherited_ui"
 animation = "interpolate"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-ui-4/#propdef-caret-color"
+
+[[longhand]]
+name = "text-decoration-line"
+value = "DecorationLine"
+initial = "none"
+inherited = false
+group = "text_decoration"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-line"
+
+[[longhand]]
+name = "text-decoration-style"
+keywords = ["solid", "double", "dotted", "dashed", "wavy"]
+initial = "solid"
+inherited = false
+group = "text_decoration"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-style"
+
+[[longhand]]
+name = "text-decoration-color"
+value = "Color"
+initial = "currentcolor"
+inherited = false
+group = "text_decoration"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-color"
+
+[[longhand]]
+name = "text-decoration-thickness"
+value = "Thickness"
+initial = "auto"
+inherited = false
+group = "text_decoration"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-thickness"
+
+[[longhand]]
+name = "border-top-left-radius"
+value = "Corner"
+initial = "0"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-left-radius"
+
+[[longhand]]
+name = "border-top-right-radius"
+value = "Corner"
+initial = "0"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-right-radius"
+
+[[longhand]]
+name = "border-bottom-right-radius"
+value = "Corner"
+initial = "0"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom-right-radius"
+
+[[longhand]]
+name = "border-bottom-left-radius"
+value = "Corner"
+initial = "0"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom-left-radius"

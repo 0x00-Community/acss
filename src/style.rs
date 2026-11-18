@@ -100,6 +100,10 @@ impl ComputedStyle {
 
     fn shorthand_css(&self, id: ShorthandId) -> String {
         let texts: Vec<String> = id.longhands().iter().map(|l| self.longhand_css(*l)).collect();
+        if id.form() == crate::properties::Form::TextDecoration {
+            let current = crate::values::ToCss::css(self.color());
+            return crate::properties::decoration::join_text_decoration(&texts, Some(&current));
+        }
         crate::properties::shorthand::join(id, &texts)
     }
 

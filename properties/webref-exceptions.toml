@@ -20,3 +20,23 @@ reason = "webref puts it in the background-position logical group with backgroun
 property = "background-position-y"
 field = "logical-group"
 reason = "same as background-position-x"
+
+[[exception]]
+property = "border-top-left-radius"
+field = "logical-group"
+reason = "webref puts the corner radii in the border-radius logical group with border-start-start-radius and the other logical corners, which our table does not have yet (logical mapping is by side, not by corner)"
+
+[[exception]]
+property = "border-top-right-radius"
+field = "logical-group"
+reason = "webref puts the corner radii in the border-radius logical group with border-start-start-radius and the other logical corners, which our table does not have yet (logical mapping is by side, not by corner)"
+
+[[exception]]
+property = "border-bottom-right-radius"
+field = "logical-group"
+reason = "webref puts the corner radii in the border-radius logical group with border-start-start-radius and the other logical corners, which our table does not have yet (logical mapping is by side, not by corner)"
+
+[[exception]]
+property = "border-bottom-left-radius"
+field = "logical-group"
+reason = "webref puts the corner radii in the border-radius logical group with border-start-start-radius and the other logical corners, which our table does not have yet (logical mapping is by side, not by corner)"
