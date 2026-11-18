@@ -191,7 +191,7 @@ impl Default for Engine {
             selectors: SelectorCache::default(),
             broken: false,
             dirty: true,
-            initial: initial_style(&device),
+            initial: None,
             device,
             stylist: Stylist::default(),
             nth_cache: NthCache::default(),
@@ -245,7 +245,7 @@ impl Engine {
     pub fn set_device(&mut self, device: Device) {
         if device != self.device {
             self.device = device;
-            self.initial = initial_style(&self.device);
+            self.initial = None;
             self.stylist.invalidate();
             self.dirty = true;
         }
@@ -414,6 +414,9 @@ impl Engine {
         root: Option<&ComputedStyle>,
         parent_display: Option<Display>,
     ) -> Option<ComputedStyle> {
+        if self.initial.is_none() {
+            self.initial = initial_style(&self.device);
+        }
         let initial = self.initial.clone()?;
         let applied = self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, node);
         let element = self.tree.get(node);

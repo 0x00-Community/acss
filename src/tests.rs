@@ -876,6 +876,15 @@ mod selectors {
 }
 
 #[test]
+fn a_new_engine_is_cheap() {
+    let started = std::time::Instant::now();
+    for _ in 0..10_000 {
+        let _ = Engine::new();
+    }
+    assert!(started.elapsed().as_millis() < 500, "10,000 engines took {:?}", started.elapsed());
+}
+
+#[test]
 fn query_budget_is_per_element() {
     let mut p = Page::new();
     let root = p.element("ul");
