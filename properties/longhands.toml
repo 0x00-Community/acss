@@ -2533,3 +2533,23 @@ group = "content"
 animation = "discrete"
 affects = "rebuild"
 spec = "https://drafts.csswg.org/css-lists-3/#propdef-counter-set"
+
+[[longhand]]
+name = "filter"
+value = "Filter"
+initial = "none"
+inherited = false
+group = "effects"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/filter-effects-1/#propdef-filter"
+
+[[longhand]]
+name = "backdrop-filter"
+value = "Filter"
+initial = "none"
+inherited = false
+group = "effects"
+animation = "interpolate"
+affects = "stacking"
+spec = "https://drafts.csswg.org/filter-effects-2/#propdef-backdrop-filter"

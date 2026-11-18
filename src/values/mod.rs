@@ -39,7 +39,7 @@ pub use color::{AbsoluteColor, Color, ComputedColor, ForegroundColor};
 pub use content::{Content, CounterIncrement, CounterReset, CounterSet, Quotes};
 pub use decoration::{Corner, DecorationLine, Thickness};
 pub use display::Display;
-pub use effects::{BoxShadow, ClipRect, Contain, ScrollbarColor, ScrollbarGutter, TextShadow};
+pub use effects::{BoxShadow, ClipRect, Contain, Filter, ScrollbarColor, ScrollbarGutter, TextShadow};
 pub use flex::{AspectRatio, FlexBasis, Gap, Integer, NonNegativeNumber};
 pub use font::{FontFamily, FontSize, FontStyle, FontWeight, FontWidth, LineHeight};
 pub use grid::{GridAutoFlow, GridLine, GridTemplate, GridTemplateAreas, TrackSizes};

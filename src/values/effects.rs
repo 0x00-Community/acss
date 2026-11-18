@@ -454,3 +454,267 @@ impl ToCss for ComputedClipRect {
 }
 
 resolved_as_computed!(ComputedClipRect);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AmountKind {
+    Brightness,
+    Contrast,
+    Grayscale,
+    Invert,
+    Opacity,
+    Saturate,
+    Sepia,
+}
+
+impl AmountKind {
+    fn name(self) -> &'static str {
+        match self {
+            AmountKind::Brightness => "brightness",
+            AmountKind::Contrast => "contrast",
+            AmountKind::Grayscale => "grayscale",
+            AmountKind::Invert => "invert",
+            AmountKind::Opacity => "opacity",
+            AmountKind::Saturate => "saturate",
+            AmountKind::Sepia => "sepia",
+        }
+    }
+
+    fn from_name(name: &str) -> Option<AmountKind> {
+        [AmountKind::Brightness, AmountKind::Contrast, AmountKind::Grayscale, AmountKind::Invert, AmountKind::Opacity, AmountKind::Saturate, AmountKind::Sepia]
+            .into_iter()
+            .find(|k| k.name() == name)
+    }
+
+    fn capped(self) -> bool {
+        matches!(self, AmountKind::Grayscale | AmountKind::Invert | AmountKind::Opacity | AmountKind::Sepia)
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum Amount {
+    Number(super::number::NumberOrCalc),
+    Percent(f32),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum FilterFunction {
+    Blur(Option<LengthPercentage>),
+    Amount(AmountKind, Option<Amount>),
+    HueRotate(Option<super::angle::AnglePercentage>),
+    DropShadow(Shadow),
+    Url(String),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum ComputedFilterFunction {
+    Blur(f32),
+    Amount(AmountKind, f32),
+    HueRotate(super::angle::ComputedAngle),
+    DropShadow(ComputedShadow),
+    Url(String),
+}
+
+fn amount(input: &mut Parser, kind: AmountKind) -> PResult<Amount> {
+    use super::calc::Accept;
+    use super::number::NumberOrCalc;
+    let state = input.state();
+    if let Ok(cssparser::Token::Percentage { unit_value, .. }) = input.next().cloned() {
+        let percent = unit_value * 100.0;
+        if percent < 0.0 {
+            return invalid();
+        }
+        return Ok(Amount::Percent(if kind.capped() { percent.min(100.0) } else { percent }));
+    }
+    input.reset(&state);
+    match NumberOrCalc::parse_with(input, Accept::NumberOrPercentage)? {
+        NumberOrCalc::Value(v) if v < 0.0 => invalid(),
+        NumberOrCalc::Value(v) if kind.capped() => Ok(Amount::Number(NumberOrCalc::Value(v.min(1.0)))),
+        n => Ok(Amount::Number(n)),
+    }
+}
+
+fn filter_function(input: &mut Parser) -> PResult<FilterFunction> {
+    if let Ok(url) = input.try_parse(super::image::parse_url) {
+        return Ok(FilterFunction::Url(url));
+    }
+    let name = input.expect_function()?.to_ascii_lowercase();
+    input.parse_nested_block(|i| {
+        let function = match name.as_str() {
+            "blur" => FilterFunction::Blur(i.try_parse(|i| length(i, Range::NonNegative)).ok()),
+            "hue-rotate" => FilterFunction::HueRotate(i.try_parse(|i| super::angle::AnglePercentage::parse_with(i, false, true)).ok()),
+            "drop-shadow" => FilterFunction::DropShadow(shadow(i, false)?),
+            other => match AmountKind::from_name(other) {
+                Some(kind) => FilterFunction::Amount(kind, if i.is_exhausted() { None } else { Some(amount(i, kind)?) }),
+                None => return invalid(),
+            },
+        };
+        i.expect_exhausted()?;
+        Ok(function)
+    })
+}
+
+impl ToCss for FilterFunction {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            FilterFunction::Blur(l) => {
+                dest.push_str("blur(");
+                if let Some(l) = l {
+                    l.to_css(dest);
+                }
+                dest.push(')');
+            }
+            FilterFunction::Amount(kind, amount) => {
+                dest.push_str(kind.name());
+                dest.push('(');
+                match amount {
+                    Some(Amount::Number(n)) => n.to_css(dest),
+                    Some(Amount::Percent(p)) => {
+                        write_number(dest, *p);
+                        dest.push('%');
+                    }
+                    None => {}
+                }
+                dest.push(')');
+            }
+            FilterFunction::HueRotate(a) => {
+                dest.push_str("hue-rotate(");
+                if let Some(a) = a {
+                    a.to_css(dest);
+                }
+                dest.push(')');
+            }
+            FilterFunction::DropShadow(s) => {
+                dest.push_str("drop-shadow(");
+                s.to_css(dest);
+                dest.push(')');
+            }
+            FilterFunction::Url(url) => super::image::write_url(dest, url),
+        }
+    }
+}
+
+impl ComputedFilterFunction {
+    fn write(&self, dest: &mut String, color: &mut dyn FnMut(&ComputedColor, &mut String)) {
+        match self {
+            ComputedFilterFunction::Blur(v) => {
+                dest.push_str("blur(");
+                write_px(dest, *v);
+                dest.push(')');
+            }
+            ComputedFilterFunction::Amount(kind, v) => {
+                dest.push_str(kind.name());
+                dest.push('(');
+                write_number(dest, *v);
+                dest.push(')');
+            }
+            ComputedFilterFunction::HueRotate(a) => {
+                dest.push_str("hue-rotate(");
+                a.to_css(dest);
+                dest.push(')');
+            }
+            ComputedFilterFunction::DropShadow(s) => {
+                dest.push_str("drop-shadow(");
+                s.write(dest, color);
+                dest.push(')');
+            }
+            ComputedFilterFunction::Url(url) => super::image::write_url(dest, url),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct FilterOf<F>(pub Vec<F>);
+
+pub type Filter = FilterOf<FilterFunction>;
+pub type ComputedFilter = FilterOf<ComputedFilterFunction>;
+
+impl Parse for Filter {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+            return Ok(FilterOf(Vec::new()));
+        }
+        let mut list = vec![filter_function(input)?];
+        while let Ok(function) = input.try_parse(filter_function) {
+            if list.len() == limits::FILTERS {
+                return invalid();
+            }
+            list.push(function);
+        }
+        Ok(FilterOf(list))
+    }
+}
+
+impl ToCss for Filter {
+    fn to_css(&self, dest: &mut String) {
+        if self.0.is_empty() {
+            dest.push_str("none");
+        }
+        for (i, f) in self.0.iter().enumerate() {
+            if i > 0 {
+                dest.push(' ');
+            }
+            f.to_css(dest);
+        }
+    }
+}
+
+impl ToComputed for Filter {
+    type Computed = ComputedFilter;
+    fn to_computed(&self, cx: &Context) -> ComputedFilter {
+        FilterOf(
+            self.0
+                .iter()
+                .map(|f| match f {
+                    FilterFunction::Blur(l) => ComputedFilterFunction::Blur(l.as_ref().map_or(0.0, |l| px(l, cx, Range::NonNegative))),
+                    FilterFunction::Amount(kind, amount) => {
+                        let v = match amount {
+                            None => 1.0,
+                            Some(Amount::Percent(p)) => p / 100.0,
+                            Some(Amount::Number(n)) => super::finite(n.compute(cx)),
+                        };
+                        let v = v.max(0.0);
+                        ComputedFilterFunction::Amount(*kind, if kind.capped() { v.min(1.0) } else { v })
+                    }
+                    FilterFunction::HueRotate(a) => {
+                        ComputedFilterFunction::HueRotate(a.as_ref().map_or(super::angle::ComputedAngle::Deg(0.0), |a| a.compute(cx)))
+                    }
+                    FilterFunction::DropShadow(s) => ComputedFilterFunction::DropShadow(ComputedShadow {
+                        color: s.color.as_ref().map_or(ComputedColor::CurrentColor, |c| c.to_computed(cx)),
+                        x: px(&s.x, cx, Range::All),
+                        y: px(&s.y, cx, Range::All),
+                        blur: s.blur.as_ref().map_or(0.0, |b| px(b, cx, Range::NonNegative)),
+                        spread: None,
+                        inset: false,
+                    }),
+                    FilterFunction::Url(url) => ComputedFilterFunction::Url(super::image::resolve_url(cx, url)),
+                })
+                .collect(),
+        )
+    }
+}
+
+impl ComputedFilter {
+    fn write(&self, dest: &mut String, color: &mut dyn FnMut(&ComputedColor, &mut String)) {
+        if self.0.is_empty() {
+            dest.push_str("none");
+        }
+        for (i, f) in self.0.iter().enumerate() {
+            if i > 0 {
+                dest.push(' ');
+            }
+            f.write(dest, color);
+        }
+    }
+}
+
+impl ToCss for ComputedFilter {
+    fn to_css(&self, dest: &mut String) {
+        self.write(dest, &mut |c, d| c.to_css(d));
+    }
+}
+
+impl ToResolved for ComputedFilter {
+    fn to_resolved(&self, cx: &ResolveContext, dest: &mut String) {
+        self.write(dest, &mut |c, d| c.to_resolved(cx, d));
+    }
+}

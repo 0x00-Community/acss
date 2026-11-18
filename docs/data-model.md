@@ -119,6 +119,11 @@ SVG 这一批 (2026-11-18, 页面集里图标用得最多的): 填充和描边 `
 计算值没写颜色的是 `currentcolor`, `box-shadow` 总是四个长度、`text-shadow` 三个), `contain` (按 `size`、`layout`、`style`、`paint` 的顺序写; 计算值里 `layout style paint` 并成 `content`,
 再加 `size` 并成 `strict`), `clip` (`rect()` 四条边用逗号或全用空格), `scrollbar-width`、`scrollbar-gutter`、`scrollbar-color`.
 
+滤镜 (2026-11-18): `filter`、`backdrop-filter`, `none` 或一串函数 (`blur`、`brightness`、`contrast`、`grayscale`、`invert`、`opacity`、`saturate`、`sepia`、`hue-rotate`、`drop-shadow`、`url()`).
+参数可以省 (指定值照写 `blur()`); 计算值补上默认值, 百分比换成数, `grayscale`、`invert`、`opacity`、`sepia` 夹到 1 以内 (指定值里 `300%` 写成 `100%`),
+`drop-shadow` 是「颜色 x y 模糊」三个长度, 没写颜色的是 `currentcolor`. 负的量、带扩展或 `inset` 的 `drop-shadow` 是无效值.
+WPT `filter-computed.html` 剩 13 条不过, 都用了容器单位 `cqw` (还没做).
+
 遮罩 (2026-11-18): `mask-image`、`mask-mode`、`mask-repeat`、`mask-position`、`mask-clip`、`mask-origin`、`mask-size`、`mask-composite` 和简写 `mask`, 都是按层的列表, 图、平铺、尺寸用背景的类型.
 `mask-position` 照规范和 Chrome 是一个长写 (一串 `<position>`); stylo 把它拆成 `mask-position-x` / `-y`, 影子模式里这一项按名字对不上 (acss 的记在 `stylo_lacks`, stylo 的两个不是初始值时记在「没比到的」).
 简写每层的顺序是「图 位置 / 尺寸 平铺 origin clip 合成 模式」, 省掉初始值, 全是初始值写 `none`; origin 和 clip 相同时只写一个, origin 是 `border-box` 而 clip 是 `no-clip` 时只写 `no-clip`.
