@@ -405,7 +405,7 @@ impl Engine {
         let undisplayed = base.is_display_none();
         let names = !undisplayed && base.groups.animation_name().0.iter().any(|n| matches!(n, AnimationName::Name(_)));
         let transitions = before.is_some() && declares_transitions(&base);
-        if !names && !transitions && running.as_ref().is_none_or(|r| r.transitions.is_empty() && (undisplayed || r.css.is_empty())) {
+        if !names && !transitions && running.as_ref().is_none_or(|r| r.transitions.is_empty() && r.css.is_empty()) {
             self.record_derived(node, inherited);
             return base;
         }

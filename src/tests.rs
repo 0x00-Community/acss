@@ -3530,6 +3530,22 @@ mod animation_events {
     }
 
     #[test]
+    fn an_animation_alone_is_cancelled_when_its_element_stops_being_rendered() {
+        let mut p = Page::new();
+        p.sheet("@keyframes k { to { opacity: 0 } } div { animation: k 10s linear } div.gone { display: none }");
+        let ids = p.tree(&[("body", None, &[]), ("div", Some(0), &[])]);
+        p.engine.set_time(0.0);
+        p.engine.restyle(&p.dom);
+        p.engine.take_events();
+        assert_eq!(tick(&mut p, 2000.0), vec![]);
+        p.set_attr(ids[1], "class", Some("gone"));
+        assert_eq!(tick(&mut p, 2000.0), vec![(AnimationCancel, "k".into(), 2.0)]);
+        assert!(!p.engine.needs_tick());
+        p.set_attr(ids[1], "class", None);
+        assert_eq!(tick(&mut p, 3000.0), vec![(AnimationStart, "k".into(), 0.0)]);
+    }
+
+    #[test]
     fn animation_ticks_start_no_transitions() {
         let mut p = Page::new();
         p.sheet("@keyframes fade { from { opacity: 0; color: rgb(0, 0, 0) } to { opacity: 1; color: rgb(0, 0, 200) } } div { animation: fade 10s linear; transition: all 1s linear } p { transition: color 1s linear }");
