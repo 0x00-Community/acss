@@ -31,6 +31,17 @@ impl SheetId {
     }
 }
 
+pub(crate) enum Spliced {
+    Diff { removed: Vec<Rule>, added: std::ops::Range<usize> },
+    Whole(Stylesheet),
+    Missing,
+}
+
+pub(crate) enum RuleSet<'a> {
+    Range(std::ops::Range<usize>),
+    These(&'a [Rule]),
+}
+
 pub(crate) struct Sheet {
     pub id: SheetId,
     pub origin: Origin,
@@ -496,6 +507,46 @@ impl Stylist {
 
     pub fn sheet_origin(&self, id: SheetId) -> Option<Origin> {
         self.sheets.iter().find(|s| s.id == id).map(|s| s.origin)
+    }
+
+    pub fn splice(&mut self, id: SheetId, mut new: Stylesheet, bytes: usize) -> Spliced {
+        let Some(s) = self.sheets.iter_mut().find(|s| s.id == id) else { return Spliced::Missing };
+        let Some(old) = Arc::get_mut(&mut s.sheet) else { return Spliced::Whole(new) };
+        let (old_len, new_len) = (old.rules.len(), new.rules.len());
+        if old.sources.len() != old_len || new.sources.len() != new_len {
+            return Spliced::Whole(new);
+        }
+        let same = |a: Option<&u128>, b: Option<&u128>| a.is_some() && a == b;
+        let mut prefix = 0;
+        while prefix < old_len.min(new_len) && same(old.sources.get(prefix), new.sources.get(prefix)) {
+            prefix += 1;
+        }
+        let mut suffix = 0;
+        while suffix < (old_len - prefix).min(new_len - prefix) && same(old.sources.get(old_len - 1 - suffix), new.sources.get(new_len - 1 - suffix)) {
+            suffix += 1;
+        }
+        let added: Vec<Rule> = new.rules.drain(prefix..new_len - suffix).collect();
+        let added_len = added.len();
+        let removed: Vec<Rule> = old.rules.splice(prefix..old_len - suffix, added).collect();
+        let sources: Vec<u128> = new.sources.drain(prefix..new_len - suffix).collect();
+        old.sources.splice(prefix..old_len - suffix, sources);
+        old.stats = new.stats;
+        s.bytes = bytes;
+        self.index = None;
+        Spliced::Diff { removed, added: prefix..prefix + added_len }
+    }
+
+    pub fn rules_targets(&self, id: SheetId, device: &Device, rules: RuleSet) -> Option<Targets> {
+        let mut targets = Targets::default();
+        let Some(sheet) = self.sheets.iter().find(|s| s.id == id) else { return Some(targets) };
+        if sheet.disabled || !sheet.media.matches(device) {
+            return Some(targets);
+        }
+        let rules = match rules {
+            RuleSet::Range(range) => sheet.sheet.rules.get(range)?,
+            RuleSet::These(rules) => rules,
+        };
+        targets.add_rules(rules, 0).then_some(targets)
     }
 
     pub fn sheet_targets(&self, id: SheetId, device: &Device) -> Option<Targets> {

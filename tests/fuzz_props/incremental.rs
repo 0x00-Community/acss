@@ -574,12 +574,21 @@ impl Doc {
             }
             13 if !self.sheets.is_empty() => {
                 let at = b.below(self.sheets.len());
-                match b.below(3) {
+                match b.below(5) {
                     0 => {
                         let text = Doc::sheet_text(b);
                         assert!(e.all(|e| e.set_sheet_text(self.sheets[at].0, &text)));
                         self.sheets[at].1 = text.clone();
                         format!("sheet {at} text = {text}")
+                    }
+                    3 | 4 => {
+                        let old = self.sheets[at].1.clone();
+                        let rules = Doc::sheet_text(b);
+                        let cut = old.match_indices("} ").map(|(i, _)| i + 2).nth(b.below(4)).unwrap_or(old.len());
+                        let text = if b.below(2) == 0 { format!("{}{rules}{}", &old[..cut], &old[cut..]) } else { format!("{}{}", &old[..cut], rules) };
+                        assert!(e.all(|e| e.set_sheet_text(self.sheets[at].0, &text)));
+                        self.sheets[at].1 = text.clone();
+                        format!("sheet {at} text edited = {text}")
                     }
                     1 => {
                         let media = b.pick(&["", "print", "(min-width: 500px)", "(prefers-color-scheme: dark)"]).to_owned();

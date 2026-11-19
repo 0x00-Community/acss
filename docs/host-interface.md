@@ -83,7 +83,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `add_sheet(文字, 来源, media, 插在哪张之前) -> SheetId` | 来源是 UA 以外的 (用户、作者); UA 样式表在建 `Shared` 时给 |
 | `set_base_url(网址)`、`set_sheet_base_url(表, 网址)` | 解析 `url()` 用的基地址: 文档的 (内联样式、呈现提示和没给自己地址的表用它) 和每张表自己的 (`<link>` 取来的表是表的网址). 计算值里的相对网址照 WHATWG URL 规则拼成绝对的 (`url` crate, 和 blitz-dom、stylo 同一个); 指定值 (CSSOM 读出来的) 保持原文 |
 | `remove_sheet`、`set_sheet_media`、`set_sheet_disabled` | |
-| `set_sheet_text(sheet, 文字)` | `<style>` 的文字变了. 重新解析后按规则和旧的对比, 只把差量插删进索引 ([cascade.md](cascade.md)「整表换文字」) |
+| `set_sheet_text(sheet, 文字)` | `<style>` 的文字变了. 重新解析后按规则和旧的对比, 只对差量失效 (索引现在整个重建, [cascade.md](cascade.md)「整表换文字」) |
 | `insert_rule(父 (表或规则), 位置, 文字)`、`delete_rule(父, 位置)` | 单条, 代价不随表的大小涨 |
 | `rule_set_selector(rule, 文字)`、`rule_set_property(rule, 名字, 值, important)`、`rule_remove_property`、`rule_set_css_text` | 规则级的编辑 |
 | `rule_count`、`rule(父, 位置)`、`rule_css_text`、`rule_kind`、`rule_selector_text`、声明的枚举 | CSSOM 的读 |

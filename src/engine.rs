@@ -15,7 +15,7 @@ use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylesheets::keyframes::KeyframesRule;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
-use crate::stylist::{KeyCounts, SheetId, Stylist, Subject};
+use crate::stylist::{KeyCounts, RuleSet, SheetId, Spliced, Stylist, Subject, Targets};
 use crate::tree::{
     CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, Element, NodeId,
     PseudoStyles, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE, State, Tree,
@@ -407,10 +407,22 @@ impl Engine {
         }
         let Some(origin) = self.stylist.sheet_origin(id) else { return false };
         let sheet = Stylesheet::parse(text, &mut self.atoms, parse_mode(origin));
-        self.invalidate_sheet(id, SheetRules::Old);
-        let replaced = self.stylist.replace(id, sheet, text.len());
-        self.invalidate_sheet(id, SheetRules::New);
-        replaced
+        match self.stylist.splice(id, sheet, text.len()) {
+            Spliced::Diff { removed, added } => {
+                let old = self.stylist.rules_targets(id, &self.device, RuleSet::These(&removed));
+                self.invalidate_targets(old, SheetRules::Old);
+                let new = self.stylist.rules_targets(id, &self.device, RuleSet::Range(added));
+                self.invalidate_targets(new, SheetRules::New);
+                true
+            }
+            Spliced::Whole(sheet) => {
+                self.invalidate_sheet(id, SheetRules::Old);
+                let replaced = self.stylist.replace(id, sheet, text.len());
+                self.invalidate_sheet(id, SheetRules::New);
+                replaced
+            }
+            Spliced::Missing => false,
+        }
     }
 
     pub fn set_sheet_media(&mut self, id: SheetId, media: &str) -> bool {
@@ -431,7 +443,15 @@ impl Engine {
         if self.dirty {
             return;
         }
-        let Some(mut targets) = self.stylist.sheet_targets(id, &self.device) else {
+        let targets = self.stylist.sheet_targets(id, &self.device);
+        self.invalidate_targets(targets, rules);
+    }
+
+    fn invalidate_targets(&mut self, targets: Option<Targets>, rules: SheetRules) {
+        if self.dirty {
+            return;
+        }
+        let Some(mut targets) = targets else {
             self.dirty = true;
             return;
         };

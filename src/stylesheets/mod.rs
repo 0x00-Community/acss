@@ -63,6 +63,20 @@ pub struct ParseStats {
 pub(crate) struct Stylesheet {
     pub rules: Vec<Rule>,
     pub stats: ParseStats,
+    pub sources: Vec<u128>,
+}
+
+fn source_hash(context: u128, text: &str, nth: usize) -> u128 {
+    use std::hash::{Hash, Hasher};
+    let half = |salt: u8| {
+        let mut h = std::hash::DefaultHasher::new();
+        salt.hash(&mut h);
+        context.hash(&mut h);
+        text.hash(&mut h);
+        nth.hash(&mut h);
+        h.finish()
+    };
+    (u128::from(half(1)) << 64) | u128::from(half(2))
 }
 
 const IGNORED_AT_RULES: &[&str] =
@@ -530,18 +544,35 @@ impl Stylesheet {
             out: Vec::new(),
         };
         let mut invalid_rules = 0;
+        let mut sources = Vec::new();
+        let mut context = 0u128;
         {
-            let sheet = StyleSheetParser::new(&mut parser, &mut top);
-            for item in sheet {
+            let mut sheet = StyleSheetParser::new(&mut parser, &mut top);
+            loop {
+                let start = sheet.input.position();
+                let before = sheet.parser.out.len();
+                let namespaces = Arc::clone(&sheet.parser.namespaces);
+                let Some(item) = sheet.next() else { break };
                 if let Err((_, text, _)) = item {
                     invalid_rules += 1;
                     note_dropped(text);
+                }
+                let source = sheet.input.slice_from(start).trim();
+                let after = sheet.parser.out.len();
+                if after == before || *sheet.parser.namespaces != *namespaces {
+                    context = source_hash(context, source, 0);
+                }
+                for nth in 0..after.saturating_sub(before) {
+                    sources.push(source_hash(context, source, nth));
                 }
             }
         }
         let mut stats = top.stats;
         stats.invalid_rules += invalid_rules;
-        Stylesheet { rules: top.out, stats }
+        if sources.len() != top.out.len() {
+            sources.clear();
+        }
+        Stylesheet { rules: top.out, stats, sources }
     }
 
     pub fn imports(&self) -> Vec<String> {

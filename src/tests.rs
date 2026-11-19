@@ -3540,6 +3540,22 @@ mod has_invalidation {
     use super::*;
 
     #[test]
+    fn sheet_text_diff_reparses_rules_after_a_changed_namespace() {
+        let mut fresh = Page::new();
+        fresh.sheet("@namespace x url(http://example.com/other); x|div { color: rgb(255, 0, 0) }");
+        let fresh_ids = fresh.tree(&[("div", None, &[])]);
+        assert_eq!(fresh.value(fresh_ids[0], "color"), "rgb(0, 0, 0)");
+        let mut p = Page::new();
+        let sheet = p.sheet("@namespace x url(http://www.w3.org/1999/xhtml); x|div { color: rgb(255, 0, 0) }");
+        let ids = p.tree(&[("div", None, &[])]);
+        assert_eq!(p.value(ids[0], "color"), "rgb(255, 0, 0)");
+        assert!(p.engine.set_sheet_text(sheet, "@namespace x url(http://example.com/other); x|div { color: rgb(255, 0, 0) }"));
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 0, 0)");
+        assert!(p.engine.set_sheet_text(sheet, "@namespace x url(http://example.com/other); x|div { color: rgb(255, 0, 0) } div { color: rgb(0, 0, 255) }"));
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 0, 255)");
+    }
+
+    #[test]
     fn anchors_confirmed_by_a_new_rule_are_remembered() {
         let mut p = Page::new();
         p.sheet("div { color: rgb(0, 0, 255) }");
