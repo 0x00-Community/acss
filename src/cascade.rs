@@ -13,7 +13,8 @@ use crate::source::{AppliedSource, Trace, Won};
 use crate::style::{ComputedStyle, CustomMap};
 use crate::stylesheets::Origin;
 use crate::stylist::{
-    Applied, LEVEL_AUTHOR_IMPORTANT, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, LEVEL_UA_IMPORTANT, LEVEL_USER_IMPORTANT, Priority, origin_of,
+    Applied, LEVEL_ANIMATION, LEVEL_AUTHOR_IMPORTANT, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, LEVEL_UA_IMPORTANT, LEVEL_USER_IMPORTANT,
+    Priority, origin_of,
 };
 use crate::values::display::Inside;
 use crate::values::font::{ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
@@ -22,6 +23,7 @@ use crate::values::{Context, Device, Display, Uses};
 pub(crate) struct Inputs<'a> {
     pub applied: Vec<Applied>,
     pub inline: Option<&'a Arc<DeclarationBlock>>,
+    pub animation: Option<&'a Arc<DeclarationBlock>>,
     pub hints: Option<&'a Arc<DeclarationBlock>>,
     pub parent: Option<&'a ComputedStyle>,
     pub root: Option<&'a ComputedStyle>,
@@ -63,6 +65,7 @@ fn layer_rank(p: &Priority) -> (u8, u32) {
     match p.level {
         LEVEL_HINTS => (0, 0),
         LEVEL_INLINE_NORMAL | LEVEL_INLINE_IMPORTANT => (2, 0),
+        LEVEL_ANIMATION => (3, 0),
         LEVEL_AUTHOR_IMPORTANT | LEVEL_USER_IMPORTANT | LEVEL_UA_IMPORTANT => (1, u32::MAX - p.layer),
         _ => (1, p.layer),
     }
@@ -548,6 +551,15 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
                 source: AppliedSource::INLINE,
             });
         }
+    }
+    if let Some(a) = inputs.animation {
+        inputs.applied.push(Applied {
+            priority: Priority { level: LEVEL_ANIMATION, layer: 0, specificity: 0, proximity: 0, order: 0 },
+            important: false,
+            block: a.clone(),
+            base: None,
+            source: AppliedSource::ANIMATION,
+        });
     }
     let mut applied = std::mem::take(&mut inputs.applied);
     applied.sort_by_key(|a| std::cmp::Reverse(a.priority));

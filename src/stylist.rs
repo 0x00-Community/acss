@@ -46,10 +46,11 @@ pub(crate) const LEVEL_USER_NORMAL: u8 = 1;
 pub(crate) const LEVEL_HINTS: u8 = 2;
 pub(crate) const LEVEL_AUTHOR_NORMAL: u8 = 3;
 pub(crate) const LEVEL_INLINE_NORMAL: u8 = 4;
-pub(crate) const LEVEL_AUTHOR_IMPORTANT: u8 = 5;
-pub(crate) const LEVEL_INLINE_IMPORTANT: u8 = 6;
-pub(crate) const LEVEL_USER_IMPORTANT: u8 = 7;
-pub(crate) const LEVEL_UA_IMPORTANT: u8 = 8;
+pub(crate) const LEVEL_ANIMATION: u8 = 5;
+pub(crate) const LEVEL_AUTHOR_IMPORTANT: u8 = 6;
+pub(crate) const LEVEL_INLINE_IMPORTANT: u8 = 7;
+pub(crate) const LEVEL_USER_IMPORTANT: u8 = 8;
+pub(crate) const LEVEL_UA_IMPORTANT: u8 = 9;
 
 pub(crate) fn origin_of(level: u8) -> Origin {
     match level {

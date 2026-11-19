@@ -543,6 +543,22 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     writeln!(s, "        _ => {{}}\n    }}\n}}\n")?;
 
+    writeln!(s, "pub fn animate(out: &mut Groups, target: LonghandId, a: &Groups, b: &Groups, procedure: crate::values::animate::Procedure) -> bool {{")?;
+    writeln!(s, "    use crate::values::animate::Animated;\n    match target {{")?;
+    for p in &props {
+        let Some(g) = &p.l.group else { continue };
+        if p.l.animation != "interpolate" {
+            continue;
+        }
+        let (gf, pf) = (field(g), field(&p.l.name));
+        writeln!(
+            s,
+            "        LonghandId::{} => match <{} as Animated>::animate(&a.{gf}.{pf}, &b.{gf}.{pf}, procedure) {{ Ok(v) => {{ std::sync::Arc::make_mut(&mut out.{gf}).{pf} = v; true }} Err(_) => false }},",
+            p.variant, p.specified
+        )?;
+    }
+    writeln!(s, "        _ => false,\n    }}\n}}\n")?;
+
     writeln!(s, "pub fn write_computed(groups: &Groups, id: LonghandId, cx: &crate::values::ResolveContext, dest: &mut String) {{")?;
     writeln!(s, "    use crate::values::ToResolved;\n    match id {{")?;
     for p in &props {

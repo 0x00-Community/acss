@@ -1,5 +1,6 @@
 pub mod align;
 pub mod angle;
+pub mod animate;
 pub mod animation;
 pub mod background;
 pub mod border;

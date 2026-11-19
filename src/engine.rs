@@ -1,3 +1,5 @@
+mod animate;
+
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
@@ -620,6 +622,18 @@ impl Engine {
         pseudo: Option<(Pseudo, Eagerness)>,
         trace: Option<&Trace>,
     ) -> Option<Arc<ComputedStyle>> {
+        self.compute_with(host, node, around, pseudo, trace, None)
+    }
+
+    fn compute_with(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        around: Around,
+        pseudo: Option<(Pseudo, Eagerness)>,
+        trace: Option<&Trace>,
+        animation: Option<&Arc<DeclarationBlock>>,
+    ) -> Option<Arc<ComputedStyle>> {
         let Around { parent, root, parent_display } = around;
         let eager = matches!(pseudo, Some((_, Eagerness::Stored)));
         let pseudo = pseudo.map(|(p, _)| p);
@@ -643,7 +657,7 @@ impl Engine {
         let hints = element.and_then(|e| e.hints.clone());
         let is_root = pseudo.is_none() && self.tree.document_element == Some(node);
         let html_table = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(HTML_NAMESPACE) && self.atoms.name(e.local) == Some("table"));
-        let key = (self.cache.on && trace.is_none() && inline.is_none() && hints.is_none()).then(|| CacheKey {
+        let key = (self.cache.on && trace.is_none() && inline.is_none() && hints.is_none() && animation.is_none()).then(|| CacheKey {
             parent: parent.map_or(0, |p| Arc::as_ptr(p) as usize),
             root: if is_root { 0 } else { root.map_or(0, |r| Arc::as_ptr(r) as usize) },
             rules: applied.iter().map(|a| (a.source.raw(), a.important, a.priority.proximity)).collect(),
@@ -674,6 +688,7 @@ impl Engine {
         let style = Arc::new(cascade(Inputs {
             applied,
             inline: inline.as_ref(),
+            animation,
             hints: hints.as_ref(),
             parent: parent.map(|p| &**p),
             root: if is_root { None } else { root.map(|r| &**r) },
@@ -776,6 +791,7 @@ impl Engine {
                 SourceKind::Rule(rule) => ValueSource::Rule(self.stylist.rule_source(rule, important, value)?),
                 SourceKind::Hints => ValueSource::Hints,
                 SourceKind::Inline => ValueSource::Inline { important },
+                SourceKind::Animation => ValueSource::Animation,
             },
             None if parent.is_some() && LonghandSet::INHERITED.contains(id) => ValueSource::Inherited,
             None => ValueSource::Initial,

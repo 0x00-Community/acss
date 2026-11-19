@@ -1,0 +1,73 @@
+use std::sync::Arc;
+
+use super::{Around, Engine, Host};
+use crate::animation::{Composite, Driver, Keyframe, Sample};
+use crate::properties::{Animation, DeclarationBlock, LonghandId, PropertyId};
+use crate::style::ComputedStyle;
+use crate::tree::NodeId;
+use crate::values::animate::Procedure;
+
+impl Engine {
+    pub fn sample_animation(&mut self, host: &impl Host, node: NodeId, sample: &Sample, read: &str) -> Option<String> {
+        self.restyle(host);
+        let base = self.tree.get(node)?.style.clone()?;
+        let longhands: Vec<LonghandId> = match PropertyId::parse(&sample.property)? {
+            PropertyId::Longhand(id) => vec![id],
+            PropertyId::Shorthand(id) => id.longhands().to_vec(),
+            PropertyId::Custom(_) => return None,
+        };
+        let from = self.keyframe_style(host, node, &sample.property, &sample.from, &base)?;
+        let to = self.keyframe_style(host, node, &sample.property, &sample.to, &base)?;
+        let from = composite(&base, from, sample.from_composite, &longhands);
+        let to = composite(&base, to, sample.to_composite, &longhands);
+        let transition = matches!(sample.driver, Driver::CssTransition { .. });
+        let allow_discrete = matches!(sample.driver, Driver::CssTransition { allow_discrete: true, .. });
+        let mut out = (*base).clone();
+        for logical in longhands {
+            let id = base.axes.to_physical(logical);
+            if id.animation() == Animation::None {
+                if transition {
+                    crate::properties::copy(&mut out.groups, id, &to.groups);
+                }
+                continue;
+            }
+            let progress = Procedure::Interpolate { progress: sample.progress };
+            if crate::properties::animate(&mut out.groups, id, &from.groups, &to.groups, progress) {
+                continue;
+            }
+            let flipped = if transition && !allow_discrete || sample.progress >= 0.5 { &to } else { &from };
+            crate::properties::copy(&mut out.groups, id, &flipped.groups);
+        }
+        out.value(read)
+    }
+
+    fn keyframe_style(&mut self, host: &impl Host, node: NodeId, property: &str, keyframe: &Keyframe, base: &Arc<ComputedStyle>) -> Option<Arc<ComputedStyle>> {
+        let Keyframe::Value(value) = keyframe else { return Some(base.clone()) };
+        let mut block = DeclarationBlock::default();
+        if !block.set_property(property, value, "") || block.is_empty() {
+            return Some(base.clone());
+        }
+        let block = Arc::new(block);
+        let element = self.tree.get(node)?;
+        let parent_id = element.parent;
+        let parent = parent_id.and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
+        let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|r| r.style.clone());
+        let parent_display = self.parent_display(parent_id);
+        let around = Around { parent: parent.as_ref(), root: root.as_ref(), parent_display };
+        self.compute_with(host, node, around, None, None, Some(&block))
+    }
+}
+
+fn composite(base: &ComputedStyle, keyframe: Arc<ComputedStyle>, how: Composite, longhands: &[LonghandId]) -> Arc<ComputedStyle> {
+    let procedure = match how {
+        Composite::Replace => return keyframe,
+        Composite::Add => Procedure::Add,
+        Composite::Accumulate => Procedure::Accumulate { count: 1 },
+    };
+    let mut out = (*keyframe).clone();
+    for logical in longhands {
+        let id = base.axes.to_physical(*logical);
+        crate::properties::animate(&mut out.groups, id, &base.groups, &keyframe.groups, procedure);
+    }
+    Arc::new(out)
+}

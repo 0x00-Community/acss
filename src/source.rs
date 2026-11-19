@@ -10,6 +10,7 @@ pub enum ValueSource {
     Inherited,
     Hints,
     Inline { important: bool },
+    Animation,
     Rule(RuleSource),
 }
 
@@ -39,14 +40,16 @@ pub(crate) enum SourceKind {
     Rule(u32),
     Hints,
     Inline,
+    Animation,
 }
 
 impl AppliedSource {
     pub const HINTS: AppliedSource = AppliedSource(u32::MAX);
     pub const INLINE: AppliedSource = AppliedSource(u32::MAX - 1);
+    pub const ANIMATION: AppliedSource = AppliedSource(u32::MAX - 2);
 
     pub fn rule(id: u32) -> AppliedSource {
-        AppliedSource(id.min(u32::MAX - 2))
+        AppliedSource(id.min(u32::MAX - 3))
     }
 
     pub fn raw(self) -> u32 {
@@ -57,6 +60,7 @@ impl AppliedSource {
         match self {
             AppliedSource::HINTS => SourceKind::Hints,
             AppliedSource::INLINE => SourceKind::Inline,
+            AppliedSource::ANIMATION => SourceKind::Animation,
             AppliedSource(id) => SourceKind::Rule(id),
         }
     }
