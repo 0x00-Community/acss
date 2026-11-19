@@ -13,15 +13,15 @@
       686
     ],
     "css/css-animations": [
-      300,
+      318,
       348
     ],
     "css/css-backgrounds": [
-      4204,
+      4960,
       5054
     ],
     "css/css-borders": [
-      244,
+      618,
       626
     ],
     "css/css-break": [
@@ -57,7 +57,7 @@
       786
     ],
     "css/css-fonts": [
-      1812,
+      2464,
       2508
     ],
     "css/css-gaps": [
@@ -65,15 +65,15 @@
       2380
     ],
     "css/css-grid": [
-      526,
+      576,
       576
     ],
     "css/css-images": [
-      288,
+      348,
       372
     ],
     "css/css-inline": [
-      172,
+      198,
       198
     ],
     "css/css-lists": [
@@ -85,7 +85,7 @@
       84
     ],
     "css/css-masking": [
-      4122,
+      5830,
       5830
     ],
     "css/css-multicol": [
@@ -101,15 +101,15 @@
       97
     ],
     "css/css-shapes": [
-      1620,
+      2224,
       2224
     ],
     "css/css-size-adjust": [
-      112,
+      196,
       196
     ],
     "css/css-sizing": [
-      636,
+      883,
       883
     ],
     "css/css-tables": [
@@ -117,7 +117,7 @@
       120
     ],
     "css/css-text": [
-      1506,
+      1572,
       1652
     ],
     "css/css-text-decor": [
@@ -129,7 +129,7 @@
       1752
     ],
     "css/css-transitions": [
-      558,
+      700,
       700
     ],
     "css/css-ui": [
@@ -157,7 +157,7 @@
       2076
     ],
     "css/motion": [
-      2856,
+      4072,
       4586
     ],
     "svg/geometry": [
@@ -175,11 +175,11 @@
   },
   "by_helper": {
     "test_composition": [
-      2828,
+      3916,
       4182
     ],
     "test_interpolation": [
-      15257,
+      20172,
       21971
     ],
     "test_no_interpolation": [
@@ -193,11 +193,11 @@
   },
   "by_method": {
     "CSS Animations": [
-      7943,
+      9571,
       10098
     ],
     "CSS Transitions": [
-      6109,
+      7484,
       8007
     ],
     "CSS Transitions with transition-behavior:allow-discrete": [
@@ -209,11 +209,11 @@
       2499
     ],
     "CSS Transitions with transition: all": [
-      6094,
+      7469,
       7965
     ],
     "Web Animations": [
-      7934,
+      9559,
       10086
     ]
   },
@@ -251,7 +251,7 @@
       42
     ],
     "aspect-ratio": [
-      230,
+      409,
       409
     ],
     "backdrop-filter": [
@@ -307,7 +307,7 @@
       448
     ],
     "baseline-shift": [
-      4,
+      30,
       30
     ],
     "baseline-source": [
@@ -335,7 +335,7 @@
       42
     ],
     "border-image-outset": [
-      74,
+      280,
       280
     ],
     "border-image-repeat": [
@@ -343,7 +343,7 @@
       42
     ],
     "border-image-slice": [
-      306,
+      594,
       618
     ],
     "border-image-source": [
@@ -351,7 +351,7 @@
       294
     ],
     "border-image-width": [
-      384,
+      718,
       718
     ],
     "border-left-style": [
@@ -371,7 +371,7 @@
       68
     ],
     "border-shape": [
-      64,
+      100,
       100
     ],
     "border-spacing": [
@@ -435,7 +435,7 @@
       396
     ],
     "clip-path": [
-      2000,
+      2980,
       2980
     ],
     "clip-rule": [
@@ -511,7 +511,7 @@
       384
     ],
     "contain-intrinsic-size": [
-      364,
+      432,
       432
     ],
     "content": [
@@ -523,19 +523,19 @@
       130
     ],
     "corner-bottom-left-shape": [
-      50,
+      122,
       122
     ],
     "corner-bottom-right-shape": [
-      36,
+      112,
       112
     ],
     "corner-top-left-shape": [
-      42,
+      124,
       132
     ],
     "corner-top-right-shape": [
-      40,
+      112,
       112
     ],
     "counter-increment": [
@@ -591,7 +591,7 @@
       912
     ],
     "fit-tolerance": [
-      190,
+      240,
       240
     ],
     "flex-basis": [
@@ -643,15 +643,15 @@
       266
     ],
     "font-size-adjust": [
-      596,
+      954,
       954
     ],
     "font-stretch": [
-      66,
+      232,
       232
     ],
     "font-style": [
-      38,
+      128,
       128
     ],
     "font-synthesis-small-caps": [
@@ -691,11 +691,11 @@
       42
     ],
     "font-variation-settings": [
-      228,
+      250,
       250
     ],
     "font-weight": [
-      2,
+      18,
       40
     ],
     "forced-color-adjust": [
@@ -739,7 +739,7 @@
       42
     ],
     "hyphenate-limit-chars": [
-      60,
+      126,
       138
     ],
     "hyphenate-limit-lines": [
@@ -807,11 +807,11 @@
       42
     ],
     "mask-border-outset": [
-      74,
+      280,
       280
     ],
     "mask-border-slice": [
-      298,
+      546,
       546
     ],
     "mask-border-source": [
@@ -819,7 +819,7 @@
       294
     ],
     "mask-border-width": [
-      372,
+      670,
       670
     ],
     "mask-image": [
@@ -835,7 +835,7 @@
       168
     ],
     "object-view-box": [
-      24,
+      48,
       48
     ],
     "offset": [
@@ -851,7 +851,7 @@
       232
     ],
     "offset-path": [
-      1694,
+      2886,
       2886
     ],
     "offset-position": [
@@ -971,7 +971,7 @@
       160
     ],
     "shape-outside": [
-      1340,
+      1944,
       1944
     ],
     "stroke-dasharray": [
@@ -995,7 +995,7 @@
       168
     ],
     "text-decoration-inset": [
-      36,
+      54,
       84
     ],
     "text-decoration-line": [
@@ -1031,7 +1031,7 @@
       228
     ],
     "text-size-adjust": [
-      112,
+      196,
       196
     ],
     "text-underline-offset": [
@@ -1059,7 +1059,7 @@
       520
     ],
     "vertical-align": [
-      80,
+      222,
       222
     ],
     "visibility": [
@@ -1094,7 +1094,7 @@
   "failed_by_reason": {
     "CSS.supports is false for from / to / underlying": 116,
     "acss gave no value": 51,
-    "sampled value differs from the expected one": 7915
+    "sampled value differs from the expected one": 1912
   },
   "files": {
     "files with a script error (calls before it still count)": 3
@@ -1107,7 +1107,7 @@
     "resolved value needs layout (not judged)": 13938,
     "script changed the page before the call (not replayed)": 570
   },
-  "passed": 33072,
+  "passed": 39075,
   "recorded_calls": 2432,
   "recorded_subtests": 57646
 }
