@@ -212,6 +212,7 @@ pub enum Form {
     LegacyBreak,
     AnimationRange,
     TextSpacing,
+    TextBox,
     LineClamp,
     WebkitLineClamp,
     SideRadius,

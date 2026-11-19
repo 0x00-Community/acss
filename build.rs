@@ -132,6 +132,7 @@ const FORMS: &[(&str, &str)] = &[
     ("inset", "Inset"),
     ("pair-repeat", "PairRepeat"),
     ("text-spacing", "TextSpacing"),
+    ("text-box", "TextBox"),
     ("line-clamp", "LineClamp"),
     ("webkit-line-clamp", "WebkitLineClamp"),
     ("side-radius", "SideRadius"),

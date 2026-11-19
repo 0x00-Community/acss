@@ -321,7 +321,8 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
 `hyphenate-limit-chars` (一到三个 `auto` 或非负整数; 缺第二个是 `auto`、缺第三个同第二个, 序列化取最短)、`text-decoration-skip-spaces` (`start end` 的顺序固定)、
 `reading-flow` / `text-group-align` / `scroll-axis-lock` (关键字)、`reading-order` (整数)、`margin-trim` (`block-start block-end` 写成 `block`)、
 `scroll-marker-group` (位置和种类任意顺序, 计算值里有位置没种类时补 `links`)、`page` (`auto` 或自定的名字, 不收 `default` 和全局关键字).
-`text-box-trim` 早就有了. 没做: 简写 `text-box` (规范和 WPT 当它是 `text-box-trim` 和 `text-box-edge` 的简写, webref 8.7.9 没列它的长写, 加进来要一条 webref 例外, 等用户同意)、
+`text-box-trim` 早就有了. 简写 `text-box` (2026-11-19, webref 8.7.9 没列它的长写, 用户同意加的例外): `normal` 或 `<'text-box-trim'> || <'text-box-edge'>`, 没写 trim 时是 `trim-both`、
+没写 edge 时是 `auto`; 序列化: `none auto` 写 `normal`, edge 是 `auto` 时只写 trim, trim 是 `trim-both` 时只写 edge, 别的两个都写. 没做: 
 `line-clamp`、`text-fit`、`dynamic-range-limit`、`link-parameters`、`box-shadow-*` 的长写、`corner*` / `border-shape`.
 和 WPT 冲突照 webref 的 (5 条): `reading-flow` 的 `grid-lanes-*` 三个值 (tentative 测试, webref 没有)、`scroll-marker-group` 种类写在位置前面 (`links after`、`tabs before`;
 webref 的文法是 `||`, 任意顺序都收, tentative 测试要拒).

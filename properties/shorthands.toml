@@ -881,3 +881,9 @@ name = "border-clip"
 longhands = ["border-top-clip", "border-right-clip", "border-bottom-clip", "border-left-clip"]
 form = "same"
 spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-clip"
+
+[[shorthand]]
+name = "text-box"
+longhands = ["text-box-trim", "text-box-edge"]
+form = "text-box"
+spec = "https://drafts.csswg.org/css-inline-3/#propdef-text-box"

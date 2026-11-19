@@ -690,6 +690,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         Form::GapRule => return super::gaps::parse_gap_rule(input, longhands),
         Form::Inset => return super::gaps::parse_inset(input, longhands),
         Form::TextSpacing => return parse_text_spacing(input),
+        Form::TextBox => return parse_text_box(input),
         Form::LineClamp => return parse_line_clamp(input, false),
         Form::WebkitLineClamp => return parse_line_clamp(input, true),
         Form::SideRadius => return super::decoration::parse_side_radius(input, longhands),
@@ -745,6 +746,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         | Form::GapRule
         | Form::Inset
         | Form::TextSpacing
+        | Form::TextBox
         | Form::LineClamp
         | Form::WebkitLineClamp
         | Form::SideRadius
@@ -995,6 +997,12 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
         (Form::Corner, texts) => super::decoration::join_corner(id, texts),
         (Form::LineClamp, [max_lines, ellipsis, rest]) => join_line_clamp(max_lines, ellipsis, rest, false),
         (Form::WebkitLineClamp, [max_lines, ellipsis, rest]) => join_line_clamp(max_lines, ellipsis, rest, true),
+        (Form::TextBox, [trim, edge]) => match (trim.as_str(), edge.as_str()) {
+            ("none", "auto") => "normal".to_owned(),
+            (trim, "auto") => trim.to_owned(),
+            ("trim-both", edge) => edge.to_owned(),
+            (trim, edge) => format!("{trim} {edge}"),
+        },
         (Form::TextSpacing, [trim, autospace]) => match (trim.as_str(), autospace.as_str()) {
             ("space-all", "no-autospace") => "none".to_owned(),
             ("auto", "auto") => "auto".to_owned(),
@@ -1253,5 +1261,43 @@ fn join_line_clamp(max_lines: &str, ellipsis: &str, rest: &str, webkit: bool) ->
             out
         }
         _ => String::new(),
+    }
+}
+
+fn parse_text_box(input: &mut Parser) -> PResult<Vec<Declaration>> {
+    use LonghandId as L;
+    if input.try_parse(|i| i.expect_ident_matching("normal")).is_ok() {
+        input.expect_exhausted()?;
+        return Ok(vec![value(L::TextBoxTrim, "none")?, value(L::TextBoxEdge, "auto")?]);
+    }
+    let (mut trim, mut edge) = (None, None);
+    for _ in 0..2 {
+        if trim.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(L::TextBoxTrim, i))
+        {
+            trim = Some(d);
+            continue;
+        }
+        if edge.is_none()
+            && let Ok(d) = input.try_parse(|i| parse_longhand_value(L::TextBoxEdge, i))
+        {
+            edge = Some(d);
+            continue;
+        }
+        break;
+    }
+    input.expect_exhausted()?;
+    match (trim, edge) {
+        (None, None) => invalid(),
+        (trim, edge) => Ok(vec![
+            match trim {
+                Some(d) => d,
+                None => value(L::TextBoxTrim, "trim-both")?,
+            },
+            match edge {
+                Some(d) => d,
+                None => value(L::TextBoxEdge, "auto")?,
+            },
+        ]),
     }
 }

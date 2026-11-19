@@ -60,3 +60,8 @@ reason = "css-text-4 defines white-space as normal | pre | pre-wrap | pre-line |
 property = "mask"
 field = "longhands"
 reason = "css-masking-1 says the mask shorthand also resets mask-border to its initial value, and WPT css-masking/parsing/mask-valid.sub.html (test_shorthand_value) and mask-shorthand-subproperties-reset.html check the mask-border longhands after setting mask; webref lists only the mask-layer longhands. Our table keeps five mask-border longhands as reset-only longhands (resets in shorthands.toml), like border and border-image; not mask-border-mode, because mask-valid.sub.html's 'should not set unrelated longhands' check expects mask to leave it alone (mask-shorthand-subproperties-reset.html would reset it, but only if the engine supports it, and it is not a judged call). The user agreed to this exception on 2026-11-19"
+
+[[exception]]
+property = "text-box"
+field = "longhands"
+reason = "css-inline-3 defines text-box as normal | <'text-box-trim'> || <'text-box-edge'>, the shorthand of those two (an omitted trim is trim-both, an omitted edge auto), and WPT css-inline/text-box-trim/parsing/text-box-*.html test it as such; webref 8.7.9 lists no longhands for it. The user agreed to this exception on 2026-11-19"
