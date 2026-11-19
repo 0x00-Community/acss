@@ -149,11 +149,22 @@
 | `stylesheet` | 任意字节当 CSS, 加到一棵 11 个元素的小树上 | 不 panic; 重算后每个元素每个数值属性的计算值里没有 `NaN` / `inf` |
 | `declaration` | `名字:值` | 不 panic; `set_property` 收下的值读回来再设一遍不变; `cssText` 解析回来再序列化不变; 当内联样式算出的计算值里没有 `NaN` / `inf` |
 | `selector` | 任意选择器文字 | 不 panic; 序列化后再解析不变; `matches()` 和 `querySelectorAll` 对每个元素的结论一致 (不含 `:scope` / `&` 的) |
-| `restyle_incremental` (2026-11-19, 阶段 4 的裁判; cargo 不许 bin 叫 `incremental`, 和它的构建目录重名, `tests/fuzz_props/incremental.rs`) | 字节当操作序列: 先建 8 到 17 个元素的树和两张表, 再最多 200 步: 建 / 插 / 删 / 移元素, 改 class / id / 属性 / 状态 / 文字孩子数 / 内联样式 / 呈现提示, 插 / 删 / 换 / 改 media / 禁用样式表, 改视口和配色; 随机时刻重算 | 每次重算后, 文档里每个元素和它的 `::before` / `::after` / `::selection` 的全部长写和三个自定义属性 = 一个新引擎从头喂同一份文档算出的; 再随机挑一个元素比 `style_of_undisplayed`、`::marker` (`pseudo_style_of`) 和 `value_source`. 从头算的那个引擎关掉所有捷径 (`set_shortcuts(false)`: 不用层叠结果缓存、不用祖先过滤器、不按键挑候选规则, 每个元素试所有规则), 这样捷径本身的错也比得出来. `INC_STATS=1` 打出增量引擎走整页和走标记的次数 (2026-11-19 约 59% 走标记). 一半的文档 (第一个字节是偶数) 只用 `:has()` 写在主语上、不带 `of S`、没有 `@layer` 的规则, 不然整页重算的退路太多, 增量的路径练得少 规则的词汇有组合符、`:nth-child(of)`、`:has()`、`:empty`、状态、`@media` / `@layer` / `@supports`、`var()`、`inherit`、`display: none` / `contents`、`rem` / `lh` / `sibling-index()` |
+| `restyle_incremental` (2026-11-19, 阶段 4 的裁判; cargo 不许 bin 叫 `incremental`, 和它的构建目录重名, `tests/fuzz_props/incremental.rs`) | 字节当操作序列: 先建 8 到 17 个元素的树和两张表, 再最多 200 步: 建 / 插 / 删 / 移元素, 改 class / id / 属性 / 状态 / 文字孩子数 / 内联样式 / 呈现提示, 插 / 删 / 换 / 改 media / 禁用样式表, 改视口和配色; 随机时刻重算 | 每次重算后, 文档里每个元素和它的 `::before` / `::after` / `::selection` 的全部长写和三个自定义属性 = 一个新引擎从头喂同一份文档算出的; 再随机挑一个元素比 `style_of_undisplayed`、`::marker` (`pseudo_style_of`) 和 `value_source`. 第一个字节的第二位是 1 的输入是「带动画的」 (2026-11-19): 词汇多了 `@keyframes` (直接写、在 `@media` / `@layer` 里; 关键帧块里有 `animation-timing-function` / `animation-composition`、`!important`、缺 0% / 100% 的中性两头)、`animation-*` / `transition-*` 声明 (时长 0、负延迟、次数 `infinite` / 0 / 小数、方向、填充、暂停和恢复、`allow-discrete`、`transition-property` 列表和 `all`)、拨钟的一步 (`set_time` 往前 0 / 16 / 100 / 250 / 700 / 1000 / 4000 毫秒, 或往回 300 毫秒); 从头算的引擎没有历史 (开始时间、改之前的样式), 参照换成另一个引擎: 收到一模一样的调用和时间, 但每次重算前 `set_shortcuts(false)` (逼一次整页重算, 不算样式改动, 所以「只有时钟走了」的判断两边一样), 所以每次都关掉捷径整页重算; 每次重算后比全部元素, 外加 `needs_tick()` 和 `time()`. 不带动画的输入照旧和新引擎从头算的比. 从头算的那个引擎关掉所有捷径 (`set_shortcuts(false)`: 不用层叠结果缓存、不用祖先过滤器、不按键挑候选规则, 每个元素试所有规则), 这样捷径本身的错也比得出来. `INC_STATS=1` 打出增量引擎走整页和走标记的次数 (2026-11-19 约 59% 走标记). 一半的文档 (第一个字节是偶数) 只用 `:has()` 写在主语上、不带 `of S`、没有 `@layer` 的规则, 不然整页重算的退路太多, 增量的路径练得少 规则的词汇有组合符、`:nth-child(of)`、`:has()`、`:empty`、状态、`@media` / `@layer` / `@supports`、`var()`、`inherit`、`display: none` / `contents`、`rem` / `lh` / `sibling-index()` |
 
 `incremental` 的一半文档 (第一个字节是偶数) 只在最右一段放 `:has()`、不生成嵌套规则和 `@scope`, 这样 `:has()` 走增量那条路, 不会被别的规则拖回整页重算;
 不这样分的时候, 让 `:has()` 的锚点不标记的变异版本也能过 (2026-11-19 发现), 分了之后 0.3 秒就报错.
-`incremental` 自己先验过能抓到漏重算: 故意让 `set_state` 不标脏, 它在 3 秒内报出差异 (元素的 `font-size` 19.2px 对从头算的 16px). 冒烟版默认 60 串 (调试构建约 9 秒).
+`incremental` 自己先验过能抓到漏重算: 故意让 `set_state` 不标脏, 它在 3 秒内报出差异 (元素的 `font-size` 19.2px 对从头算的 16px). 冒烟版默认 60 串不带动画的
+(`incremental_equals_from_scratch`) 加 60 串带动画的 (`incremental_with_animations_equals_the_full_restyle_reference`), 调试构建约 12 秒 (两个测试并行).
+带动画的参照的变异检验 (2026-11-19, 带动画的冒烟版, 默认 60 串, 默认种子和种子 1、3、5、8, 发布构建; 变异前这几个都通过): `set_time` 不标有动画的元素 →
+每个种子 0.13 秒内报差异; 整页重算前不存改之前的样式 → 0.5 秒内报差异. 抓不到的一类: 两个引擎走同一段代码、和走哪条路无关的错 (比如过渡那次层叠丢掉
+CSS 动画的值), 两边错得一样, 差分比不出来, 只能靠单元测试 (这个错是偶然带出来的: 它让整页重算的参照又起了一个过渡).
+它找出并修掉的 (提交见 `git log -- src/engine/running.rs src/engine.rs`): 过渡那次层叠丢掉 CSS 动画的值; `set_shortcuts` 逼出来的整页重算被当成样式改动,
+动画每一帧都在继承动画值的孩子上起过渡; 新加的样式表在重算时确认的那批没算样式改动, 不起过渡. 时间往回拨的规矩 (不理) 见 [incremental.md](incremental.md)「跑着的 CSS 动画」.
+**还开着的一类** (2026-11-19, 交给做过渡的人定规矩): 「这次重算是不是样式改动」(`ticks_only`) 是整页一个开关, 只要这次重算里有任何一处真的改动, 所有被重算的元素都按样式改动
+比改之前 / 改之后的样式; 而改之前的样式是上次重算时存的, 没有「更新到现在的时刻」, 所以继承了动画值的孩子、自己有过渡在跑而改之后的值随时间变的元素, 会起出
+不该有的过渡或取消该留的. 增量的引擎只重算标了的元素, 整页重算的参照重算全部, 两边就分开了. 在别处切一个 class 的同一帧里, 动画着颜色的父元素下
+`transition: color` 的孩子就会落后 (单元测试能复现). 带动画的冒烟版 400 串的扫描: 种子 1 到 12 里 2、3、4、6、7、9 报的都是这一类 (不带动画的 1 到 6 全过);
+默认的 60 串现在通过.
 `tests/fuzz_smoke.rs` 用固定种子从一堆 CSS 记号里随机拼输入, 每次 `cargo test` 都跑 (`FUZZ_SEED`、`FUZZ_ITERATIONS` 可调). 2026-11-18 它找出并修掉的: 自定义属性的值和
 `:is()` 里留原文的项没闭合时 (`max({...`、`url(`、结尾的 `\`、没结束的字符串和注释) 写出来再读回去不一样, 现在存的时候按分词器补全闭合; 自定义属性的值中间的 `!` 被当成
 重要标记的开头, 现在只认结尾的 `!important`; `setProperty` 的值里顶层的 `;` 和结尾的 `!important` 现在不收. 8 个种子各 6 万次输入通过.

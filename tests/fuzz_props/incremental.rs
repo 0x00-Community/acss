@@ -2,6 +2,12 @@
 // device changes is fed to one engine that restyles at random points; after every restyle each element's style must
 // equal what a fresh engine computes from scratch for the same document. Driven by fuzz bytes (cargo-fuzz target
 // `incremental`) or by a seeded generator (tests/fuzz_smoke.rs).
+//
+// With bit 1 of the first byte set the input is "animated": the vocabulary adds @keyframes, animation-* and
+// transition-* declarations and clock steps (Engine::set_time, sometimes backwards). A fresh engine has no history
+// (start times, before-change styles), so the reference is then a second engine that gets exactly the same calls and
+// the same times but recomputes the whole document without shortcuts at every restyle (set_shortcuts(false) forces a
+// full recompute that does not count as a style change); every element must match it after each restyle.
 
 use acss::properties::LonghandId;
 use acss::{Device, ElementFacts, Engine, HTML_NAMESPACE, Host, NodeId, Origin, Pseudo, SheetId, State, ValueSource};
@@ -104,6 +110,75 @@ const DECLARATIONS: &[&str] = &[
     "font-family: monospace",
     "letter-spacing: 1ex",
 ];
+const ANIMATION_DECLARATIONS: &[&str] = &[
+    "animation: k0 1s linear",
+    "animation: k1 2s ease-in-out infinite alternate",
+    "animation: k2 500ms steps(3) 3 reverse both",
+    "animation: k0 0s 200ms forwards",
+    "animation-name: k0",
+    "animation-name: k1, k0",
+    "animation-name: k2, missing",
+    "animation-name: none",
+    "animation-duration: 0s",
+    "animation-duration: 1500ms",
+    "animation-delay: -700ms",
+    "animation-delay: 300ms",
+    "animation-iteration-count: infinite",
+    "animation-iteration-count: 0",
+    "animation-iteration-count: 2.5",
+    "animation-direction: alternate-reverse",
+    "animation-fill-mode: both",
+    "animation-fill-mode: forwards",
+    "animation-fill-mode: backwards",
+    "animation-play-state: paused",
+    "animation-play-state: running",
+    "animation-composition: add",
+    "animation-timing-function: steps(2, start)",
+    "transition: all 1s linear",
+    "transition: opacity 500ms",
+    "transition: color 1s ease -400ms",
+    "transition: width 2s, margin-left 1s 200ms",
+    "transition: display 1s allow-discrete",
+    "transition: visibility 1s, font-size 300ms",
+    "transition-property: all",
+    "transition-property: color, width, opacity",
+    "transition-property: none",
+    "transition-duration: 0s",
+    "transition-duration: 800ms",
+    "transition-delay: -1s",
+    "transition-behavior: allow-discrete",
+    "transition-timing-function: steps(4)",
+    "animation: k1 3s linear infinite; transition: all 2s linear",
+    "animation: k0 2s infinite alternate both; transition: opacity 3s, color 3s, width 3s",
+];
+const KEYFRAME_SELECTORS: &[&str] = &["from", "to", "0%", "50%", "100%", "25%, 75%", "from, to", "40%"];
+const KEYFRAME_DECLARATIONS: &[&str] = &[
+    "opacity: 0.2",
+    "opacity: 1",
+    "width: 40px",
+    "width: calc(2em + 10%)",
+    "color: blue",
+    "color: currentcolor",
+    "margin-left: var(--a, 4px)",
+    "font-size: 30px",
+    "line-height: 3",
+    "visibility: hidden",
+    "display: none",
+    "--b: 9px",
+    "background-color: rgb(0 0 255 / 50%)",
+    "letter-spacing: 2px",
+    "z-index: 5",
+    "opacity: 0.5 !important",
+];
+const KEYFRAME_EXTRAS: &[&str] = &[
+    "animation-timing-function: linear",
+    "animation-timing-function: steps(2, end)",
+    "animation-timing-function: ease-in",
+    "animation-composition: add",
+    "animation-composition: accumulate",
+    "animation-composition: replace",
+];
+const CLOCK_STEPS: &[f64] = &[0.0, 16.0, 100.0, 250.0, 700.0, 1000.0, 4000.0, -300.0];
 const PSEUDOS: &[&str] = &["", "", "", "", "::before", "::after", "::selection", "::marker"];
 
 pub struct Node {
@@ -122,6 +197,38 @@ pub struct Doc {
     root: Option<usize>,
     sheets: Vec<(SheetId, String, String, bool)>,
     device: Device,
+    now: f64,
+}
+
+pub struct Engines {
+    main: Engine,
+    reference: Option<Engine>,
+}
+
+impl Engines {
+    fn all<T: PartialEq + std::fmt::Debug>(&mut self, mut call: impl FnMut(&mut Engine) -> T) -> T {
+        let ours = call(&mut self.main);
+        if let Some(reference) = &mut self.reference {
+            let theirs = call(reference);
+            assert_eq!(ours, theirs, "the reference engine answered a call differently");
+        }
+        ours
+    }
+
+    fn each(&mut self, mut call: impl FnMut(&mut Engine)) {
+        call(&mut self.main);
+        if let Some(reference) = &mut self.reference {
+            call(reference);
+        }
+    }
+
+    fn restyle(&mut self, doc: &Doc) {
+        self.main.restyle(doc);
+        if let Some(reference) = &mut self.reference {
+            reference.set_shortcuts(false);
+            reference.restyle(doc);
+        }
+    }
 }
 
 fn id(i: usize) -> NodeId {
@@ -164,6 +271,7 @@ struct Bytes<'a> {
     data: &'a [u8],
     at: usize,
     has_on_subjects: bool,
+    animated: bool,
 }
 
 impl Bytes<'_> {
@@ -265,7 +373,23 @@ impl Doc {
     }
 
     fn block(b: &mut Bytes, max: usize) -> String {
-        (0..b.below(max) + 1).map(|_| b.pick(DECLARATIONS)).collect::<Vec<_>>().join("; ")
+        (0..b.below(max) + 1)
+            .map(|_| if b.animated && b.below(2) == 0 { b.pick(ANIMATION_DECLARATIONS) } else { b.pick(DECLARATIONS) })
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+
+    fn keyframes(b: &mut Bytes) -> String {
+        let mut css = format!("@keyframes {} {{ ", b.pick(&["k0", "k1", "k2"]));
+        for _ in 0..b.below(3) + 1 {
+            let mut block: Vec<&str> = (0..b.below(3) + 1).map(|_| b.pick(KEYFRAME_DECLARATIONS)).collect();
+            if b.below(3) == 0 {
+                block.push(b.pick(KEYFRAME_EXTRAS));
+            }
+            css.push_str(&format!("{} {{ {} }} ", b.pick(KEYFRAME_SELECTORS), block.join("; ")));
+        }
+        css.push('}');
+        css
     }
 
     fn sheet_text(b: &mut Bytes) -> String {
@@ -285,18 +409,33 @@ impl Doc {
                 _ => css.push_str(&format!("{rule} ")),
             }
         }
+        if b.animated {
+            for _ in 0..b.below(2) + 1 {
+                let target = b.pick(&["*", "div", "span", ".a", ".b", ":hover", "#x"]);
+                let block: Vec<&str> = (0..b.below(3) + 1).map(|_| b.pick(ANIMATION_DECLARATIONS)).collect();
+                css.push_str(&format!("{target} {{ {} }} ", block.join("; ")));
+            }
+            for _ in 0..b.below(3) + 1 {
+                let keyframes = Doc::keyframes(b);
+                match b.below(4) {
+                    0 => css.push_str(&format!("@media (min-width: {}px) {{ {keyframes} }} ", b.below(3) * 400)),
+                    1 => css.push_str(&format!("@layer l{} {{ {keyframes} }} ", b.below(2))),
+                    _ => css.push_str(&format!("{keyframes} ")),
+                }
+            }
+        }
         css
     }
 
-    fn new_element(&mut self, e: &mut Engine, b: &mut Bytes) -> usize {
+    fn new_element(&mut self, e: &mut Engines, b: &mut Bytes) -> usize {
         let local = b.pick(TAGS);
         let i = self.nodes.len();
         self.nodes.push(Node { local, parent: None, children: vec![], attrs: vec![], state: State::empty(), text: 0, inline: None, hints: None });
-        assert!(e.create(id(i), HTML_NAMESPACE, local).is_ok());
+        assert!(e.all(|e| e.create(id(i), HTML_NAMESPACE, local).is_ok()));
         i
     }
 
-    fn attach(&mut self, e: &mut Engine, child: usize, parent: usize, b: &mut Bytes) {
+    fn attach(&mut self, e: &mut Engines, child: usize, parent: usize, b: &mut Bytes) {
         if self.nodes[child].parent.is_some() || self.is_inside(parent, child) {
             return;
         }
@@ -305,33 +444,33 @@ impl Doc {
         let before = self.nodes[parent].children.get(at).copied();
         self.nodes[parent].children.insert(at, child);
         self.nodes[child].parent = Some(parent);
-        assert!(e.insert(id(child), id(parent), before.map(id)).is_ok());
+        assert!(e.all(|e| e.insert(id(child), id(parent), before.map(id)).is_ok()));
     }
 
-    fn detach(&mut self, e: &mut Engine, child: usize) {
+    fn detach(&mut self, e: &mut Engines, child: usize) {
         if let Some(p) = self.nodes[child].parent.take() {
             self.nodes[p].children.retain(|c| *c != child);
-            assert!(e.remove(id(child)).is_ok());
+            assert!(e.all(|e| e.remove(id(child)).is_ok()));
         }
     }
 
-    fn set_attr(&mut self, e: &mut Engine, i: usize, name: &str, value: Option<String>) {
+    fn set_attr(&mut self, e: &mut Engines, i: usize, name: &str, value: Option<String>) {
         let old = self.nodes[i].attrs.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
         self.nodes[i].attrs.retain(|(k, _)| k != name);
         if let Some(v) = &value {
             self.nodes[i].attrs.push((name.to_owned(), v.clone()));
         }
-        assert!(e.attribute_changed(id(i), "", name, old.as_deref(), value.as_deref()).is_ok());
+        assert!(e.all(|e| e.attribute_changed(id(i), "", name, old.as_deref(), value.as_deref()).is_ok()));
         match name {
-            "id" => assert!(e.set_id(id(i), value.as_deref()).is_ok()),
-            "class" => assert!(e.set_classes(id(i), value.as_deref()).is_ok()),
+            "id" => assert!(e.all(|e| e.set_id(id(i), value.as_deref()).is_ok())),
+            "class" => assert!(e.all(|e| e.set_classes(id(i), value.as_deref()).is_ok())),
             _ => {}
         }
     }
 
-    fn step(&mut self, e: &mut Engine, b: &mut Bytes) -> String {
+    fn step(&mut self, e: &mut Engines, b: &mut Bytes) -> String {
         let any = |doc: &Doc, b: &mut Bytes| b.below(doc.nodes.len());
-        match b.below(16) {
+        match b.below(if b.animated { 19 } else { 16 }) {
             0 | 1 => {
                 let child = self.new_element(e, b);
                 let parent = self.inside(b);
@@ -381,34 +520,34 @@ impl Doc {
                 let state = STATES[b.below(STATES.len())];
                 let on = !self.nodes[node].state.contains(state);
                 self.nodes[node].state.set(state, on);
-                assert!(e.set_state(id(node), state, on).is_ok());
+                assert!(e.all(|e| e.set_state(id(node), state, on).is_ok()));
                 format!("state {state:?} of {node} = {on}")
             }
             8 => {
                 let node = any(self, b);
                 self.nodes[node].text = b.below(3) as u32;
-                assert!(e.set_text_children(id(node), self.nodes[node].text).is_ok());
+                assert!(e.all(|e| e.set_text_children(id(node), self.nodes[node].text).is_ok()));
                 format!("text children of {node} = {}", self.nodes[node].text)
             }
             9 => {
                 let node = any(self, b);
                 let text = if b.below(3) == 0 { None } else { Some(Doc::block(b, 3)) };
                 self.nodes[node].inline = text.clone();
-                assert!(e.set_inline_style(id(node), text.as_deref()).is_ok());
+                assert!(e.all(|e| e.set_inline_style(id(node), text.as_deref()).is_ok()));
                 format!("style of {node} = {text:?}")
             }
             10 => {
                 let node = any(self, b);
                 let text = if b.below(2) == 0 { None } else { Some(b.pick(&["width: 10px", "text-align: center", "color: blue", "display: none"]).to_owned()) };
                 self.nodes[node].hints = text.clone();
-                assert!(e.set_hints(id(node), text.as_deref()).is_ok());
+                assert!(e.all(|e| e.set_hints(id(node), text.as_deref()).is_ok()));
                 format!("hints of {node} = {text:?}")
             }
             11 => {
                 let text = Doc::sheet_text(b);
                 let before = if self.sheets.is_empty() || b.below(2) == 0 { None } else { Some(b.below(self.sheets.len())) };
                 let anchor = before.and_then(|i| self.sheets.get(i)).map(|s| s.0);
-                if let Some(s) = e.add_sheet(&text, Origin::Author, "", anchor) {
+                if let Some(s) = e.all(|e| e.add_sheet(&text, Origin::Author, "", anchor)) {
                     let at = before.unwrap_or(self.sheets.len());
                     self.sheets.insert(at, (s, text.clone(), String::new(), false));
                 }
@@ -417,7 +556,7 @@ impl Doc {
             12 if !self.sheets.is_empty() => {
                 let at = b.below(self.sheets.len());
                 let (s, ..) = self.sheets.remove(at);
-                assert!(e.remove_sheet(s));
+                assert!(e.all(|e| e.remove_sheet(s)));
                 format!("remove sheet {at}")
             }
             13 if !self.sheets.is_empty() => {
@@ -425,19 +564,19 @@ impl Doc {
                 match b.below(3) {
                     0 => {
                         let text = Doc::sheet_text(b);
-                        assert!(e.set_sheet_text(self.sheets[at].0, &text));
+                        assert!(e.all(|e| e.set_sheet_text(self.sheets[at].0, &text)));
                         self.sheets[at].1 = text.clone();
                         format!("sheet {at} text = {text}")
                     }
                     1 => {
                         let media = b.pick(&["", "print", "(min-width: 500px)", "(prefers-color-scheme: dark)"]).to_owned();
-                        assert!(e.set_sheet_media(self.sheets[at].0, &media));
+                        assert!(e.all(|e| e.set_sheet_media(self.sheets[at].0, &media)));
                         self.sheets[at].2 = media.clone();
                         format!("sheet {at} media = {media}")
                     }
                     _ => {
                         self.sheets[at].3 = !self.sheets[at].3;
-                        assert!(e.set_sheet_disabled(self.sheets[at].0, self.sheets[at].3));
+                        assert!(e.all(|e| e.set_sheet_disabled(self.sheets[at].0, self.sheets[at].3)));
                         format!("sheet {at} disabled = {}", self.sheets[at].3)
                     }
                 }
@@ -445,8 +584,17 @@ impl Doc {
             14 => {
                 self.device.width = (b.below(3) * 400 + 200) as f32;
                 self.device.dark = b.below(2) == 0;
-                e.set_device(self.device);
+                e.each(|e| e.set_device(self.device));
                 format!("device width {} dark {}", self.device.width, self.device.dark)
+            }
+            16..=18 => {
+                let step = CLOCK_STEPS[b.below(CLOCK_STEPS.len())];
+                let asked = self.now + step;
+                e.each(|e| e.set_time(asked));
+                self.now = self.now.max(asked);
+                let now = self.now;
+                assert!(e.all(|e| e.time() == now), "set_time({asked}) did not leave the timeline at {now}");
+                format!("clock {step:+} -> {asked}")
             }
             _ => "nothing".to_owned(),
         }
@@ -474,40 +622,54 @@ fn style_text(engine: &Engine, node: NodeId, pseudo: Option<Pseudo>) -> Option<S
     Some(out)
 }
 
-fn first_difference(a: &str, b: &str) -> String {
-    a.split(';').zip(b.split(';')).find(|(x, y)| x != y).map(|(x, y)| format!("{x} vs from scratch {y}")).unwrap_or_default()
+fn first_difference(a: &str, b: &str, label: &str) -> String {
+    let all: Vec<String> = a.split(';').zip(b.split(';')).filter(|(x, y)| x != y).map(|(x, y)| format!("{x} vs {label} {y}")).collect();
+    let more = if all.len() > 6 { format!(" (and {} more)", all.len() - 6) } else { String::new() };
+    format!("{}{more}", all.iter().take(6).cloned().collect::<Vec<_>>().join(", "))
 }
 
-fn check(doc: &Doc, incremental: &mut Engine, b: &mut Bytes, log: &[String]) {
-    let mut fresh = Engine::new();
-    fresh.set_random_seed(RANDOM_SEED);
-    fresh.set_shortcuts(false);
-    doc.feed(&mut fresh);
-    fresh.restyle(doc);
+fn check(doc: &Doc, engines: &mut Engines, b: &mut Bytes, log: &[String]) {
+    match engines.reference.as_mut() {
+        Some(reference) => {
+            assert_eq!(engines.main.needs_tick(), reference.needs_tick(), "needs_tick differs from the reference\nsteps:\n{}", log.join("\n"));
+            compare(doc, &mut engines.main, reference, "reference", b, log);
+        }
+        None => {
+            let mut fresh = Engine::new();
+            fresh.set_random_seed(RANDOM_SEED);
+            fresh.set_shortcuts(false);
+            doc.feed(&mut fresh);
+            fresh.restyle(doc);
+            compare(doc, &mut engines.main, &mut fresh, "from scratch", b, log);
+        }
+    }
+}
+
+fn compare(doc: &Doc, incremental: &mut Engine, other: &mut Engine, label: &str, b: &mut Bytes, log: &[String]) {
     for i in doc.connected() {
         for pseudo in [None, Some(Pseudo::Before), Some(Pseudo::After), Some(Pseudo::Selection)] {
             let ours = style_text(incremental, id(i), pseudo);
-            let theirs = style_text(&fresh, id(i), pseudo);
+            let theirs = style_text(other, id(i), pseudo);
             if ours != theirs {
                 let what = match (&ours, &theirs) {
-                    (Some(a), Some(b)) => first_difference(a, b),
-                    _ => format!("style present {} vs from scratch {}", ours.is_some(), theirs.is_some()),
+                    (Some(a), Some(b)) => first_difference(a, b, label),
+                    _ => format!("style present {} vs {label} {}", ours.is_some(), theirs.is_some()),
                 };
                 let mut chain = Vec::new();
                 let mut cursor = Some(i);
                 while let Some(c) = cursor {
                     let display = |e: &Engine| e.style(id(c)).map(|s| s.longhand_css(LonghandId::Display)).unwrap_or_else(|| "-".to_owned());
-                    chain.push(format!("{c}:{} ours={} scratch={}", doc.nodes[c].local, display(incremental), display(&fresh)));
+                    chain.push(format!("{c}:{} ours={} {label}={}", doc.nodes[c].local, display(incremental), display(other)));
                     cursor = doc.nodes[c].parent;
                 }
                 let name = what.split(':').next().unwrap_or("").to_owned();
                 let source = |e: &mut Engine| e.value_source(doc, id(i), pseudo, &name);
-                let (ours_from, theirs_from) = (source(incremental), source(&mut fresh));
+                let (ours_from, theirs_from) = (source(incremental), source(other));
                 let sheets: Vec<String> = doc.sheets.iter().map(|(_, t, m, d)| format!("[media {m:?} disabled {d}] {t}")).collect();
                 let tree: Vec<String> =
                     (0..doc.nodes.len()).map(|n| format!("{n}<{}> parent {:?} {:?}", doc.nodes[n].local, doc.nodes[n].parent, doc.nodes[n].attrs)).collect();
                 panic!(
-                    "element {i} ({}) {pseudo:?}: {what}\nours from {ours_from:?}\nscratch from {theirs_from:?}\nancestors: {}\nsheets:\n{}\ntree:\n{}\nsteps:\n{}",
+                    "element {i} ({}) {pseudo:?}: {what}\nours from {ours_from:?}\n{label} from {theirs_from:?}\nancestors: {}\nsheets:\n{}\ntree:\n{}\nsteps:\n{}",
                     doc.nodes[i].local,
                     chain.join(" < "),
                     sheets.join("\n"),
@@ -522,62 +684,70 @@ fn check(doc: &Doc, incremental: &mut Engine, b: &mut Bytes, log: &[String]) {
     }
     let node = id(b.below(doc.nodes.len()));
     let undisplayed = |e: &mut Engine| e.style_of_undisplayed(doc, node).map(|s| LonghandId::ALL.map(|l| s.longhand_css(l)).join(";"));
-    assert_eq!(undisplayed(incremental), undisplayed(&mut fresh), "style_of_undisplayed of {node:?}\nsteps:\n{}", log.join("\n"));
+    assert_eq!(undisplayed(incremental), undisplayed(other), "style_of_undisplayed of {node:?} vs {label}\nsteps:\n{}", log.join("\n"));
     let marker = |e: &mut Engine| e.pseudo_style_of(doc, node, Pseudo::Marker).map(|s| s.longhand_css(LonghandId::Color));
-    assert_eq!(marker(incremental), marker(&mut fresh), "::marker of {node:?}\nsteps:\n{}", log.join("\n"));
+    assert_eq!(marker(incremental), marker(other), "::marker of {node:?} vs {label}\nsteps:\n{}", log.join("\n"));
     let long = LonghandId::ALL[b.below(LonghandId::ALL.len())].name();
     let source = |e: &mut Engine| -> Option<ValueSource> { e.value_source(doc, node, None, long) };
-    let (a, f) = (source(incremental), source(&mut fresh));
+    let (a, f) = (source(incremental), source(other));
     let comparable = |s: &Option<ValueSource>| match s {
         Some(ValueSource::Rule(r)) => Some(format!("rule {} {} {:?} {}", r.selector, r.value, r.conditions, r.important)),
         other => other.as_ref().map(|o| format!("{o:?}")),
     };
-    assert_eq!(comparable(&a), comparable(&f), "value_source of {long} on {node:?}\nsteps:\n{}", log.join("\n"));
+    assert_eq!(comparable(&a), comparable(&f), "value_source of {long} on {node:?} vs {label}\nsteps:\n{}", log.join("\n"));
 }
 
 pub fn incremental(data: &[u8]) {
-    let mut b = Bytes { data, at: 0, has_on_subjects: data.first().is_some_and(|x| x % 2 == 0) };
-    let mut doc = Doc { nodes: vec![], root: None, sheets: vec![], device: Device::default() };
-    let mut engine = Engine::new();
-    engine.set_random_seed(RANDOM_SEED);
-    let html = doc.new_element(&mut engine, &mut Bytes { data: &[0], at: 0, has_on_subjects: false });
+    let animated = data.first().is_some_and(|x| x & 2 != 0);
+    let mut b = Bytes { data, at: 0, has_on_subjects: data.first().is_some_and(|x| x % 2 == 0), animated };
+    let mut doc = Doc { nodes: vec![], root: None, sheets: vec![], device: Device::default(), now: 0.0 };
+    let mut engines = Engines { main: Engine::new(), reference: animated.then(Engine::new) };
+    engines.each(|e| e.set_random_seed(RANDOM_SEED));
+    let html = doc.new_element(&mut engines, &mut Bytes { data: &[0], at: 0, has_on_subjects: false, animated: false });
     doc.nodes[html].local = "div";
     doc.root = Some(html);
-    assert!(engine.set_document_element(Some(id(html))).is_ok());
-    engine.set_device(doc.device);
+    assert!(engines.all(|e| e.set_document_element(Some(id(html))).is_ok()));
+    engines.each(|e| e.set_device(doc.device));
     for _ in 0..b.below(10) + 8 {
-        let child = doc.new_element(&mut engine, &mut b);
+        let child = doc.new_element(&mut engines, &mut b);
         let parent = doc.inside(&mut b);
-        doc.attach(&mut engine, child, parent, &mut b);
+        doc.attach(&mut engines, child, parent, &mut b);
         let classes: Vec<&str> = CLASSES.iter().copied().filter(|_| b.below(3) == 0).collect();
-        doc.set_attr(&mut engine, child, "class", Some(classes.join(" ")));
+        doc.set_attr(&mut engines, child, "class", Some(classes.join(" ")));
     }
     for _ in 0..2 {
         let text = Doc::sheet_text(&mut b);
-        if let Some(s) = engine.add_sheet(&text, Origin::Author, "", None) {
+        if let Some(s) = engines.all(|e| e.add_sheet(&text, Origin::Author, "", None)) {
             doc.sheets.push((s, text, String::new(), false));
         }
     }
     let mut log = Vec::new();
     let mut steps = 0;
+    let mut ticking = 0;
     while !b.done() && steps < 200 {
         steps += 1;
         let before = b.at;
         if b.below(4) == 0 {
-            engine.restyle(&doc);
+            engines.restyle(&doc);
+            ticking += usize::from(engines.main.needs_tick());
             log.push("restyle".to_owned());
-            check(&doc, &mut engine, &mut b, &log);
+            check(&doc, &mut engines, &mut b, &log);
             continue;
         }
-        let what = doc.step(&mut engine, &mut b);
+        let what = doc.step(&mut engines, &mut b);
         log.push(format!("byte {before}: {what}"));
     }
-    engine.restyle(&doc);
-    check(&doc, &mut engine, &mut b, &log);
+    engines.restyle(&doc);
+    check(&doc, &mut engines, &mut b, &log);
     if std::env::var_os("INC_STATS").is_some() {
+        let engine = &engines.main;
         let styled = doc.connected().len();
+        let named = doc.connected().iter().filter(|i| engine.style(id(**i)).is_some_and(|s| s.longhand_css(LonghandId::AnimationName) != "none")).count();
+        let transitioning =
+            doc.connected().iter().filter(|i| engine.style(id(**i)).is_some_and(|s| s.longhand_css(LonghandId::TransitionDuration) != "0s")).count();
+        eprintln!("ANIM named {named} transitioning {transitioning} of {styled}");
         eprintln!(
-            "STATS nodes {} connected {} sheets {} steps {} restyles {} full {} marked {} elements {}",
+            "STATS animated {animated} nodes {} connected {} sheets {} steps {} restyles {} full {} marked {} elements {} now {} ticking restyles {}",
             doc.nodes.len(),
             styled,
             doc.sheets.len(),
@@ -585,7 +755,9 @@ pub fn incremental(data: &[u8]) {
             log.iter().filter(|l| *l == "restyle").count(),
             engine.restyle_stats().full,
             engine.restyle_stats().marked,
-            engine.restyle_stats().elements
+            engine.restyle_stats().elements,
+            doc.now,
+            ticking
         );
     }
 }

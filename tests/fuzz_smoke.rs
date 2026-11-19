@@ -291,12 +291,13 @@ fn selectors() {
     }
 }
 
-#[test]
-fn incremental_equals_from_scratch() {
-    let mut rng = seed(0x6a09_e667_f3bc_c908);
-    for _ in 0..iterations(60) {
+fn incremental_inputs(rng: &mut Rng, count: usize, animated: Option<bool>) {
+    for _ in 0..count {
         let len = rng.below(1200) + 300;
-        let bytes: Vec<u8> = (0..len).map(|_| rng.next() as u8).collect();
+        let mut bytes: Vec<u8> = (0..len).map(|_| rng.next() as u8).collect();
+        if let (Some(animated), Some(first)) = (animated, bytes.first_mut()) {
+            *first = if animated { *first | 2 } else { *first & !2 };
+        }
         if let Err(panic) = std::panic::catch_unwind(|| fuzz_props::incremental(&bytes)) {
             let path = concat!(env!("CARGO_MANIFEST_DIR"), "/target/incremental-failure.bin");
             let _ = std::fs::write(path, &bytes);
@@ -304,6 +305,18 @@ fn incremental_equals_from_scratch() {
             std::panic::resume_unwind(panic);
         }
     }
+}
+
+#[test]
+fn incremental_equals_from_scratch() {
+    let mut rng = seed(0x6a09_e667_f3bc_c908);
+    incremental_inputs(&mut rng, iterations(60), Some(false));
+}
+
+#[test]
+fn incremental_with_animations_equals_the_full_restyle_reference() {
+    let mut rng = seed(0xbb67_ae85_84ca_a73b);
+    incremental_inputs(&mut rng, iterations(60), Some(true));
 }
 
 #[test]
