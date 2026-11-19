@@ -21,7 +21,7 @@
       26
     ],
     "test_computed_value": [
-      5446,
+      5475,
       5583
     ],
     "test_pseudo_computed_value": [
@@ -147,7 +147,7 @@
       56
     ],
     "background-image": [
-      153,
+      160,
       160
     ],
     "background-origin": [
@@ -447,7 +447,7 @@
       4
     ],
     "color": [
-      8432,
+      8434,
       8503
     ],
     "color-interpolation": [
@@ -563,11 +563,11 @@
       3
     ],
     "container": [
-      14,
+      16,
       16
     ],
     "container-name": [
-      12,
+      14,
       14
     ],
     "container-type": [
@@ -767,7 +767,7 @@
       4
     ],
     "font-palette": [
-      75,
+      76,
       76
     ],
     "font-size": [
@@ -807,7 +807,7 @@
       3
     ],
     "font-variant-alternates": [
-      2,
+      3,
       3
     ],
     "font-variant-caps": [
@@ -1087,7 +1087,7 @@
       8
     ],
     "object-position": [
-      34,
+      46,
       46
     ],
     "offset-anchor": [
@@ -1635,7 +1635,7 @@
       10
     ],
     "text-emphasis-style": [
-      19,
+      21,
       21
     ],
     "text-indent": [
@@ -1874,6 +1874,6 @@
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 13398,
+  "passed": 13427,
   "recorded": 16452
 }
