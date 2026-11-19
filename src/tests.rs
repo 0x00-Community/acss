@@ -3220,6 +3220,19 @@ mod running_transitions {
     }
 
     #[test]
+    fn a_long_transition_property_list_stays_cheap() {
+        let all = vec!["all"; 20_000].join(", ");
+        let (mut p, div) = page(&format!(
+            "div {{ opacity: 0; transition-property: {all}, opacity; transition-duration: 10s; transition-timing-function: linear }} div.on {{ opacity: 1 }}"
+        ));
+        class(&mut p, div, "on");
+        let started = std::time::Instant::now();
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
+        assert_eq!(at(&mut p, div, 5000.0, "opacity"), "0.5");
+        assert!(started.elapsed() < std::time::Duration::from_secs(10), "took {:?}", started.elapsed());
+    }
+
+    #[test]
     fn discrete_properties_need_allow_discrete() {
         let (mut p, div) = page("div { float: left; transition: float 10s linear } div.on { float: right }");
         class(&mut p, div, "on");

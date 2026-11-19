@@ -54,7 +54,12 @@ fn transition_params(style: &ComputedStyle) -> Vec<Wanted> {
     let TransitionProperties::List(list) = g.transition_property() else { return Vec::new() };
     let seconds = |v: Option<f32>| f64::from(v.unwrap_or(0.0)) * 1000.0;
     let mut wanted: Vec<Wanted> = Vec::new();
-    for (index, entry) in list.iter().enumerate() {
+    let mut seen = LonghandSet::default();
+    let mut left = LonghandId::COUNT;
+    for (index, entry) in list.iter().enumerate().rev() {
+        if left == 0 {
+            break;
+        }
         let ids: Vec<LonghandId> = match entry {
             TransitionProperty::All => {
                 LonghandId::ALL.iter().copied().filter(|id| id.animation() != crate::properties::Animation::None && id.logical().is_none()).collect()
@@ -70,7 +75,11 @@ fn transition_params(style: &ComputedStyle) -> Vec<Wanted> {
         let easing = cycle(&g.transition_timing_function().0, index).unwrap_or(ComputedEasing::Ease);
         let allow_discrete = cycle(&g.transition_behavior().0, index) == Some(TransitionBehavior::AllowDiscrete);
         for id in ids {
-            wanted.retain(|w| w.id != id);
+            if seen.contains(id) {
+                continue;
+            }
+            seen.insert(id);
+            left = left.saturating_sub(1);
             wanted.push(Wanted { id, duration, delay, easing: easing.clone(), allow_discrete });
         }
     }
