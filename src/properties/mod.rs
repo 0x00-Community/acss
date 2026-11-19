@@ -214,6 +214,8 @@ pub enum Form {
     TextSpacing,
     LineClamp,
     WebkitLineClamp,
+    SideRadius,
+    Corner,
     FontVariant,
     Columns,
     GapRule,

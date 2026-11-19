@@ -679,6 +679,8 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         Form::TextSpacing => return parse_text_spacing(input),
         Form::LineClamp => return parse_line_clamp(input, false),
         Form::WebkitLineClamp => return parse_line_clamp(input, true),
+        Form::SideRadius => return super::decoration::parse_side_radius(input, longhands),
+        Form::Corner => return super::decoration::parse_corner(id, input, longhands),
         Form::LineRepeat => {
             let first: Vec<LonghandId> = longhands.iter().take(3).copied().collect();
             let line = parse_line(input, &first)?;
@@ -732,6 +734,8 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         | Form::TextSpacing
         | Form::LineClamp
         | Form::WebkitLineClamp
+        | Form::SideRadius
+        | Form::Corner
         | Form::BorderRadius => {
             return invalid();
         }
@@ -970,6 +974,8 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
         (Form::FontSynthesis, [weight, style, small_caps, position]) => join_font_synthesis(weight, style, small_caps, position),
         (Form::LegacyBreak, [value]) => legacy_break_text(id, value).to_owned(),
         (Form::AnimationRange, [start, end]) => super::animation::join_animation_range(start, end),
+        (Form::SideRadius, texts) => super::decoration::join_side_radius(texts),
+        (Form::Corner, texts) => super::decoration::join_corner(id, texts),
         (Form::LineClamp, [max_lines, ellipsis, rest]) => join_line_clamp(max_lines, ellipsis, rest, false),
         (Form::WebkitLineClamp, [max_lines, ellipsis, rest]) => join_line_clamp(max_lines, ellipsis, rest, true),
         (Form::TextSpacing, [trim, autospace]) => match (trim.as_str(), autospace.as_str()) {

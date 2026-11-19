@@ -123,3 +123,114 @@ fn corner_pair(text: &str) -> (String, String) {
     let vertical = trim_css(parser.slice_from(rest)).to_owned();
     if vertical.is_empty() { (horizontal.clone(), horizontal) } else { (horizontal, vertical) }
 }
+
+pub fn parse_side_radius(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    let side = |input: &mut Parser| -> PResult<[LengthPercentage; 2]> {
+        let first = LengthPercentage::parse_with(input, Range::NonNegative, true)?;
+        let second = input.try_parse(|i| LengthPercentage::parse_with(i, Range::NonNegative, true)).unwrap_or_else(|_| first.clone());
+        Ok([first, second])
+    };
+    let horizontal = side(input)?;
+    let vertical = if input.try_parse(|i| i.expect_delim('/')).is_ok() { side(input)? } else { horizontal.clone() };
+    input.expect_exhausted()?;
+    let [h0, h1] = horizontal;
+    let [v0, v1] = vertical;
+    let mut out = Vec::with_capacity(2);
+    for (long, (horizontal, vertical)) in longhands.iter().zip([(h0, v0), (h1, v1)]) {
+        match Declaration::BorderTopLeftRadius(CornerOf { horizontal, vertical }).retarget(*long) {
+            Some(d) => out.push(d),
+            None => return invalid(),
+        }
+    }
+    if out.len() == 2 { Ok(out) } else { invalid() }
+}
+
+pub fn join_side_radius(texts: &[String]) -> String {
+    let [a, b] = texts else { return String::new() };
+    let (a, b) = (corner_pair(a), corner_pair(b));
+    let pair = |x: &String, y: &String| if x == y { x.clone() } else { format!("{x} {y}") };
+    let horizontal = pair(&a.0, &b.0);
+    let vertical = pair(&a.1, &b.1);
+    if horizontal == vertical { horizontal } else { format!("{horizontal} / {vertical}") }
+}
+
+fn corner_parts(id: super::ShorthandId) -> Option<(super::PropertyId, super::PropertyId)> {
+    let suffix = id.name().strip_prefix("corner")?;
+    let shape = super::PropertyId::parse(&format!("corner{suffix}-shape"))?;
+    let radius = super::PropertyId::parse(&format!("border{suffix}-radius"))?;
+    Some((shape, radius))
+}
+
+pub fn parse_corner(id: super::ShorthandId, input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    use cssparser::Token;
+    let Some((shape_id, radius_id)) = corner_parts(id) else { return invalid() };
+    let mut runs: Vec<(bool, cssparser::SourcePosition, cssparser::SourcePosition)> = Vec::new();
+    loop {
+        input.skip_whitespace();
+        let start = input.position();
+        let shape = match input.next() {
+            Ok(Token::Ident(_)) => true,
+            Ok(Token::Function(name)) => {
+                let shape = !crate::values::calc::is_math_function(name);
+                input.parse_nested_block(|i| -> PResult<()> {
+                    while i.next().is_ok() {}
+                    Ok(())
+                })?;
+                shape
+            }
+            Ok(_) => false,
+            Err(_) => break,
+        };
+        let end = input.position();
+        match runs.last_mut() {
+            Some((kind, _, last_end)) if *kind == shape => *last_end = end,
+            _ => runs.push((shape, start, end)),
+        }
+        if runs.len() > 2 {
+            return invalid();
+        }
+    }
+    let half = longhands.len() / 2;
+    let (shape_longs, radius_longs) = longhands.split_at(half);
+    let (mut shape, mut radius) = (None, None);
+    for (is_shape, start, end) in runs {
+        let text = input.slice(start..end);
+        let target = if is_shape { &shape_id } else { &radius_id };
+        let decls = Parser::new(text).parse_entirely(|p| super::block::parse_property_value(target, p, super::ParseMode::Author))?;
+        if is_shape { shape = Some(decls) } else { radius = Some(decls) }
+    }
+    if shape.is_none() && radius.is_none() {
+        return invalid();
+    }
+    let fill = |found: Option<Vec<Declaration>>, longs: &[LonghandId]| -> PResult<Vec<Declaration>> {
+        match found {
+            Some(decls) if decls.len() == longs.len() => Ok(decls),
+            Some(_) => invalid(),
+            None => longs.iter().map(|l| super::shorthand::value(*l, l.initial_css())).collect(),
+        }
+    };
+    let mut out = fill(shape, shape_longs)?;
+    out.extend(fill(radius, radius_longs)?);
+    Ok(out)
+}
+
+pub fn join_corner(id: super::ShorthandId, texts: &[String]) -> String {
+    let Some((shape_id, radius_id)) = corner_parts(id) else { return String::new() };
+    let (shape_texts, radius_texts) = texts.split_at(texts.len() / 2);
+    let sub = |pid: &super::PropertyId, texts: &[String]| match pid {
+        super::PropertyId::Shorthand(s) => super::shorthand::join(*s, texts),
+        _ => texts.first().cloned().unwrap_or_default(),
+    };
+    let shape = sub(&shape_id, shape_texts);
+    let radius = sub(&radius_id, radius_texts);
+    if shape.is_empty() || radius.is_empty() {
+        return String::new();
+    }
+    let round = shape == "round" || shape == "superellipse(1)";
+    let zero = radius == "0px" || radius == "0";
+    match (round, zero) {
+        (true, _) => radius,
+        (false, true) => shape,
+        (false, false) => format!("{shape} {radius}"),
+    }
+}

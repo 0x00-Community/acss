@@ -702,3 +702,155 @@ name = "-webkit-line-clamp"
 longhands = ["max-lines", "block-ellipsis", "continue"]
 form = "webkit-line-clamp"
 spec = "https://drafts.csswg.org/css-overflow-4/#propdef--webkit-line-clamp"
+
+# css-borders-4 side radius and corner shorthands (2026-11-19)
+
+[[shorthand]]
+name = "border-top-radius"
+longhands = ["border-top-left-radius", "border-top-right-radius"]
+form = "side-radius"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-top-radius"
+
+[[shorthand]]
+name = "border-right-radius"
+longhands = ["border-top-right-radius", "border-bottom-right-radius"]
+form = "side-radius"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-right-radius"
+
+[[shorthand]]
+name = "border-bottom-radius"
+longhands = ["border-bottom-left-radius", "border-bottom-right-radius"]
+form = "side-radius"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-bottom-radius"
+
+[[shorthand]]
+name = "border-left-radius"
+longhands = ["border-top-left-radius", "border-bottom-left-radius"]
+form = "side-radius"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-left-radius"
+
+[[shorthand]]
+name = "border-block-start-radius"
+longhands = ["border-start-start-radius", "border-start-end-radius"]
+form = "side-radius"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-block-start-radius"
+
+[[shorthand]]
+name = "border-block-end-radius"
+longhands = ["border-end-start-radius", "border-end-end-radius"]
+form = "side-radius"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-block-end-radius"
+
+[[shorthand]]
+name = "border-inline-start-radius"
+longhands = ["border-start-start-radius", "border-end-start-radius"]
+form = "side-radius"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-inline-start-radius"
+
+[[shorthand]]
+name = "border-inline-end-radius"
+longhands = ["border-start-end-radius", "border-end-end-radius"]
+form = "side-radius"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-inline-end-radius"
+
+[[shorthand]]
+name = "corner"
+longhands = ["corner-top-left-shape", "corner-top-right-shape", "corner-bottom-right-shape", "corner-bottom-left-shape", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner"
+
+[[shorthand]]
+name = "corner-top-left"
+longhands = ["corner-top-left-shape", "border-top-left-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-top-left"
+
+[[shorthand]]
+name = "corner-top-right"
+longhands = ["corner-top-right-shape", "border-top-right-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-top-right"
+
+[[shorthand]]
+name = "corner-bottom-right"
+longhands = ["corner-bottom-right-shape", "border-bottom-right-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-bottom-right"
+
+[[shorthand]]
+name = "corner-bottom-left"
+longhands = ["corner-bottom-left-shape", "border-bottom-left-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-bottom-left"
+
+[[shorthand]]
+name = "corner-start-start"
+longhands = ["corner-start-start-shape", "border-start-start-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-start-start"
+
+[[shorthand]]
+name = "corner-start-end"
+longhands = ["corner-start-end-shape", "border-start-end-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-start-end"
+
+[[shorthand]]
+name = "corner-end-start"
+longhands = ["corner-end-start-shape", "border-end-start-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-end-start"
+
+[[shorthand]]
+name = "corner-end-end"
+longhands = ["corner-end-end-shape", "border-end-end-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-end-end"
+
+[[shorthand]]
+name = "corner-top"
+longhands = ["corner-top-left-shape", "corner-top-right-shape", "border-top-left-radius", "border-top-right-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-top"
+
+[[shorthand]]
+name = "corner-right"
+longhands = ["corner-top-right-shape", "corner-bottom-right-shape", "border-top-right-radius", "border-bottom-right-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-right"
+
+[[shorthand]]
+name = "corner-bottom"
+longhands = ["corner-bottom-left-shape", "corner-bottom-right-shape", "border-bottom-left-radius", "border-bottom-right-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-bottom"
+
+[[shorthand]]
+name = "corner-left"
+longhands = ["corner-top-left-shape", "corner-bottom-left-shape", "border-top-left-radius", "border-bottom-left-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-left"
+
+[[shorthand]]
+name = "corner-block-start"
+longhands = ["corner-start-start-shape", "corner-start-end-shape", "border-start-start-radius", "border-start-end-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-block-start"
+
+[[shorthand]]
+name = "corner-block-end"
+longhands = ["corner-end-start-shape", "corner-end-end-shape", "border-end-start-radius", "border-end-end-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-block-end"
+
+[[shorthand]]
+name = "corner-inline-start"
+longhands = ["corner-start-start-shape", "corner-end-start-shape", "border-start-start-radius", "border-end-start-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-inline-start"
+
+[[shorthand]]
+name = "corner-inline-end"
+longhands = ["corner-start-end-shape", "corner-end-end-shape", "border-start-end-radius", "border-end-end-radius"]
+form = "corner"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-inline-end"
