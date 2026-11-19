@@ -1,6 +1,7 @@
 use cssparser::{Parser, Token};
 
 use super::calc::{Accept, Base, Calc, Node, Unit, is_math_function, parse_math_function};
+use super::color::mix::{Pct, Percent};
 use super::color::{Color, ComputedColor};
 use super::gradient::{ComputedGradient, Gradient};
 use super::{Context, PResult, Parse, ToComputed, ToCss, Uses, invalid, write_string};
@@ -14,6 +15,19 @@ pub enum ImageOf<G, C> {
     Solid(C),
     Src(Url),
     LightDark(Box<ImageOf<G, C>>, Box<ImageOf<G, C>>),
+    CrossFade(Vec<CrossFadeItem<G, C>>),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum CrossFadeSource<G, C> {
+    Image(Box<ImageOf<G, C>>),
+    Color(C),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct CrossFadeItem<G, C> {
+    pub source: CrossFadeSource<G, C>,
+    pub percent: Option<Pct>,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -120,6 +134,37 @@ fn parse_image_function(input: &mut Parser) -> PResult<Image> {
         i.expect_exhausted()?;
         Ok(ImageOf::Solid(color))
     })
+}
+
+fn cross_fade_source(input: &mut Parser) -> PResult<CrossFadeSource<Gradient, Color>> {
+    if let Ok(color) = input.try_parse(Color::parse) {
+        return Ok(CrossFadeSource::Color(color));
+    }
+    Ok(CrossFadeSource::Image(Box::new(Image::parse(input)?)))
+}
+
+fn cross_fade_item(input: &mut Parser) -> PResult<CrossFadeItem<Gradient, Color>> {
+    if let Ok(percent) = input.try_parse(Pct::parse) {
+        return Ok(CrossFadeItem { source: cross_fade_source(input)?, percent: Some(percent) });
+    }
+    let source = cross_fade_source(input)?;
+    let percent = input.try_parse(Pct::parse).ok();
+    Ok(CrossFadeItem { source, percent })
+}
+
+fn parse_cross_fade(input: &mut Parser) -> PResult<Image> {
+    let name = input.expect_function()?.to_ascii_lowercase();
+    if name != "cross-fade" {
+        return invalid();
+    }
+    let mut count = 0usize;
+    let items = input.parse_nested_block(|i| {
+        i.parse_comma_separated(|i| {
+            count = count.saturating_add(1);
+            if count > crate::limits::BACKGROUND_LAYERS { invalid() } else { cross_fade_item(i) }
+        })
+    })?;
+    Ok(ImageOf::CrossFade(items))
 }
 
 fn parse_light_dark(input: &mut Parser) -> PResult<Image> {
@@ -241,6 +286,9 @@ impl Parse for Image {
         if let Ok(image) = input.try_parse(parse_light_dark) {
             return Ok(image);
         }
+        if let Ok(image) = input.try_parse(parse_cross_fade) {
+            return Ok(image);
+        }
         let set = input.try_parse(|i| {
             let name = i.expect_function()?.to_ascii_lowercase();
             if name != "image-set" && name != "-webkit-image-set" {
@@ -284,6 +332,23 @@ impl<G: ToCss, C: ToCss> ToCss for ImageOf<G, C> {
             }
             ImageOf::Url(url) => write_url(dest, url),
             ImageOf::Gradient(g) => g.to_css(dest),
+            ImageOf::CrossFade(items) => {
+                dest.push_str("cross-fade(");
+                for (i, item) in items.iter().enumerate() {
+                    if i > 0 {
+                        dest.push_str(", ");
+                    }
+                    match &item.source {
+                        CrossFadeSource::Image(image) => image.to_css(dest),
+                        CrossFadeSource::Color(color) => color.to_css(dest),
+                    }
+                    if let Some(percent) = &item.percent {
+                        dest.push(' ');
+                        percent.write(dest);
+                    }
+                }
+                dest.push(')');
+            }
             ImageOf::Set(options) => {
                 dest.push_str("image-set(");
                 for (i, option) in options.iter().enumerate() {
@@ -317,6 +382,18 @@ impl ToComputed for Image {
             ),
             ImageOf::Solid(c) => ImageOf::Solid(c.to_computed(cx)),
             ImageOf::Src(url) => ImageOf::Src(resolve_url(cx, url)),
+            ImageOf::CrossFade(items) => ImageOf::CrossFade(
+                items
+                    .iter()
+                    .map(|item| CrossFadeItem {
+                        source: match &item.source {
+                            CrossFadeSource::Image(image) => CrossFadeSource::Image(Box::new(image.to_computed(cx))),
+                            CrossFadeSource::Color(color) => CrossFadeSource::Color(color.to_computed(cx)),
+                        },
+                        percent: item.percent.as_ref().map(|p| Pct::Value(p.compute(cx))),
+                    })
+                    .collect(),
+            ),
             ImageOf::LightDark(light, dark) => {
                 cx.note(Uses::COLOR_SCHEME);
                 match if cx.dark { dark.to_computed(cx) } else { light.to_computed(cx) } {
@@ -328,21 +405,40 @@ impl ToComputed for Image {
     }
 }
 
-impl super::ToResolved for ComputedImage {
-    fn to_resolved(&self, cx: &super::ResolveContext, dest: &mut String) {
+impl ComputedImage {
+    fn resolved(&self, cx: &super::ResolveContext) -> ComputedImage {
+        let absolute = |color: &ComputedColor| ComputedColor::Absolute(color.resolve(cx.color));
         match self {
             ImageOf::Gradient(gradient) => {
                 let mut resolved = (**gradient).clone();
                 for stop in &mut resolved.stops {
                     if let super::gradient::Stop::Color(color, _) = stop {
-                        *color = super::color::ComputedColor::Absolute(color.resolve(cx.color));
+                        *color = absolute(color);
                     }
                 }
-                resolved.to_css(dest);
+                ImageOf::Gradient(Box::new(resolved))
             }
-            ImageOf::Solid(color) => ImageOf::<ComputedGradient, ComputedColor>::Solid(ComputedColor::Absolute(color.resolve(cx.color))).to_css(dest),
-            other => other.to_css(dest),
+            ImageOf::Solid(color) => ImageOf::Solid(absolute(color)),
+            ImageOf::CrossFade(items) => ImageOf::CrossFade(
+                items
+                    .iter()
+                    .map(|item| CrossFadeItem {
+                        source: match &item.source {
+                            CrossFadeSource::Image(image) => CrossFadeSource::Image(Box::new(image.resolved(cx))),
+                            CrossFadeSource::Color(color) => CrossFadeSource::Color(absolute(color)),
+                        },
+                        percent: item.percent.clone(),
+                    })
+                    .collect(),
+            ),
+            other => other.clone(),
         }
+    }
+}
+
+impl super::ToResolved for ComputedImage {
+    fn to_resolved(&self, cx: &super::ResolveContext, dest: &mut String) {
+        self.resolved(cx).to_css(dest);
     }
 }
 

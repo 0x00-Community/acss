@@ -56,7 +56,7 @@
 比的值的总数 (25.6 亿对 31.5 亿) 不一样, 不能直接比说不清的值的个数.
 
 还没做 (阶段 3 算完之前): 要加 webref 例外所以没做的: `mask` 简写重置 `mask-border-*`、带圆角半径的 `corner` / `corner-top-left` 简写 (都不在 webref 8.7.9 里);
-`image()` 的其他写法和 `cross-fade()`、
+`image()` 的其他写法 (WPT 不测, 浏览器没做)、
 嵌套规则和 `@scope` 的 CSSOM. 锚点定位、动画和过渡的值、`@container` 和容器单位在后面的阶段.
 
 阶段 1 的数字都在 `results/stage1/` 和记分板上. 还欠的 (`results/stage1/scoreboard.json` 的 `pending`): 用户挑的页面集、acde-dopame 桌面进页面集.
