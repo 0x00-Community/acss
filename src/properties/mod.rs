@@ -66,7 +66,21 @@ impl LonghandSet {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = LonghandId> + '_ {
-        LonghandId::ALL.into_iter().filter(|id| self.contains(*id))
+        self.0
+            .iter()
+            .enumerate()
+            .flat_map(|(w, word)| {
+                let mut bits = *word;
+                std::iter::from_fn(move || {
+                    if bits == 0 {
+                        return None;
+                    }
+                    let bit = bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    Some(w * 64 + bit)
+                })
+            })
+            .filter_map(|i| LonghandId::ALL.get(i).copied())
     }
 }
 
