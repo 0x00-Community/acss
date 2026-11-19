@@ -480,8 +480,12 @@ impl Engine {
                 }
                 return;
             }
-            targets.resolve(&self.key_counts());
-            let hit: Vec<NodeId> = self.tree.iter().filter(|e| e.in_document && targets.matches(e)).map(|e| e.id).collect();
+            let counts = self.key_counts();
+            targets.resolve(&counts);
+            let hit: Vec<NodeId> = match counts.elements(&targets) {
+                Some(nodes) => nodes,
+                None => self.tree.iter().filter(|e| e.in_document && targets.matches(e)).map(|e| e.id).collect(),
+            };
             for node in hit {
                 self.mark(node, RESTYLE_SELF);
             }
@@ -510,7 +514,25 @@ impl Engine {
             }
             return;
         }
-        let keyed = self.tree.iter().filter(|e| e.in_document && pending.iter().any(|t| t.matches(e))).count();
+        let mut nodes: Vec<NodeId> = Vec::new();
+        let mut seen = crate::hash::FastMap::default();
+        let mut whole = false;
+        for targets in &pending {
+            match counts.elements(targets) {
+                Some(list) => {
+                    for node in list {
+                        if seen.insert(node, ()).is_none() {
+                            nodes.push(node);
+                        }
+                    }
+                }
+                None => whole = true,
+            }
+        }
+        if whole {
+            nodes = self.tree.iter().filter(|e| e.in_document && pending.iter().any(|t| t.matches(e))).map(|e| e.id).collect();
+        }
+        let keyed = nodes.len();
         let selectors: usize = pending.iter().map(|t| t.selector_count()).sum();
         if keyed.saturating_mul(selectors) > limits::CONFIRM_WORK {
             if let Some(root) = self.tree.document_element {
@@ -523,7 +545,7 @@ impl Engine {
         let anchors = {
             let mut ctx = Ctx::new(&self.tree, &self.atoms, host, None, &mut self.nth_cache);
             ctx.recording = true;
-            for element in self.tree.iter().filter(|e| e.in_document) {
+            for element in nodes.iter().filter_map(|n| self.tree.get(*n)) {
                 crate::selectors::start_element(&mut ctx);
                 if pending.iter().any(|t| t.matches(element) && t.confirms(&mut ctx, element.id)) {
                     hits.push(element.id);

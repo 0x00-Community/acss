@@ -987,10 +987,10 @@ enum TargetKey {
 
 #[derive(Default)]
 pub(crate) struct KeyCounts {
-    ids: FastMap<Atom, usize>,
-    classes: FastMap<Atom, usize>,
-    attrs: FastMap<Atom, usize>,
-    tags: FastMap<Atom, usize>,
+    ids: FastMap<Atom, Vec<NodeId>>,
+    classes: FastMap<Atom, Vec<NodeId>>,
+    attrs: FastMap<Atom, Vec<NodeId>>,
+    tags: FastMap<Atom, Vec<NodeId>>,
 }
 
 impl KeyCounts {
@@ -998,22 +998,44 @@ impl KeyCounts {
         let mut counts = KeyCounts::default();
         for e in tree.iter().filter(|e| e.in_document) {
             if let Some(id) = e.dom_id {
-                *counts.ids.entry(id).or_default() += 1;
+                counts.ids.entry(id).or_default().push(e.id);
             }
             for class in &e.classes {
-                *counts.classes.entry(*class).or_default() += 1;
+                counts.classes.entry(*class).or_default().push(e.id);
             }
             for (_, local) in &e.attributes {
-                *counts.attrs.entry(*local).or_default() += 1;
+                let list = counts.attrs.entry(*local).or_default();
+                if list.last() != Some(&e.id) {
+                    list.push(e.id);
+                }
             }
-            *counts.tags.entry(e.local).or_default() += 1;
+            counts.tags.entry(e.local).or_default().push(e.id);
         }
         counts
     }
 
+    pub fn elements(&self, targets: &Targets) -> Option<Vec<NodeId>> {
+        if targets.all {
+            return None;
+        }
+        let mut seen: FastMap<NodeId, ()> = FastMap::default();
+        let mut out = Vec::new();
+        let lists = [(&targets.ids, &self.ids), (&targets.classes, &self.classes), (&targets.attrs, &self.attrs), (&targets.tags, &self.tags)];
+        for (wanted, by_key) in lists {
+            for key in wanted {
+                for node in by_key.get(key).into_iter().flatten() {
+                    if seen.insert(*node, ()).is_none() {
+                        out.push(*node);
+                    }
+                }
+            }
+        }
+        Some(out)
+    }
+
     fn of_key(&self, key: TargetKey) -> usize {
-        let get = |map: &FastMap<Atom, usize>, k: Atom| map.get(&k).copied().unwrap_or(0);
-        let pair = |map: &FastMap<Atom, usize>, a: Atom, b: Atom| if a == b { get(map, a) } else { get(map, a).saturating_add(get(map, b)) };
+        let get = |map: &FastMap<Atom, Vec<NodeId>>, k: Atom| map.get(&k).map_or(0, Vec::len);
+        let pair = |map: &FastMap<Atom, Vec<NodeId>>, a: Atom, b: Atom| if a == b { get(map, a) } else { get(map, a).saturating_add(get(map, b)) };
         match key {
             TargetKey::Id(a) => get(&self.ids, a),
             TargetKey::Class(a) => get(&self.classes, a),
