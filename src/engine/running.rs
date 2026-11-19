@@ -465,7 +465,7 @@ impl Engine {
     ) {
         let now = self.now;
         let device = self.device;
-        let cx = AnimateContext::new(&device);
+        let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(after));
         let wanted = transition_params(after);
         let (keep, dropped): (Vec<Transition>, Vec<Transition>) = std::mem::take(running).into_iter().partition(|t| wanted.iter().any(|w| w.id == t.id));
         *running = keep;
@@ -573,6 +573,7 @@ impl Engine {
             let progress = if t.duration > 0.0 { (local / t.duration).clamp(0.0, 1.0) } else { 1.0 };
             let eased = t.easing.apply(progress, local < 0.0);
             let driver = Driver::CssTransition { all: false, allow_discrete: t.allow_discrete };
+            let cx = cx.allowing_keywords(super::animate::allows_keywords(&t.to));
             blend(&t.from, &t.to, std::iter::once(t.id), (eased, driver), &cx, (&mut out, &mut set));
         }
         let animated = Animated { set, groups: &out.groups, over_important: set };
