@@ -3252,6 +3252,14 @@ mod running_transitions {
     }
 
     #[test]
+    fn a_new_sheet_starts_transitions() {
+        let (mut p, div) = page("div { opacity: 0; transition: opacity 10s linear }");
+        p.sheet("div { opacity: 1 }");
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
+        assert_eq!(at(&mut p, div, 5000.0, "opacity"), "0.5");
+    }
+
+    #[test]
     fn a_running_transition_keeps_the_css_animation_values() {
         let (mut p, div) = page(
             "@keyframes grow { from { width: 0px } to { width: 100px } } div { opacity: 0; animation: grow 10s linear; transition: opacity 10s linear } div.on { opacity: 1 }",

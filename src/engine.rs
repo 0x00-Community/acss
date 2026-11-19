@@ -451,6 +451,7 @@ impl Engine {
         }
         self.pending_sheets.push(targets);
         self.pending = true;
+        self.styles_changed = true;
     }
 
     fn apply_pending_sheets(&mut self, host: &impl Host) {
