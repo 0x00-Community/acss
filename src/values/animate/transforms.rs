@@ -36,8 +36,10 @@ fn dot4(a: Quaternion, b: Quaternion) -> f64 {
     a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
+/// The angle is taken modulo 360deg first (a whole turn is the identity), as Gecko does: sin(180deg) in floating point
+/// is 1.2e-16, not 0, and that noise in the axis would make a planar rotation 3D (rotateX(360deg) -> rotateZ(90deg)).
 fn quaternion(axis: Vec3, degrees: f64) -> Quaternion {
-    let half = degrees.to_radians() / 2.0;
+    let half = (degrees % 360.0).to_radians() / 2.0;
     let [x, y, z] = axis.map(|c| c * half.sin());
     [x, y, z, half.cos()]
 }
@@ -68,9 +70,12 @@ fn slerp(a: Quaternion, b: Quaternion, progress: f64) -> Quaternion {
     if product >= 1.0 {
         return a;
     }
+    // Both weights as sin(t * theta) / sin(theta), as Blink, Gecko and WebKit do (csswg-drafts#9338): the spec's
+    // cos(t * theta) - cos(theta) * w leaves a residue like -2e-16 where the weight should be 0.
     let theta = product.acos();
-    let w = (progress * theta).sin() / (1.0 - product * product).sqrt();
-    let keep = (progress * theta).cos() - product * w;
+    let sin_theta = (1.0 - product * product).sqrt();
+    let w = (progress * theta).sin() / sin_theta;
+    let keep = ((1.0 - progress) * theta).sin() / sin_theta;
     let mut out = [0.0; 4];
     for ((o, x), y) in out.iter_mut().zip(a).zip(b) {
         *o = x * keep + y * w;
@@ -859,8 +864,8 @@ mod tests {
         let a = rotate(vector(0.2672612, 0.5345225, 0.8017837), 360.0);
         let b = rotate(ComputedRotateAxis::Y, 100.0);
         assert_close(&sample(&a, &b, 0.0), "0deg");
-        assert_close(&sample(&a, &b, 0.25), "0 1 0 25deg");
-        assert_close(&sample(&a, &b, 2.0), "0 1 0 200deg");
+        assert_close(&sample(&a, &b, 0.25), "y 25deg");
+        assert_close(&sample(&a, &b, 2.0), "y 200deg");
     }
 
     #[test]
@@ -1079,5 +1084,22 @@ mod tests {
             "rotate(180deg) matrix(1.25, 0, 0, 1.25, 175, 0)"
         );
         assert_close(&css(&at("rotate3d(1, 1, 1, -60deg)", "rotate3d(2, 2, 2, 60deg)", 0.25)), "rotate3d(0.57735, 0.57735, 0.57735, -30deg)");
+    }
+
+    fn assert_flat(t: &ComputedTransform) {
+        let m = t.to_matrix(0.0, 0.0).unwrap();
+        let flat = [2, 3, 6, 7, 8, 9, 11, 14].iter().all(|&i| m[i] == 0.0) && m[10] == 1.0 && m[15] == 1.0;
+        assert!(flat, "{} gave a 3D matrix {m:?}", css(t));
+    }
+
+    #[test]
+    fn a_whole_turn_adds_no_axis_noise() {
+        let mid = at("rotateX(360deg)", "rotateZ(90deg)", 0.5);
+        assert_matrix(&mid, "matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)");
+        assert_flat(&mid);
+        assert_flat(&parse_transform("rotate3d(1, 0, 0, 720deg)"));
+        let back = at("rotate(45deg)", "rotate3d(0, 0, -1, 45deg)", 0.5);
+        assert_matrix(&back, "matrix(1, 0, 0, 1, 0, 0)");
+        assert_flat(&back);
     }
 }
