@@ -8,6 +8,7 @@ use crate::properties::{Animation, DeclarationBlock, LonghandId, LonghandSet, Pr
 use crate::style::ComputedStyle;
 use crate::tree::NodeId;
 use crate::values::animate::{AnimateContext, Procedure, custom};
+use crate::values::animation::Composition;
 
 impl Engine {
     pub fn sample_animation(&mut self, host: &impl Host, node: NodeId, sample: &Sample, read: &str) -> Option<String> {
@@ -24,32 +25,13 @@ impl Engine {
         if let Some(name) = custom {
             return sample_custom(&base, &from, &to, &name, sample, &cx).value(read);
         }
-        let from = composite(&base, from, &sample.from, sample.from_composite, &longhands, &cx);
-        let to = composite(&base, to, &sample.to, sample.to_composite, &longhands, &cx);
+        let ids: Vec<LonghandId> = longhands.iter().map(|l| base.axes.to_physical(*l)).collect();
+        let from = composite_with(&base, from, sample.from == Keyframe::Neutral, keyword(sample.from_composite), &ids, &cx);
+        let to = composite_with(&base, to, sample.to == Keyframe::Neutral, keyword(sample.to_composite), &ids, &cx);
         let transition = matches!(sample.driver, Driver::CssTransition { .. });
-        let allow_discrete = matches!(sample.driver, Driver::CssTransition { allow_discrete: true, .. });
         let mut out = (*base).clone();
         let mut set = LonghandSet::default();
-        for logical in longhands {
-            let id = base.axes.to_physical(logical);
-            set.insert(id);
-            if id.animation() == Animation::None {
-                if transition {
-                    crate::properties::copy(&mut out.groups, id, &to.groups);
-                }
-                continue;
-            }
-            if let Some(pick) = special(id, &from, &to, sample.progress, transition, allow_discrete) {
-                crate::properties::copy(&mut out.groups, id, &if pick { &to } else { &from }.groups);
-                continue;
-            }
-            let progress = Procedure::Interpolate { progress: sample.progress };
-            if crate::properties::animate(&mut out.groups, id, &from.groups, &to.groups, progress, &cx) {
-                continue;
-            }
-            let flipped = if transition && !allow_discrete || sample.progress >= 0.5 { &to } else { &from };
-            crate::properties::copy(&mut out.groups, id, &flipped.groups);
-        }
+        blend(&from, &to, ids.iter().copied(), (sample.progress, sample.driver), &cx, (&mut out, &mut set));
         let animated = Animated { set, groups: &out.groups, over_important: transition };
         let around = self.around(node)?;
         let style = self.compute_with(host, node, around.borrow(), None, None, Some(AnimationLayer::Computed(animated)))?;
@@ -87,25 +69,63 @@ impl OwnedAround {
     }
 }
 
-fn composite(
+fn keyword(how: Composite) -> Composition {
+    match how {
+        Composite::Replace => Composition::Replace,
+        Composite::Add => Composition::Add,
+        Composite::Accumulate => Composition::Accumulate,
+    }
+}
+
+pub(super) fn composite_with(
     base: &ComputedStyle,
     keyframe: Arc<ComputedStyle>,
-    given: &Keyframe,
-    how: Composite,
-    longhands: &[LonghandId],
+    neutral: bool,
+    how: Composition,
+    ids: &[LonghandId],
     cx: &AnimateContext,
 ) -> Arc<ComputedStyle> {
-    let procedure = match (given, how) {
-        (Keyframe::Neutral, _) | (_, Composite::Replace) => return keyframe,
-        (_, Composite::Add) => Procedure::Add,
-        (_, Composite::Accumulate) => Procedure::Accumulate { count: 1 },
+    let procedure = match how {
+        _ if neutral => return keyframe,
+        Composition::Replace => return keyframe,
+        Composition::Add => Procedure::Add,
+        Composition::Accumulate => Procedure::Accumulate { count: 1 },
     };
     let mut out = (*keyframe).clone();
-    for logical in longhands {
-        let id = base.axes.to_physical(*logical);
-        crate::properties::animate(&mut out.groups, id, &base.groups, &keyframe.groups, procedure, cx);
+    for id in ids {
+        crate::properties::animate(&mut out.groups, *id, &base.groups, &keyframe.groups, procedure, cx);
     }
     Arc::new(out)
+}
+
+pub(super) fn blend(
+    from: &ComputedStyle,
+    to: &ComputedStyle,
+    ids: impl Iterator<Item = LonghandId>,
+    (progress, driver): (f64, Driver),
+    cx: &AnimateContext,
+    (out, set): (&mut ComputedStyle, &mut LonghandSet),
+) {
+    let transition = matches!(driver, Driver::CssTransition { .. });
+    let allow_discrete = matches!(driver, Driver::CssTransition { allow_discrete: true, .. });
+    for id in ids {
+        set.insert(id);
+        if id.animation() == Animation::None {
+            if transition {
+                crate::properties::copy(&mut out.groups, id, &to.groups);
+            }
+            continue;
+        }
+        if let Some(pick) = special(id, from, to, progress, transition, allow_discrete) {
+            crate::properties::copy(&mut out.groups, id, &if pick { to } else { from }.groups);
+            continue;
+        }
+        if crate::properties::animate(&mut out.groups, id, &from.groups, &to.groups, Procedure::Interpolate { progress }, cx) {
+            continue;
+        }
+        let flipped = if transition && !allow_discrete || progress >= 0.5 { to } else { from };
+        crate::properties::copy(&mut out.groups, id, &flipped.groups);
+    }
 }
 
 fn sample_custom(base: &ComputedStyle, from: &ComputedStyle, to: &ComputedStyle, name: &Name, sample: &Sample, cx: &AnimateContext) -> ComputedStyle {

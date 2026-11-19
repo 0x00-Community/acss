@@ -55,3 +55,4 @@ pub const ELEMENT_MATCH_STEPS: u32 = 10_000_000;
 pub const ANIMATED_LIST_ITEMS: usize = 10_000;
 pub const KEYFRAMES: usize = 4096;
 pub const KEYFRAME_SELECTORS: usize = 1024;
+pub const ANIMATIONS_PER_ELEMENT: usize = 256;

@@ -1,4 +1,5 @@
 mod animate;
+mod running;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -181,6 +182,8 @@ impl Audit {
 }
 
 pub struct Engine {
+    now: f64,
+    running: HashMap<NodeId, running::Running>,
     atoms: Atoms,
     tree: Tree,
     selectors: SelectorCache,
@@ -201,6 +204,8 @@ impl Default for Engine {
     fn default() -> Self {
         let device = Device::default();
         Engine {
+            now: 0.0,
+            running: HashMap::new(),
             atoms: Atoms::default(),
             tree: Tree::default(),
             selectors: SelectorCache::default(),
@@ -329,6 +334,7 @@ enum AnimationLayer<'a> {
     Computed(Animated<'a>),
 }
 
+#[derive(Clone, Copy)]
 struct Around<'a> {
     parent: Option<&'a Arc<ComputedStyle>>,
     root: Option<&'a Arc<ComputedStyle>>,
@@ -844,9 +850,11 @@ impl Engine {
             let parent_style = parent.and_then(|p| self.tree.get(p)).and_then(|e| e.style.clone());
             let parent_display = self.parent_display(parent);
             self.stats.elements += 1;
-            let Some(style) = self.compute(host, node, Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_display }, None, None) else {
+            let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_display };
+            let Some(style) = self.compute(host, node, around, None, None) else {
                 return;
             };
+            let style = self.animate_style(host, node, around, style);
             if Some(node) == self.tree.document_element {
                 root_style = Some(style.clone());
             }
@@ -1201,6 +1209,7 @@ impl Engine {
             }
         }
         self.pending_sheets.clear();
+        self.forget_unstyled_animations();
     }
 
     fn mark(&mut self, node: NodeId, flag: u8) {
@@ -1425,6 +1434,7 @@ impl Engine {
                 let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_display };
                 self.stats.elements += 1;
                 let Some(computed) = self.compute(host, node, around, None, None) else { continue };
+                let computed = self.animate_style(host, node, around, computed);
                 let changed = !old.as_ref().is_some_and(|o| Arc::ptr_eq(o, &computed) || **o == *computed);
                 let style = match old.clone() {
                     Some(o) if !changed => o,

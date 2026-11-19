@@ -3035,3 +3035,87 @@ mod animate_cascade {
         assert_eq!(sample(&mut p, div, "color", ("black", "white"), (Driver::CssAnimation, 0.5), "color"), "rgb(255, 0, 0)");
     }
 }
+
+mod running_animations {
+    use super::*;
+
+    fn page(css: &str) -> (Page, NodeId) {
+        let mut p = Page::new();
+        p.sheet(css);
+        let ids = p.tree(&[("div", None, &[])]);
+        p.engine.set_time(0.0);
+        p.engine.restyle(&p.dom);
+        (p, ids[0])
+    }
+
+    fn at(p: &mut Page, node: NodeId, ms: f64, property: &str) -> String {
+        p.engine.set_time(ms);
+        p.value(node, property)
+    }
+
+    const FADE: &str = "@keyframes fade { from { opacity: 0 } to { opacity: 1 } } ";
+
+    #[test]
+    fn a_css_animation_runs_on_the_clock() {
+        let (mut p, div) = page(&format!("{FADE} div {{ animation: fade 10s linear }}"));
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
+        assert_eq!(at(&mut p, div, 2500.0, "opacity"), "0.25");
+        assert!(p.engine.needs_tick());
+        assert_eq!(at(&mut p, div, 7500.0, "opacity"), "0.75");
+        assert_eq!(at(&mut p, div, 10000.0, "opacity"), "1");
+        assert!(!p.engine.needs_tick());
+    }
+
+    #[test]
+    fn delay_fill_and_direction() {
+        let (mut p, div) = page(&format!("{FADE} div {{ opacity: 0.5; animation: fade 10s linear 2s 2 alternate both }}"));
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
+        assert_eq!(at(&mut p, div, 7000.0, "opacity"), "0.5");
+        assert_eq!(at(&mut p, div, 17000.0, "opacity"), "0.5");
+        assert_eq!(at(&mut p, div, 50000.0, "opacity"), "0");
+        let (mut p, div) = page(&format!("{FADE} div {{ opacity: 0.5; animation: fade 10s linear -5s }}"));
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "0.5");
+        assert_eq!(at(&mut p, div, 60000.0, "opacity"), "0.5");
+    }
+
+    #[test]
+    fn keyframe_offsets_easing_and_neutral_ends() {
+        let (mut p, div) = page("@keyframes k { 50% { width: 100px; animation-timing-function: steps(2, end) } } div { width: 0px; animation: k 10s linear }");
+        assert_eq!(at(&mut p, div, 2500.0, "width"), "50px");
+        assert_eq!(at(&mut p, div, 6000.0, "width"), "100px");
+        assert_eq!(at(&mut p, div, 8000.0, "width"), "50px");
+    }
+
+    #[test]
+    fn pausing_freezes_and_resuming_continues() {
+        let (mut p, div) = page(&format!("{FADE} div {{ animation: fade 10s linear }} div.paused {{ animation-play-state: paused }}"));
+        assert_eq!(at(&mut p, div, 2000.0, "opacity"), "0.2");
+        p.set_attr(div, "class", Some("paused"));
+        assert_eq!(at(&mut p, div, 2000.0, "opacity"), "0.2");
+        assert_eq!(at(&mut p, div, 6000.0, "opacity"), "0.2");
+        assert!(!p.engine.needs_tick());
+        p.set_attr(div, "class", Some(""));
+        assert_eq!(at(&mut p, div, 6000.0, "opacity"), "0.2");
+        assert_eq!(at(&mut p, div, 8000.0, "opacity"), "0.4");
+    }
+
+    #[test]
+    fn animated_inherited_values_reach_children_and_important_wins() {
+        let mut p = Page::new();
+        p.sheet("@keyframes grow { from { font-size: 10px } to { font-size: 20px } } div { animation: grow 10s linear } p { width: 2em; opacity: 1 !important; animation: fade 10s linear } @keyframes fade { from { opacity: 0 } to { opacity: 0 } }");
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[])]);
+        p.engine.restyle(&p.dom);
+        assert_eq!(at(&mut p, ids[1], 5000.0, "width"), "30px");
+        assert_eq!(p.value(ids[1], "opacity"), "1");
+    }
+
+    #[test]
+    fn removing_the_element_or_the_name_stops_it() {
+        let (mut p, div) = page(&format!("{FADE} div {{ animation: fade 10s linear infinite }} div.off {{ animation: none }}"));
+        assert_eq!(at(&mut p, div, 1000.0, "opacity"), "0.1");
+        assert!(p.engine.needs_tick());
+        p.set_attr(div, "class", Some("off"));
+        assert_eq!(at(&mut p, div, 2000.0, "opacity"), "1");
+        assert!(!p.engine.needs_tick());
+    }
+}
