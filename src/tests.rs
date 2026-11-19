@@ -3474,3 +3474,28 @@ mod animation_events {
         assert!(p.engine.take_events().is_empty());
     }
 }
+
+mod animation_shorthand_round_trip {
+    use super::*;
+
+    #[test]
+    fn names_spelled_like_keywords_survive_the_computed_animation_shorthand() {
+        for (input, name) in [
+            ("ease ease", "ease"),
+            ("ease linear", "linear"),
+            ("none forwards", "forwards"),
+            ("normal normal", "normal"),
+            ("running running", "running"),
+            ("infinite infinite", "infinite"),
+        ] {
+            let mut p = Page::new();
+            p.sheet("");
+            let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[])]);
+            p.engine.set_inline_style(ids[0], Some(&format!("animation: {input}"))).unwrap();
+            assert_eq!(p.value(ids[0], "animation-name"), name, "{input}");
+            let text = p.value(ids[0], "animation");
+            p.engine.set_inline_style(ids[1], Some(&format!("animation: {text}"))).unwrap();
+            assert_eq!(p.value(ids[1], "animation-name"), name, "{input} -> {text}");
+        }
+    }
+}

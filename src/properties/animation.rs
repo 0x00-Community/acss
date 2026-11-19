@@ -238,26 +238,27 @@ pub fn join_animation(texts: &[String], computed: bool) -> String {
         let (name, duration, easing, delay) = (at(name, i), at(duration, i), at(easing, i), at(delay, i));
         let (count, direction, fill, play) = (at(count, i), at(direction, i), at(fill, i), at(play, i));
         let unset_duration = duration == "auto" || (computed && duration == "0s");
+        let named = |words: &[&str]| name != "none" && words.contains(&name);
         let mut parts: Vec<&str> = Vec::new();
         if !unset_duration || delay != "0s" {
             parts.push(duration);
         }
-        if easing != "ease" {
+        if easing != "ease" || named(&["linear", "ease", "ease-in", "ease-out", "ease-in-out", "step-start", "step-end"]) {
             parts.push(easing);
         }
         if delay != "0s" {
             parts.push(delay);
         }
-        if count != "1" {
+        if count != "1" || named(&["infinite"]) {
             parts.push(count);
         }
-        if direction != "normal" {
+        if direction != "normal" || named(&["normal", "reverse", "alternate", "alternate-reverse"]) {
             parts.push(direction);
         }
-        if fill != "none" {
+        if fill != "none" || named(&["forwards", "backwards", "both"]) {
             parts.push(fill);
         }
-        if play != "running" {
+        if play != "running" || named(&["running", "paused"]) {
             parts.push(play);
         }
         if name != "none" || parts.is_empty() {
