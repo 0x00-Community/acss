@@ -661,7 +661,6 @@ impl Targets {
             if complex.pseudo.is_some() || complex.has_pseudo_element {
                 return true;
             }
-            start_element(ctx);
             if matches_one(ctx, complex, node) || ctx.exhausted {
                 return true;
             }

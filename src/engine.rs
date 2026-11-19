@@ -393,6 +393,7 @@ impl Engine {
         {
             let mut ctx = Ctx::new(&self.tree, &self.atoms, host, None, &mut self.nth_cache);
             for element in self.tree.iter().filter(|e| e.in_document) {
+                crate::selectors::start_element(&mut ctx);
                 if pending.iter().any(|t| t.matches(element) && t.confirms(&mut ctx, element.id)) {
                     hits.push(element.id);
                 }
