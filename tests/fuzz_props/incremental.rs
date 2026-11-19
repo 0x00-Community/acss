@@ -120,6 +120,10 @@ const DECLARATIONS: &[&str] = &[
     "color: revert-layer",
     "font-family: monospace",
     "letter-spacing: 1ex",
+    "opacity: inherit",
+    "width: inherit",
+    "justify-items: legacy right",
+    "justify-items: center",
 ];
 const ANIMATION_DECLARATIONS: &[&str] = &[
     "animation: k0 1s linear",
@@ -165,6 +169,7 @@ const ANIMATION_DECLARATIONS: &[&str] = &[
     "width: 12px !important",
     "margin-inline-start: 2px !important",
     "background-color: red !important",
+    "opacity: inherit; width: inherit",
 ];
 const KEYFRAME_SELECTORS: &[&str] = &["from", "to", "0%", "50%", "100%", "25%, 75%", "from, to", "40%"];
 const KEYFRAME_DECLARATIONS: &[&str] = &[
@@ -184,6 +189,8 @@ const KEYFRAME_DECLARATIONS: &[&str] = &[
     "letter-spacing: 2px",
     "z-index: 5",
     "opacity: 0.5 !important",
+    "opacity: inherit",
+    "justify-items: legacy right",
 ];
 const KEYFRAME_EXTRAS: &[&str] = &[
     "animation-timing-function: linear",
