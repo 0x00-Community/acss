@@ -4548,3 +4548,87 @@ group = "svg"
 animation = "interpolate"
 affects = "repaint"
 spec = "https://w3c.github.io/svgwg/svg2-draft/paths.html#PathLength"
+
+[[longhand]]
+name = "dynamic-range-limit"
+value = "DynamicRangeLimit"
+initial = "no-limit"
+inherited = true
+group = "inherited_box"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-color-hdr-1/#propdef-dynamic-range-limit"
+
+[[longhand]]
+name = "text-fit"
+value = "TextFit"
+initial = "none"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-5/#propdef-text-fit"
+
+[[longhand]]
+name = "image-resolution"
+value = "ImageResolution"
+initial = "1dppx"
+inherited = true
+group = "inherited_box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-images-4/#propdef-image-resolution"
+
+[[longhand]]
+name = "fit-tolerance"
+value = "FitTolerance"
+initial = "normal"
+inherited = false
+group = "grid"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-grid-3/#propdef-fit-tolerance"
+
+[[longhand]]
+name = "border-top-clip"
+value = "BorderClip"
+physical = { group = "border-clip", side = "top" }
+initial = "none"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-top-clip"
+
+[[longhand]]
+name = "border-right-clip"
+value = "BorderClip"
+physical = { group = "border-clip", side = "right" }
+initial = "none"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-right-clip"
+
+[[longhand]]
+name = "border-bottom-clip"
+value = "BorderClip"
+physical = { group = "border-clip", side = "bottom" }
+initial = "none"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-bottom-clip"
+
+[[longhand]]
+name = "border-left-clip"
+value = "BorderClip"
+physical = { group = "border-clip", side = "left" }
+initial = "none"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-left-clip"

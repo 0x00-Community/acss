@@ -13,8 +13,20 @@ pub enum Flex {
     Calc(Box<Calc>),
 }
 
+pub(crate) fn parse_flex(input: &mut Parser) -> PResult<Flex> {
+    let token = input.next()?.clone();
+    match token {
+        Token::Dimension { value, ref unit, .. } if Unit::from_name(unit).and_then(Unit::base) == Some(Base::Flex) && value >= 0.0 => Ok(Flex::Value(value)),
+        Token::Function(ref name) if is_math_function(name) => {
+            let name = name.to_string();
+            Ok(Flex::Calc(Box::new(parse_math_function(input, &name, Accept::Flex)?)))
+        }
+        _ => invalid(),
+    }
+}
+
 impl Flex {
-    fn compute(&self, cx: &Context) -> f32 {
+    pub(crate) fn compute(&self, cx: &Context) -> f32 {
         match self {
             Flex::Value(v) => *v,
             Flex::Calc(c) => match c.compute(cx) {
@@ -49,21 +61,7 @@ fn breadth(input: &mut Parser, flexible: bool) -> PResult<Breadth> {
     }) {
         return Ok(keyword);
     }
-    if flexible
-        && let Ok(flex) = input.try_parse(|i| {
-            let token = i.next()?.clone();
-            match token {
-                Token::Dimension { value, ref unit, .. } if Unit::from_name(unit).and_then(Unit::base) == Some(Base::Flex) && value >= 0.0 => {
-                    Ok(Flex::Value(value))
-                }
-                Token::Function(ref name) if is_math_function(name) => {
-                    let name = name.to_string();
-                    Ok(Flex::Calc(Box::new(parse_math_function(i, &name, Accept::Flex)?)))
-                }
-                _ => invalid(),
-            }
-        })
-    {
+    if flexible && let Ok(flex) = input.try_parse(parse_flex) {
         return Ok(BreadthOf::Flex(flex));
     }
     Ok(BreadthOf::Length(LengthPercentage::parse_with(input, Range::NonNegative, true)?))

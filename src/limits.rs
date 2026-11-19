@@ -24,6 +24,7 @@ pub const COLOR_SCHEMES: usize = 1024;
 pub const CURSOR_IMAGES: usize = 1024;
 pub const DASHES: usize = 1024;
 pub const GAP_LIST_VALUES: usize = 1024;
+pub const BORDER_CLIP_VALUES: usize = 1024;
 pub const GAP_REPEAT: i32 = 10_000;
 pub const TRANSFORM_FUNCTIONS: usize = 1024;
 pub const LINEAR_STOPS: usize = 1024;

@@ -67,7 +67,8 @@ pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};
 pub use list::ListStyleType;
 pub use mask::{Composites, MaskClips, MaskModes, MaskOrigins, MaskPositions};
 pub use misc::{
-    BlockEllipsis, HyphenateLimitLines, MaxLines, PathLength, RubyPosition, TextAlignAll, TextCombineUpright, ViewTransitionGroup, WordSpaceTransform,
+    BlockEllipsis, BorderClip, DynamicRangeLimit, FitTolerance, HyphenateLimitLines, ImageResolution, MaxLines, PathLength, RubyPosition, TextAlignAll,
+    TextCombineUpright, TextFit, ViewTransitionGroup, WordSpaceTransform,
 };
 pub use number::{Opacity, ZIndex};
 pub use outline::{AutoColor, CaretColor, OutlineOffset};

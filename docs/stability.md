@@ -45,6 +45,7 @@
 | `symbols()` 里的符号数 | 1024 | 这个值无效 |
 | `stroke-dasharray` 的项数 | 1024 | 这条声明当无效 |
 | 间隔装饰列表 (`column-rule-*`、`row-rule-*`、`rule` 这些) 里的值的个数, `repeat()` 里的也算 (`GAP_LIST_VALUES`) | 1024 | 这条声明当无效 |
+| 边框裁剪 (`border-*-clip`) 列表里的长度和 `fr` 的个数 (`BORDER_CLIP_VALUES`) | 1024 | 这条声明当无效 |
 | `transform` 的函数个数 | 1024 | 这条声明当无效 |
 | `linear()` 缓动函数的点数 | 1024 | 这条声明当无效 |
 | `box-shadow`、`text-shadow` 的阴影个数 | 1024 | 这条声明当无效 |
