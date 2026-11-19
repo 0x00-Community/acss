@@ -1166,6 +1166,52 @@ impl Engine {
             let reach = self.stylist.sibling_reach(&self.device);
             self.mark_later_siblings(node, reach);
         }
+        self.invalidate_has(node, None);
+    }
+
+    fn invalidate_has(&mut self, node: NodeId, change: Option<&Change>) {
+        if self.dirty {
+            return;
+        }
+        let (any, subjects_only, sibling) = self.stylist.has_info(&self.device);
+        if !any {
+            return;
+        }
+        if let Some(change) = change {
+            let lang = self.atoms.get("lang");
+            if !self.stylist.has_hit(&self.device, change, lang) {
+                return;
+            }
+        }
+        if !subjects_only {
+            self.dirty = true;
+            return;
+        }
+        self.mark_has_anchors(node, sibling);
+    }
+
+    fn mark_has_anchors(&mut self, node: NodeId, sibling: bool) {
+        let mut cursor = Some(node);
+        let mut steps = 0usize;
+        let limit = self.tree.len();
+        while let Some(current) = cursor {
+            steps += 1;
+            if steps > limit {
+                break;
+            }
+            if sibling {
+                let mut previous = self.tree.get(current).and_then(|e| e.prev);
+                while let Some(p) = previous {
+                    self.mark(p, RESTYLE_SELF);
+                    previous = self.tree.get(p).and_then(|e| e.prev);
+                }
+            }
+            let parent = self.tree.get(current).and_then(|e| e.parent);
+            if let Some(p) = parent {
+                self.mark(p, RESTYLE_SELF);
+            }
+            cursor = parent;
+        }
     }
 
     fn invalidate_change(&mut self, node: NodeId, change: &Change) {
@@ -1187,6 +1233,7 @@ impl Engine {
             let reach = self.stylist.sibling_reach(&self.device);
             self.mark_later_siblings(node, reach);
         }
+        self.invalidate_has(node, Some(change));
     }
 
     fn mark_later_siblings(&mut self, node: NodeId, reach: Option<u32>) {
@@ -1209,6 +1256,22 @@ impl Engine {
         if self.stylist.reaches_outside_parent(&self.device) {
             self.dirty = true;
             return;
+        }
+        let (has_any, has_subjects_only, has_sibling) = self.stylist.has_info(&self.device);
+        if has_any {
+            if !has_subjects_only {
+                self.dirty = true;
+                return;
+            }
+            self.mark(parent, RESTYLE_SELF);
+            self.mark_has_anchors(parent, has_sibling);
+            if has_sibling {
+                let mut child = self.tree.get(parent).and_then(|e| e.first_child);
+                while let Some(c) = child {
+                    self.mark(c, RESTYLE_SELF);
+                    child = self.tree.get(c).and_then(|e| e.next);
+                }
+            }
         }
         let (positional, empty) = self.stylist.structure(&self.device);
         let Some(p) = self.tree.get(parent) else { return };

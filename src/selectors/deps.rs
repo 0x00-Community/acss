@@ -27,6 +27,11 @@ pub(crate) struct Deps {
     next_run: u32,
     positional: bool,
     empty: bool,
+    has_any: bool,
+    has_role: u8,
+    has_sibling: bool,
+    has_lang: bool,
+    has_keys: Keys,
 }
 
 pub(crate) enum Change<'a> {
@@ -107,7 +112,13 @@ impl Deps {
                 | Structural::LastOfType
                 | Structural::OnlyOfType,
             ) => self.positional = true,
-            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) | Simple::Has(list) => self.add_list_at(list, role, distance, depth + 1),
+            Simple::Has(list) => {
+                self.has_any = true;
+                self.has_role |= role;
+                self.add_has_list(list, depth + 1);
+                self.add_list_at(list, role, distance, depth + 1);
+            }
+            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => self.add_list_at(list, role, distance, depth + 1),
             Simple::Nth(nth) => {
                 self.positional = true;
                 if let Some(list) = &nth.of {
@@ -115,6 +126,63 @@ impl Deps {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn add_has_list(&mut self, list: &SelectorList, depth: usize) {
+        if depth > usize::from(limits::SELECTOR_NESTING) {
+            self.has_role |= ROLE_ALL;
+            return;
+        }
+        for complex in &list.0 {
+            if complex.combinators.iter().chain(complex.relative.iter()).any(|k| matches!(k, Combinator::NextSibling | Combinator::LaterSibling)) {
+                self.has_sibling = true;
+            }
+            for simple in complex.compounds.iter().flat_map(|c| c.0.iter()) {
+                match simple {
+                    Simple::Id(atom, _) => {
+                        self.has_keys.ids.insert(*atom);
+                    }
+                    Simple::Class(atom, _) => {
+                        self.has_keys.classes.insert(*atom);
+                    }
+                    Simple::Attr(attr) => {
+                        self.has_keys.attrs.insert(attr.name.lower);
+                        self.has_keys.attrs.insert(attr.name.original);
+                    }
+                    Simple::State(_, state) => self.has_keys.states |= state.bits(),
+                    Simple::Lang(_) => self.has_lang = true,
+                    Simple::Is(inner) | Simple::Where(inner) | Simple::Not(inner) | Simple::Has(inner) => self.add_has_list(inner, depth + 1),
+                    Simple::Nth(nth) => {
+                        if let Some(inner) = &nth.of {
+                            self.add_has_list(inner, depth + 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    pub fn has_any(&self) -> bool {
+        self.has_any
+    }
+
+    pub fn has_only_on_subjects(&self) -> bool {
+        self.has_role & !ROLE_OWN == 0
+    }
+
+    pub fn has_sibling(&self) -> bool {
+        self.has_sibling
+    }
+
+    pub fn has_hit(&self, change: &Change, lang_attr: Option<Atom>) -> bool {
+        let keys = &self.has_keys;
+        match change {
+            Change::Classes(changed) => changed.iter().any(|c| keys.classes.contains(c)),
+            Change::Id(changed) => changed.iter().any(|c| keys.ids.contains(c)),
+            Change::Attr(name) => keys.attrs.contains(name) || (self.has_lang && Some(*name) == lang_attr),
+            Change::State(bits) => keys.states & bits != 0,
         }
     }
 

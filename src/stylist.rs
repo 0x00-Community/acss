@@ -710,6 +710,16 @@ impl Stylist {
         self.index.as_ref().map_or((true, true), |i| (i.deps.positional(), i.deps.uses_empty()))
     }
 
+    pub fn has_info(&mut self, device: &Device) -> (bool, bool, bool) {
+        self.ensure_index(device);
+        self.index.as_ref().map_or((true, false, true), |i| (i.deps.has_any(), i.deps.has_only_on_subjects(), i.deps.has_sibling()))
+    }
+
+    pub fn has_hit(&mut self, device: &Device, change: &Change, lang: Option<Atom>) -> bool {
+        self.ensure_index(device);
+        self.index.as_ref().is_none_or(|i| i.deps.has_hit(change, lang))
+    }
+
     pub fn sibling_reach(&mut self, device: &Device) -> Option<u32> {
         self.ensure_index(device);
         self.index.as_ref().and_then(|i| i.deps.sibling_reach())

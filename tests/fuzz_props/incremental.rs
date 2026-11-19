@@ -159,6 +159,7 @@ impl Host for Doc {
 struct Bytes<'a> {
     data: &'a [u8],
     at: usize,
+    has_on_subjects: bool,
 }
 
 impl Bytes<'_> {
@@ -242,12 +243,17 @@ impl Doc {
 
     fn selector(b: &mut Bytes) -> String {
         let mut s = String::new();
-        for part in 0..b.below(3) + 1 {
+        let parts = b.below(3) + 1;
+        for part in 0..parts {
             if part > 0 {
                 s.push_str(b.pick(COMBINATORS));
             }
             for _ in 0..b.below(2) + 1 {
-                s.push_str(b.pick(SELECTORS));
+                let mut simple = b.pick(SELECTORS);
+                if b.has_on_subjects && part + 1 < parts && simple.contains(":has") {
+                    simple = ".d";
+                }
+                s.push_str(simple);
             }
         }
         s.push_str(b.pick(PSEUDOS));
@@ -262,7 +268,8 @@ impl Doc {
         let mut css = String::new();
         for _ in 0..b.below(4) + 1 {
             let rule = format!("{} {{ {} }}", Doc::selector(b), Doc::block(b, 3));
-            match b.below(8) {
+            let kind = b.below(8);
+            match if b.has_on_subjects && kind >= 6 { 5 } else { kind } {
                 6 => {
                     let inner = format!("{}{} {{ {} }}", b.pick(&["& ", "& > ", "& + ", "&", "&:hover", ".b &", ""]), Doc::selector(b), Doc::block(b, 2));
                     css.push_str(&format!("{} {{ {}; {inner} }} ", Doc::selector(b), Doc::block(b, 2)));
@@ -523,10 +530,10 @@ fn check(doc: &Doc, incremental: &mut Engine, b: &mut Bytes, log: &[String]) {
 }
 
 pub fn incremental(data: &[u8]) {
-    let mut b = Bytes { data, at: 0 };
+    let mut b = Bytes { data, at: 0, has_on_subjects: data.first().is_some_and(|x| x % 2 == 0) };
     let mut doc = Doc { nodes: vec![], root: None, sheets: vec![], device: Device::default() };
     let mut engine = Engine::new();
-    let html = doc.new_element(&mut engine, &mut Bytes { data: &[0], at: 0 });
+    let html = doc.new_element(&mut engine, &mut Bytes { data: &[0], at: 0, has_on_subjects: false });
     doc.nodes[html].local = "div";
     doc.root = Some(html);
     assert!(engine.set_document_element(Some(id(html))).is_ok());

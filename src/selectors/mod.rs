@@ -53,9 +53,8 @@ impl SelectorList {
 impl SelectorList {
     pub(crate) fn reaches_outside_parent(&self) -> bool {
         self.0.iter().flat_map(|c| c.compounds.iter()).flat_map(|c| c.0.iter()).any(|s| match s {
-            Simple::Has(_) => true,
             Simple::Nth(nth) => nth.of.is_some(),
-            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => list.reaches_outside_parent(),
+            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) | Simple::Has(list) => list.reaches_outside_parent(),
             _ => false,
         })
     }
