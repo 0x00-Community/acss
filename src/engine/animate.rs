@@ -2,23 +2,27 @@ use std::sync::Arc;
 
 use super::{Around, Engine, Host};
 use crate::animation::{Composite, Driver, Keyframe, Sample};
+use crate::properties::custom::Name;
 use crate::properties::{Animation, DeclarationBlock, LonghandId, PropertyId};
 use crate::style::ComputedStyle;
 use crate::tree::NodeId;
-use crate::values::animate::{AnimateContext, Procedure};
+use crate::values::animate::{AnimateContext, Procedure, custom};
 
 impl Engine {
     pub fn sample_animation(&mut self, host: &impl Host, node: NodeId, sample: &Sample, read: &str) -> Option<String> {
         self.restyle(host);
         let base = self.tree.get(node)?.style.clone()?;
-        let longhands: Vec<LonghandId> = match PropertyId::parse(&sample.property)? {
-            PropertyId::Longhand(id) => vec![id],
-            PropertyId::Shorthand(id) => id.longhands().to_vec(),
-            PropertyId::Custom(_) => return None,
+        let (longhands, custom): (Vec<LonghandId>, _) = match PropertyId::parse(&sample.property)? {
+            PropertyId::Longhand(id) => (vec![id], None),
+            PropertyId::Shorthand(id) => (id.longhands().to_vec(), None),
+            PropertyId::Custom(name) => (Vec::new(), Some(name)),
         };
         let from = self.keyframe_style(host, node, &sample.property, &sample.from, &base)?;
         let to = self.keyframe_style(host, node, &sample.property, &sample.to, &base)?;
         let cx = AnimateContext::new(&self.device);
+        if let Some(name) = custom {
+            return sample_custom(&base, &from, &to, &name, sample, &cx).value(read);
+        }
         let from = composite(&base, from, &sample.from, sample.from_composite, &longhands, &cx);
         let to = composite(&base, to, &sample.to, sample.to_composite, &longhands, &cx);
         let transition = matches!(sample.driver, Driver::CssTransition { .. });
@@ -82,6 +86,30 @@ fn composite(
         crate::properties::animate(&mut out.groups, id, &base.groups, &keyframe.groups, procedure, cx);
     }
     Arc::new(out)
+}
+
+fn sample_custom(base: &ComputedStyle, from: &ComputedStyle, to: &ComputedStyle, name: &Name, sample: &Sample, cx: &AnimateContext) -> ComputedStyle {
+    let registration = base.registry.as_ref().and_then(|r| r.get(name)).map(|r| &**r);
+    let side = |keyframe: &ComputedStyle, given: &Keyframe, how: Composite| {
+        let own = keyframe.custom_value(name);
+        let procedure = match (given, how) {
+            (Keyframe::Neutral, _) | (_, Composite::Replace) => return own,
+            (_, Composite::Add) => Procedure::Add,
+            (_, Composite::Accumulate) => Procedure::Accumulate { count: 1 },
+        };
+        custom::animate(registration, base.custom_value(name).as_deref(), own.as_deref(), base.color(), procedure, cx).ok().or(own)
+    };
+    let (a, b) = (side(from, &sample.from, sample.from_composite), side(to, &sample.to, sample.to_composite));
+    let transition = matches!(sample.driver, Driver::CssTransition { .. });
+    let allow_discrete = matches!(sample.driver, Driver::CssTransition { allow_discrete: true, .. });
+    let value = match custom::animate(registration, a.as_deref(), b.as_deref(), base.color(), Procedure::Interpolate { progress: sample.progress }, cx) {
+        Ok(v) => Some(v),
+        Err(_) if transition && !allow_discrete || sample.progress >= 0.5 => b,
+        Err(_) => a,
+    };
+    let mut out = base.clone();
+    custom::set(&mut out, name, value);
+    out
 }
 
 fn special(id: LonghandId, from: &ComputedStyle, to: &ComputedStyle, progress: f64, transition: bool, allow_discrete: bool) -> Option<bool> {

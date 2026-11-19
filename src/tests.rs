@@ -2849,3 +2849,70 @@ mod cascade {
         assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
     }
 }
+
+mod animate_custom {
+    use super::*;
+    use crate::{Composite, Driver, Keyframe, Sample};
+
+    fn sample(p: &mut Page, node: NodeId, property: &str, from: &str, to: &str, driver: Driver, progress: f64) -> String {
+        let s = Sample {
+            property: property.into(),
+            from: Keyframe::Value(from.into()),
+            from_composite: Composite::Replace,
+            to: Keyframe::Value(to.into()),
+            to_composite: Composite::Replace,
+            driver,
+            progress,
+        };
+        p.engine.sample_animation(&p.dom, node, &s, property).unwrap()
+    }
+
+    fn setup() -> (Page, NodeId) {
+        let mut p = Page::new();
+        p.sheet("div { font-size: 20px; color: rgb(0, 0, 200); --gap: 7px }");
+        let ids = p.tree(&[("div", None, &[])]);
+        p.engine.register_property("--len", "<length>", false, Some("0px")).unwrap();
+        p.engine.register_property("--tint", "<color>", true, Some("currentcolor")).unwrap();
+        p.engine.restyle(&p.dom);
+        (p, ids[0])
+    }
+
+    const TRANSITION: Driver = Driver::CssTransition { all: false, allow_discrete: false };
+    const DISCRETE_TRANSITION: Driver = Driver::CssTransition { all: false, allow_discrete: true };
+
+    #[test]
+    fn registered_keyframes_are_computed_against_the_element() {
+        let (mut p, div) = setup();
+        assert_eq!(sample(&mut p, div, "--len", "1em", "var(--gap)", Driver::CssAnimation, 0.5), "13.5px");
+        assert_eq!(sample(&mut p, div, "--len", "0px", "2em", Driver::WebAnimation, 0.25), "10px");
+        assert_eq!(p.value(div, "--len"), "0px");
+    }
+
+    #[test]
+    fn registered_currentcolor_initial_resolves_against_the_element() {
+        let (mut p, div) = setup();
+        let mut s = Sample {
+            property: "--tint".into(),
+            from: Keyframe::Neutral,
+            from_composite: Composite::Replace,
+            to: Keyframe::Value("rgb(0, 0, 0)".into()),
+            to_composite: Composite::Replace,
+            driver: Driver::CssAnimation,
+            progress: 0.5,
+        };
+        assert_eq!(p.engine.sample_animation(&p.dom, div, &s, "--tint").as_deref(), Some("rgb(0, 0, 100)"));
+        s.progress = 0.0;
+        assert_eq!(p.engine.sample_animation(&p.dom, div, &s, "--tint").as_deref(), Some("rgb(0, 0, 200)"));
+    }
+
+    #[test]
+    fn unregistered_properties_flip() {
+        let (mut p, div) = setup();
+        assert_eq!(sample(&mut p, div, "--free", "a", "b", Driver::CssAnimation, 0.4), "a");
+        assert_eq!(sample(&mut p, div, "--free", "a", "b", Driver::CssAnimation, 0.5), "b");
+        assert_eq!(sample(&mut p, div, "--free", "1px", "3px", TRANSITION, 0.1), "3px");
+        assert_eq!(sample(&mut p, div, "--free", "1px", "3px", DISCRETE_TRANSITION, 0.1), "1px");
+        assert_eq!(sample(&mut p, div, "--free", "1px", "3px", DISCRETE_TRANSITION, 0.6), "3px");
+        assert_eq!(sample(&mut p, div, "--len", "1px", "3px", TRANSITION, 0.5), "2px");
+    }
+}

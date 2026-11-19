@@ -272,6 +272,15 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   `counter-reset` / `counter-increment` / `counter-set` 还是离散: webref (css-lists-3) 写 by computed value type, 但 WPT 的
   `css-lists-no-interpolation.html` 要 `add 5` → `add 123` 不插值, 三家浏览器都过; `reversed(foo) 5` → `reversed(foo) 123` 也要不插值
   (Firefox 过, Chrome 和 Safari 不认 `reversed()`). Firefox 的属性表把三个计数器属性都当离散. 先跟浏览器.
+- **自定义属性** (`src/values/animate/custom.rs`, 引擎里是 `sample_custom`): 关键帧照样走整个层叠, 所以注册了的属性的关键帧值是对着元素算好的计算值
+  (`em`、`var()` 都已代进去, 存的是规范化的字符串). 没注册的和注册成 `*` 的离散 (0.5 处翻; 过渡只有 `allow-discrete` 时翻, 否则直接是终值, 照 css-transitions-2).
+  注册了的照 css-properties-values-api-1「Animation behavior of custom properties」按语法插: 两边的计算值重新解析, 先找各自第一个匹配上的语法分支,
+  两边要是同一个分支, 然后 `<length>`、`<length-percentage>` 用长度百分比的插值, `<number>`、`<percentage>`、`<angle>` (`deg`)、`<time>` (`s`) 不限范围,
+  `<resolution>` (`dppx`) 不小于 0, `<integer>` 四舍五入, `<color>` 照上面的颜色; `+` / `#` 列表项数一样就逐项, 否则离散. `add` / `accumulate` 是逐项相加,
+  合不了的照关键帧的值. 其余离散: 关键字分支、`<custom-ident>`、`<string>`、`<url>`、`<image>`, 还有 `<transform-function>` / `<transform-list>`
+  (等变换那组的插值进来再接). 重新匹配语法的开销和插出来的长度有上限 (见 [stability.md](stability.md)「上限」), 超了离散. 两头的颜色里还留着 `currentcolor`
+  (注册的初始值写了它, 计算值就是原文) 时对着元素的 `color` 解析. 结果写进元素自己的自定义属性表 (注册成不继承的写进 `custom_own`);
+  同一个元素上用 `var()` 引用它的属性和孩子继承的值都还没跟着变.
 - 插值后的值直接写进元素现在样式的副本, 读要的属性. 依赖它的别的值 (动画 `font-size` 时的 `em`) 还没跟着重算.
 
 ## 影响范围

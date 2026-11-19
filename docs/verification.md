@@ -145,7 +145,7 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
   `.target` 加上 `actual` / `expected`, 它的父元素加 `.parent`), 每条子测试之后把两个目标的内联样式还原. 期望值是 acss 自己算的: 在 `expected` 目标上设
   `属性: 期望`, 读计算值 (中性关键帧不设), 和浏览器里一样. 比较前两边都过一遍 `normalizeValue` 的移植 (数保留两位、照 `toFixed` 四舍五入、`-0` 写成 `0`, 记号之间加空格,
   网址只留最后一段), 单元测试 `normalize_matches_wpt` 里数和记号的期望是拿原版 JS (bun) 跑出来的, 网址那一条是照 `sanitizeUrls` 手推的 (它要浏览器的 `<a>` 解析网址).
-- 判: `CSS.supports` 对起止值和 `underlying` 都要真 (假的算失败, 不算不判), 然后问 acss 的 `Engine::sample_animation` (下面) 要实际值; 它给不出 (现在是自定义属性)
+- 判: `CSS.supports` 对起止值和 `underlying` 都要真 (假的算失败, 不算不判), 然后问 acss 的 `Engine::sample_animation` (下面) 要实际值; 它给不出 (2026-11-19 自定义属性接上之后没有了)
   算失败 (原因「acss gave no value」). 2026-11-19 起这个裁判也在 `scripts/judge/gate.sh` 里, 逐条子测试和基线比 (`target/judge/interpolation-calls.base`), 摘要在 `results/stage5/`.
 - 不判、单独计数 (以子测试计): 表里没有的属性、`getComputedStyle` 给排版后的值的属性 (同 `wpt_computed`)、自定义比较函数、期望里有运行时从页面读出的值、
   调用之前脚本改过页面 (这里不重放). 有脚本错误的文件另报个数.
@@ -155,7 +155,9 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
   `offset-path` 120 (插值后 `path()` 写成绝对命令)、初始值插值时变成函数形式 (`filter: none` → `hue-rotate(0deg)`、`box-shadow`、`translate: none` → `0px`)、
   长度和百分比混着插值写成 `calc(0% + …)` (`clip-path`、`background-position`、`text-underline-offset`、`border-image-width`、`shape-outside`)、`rotate` 的轴归一、
   颜色在 `oklab` 里插值、列表补齐到同样长 (`background-size`、`repeat()` 展开)、`display` 的过渡在 0 处已是终值. 只有一组像是 acss 自己的: 自定义属性
-  `--number: random(300, 100)` 读回 `0`, 待查.
+  `--number: random(300, 100)` 读回 `0`. 查过 (2026-11-19): acss 的数学函数里没有 css-values-5 的 `random()`, 这个值配不上注册的 `<number>`,
+  在计算值时无效, 注册成继承的就取父元素的值, 也就是初始值 `0`. 照规范 `random(300, 100)` 的上限比下限小, 结果就是下限 `300`, 和随机无关.
+  所以是 acss 缺 `random()`, 不是裁判的问题; `random-in-animations.tentative.html` 里 `--number` 的这组 (0 处以外的 12 条) 等 `random()` 做了再过.
 
 **采样的入口** (2026-11-19 做了, 做法见 [incremental.md](incremental.md)「动画和过渡」的「现在做到的」). 裁判的 `sample` 把自己的类型换成 acss 的再调, 形状是:
 

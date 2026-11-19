@@ -15,6 +15,7 @@ use super::transform::ComputedPerspective;
 use super::ui::{ComputedZoom, TabSizeOf};
 use super::{Device, ToComputed};
 
+pub(crate) mod custom;
 mod fonts;
 mod grid;
 mod lists;
@@ -412,4 +413,4 @@ macro_rules! discrete_for_now {
     };
 }
 
-discrete_for_now!(OffsetDistance, OffsetRotate, OverflowClipMargin, Rotate, Scale, Transform, Translate);
+discrete_for_now!(OffsetDistance, OffsetRotate, OverflowClipMargin, Rotate, Scale, Transform, Translate,);
