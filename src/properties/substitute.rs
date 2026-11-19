@@ -729,6 +729,6 @@ mod tests {
             &mut Taint::new(),
         );
         assert!(!m.contains_key(&Name::new("--v39")));
-        assert!(m.values().flatten().all(|v| v.len() <= limits::VAR_VALUE));
+        assert!(m.to_map().values().flatten().all(|v| v.len() <= limits::VAR_VALUE));
     }
 }

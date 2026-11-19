@@ -7,7 +7,130 @@ use crate::properties::{Groups, LonghandId, PropertyId, ShorthandId, WritingAxes
 use crate::values::font::MEDIUM;
 use crate::values::{AbsoluteColor, Context, Device, ResolveContext, Uses};
 
-pub type CustomMap = BTreeMap<Name, Option<Arc<str>>>;
+#[derive(Clone, Default)]
+pub struct CustomMap {
+    own: BTreeMap<Name, Option<Option<Arc<str>>>>,
+    parent: Option<Arc<CustomMap>>,
+    depth: usize,
+}
+
+impl CustomMap {
+    pub fn new() -> CustomMap {
+        CustomMap::default()
+    }
+
+    pub fn over(parent: &Arc<CustomMap>) -> CustomMap {
+        if parent.own.is_empty() && parent.parent.is_none() {
+            return CustomMap::new();
+        }
+        CustomMap { own: BTreeMap::new(), parent: Some(parent.clone()), depth: parent.depth + 1 }
+    }
+
+    pub fn adds_nothing_to(&self, parent: &Arc<CustomMap>) -> bool {
+        self.own.is_empty() && self.parent.as_ref().is_none_or(|p| Arc::ptr_eq(p, parent))
+    }
+
+    pub fn get(&self, name: &Name) -> Option<&Option<Arc<str>>> {
+        let mut layer = self;
+        loop {
+            if let Some(slot) = layer.own.get(name) {
+                return slot.as_ref();
+            }
+            layer = layer.parent.as_deref()?;
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        match self.parent {
+            None => self.own.is_empty(),
+            Some(_) => self.to_map().is_empty(),
+        }
+    }
+
+    pub fn contains_key(&self, name: &Name) -> bool {
+        self.get(name).is_some()
+    }
+
+    fn inherited(&self, name: &Name) -> Option<&Option<Arc<str>>> {
+        self.parent.as_deref().and_then(|p| p.get(name))
+    }
+
+    fn settle_depth(&mut self) {
+        if self.depth > crate::limits::CUSTOM_LAYERS {
+            let own = self.to_map().into_iter().map(|(k, v)| (k, Some(v))).collect();
+            *self = CustomMap { own, parent: None, depth: 0 };
+        }
+    }
+
+    pub fn insert(&mut self, name: Name, value: Option<Arc<str>>) {
+        self.settle_depth();
+        if self.inherited(&name) == Some(&value) {
+            self.own.remove(&name);
+        } else {
+            self.own.insert(name, Some(value));
+        }
+    }
+
+    pub fn remove(&mut self, name: &Name) -> Option<Option<Arc<str>>> {
+        let previous = self.get(name).cloned();
+        previous.as_ref()?;
+        self.settle_depth();
+        if self.inherited(name).is_some() {
+            self.own.insert(name.clone(), None);
+        } else {
+            self.own.remove(name);
+        }
+        previous
+    }
+
+    pub fn to_map(&self) -> BTreeMap<Name, Option<Arc<str>>> {
+        let mut layers = Vec::new();
+        let mut layer = Some(self);
+        while let Some(l) = layer {
+            layers.push(l);
+            layer = l.parent.as_deref();
+        }
+        let mut map = BTreeMap::new();
+        for l in layers.into_iter().rev() {
+            for (name, slot) in &l.own {
+                match slot {
+                    Some(value) => {
+                        map.insert(name.clone(), value.clone());
+                    }
+                    None => {
+                        map.remove(name);
+                    }
+                }
+            }
+        }
+        map
+    }
+}
+
+impl PartialEq for CustomMap {
+    fn eq(&self, other: &CustomMap) -> bool {
+        let same_parent = match (&self.parent, &other.parent) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        (same_parent && self.own == other.own) || self.to_map() == other.to_map()
+    }
+}
+
+impl Eq for CustomMap {}
+
+impl std::fmt::Debug for CustomMap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_map().entries(self.to_map()).finish()
+    }
+}
+
+impl FromIterator<(Name, Option<Arc<str>>)> for CustomMap {
+    fn from_iter<I: IntoIterator<Item = (Name, Option<Arc<str>>)>>(iter: I) -> CustomMap {
+        CustomMap { own: iter.into_iter().map(|(k, v)| (k, Some(v))).collect(), parent: None, depth: 0 }
+    }
+}
 
 pub fn custom_lookup(inherited: &CustomMap, own: Option<&CustomMap>, registry: Option<&Registry>, name: &Name) -> Option<Arc<str>> {
     let registration = registry.and_then(|r| r.get(name));
@@ -127,5 +250,57 @@ impl ComputedStyle {
 
     pub fn position(&self) -> keywords::Position {
         *self.groups.position()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn value(map: &CustomMap, name: &str) -> Option<String> {
+        map.get(&Name::new(name)).cloned().flatten().map(|v| v.to_string())
+    }
+
+    #[test]
+    fn layers_shadow_and_remove_parent_entries() {
+        let root: CustomMap = [(Name::new("--a"), Some(Arc::from("1"))), (Name::new("--b"), Some(Arc::from("2")))].into_iter().collect();
+        let root = Arc::new(root);
+        let mut child = CustomMap::over(&root);
+        child.insert(Name::new("--a"), Some(Arc::from("1")));
+        assert!(child.adds_nothing_to(&root));
+        child.insert(Name::new("--a"), Some(Arc::from("3")));
+        assert_eq!(child.remove(&Name::new("--b")), Some(Some(Arc::from("2"))));
+        assert_eq!(child.remove(&Name::new("--missing")), None);
+        child.insert(Name::new("--c"), None);
+        assert_eq!(value(&child, "--a").as_deref(), Some("3"));
+        assert!(!child.contains_key(&Name::new("--b")));
+        assert!(child.contains_key(&Name::new("--c")));
+        assert_eq!(value(&root, "--b").as_deref(), Some("2"));
+        let flat: CustomMap = child.to_map().into_iter().collect();
+        assert_eq!(flat, child);
+        assert_ne!(*root, child);
+        child.insert(Name::new("--b"), Some(Arc::from("2")));
+        child.insert(Name::new("--a"), Some(Arc::from("1")));
+        assert_eq!(child.remove(&Name::new("--c")), Some(None));
+        assert!(child.adds_nothing_to(&root));
+        assert_eq!(*root, child);
+    }
+
+    #[test]
+    fn deep_chains_stay_shallow() {
+        let mut map = Arc::new(CustomMap::new());
+        for depth in 0..10_000 {
+            let mut next = CustomMap::over(&map);
+            next.insert(Name::new(&format!("--d{}", depth % 50)), Some(Arc::from(depth.to_string().as_str())));
+            if depth % 7 == 0 {
+                next.remove(&Name::new("--d3"));
+            }
+            assert!(next.depth <= crate::limits::CUSTOM_LAYERS + 1);
+            map = Arc::new(next);
+        }
+        assert_eq!(value(&map, "--d49").as_deref(), Some("9999"));
+        assert_eq!(value(&map, "--d0").as_deref(), Some("9950"));
+        assert!(!map.contains_key(&Name::new("--d3")));
+        assert_eq!(map.to_map().len(), 49);
     }
 }

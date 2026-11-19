@@ -479,7 +479,7 @@ fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Cu
         if order.is_empty() {
             return Customs { inherited: parent_map, own: None, taint: shared(taint), typed: Vec::new() };
         }
-        let mut map: CustomMap = (*parent_map).clone();
+        let mut map = CustomMap::over(&parent_map);
         let mut pending = Vec::new();
         for name in &order {
             let Some(pick) = picks.get(name) else { continue };
@@ -503,7 +503,7 @@ fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Cu
                     }
                 }
                 Some(Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Initial))) => {
-                    map.remove(*name);
+                    map.remove(name);
                 }
                 Some(Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Inherit))) => scope.inherit(&mut map, name),
                 _ => scope.unset(&mut map, name),
@@ -514,7 +514,7 @@ fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Cu
             let mut own = CustomMap::new();
             for name in &order {
                 if scope.registration(name).is_some_and(|r| !r.inherits)
-                    && let Some(value) = map.remove(*name)
+                    && let Some(value) = map.remove(name)
                 {
                     own.insert((*name).clone(), value);
                 }
@@ -530,7 +530,8 @@ fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Cu
                     ((*n).clone(), base)
                 })
                 .collect();
-            return Customs { inherited: Arc::new(map), own: if own.is_empty() { None } else { Some(Arc::new(own)) }, taint: shared(taint), typed };
+            let inherited = if map.adds_nothing_to(&parent_map) { parent_map.clone() } else { Arc::new(map) };
+            return Customs { inherited, own: if own.is_empty() { None } else { Some(Arc::new(own)) }, taint: shared(taint), typed };
         }
         rounds += 1;
         for (name, wide) in reverted {

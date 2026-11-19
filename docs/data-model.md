@@ -423,8 +423,12 @@ stylo 生成代码里那种按标签直接读内存的写法, 代价是编译慢
 - 替换 (`var()` → 值) 在层叠里做, 见 [cascade.md](cascade.md)「层叠」; 环的检测和长度上限见 [stability.md](stability.md).
 - `@property` 注册过的自定义属性有类型: 值按注册的语法解析、算成计算值, 按 `inherits` 决定继不继承, 能插值. 注册表每个文档一张.
 
-**现在的实现** (2026-11-18): 元素的表 (`CustomMap`) 是名字 → 值的有序映射, 值可以是「明确无效」(规范的 guaranteed-invalid; 只有注册过、又有初始值的
-名字才需要和「没有」分开). `ComputedStyle` 带两张: 继承的 (`custom`, 孩子没有自己的声明时共用父的 `Arc`) 和这个元素自己的「不继承」的注册属性
+**现在的实现** (2026-11-20): 元素的表 (`CustomMap`) 是名字 → 值, 值可以是「明确无效」(规范的 guaranteed-invalid; 只有注册过、又有初始值的
+名字才需要和「没有」分开). 表分层: 自己这层的条目 (有序映射, 可以是「删掉」的记号, 盖住父层同名的) 加父的表的 `Arc`. 写一个和父层一样的值不记,
+删父层没有的名字也不记; 一个元素层叠完自己这层是空的 (比如 Tailwind 每个元素都写一遍的 `--tw-*` 和父的一样, 或者只写了注册成不继承的),
+就直接用父的 `Arc`, 不新建表. 层数超过 `CUSTOM_LAYERS` (8) 时, 下一次写入先把整条链压平成一张没有父的表, 所以查一个名字最多走 9 层.
+相等先比「同一个父 `Arc`、自己这层相同」, 不行再展开比内容. 以前每个有自定义属性声明的元素都整张复制父的表 (Tailwind 页上四百多项),
+改了以后 Mac 上整页重算 Tailwind 快 6%、Stripe 快 4% (剖析里表的复制和释放从约 13% 降到 2% 以下), 剩下的主要是 `var()` 的替换. `ComputedStyle` 带两张: 继承的 (`custom`) 和这个元素自己的「不继承」的注册属性
 (`custom_own`, 没有就是空), 再带算它时用的注册表 (`Arc`). 查一个名字 (`custom_lookup`): 注册成不继承的查自己的那张, 别的查继承的那张, 都没有就用
 注册的初始值. 所以父的「不继承」的值不会经共享的那张表漏给孩子. 注册表 (`src/properties/registry.rs`) 来自生效的样式表里的 `@property` (跟着
 `@media` / `@supports`; 同名的几条照 `@layer` 的次序, 不在 layer 里的最优先, 同一个 layer 里文档顺序后面的赢, WPT `css-cascade/layer-property-override.html`) 和 `Engine::register_property` (宿主的 `CSS.registerProperty`, 盖过 `@property`; 同名再注册报错).
