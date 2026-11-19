@@ -531,7 +531,8 @@ impl Engine {
         let mut out = (*base).clone();
         let mut set = LonghandSet::default();
         let mut stack = Stack { out: &mut out, set: &mut set, budget: limits::ANIMATION_WORK, uses: Uses::default() };
-        for (animation, t) in running.iter_mut().zip(&timings) {
+        let mut stopped = None;
+        for (index, (animation, t)) in running.iter_mut().zip(&timings).enumerate() {
             let local = animation.paused_at.unwrap_or(now) - animation.start;
             let observed = position(t, local);
             animation.ticking = observed.ticking;
@@ -540,12 +541,21 @@ impl Engine {
             }
             animation.seen = Some(observed.seen);
             animation.active_time = observed.active_time;
-            let Some(at) = observed.at else { continue };
+            let Some(at) = observed.at else {
+                animation.keyframe_styles.clear();
+                continue;
+            };
             let target = Target { node, around, base: &base };
             let mut effect = Effect { rule: &animation.rule, timing: t, at, styles: &mut animation.keyframe_styles };
             if !self.apply_keyframes(host, &target, &mut effect, &cx, &mut stack) {
                 log::warn!("acss: animations on one element ran out of their work budget; the rest of them are not applied this frame");
+                stopped = Some(index);
                 break;
+            }
+        }
+        if let Some(index) = stopped {
+            for animation in running.iter_mut().skip(index) {
+                animation.keyframe_styles.clear();
             }
         }
         let uses = stack.uses.union(base.uses);
@@ -786,6 +796,7 @@ impl Engine {
             let to_style = composite_with(base, to_style, to.is_none(), how(to), &ids, cx);
             blend(&from_style, &to_style, ids.iter().copied(), (progress, Driver::CssAnimation), cx, (&mut *stack.out, &mut *stack.set));
         }
+        styles.retain(|i, _| charged.contains(i));
         true
     }
 }
