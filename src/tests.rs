@@ -3211,6 +3211,15 @@ mod running_transitions {
     }
 
     #[test]
+    fn a_transition_declared_with_the_change_starts_in_a_full_restyle_too() {
+        let (mut p, div) = page("div { opacity: 0 } div.on { opacity: 1; transition: opacity 10s linear }");
+        class(&mut p, div, "on");
+        p.sheet("p { color: red }");
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
+        assert_eq!(at(&mut p, div, 5000.0, "opacity"), "0.5");
+    }
+
+    #[test]
     fn display_none_waits_for_the_end_of_an_allow_discrete_transition() {
         let (mut p, div) = page("div { transition: display 10s allow-discrete } div.gone { display: none }");
         class(&mut p, div, "gone");
@@ -3261,7 +3270,7 @@ mod animation_events {
     fn tick(p: &mut Page, ms: f64) -> Vec<(crate::EventKind, String, f64)> {
         p.engine.set_time(ms);
         p.engine.restyle(&p.dom);
-        p.engine.take_events().into_iter().map(|e| (e.kind, e.name, e.elapsed)).collect()
+        p.engine.take_events().into_iter().map(|e| (e.kind, e.name.to_string(), e.elapsed)).collect()
     }
 
     #[test]
@@ -3278,6 +3287,26 @@ mod animation_events {
         p.set_attr(div2, "class", Some("off"));
         assert_eq!(tick(&mut p, 2000.0), vec![(AnimationCancel, "k".into(), 5.0)]);
         let _ = div;
+    }
+
+    #[test]
+    fn animation_ticks_start_no_transitions() {
+        let mut p = Page::new();
+        p.sheet("@keyframes fade { from { opacity: 0; color: rgb(0, 0, 0) } to { opacity: 1; color: rgb(0, 0, 200) } } div { animation: fade 10s linear; transition: all 1s linear } p { transition: color 1s linear }");
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[])]);
+        p.engine.set_time(0.0);
+        p.engine.restyle(&p.dom);
+        p.engine.take_events();
+        for frame in 1..=120 {
+            let ms = f64::from(frame) * 16.0;
+            p.engine.set_time(ms);
+            let opacity: f64 = p.value(ids[0], "opacity").parse().unwrap();
+            assert!((opacity - ms / 10000.0).abs() < 1e-4, "frame {frame}: opacity {opacity}");
+            let blue = (ms / 10000.0 * 200.0).round();
+            assert_eq!(p.value(ids[1], "color"), format!("rgb(0, 0, {blue})"), "frame {frame}");
+            let events: Vec<_> = p.engine.take_events().into_iter().map(|e| e.kind).collect();
+            assert!(events.is_empty(), "frame {frame}: {events:?}");
+        }
     }
 
     #[test]

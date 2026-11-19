@@ -45,6 +45,6 @@ pub enum EventKind {
 pub struct AnimationEvent {
     pub node: crate::tree::NodeId,
     pub kind: EventKind,
-    pub name: String,
+    pub name: std::sync::Arc<str>,
     pub elapsed: f64,
 }

@@ -103,7 +103,7 @@ fn transitionable(id: LonghandId, before: &ComputedStyle, after: &ComputedStyle,
 }
 
 struct CssAnimation {
-    name: Box<str>,
+    name: Arc<str>,
     rule: Arc<KeyframesRule>,
     start: f64,
     paused_at: Option<f64>,
@@ -291,7 +291,7 @@ impl Engine {
         self.now = now;
         let nodes: Vec<NodeId> = self.running.keys().copied().collect();
         for node in nodes {
-            self.mark(node, RESTYLE_SELF);
+            self.mark_quietly(node, RESTYLE_SELF);
         }
     }
 
@@ -322,7 +322,7 @@ impl Engine {
         self.events.drain(..).collect()
     }
 
-    fn queue_event(&mut self, node: NodeId, kind: EventKind, name: &str, elapsed_ms: f64) {
+    fn queue_event(&mut self, node: NodeId, kind: EventKind, name: Arc<str>, elapsed_ms: f64) {
         if self.events.len() >= limits::ANIMATION_EVENTS {
             if !self.events_dropped {
                 log::warn!("acss: the animation event queue is full; later events are dropped until the host takes them");
@@ -332,13 +332,13 @@ impl Engine {
         }
         self.events_dropped = false;
         let elapsed = if elapsed_ms.is_finite() { elapsed_ms / 1000.0 } else { 0.0 };
-        self.events.push_back(AnimationEvent { node, kind, name: name.to_owned(), elapsed });
+        self.events.push_back(AnimationEvent { node, kind, name, elapsed });
     }
 
     fn cancel_animation(&mut self, node: NodeId, animation: &CssAnimation) {
         if matches!(animation.seen.map(|s| s.phase), Some(Phase::Before | Phase::Active)) {
             let elapsed = animation.active_time;
-            self.queue_event(node, EventKind::AnimationCancel, &animation.name.clone(), elapsed);
+            self.queue_event(node, EventKind::AnimationCancel, animation.name.clone(), elapsed);
         }
     }
 
@@ -346,14 +346,12 @@ impl Engine {
         let now = self.now;
         if transition.seen.is_some() && now - transition.start < transition.duration {
             let elapsed = (now - transition.start).clamp(0.0, transition.duration);
-            self.queue_event(node, EventKind::TransitionCancel, transition.id.name(), elapsed);
+            self.queue_event(node, EventKind::TransitionCancel, Arc::from(transition.id.name()), elapsed);
         }
     }
 
     pub(super) fn keep_before_change_styles(&mut self) {
-        let running = &self.running;
-        self.before_change =
-            self.tree.iter().filter_map(|e| e.style.clone().filter(|s| running.contains_key(&e.id) || declares_transitions(s)).map(|s| (e.id, s))).collect();
+        self.before_change = self.tree.iter().filter_map(|e| e.style.clone().map(|s| (e.id, s))).collect();
     }
 
     pub(super) fn animate_style(&mut self, host: &impl Host, node: NodeId, around: Around, base: Arc<ComputedStyle>) -> Arc<ComputedStyle> {
@@ -366,16 +364,17 @@ impl Engine {
             return base;
         }
         let mut running = running.unwrap_or_default();
-        let after = if undisplayed {
+        let (after, animated) = if undisplayed {
             for gone in std::mem::take(&mut running.css) {
                 self.cancel_animation(node, &gone);
             }
-            base
+            (base, LonghandSet::default())
         } else {
             self.run_css_animations(host, node, around, base, &mut running.css)
         };
         match &before {
-            Some(before) => self.update_transitions(node, before, &after, &mut running.transitions),
+            Some(_) if self.ticks_only => {}
+            Some(before) => self.update_transitions(node, before, &after, &animated, &mut running.transitions),
             None => {
                 for t in std::mem::take(&mut running.transitions) {
                     self.cancel_transition(node, &t);
@@ -396,7 +395,7 @@ impl Engine {
         around: Around,
         base: Arc<ComputedStyle>,
         running: &mut Vec<CssAnimation>,
-    ) -> Arc<ComputedStyle> {
+    ) -> (Arc<ComputedStyle>, LonghandSet) {
         let now = self.now;
         let mut old = std::mem::take(running);
         let list = base.groups.animation_name().0.clone();
@@ -436,7 +435,7 @@ impl Engine {
             let observed = position(t, local);
             animation.ticking = observed.ticking;
             for (kind, elapsed) in animation_events(animation.seen, &observed) {
-                self.queue_event(node, kind, &animation.name, elapsed);
+                self.queue_event(node, kind, animation.name.clone(), elapsed);
             }
             animation.seen = Some(observed.seen);
             animation.active_time = observed.active_time;
@@ -449,13 +448,21 @@ impl Engine {
             }
         }
         if set.is_empty() {
-            return base;
+            return (base, set);
         }
         let animated = Animated { set, groups: &out.groups, over_important: LonghandSet::default() };
-        self.compute_with(host, node, around, None, None, Some(AnimationLayer::Computed(animated))).unwrap_or(base)
+        let style = self.compute_with(host, node, around, None, None, Some(AnimationLayer::Computed(animated))).unwrap_or(base);
+        (style, set)
     }
 
-    fn update_transitions(&mut self, node: NodeId, before: &Arc<ComputedStyle>, after: &Arc<ComputedStyle>, running: &mut Vec<Transition>) {
+    fn update_transitions(
+        &mut self,
+        node: NodeId,
+        before: &Arc<ComputedStyle>,
+        after: &Arc<ComputedStyle>,
+        animated: &LonghandSet,
+        running: &mut Vec<Transition>,
+    ) {
         let now = self.now;
         let device = self.device;
         let cx = AnimateContext::new(&device);
@@ -476,7 +483,7 @@ impl Engine {
             if let Some(old) = &previous {
                 self.cancel_transition(node, old);
             }
-            if w.duration.max(0.0) + w.delay <= 0.0 || crate::properties::same(&before.groups, &after.groups, w.id) {
+            if w.duration.max(0.0) + w.delay <= 0.0 || animated.contains(w.id) || crate::properties::same(&before.groups, &after.groups, w.id) {
                 continue;
             }
             if !transitionable(w.id, before, after, w.allow_discrete, &cx) {
@@ -550,7 +557,7 @@ impl Engine {
             t.seen = Some(phase);
             for kind in events {
                 let elapsed = if kind == EventKind::TransitionEnd { t.duration } else { interval_start };
-                self.queue_event(node, kind, name, elapsed);
+                self.queue_event(node, kind, Arc::from(name), elapsed);
             }
         }
         running.retain(|t| now - t.start < t.duration);

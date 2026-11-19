@@ -187,6 +187,8 @@ pub struct Engine {
     before_change: HashMap<NodeId, Arc<ComputedStyle>>,
     events: VecDeque<crate::animation::AnimationEvent>,
     events_dropped: bool,
+    styles_changed: bool,
+    ticks_only: bool,
     atoms: Atoms,
     tree: Tree,
     selectors: SelectorCache,
@@ -212,6 +214,8 @@ impl Default for Engine {
             before_change: HashMap::new(),
             events: VecDeque::new(),
             events_dropped: false,
+            styles_changed: false,
+            ticks_only: false,
             atoms: Atoms::default(),
             tree: Tree::default(),
             selectors: SelectorCache::default(),
@@ -1201,6 +1205,8 @@ impl Engine {
 
     pub fn restyle(&mut self, host: &impl Host) {
         self.maintain(host);
+        self.ticks_only = !self.dirty && !self.styles_changed;
+        self.styles_changed = false;
         if self.dirty {
             self.recompute(host);
             self.dirty = false;
@@ -1217,10 +1223,16 @@ impl Engine {
         }
         self.pending_sheets.clear();
         self.before_change.clear();
+        self.ticks_only = false;
         self.forget_unstyled_animations();
     }
 
     fn mark(&mut self, node: NodeId, flag: u8) {
+        self.styles_changed = true;
+        self.mark_quietly(node, flag);
+    }
+
+    fn mark_quietly(&mut self, node: NodeId, flag: u8) {
         if self.dirty {
             return;
         }
