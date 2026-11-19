@@ -55,6 +55,10 @@ const SELECTORS: &[&str] = &[
     ":has(> .a)",
     ":has(.b)",
     ":has(+ .c)",
+    ":has(~ .d)",
+    ":has(.a + .b)",
+    ":is(.c:has(.b) *)",
+    ":not(:has(> .a))",
     ":root",
     ":lang(en)",
     ":dir(rtl)",
@@ -272,6 +276,7 @@ struct Bytes<'a> {
     at: usize,
     has_on_subjects: bool,
     animated: bool,
+    plain_rules: bool,
 }
 
 impl Bytes<'_> {
@@ -362,7 +367,8 @@ impl Doc {
             }
             for _ in 0..b.below(2) + 1 {
                 let mut simple = b.pick(SELECTORS);
-                if b.has_on_subjects && ((part + 1 < parts && simple.contains(":has")) || simple.contains(" of ")) {
+                let outside_subject = simple.contains(":has") && (part + 1 < parts || simple.starts_with(":is("));
+                if (b.has_on_subjects && outside_subject) || (b.plain_rules && simple.contains(" of ")) {
                     simple = ".d";
                 }
                 s.push_str(simple);
@@ -397,7 +403,7 @@ impl Doc {
         for _ in 0..b.below(4) + 1 {
             let rule = format!("{} {{ {} }}", Doc::selector(b), Doc::block(b, 3));
             let kind = b.below(8);
-            match if b.has_on_subjects && (kind >= 6 || kind == 1) { 5 } else { kind } {
+            match if b.plain_rules && (kind >= 6 || kind == 1) { 5 } else { kind } {
                 6 => {
                     let inner = format!("{}{} {{ {} }}", b.pick(&["& ", "& > ", "& + ", "&", "&:hover", ".b &", ""]), Doc::selector(b), Doc::block(b, 2));
                     css.push_str(&format!("{} {{ {}; {inner} }} ", Doc::selector(b), Doc::block(b, 2)));
@@ -699,11 +705,12 @@ fn compare(doc: &Doc, incremental: &mut Engine, other: &mut Engine, label: &str,
 
 pub fn incremental(data: &[u8]) {
     let animated = data.first().is_some_and(|x| x & 2 != 0);
-    let mut b = Bytes { data, at: 0, has_on_subjects: data.first().is_some_and(|x| x % 2 == 0), animated };
+    let profile = data.first().map_or(0, |x| x % 3);
+    let mut b = Bytes { data, at: 0, has_on_subjects: profile == 0, plain_rules: profile != 1, animated };
     let mut doc = Doc { nodes: vec![], root: None, sheets: vec![], device: Device::default(), now: 0.0 };
     let mut engines = Engines { main: Engine::new(), reference: animated.then(Engine::new) };
     engines.each(|e| e.set_random_seed(RANDOM_SEED));
-    let html = doc.new_element(&mut engines, &mut Bytes { data: &[0], at: 0, has_on_subjects: false, animated: false });
+    let html = doc.new_element(&mut engines, &mut Bytes { data: &[0], at: 0, has_on_subjects: false, plain_rules: false, animated: false });
     doc.nodes[html].local = "div";
     doc.root = Some(html);
     assert!(engines.all(|e| e.set_document_element(Some(id(html))).is_ok()));

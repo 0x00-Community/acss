@@ -41,6 +41,7 @@ pub const TRANSFORM_MIX_FUNCTIONS: usize = 4096;
 pub const LINEAR_STOPS: usize = 1024;
 pub const SHADOWS: usize = 1024;
 pub const FILTERS: usize = 1024;
+pub const HAS_ANCHOR_LISTS: usize = 64;
 pub const WILL_CHANGE: usize = 1024;
 pub const FONT_SETTINGS: usize = 1024;
 pub const CONTENT_ITEMS: usize = 1024;

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::{Combinator, Complex, Nest, Scope, SelectorList, Simple, Structural};
 use crate::atom::Atom;
@@ -7,7 +7,7 @@ use crate::limits;
 pub(crate) const ROLE_OWN: u8 = 1;
 pub(crate) const ROLE_SUBTREE: u8 = 1 << 1;
 pub(crate) const ROLE_SIBLINGS: u8 = 1 << 2;
-const ROLE_ALL: u8 = ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS;
+pub(crate) const ROLE_ALL: u8 = ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS;
 
 #[derive(Default, Debug)]
 struct Keys {
@@ -15,6 +15,104 @@ struct Keys {
     ids: HashSet<Atom>,
     attrs: HashSet<Atom>,
     states: u64,
+}
+
+#[derive(Default, Debug)]
+struct Required {
+    classes: Vec<Atom>,
+    ids: Vec<Atom>,
+    states: u64,
+}
+
+#[derive(Default, Debug)]
+pub(crate) struct HasDeps {
+    keys: Keys,
+    lang: bool,
+    every_key: bool,
+    structural: bool,
+    subjects: Vec<Required>,
+}
+
+impl HasDeps {
+    fn new(list: &SelectorList) -> HasDeps {
+        let mut deps = HasDeps::default();
+        deps.add(list, 0);
+        for complex in &list.0 {
+            let mut required = Required::default();
+            for simple in complex.compounds.first().map(|c| c.0.as_slice()).unwrap_or_default() {
+                match simple {
+                    Simple::Class(atom, _) => required.classes.push(*atom),
+                    Simple::Id(atom, _) => required.ids.push(*atom),
+                    Simple::State(_, state) => required.states |= state.bits(),
+                    _ => {}
+                }
+            }
+            deps.subjects.push(required);
+        }
+        deps
+    }
+
+    fn add(&mut self, list: &SelectorList, depth: usize) {
+        if depth > usize::from(limits::SELECTOR_NESTING) {
+            self.every_key = true;
+            self.structural = true;
+            return;
+        }
+        for complex in &list.0 {
+            if complex.combinators.iter().chain(complex.relative.iter()).any(|k| matches!(k, Combinator::NextSibling | Combinator::LaterSibling)) {
+                self.structural = true;
+            }
+            for simple in complex.compounds.iter().flat_map(|c| c.0.iter()) {
+                match simple {
+                    Simple::Id(atom, _) => {
+                        self.keys.ids.insert(*atom);
+                    }
+                    Simple::Class(atom, _) => {
+                        self.keys.classes.insert(*atom);
+                    }
+                    Simple::Attr(attr) => {
+                        self.keys.attrs.insert(attr.name.lower);
+                        self.keys.attrs.insert(attr.name.original);
+                    }
+                    Simple::State(_, state) => self.keys.states |= state.bits(),
+                    Simple::Lang(_) => self.lang = true,
+                    Simple::Structural(_) => self.structural = true,
+                    Simple::Is(inner) | Simple::Where(inner) | Simple::Not(inner) | Simple::Has(inner) => self.add(inner, depth + 1),
+                    Simple::Nth(nth) => {
+                        self.structural = true;
+                        if let Some(inner) = &nth.of {
+                            self.add(inner, depth + 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    pub fn hit(&self, change: &Change, lang_attr: Option<Atom>) -> bool {
+        if self.every_key {
+            return true;
+        }
+        match change {
+            Change::Classes(changed) => changed.iter().any(|c| self.keys.classes.contains(c)),
+            Change::Id(changed) => changed.iter().any(|c| self.keys.ids.contains(c)),
+            Change::Attr(name) => self.keys.attrs.contains(name) || (self.lang && Some(*name) == lang_attr),
+            Change::State(bits) => self.keys.states & bits != 0,
+        }
+    }
+
+    pub fn structural(&self) -> bool {
+        self.structural
+    }
+
+    pub fn may_match(&self, classes: &[Atom], id: Option<Atom>, state: u64) -> bool {
+        self.subjects.iter().any(|r| r.classes.iter().all(|c| classes.contains(c)) && r.ids.iter().all(|i| Some(*i) == id) && state & r.states == r.states)
+    }
+}
+
+pub(crate) fn has_key(list: &SelectorList) -> usize {
+    std::ptr::from_ref(list) as usize
 }
 
 #[derive(Default, Debug)]
@@ -28,10 +126,12 @@ pub(crate) struct Deps {
     positional: bool,
     empty: bool,
     has_any: bool,
-    has_role: u8,
     has_sibling: bool,
     has_lang: bool,
+    has_every_key: bool,
     has_keys: Keys,
+    has_lists: HashMap<usize, HasDeps>,
+    has_unlisted: bool,
 }
 
 pub(crate) enum Change<'a> {
@@ -56,6 +156,7 @@ impl Deps {
     fn add_list_at(&mut self, list: &SelectorList, rightmost: u8, distance: u32, depth: usize) {
         if depth > usize::from(limits::SELECTOR_NESTING) {
             self.later = true;
+            self.has_unlisted = true;
             return;
         }
         if rightmost & ROLE_SIBLINGS != 0 && rightmost != ROLE_SIBLINGS {
@@ -114,7 +215,7 @@ impl Deps {
             ) => self.positional = true,
             Simple::Has(list) => {
                 self.has_any = true;
-                self.has_role |= role;
+                self.has_lists.entry(has_key(list)).or_insert_with(|| HasDeps::new(list));
                 self.add_has_list(list, depth + 1);
                 self.add_list_at(list, role, distance, depth + 1);
             }
@@ -131,7 +232,8 @@ impl Deps {
 
     fn add_has_list(&mut self, list: &SelectorList, depth: usize) {
         if depth > usize::from(limits::SELECTOR_NESTING) {
-            self.has_role |= ROLE_ALL;
+            self.has_sibling = true;
+            self.has_every_key = true;
             return;
         }
         for complex in &list.0 {
@@ -168,8 +270,12 @@ impl Deps {
         self.has_any
     }
 
-    pub fn has_only_on_subjects(&self) -> bool {
-        self.has_role & !ROLE_OWN == 0
+    pub fn has_list(&self, key: usize) -> Option<&HasDeps> {
+        self.has_lists.get(&key)
+    }
+
+    pub fn has_unlisted(&self) -> bool {
+        self.has_unlisted
     }
 
     pub fn has_sibling(&self) -> bool {
@@ -177,6 +283,9 @@ impl Deps {
     }
 
     pub fn has_hit(&self, change: &Change, lang_attr: Option<Atom>) -> bool {
+        if self.has_every_key {
+            return true;
+        }
         let keys = &self.has_keys;
         match change {
             Change::Classes(changed) => changed.iter().any(|c| keys.classes.contains(c)),

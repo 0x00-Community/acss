@@ -287,6 +287,12 @@ pub struct RestyleStats {
     pub elements: u64,
 }
 
+enum HasCause<'a> {
+    Key(&'a Change<'a>),
+    Nodes(NodeId),
+    Text,
+}
+
 #[derive(PartialEq, Eq, Hash)]
 struct CacheKey {
     parent: usize,
@@ -476,15 +482,18 @@ impl Engine {
         }
         self.nth_cache.clear();
         let mut hits = Vec::new();
-        {
+        let anchors = {
             let mut ctx = Ctx::new(&self.tree, &self.atoms, host, None, &mut self.nth_cache);
+            ctx.recording = true;
             for element in self.tree.iter().filter(|e| e.in_document) {
                 crate::selectors::start_element(&mut ctx);
                 if pending.iter().any(|t| t.matches(element) && t.confirms(&mut ctx, element.id)) {
                     hits.push(element.id);
                 }
             }
-        }
+            std::mem::take(&mut ctx.anchors)
+        };
+        self.record_has_anchors(&anchors);
         for node in hits {
             self.mark(node, RESTYLE_SELF);
         }
@@ -640,6 +649,28 @@ impl Engine {
         parent
     }
 
+    fn record_has_anchors(&mut self, anchors: &[(NodeId, u8, usize)]) {
+        for &(anchor, role, key) in anchors {
+            let stylist = &self.stylist;
+            let Some(e) = self.tree.get_mut(anchor) else { continue };
+            let lists = &mut e.has_anchor;
+            if let Some(entry) = lists.iter_mut().find(|(k, _)| *k == key) {
+                entry.1 |= role;
+                continue;
+            }
+            if lists.len() >= limits::HAS_ANCHOR_LISTS && !stylist.has_unlisted() {
+                lists.retain(|(k, _)| stylist.has_list_live(*k));
+            }
+            if lists.len() < limits::HAS_ANCHOR_LISTS {
+                lists.push((key, role));
+            } else {
+                let all = lists.iter().fold(role, |acc, (_, r)| acc | r);
+                lists.clear();
+                lists.push((0, all));
+            }
+        }
+    }
+
     fn compute(
         &mut self,
         host: &impl Host,
@@ -677,6 +708,10 @@ impl Engine {
             Some(p) => Subject::Pseudo(node, p),
         };
         let applied = self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, subject);
+        let anchors = std::mem::take(&mut self.stylist.has_anchors);
+        self.record_has_anchors(&anchors);
+        self.stylist.has_anchors = anchors;
+        self.stylist.has_anchors.clear();
         if pseudo.is_some() && applied.is_empty() {
             return None;
         }
@@ -970,6 +1005,7 @@ impl Engine {
             inline: None,
             hints: None,
             restyle: 0,
+            has_anchor: Vec::new(),
         });
         Ok(())
     }
@@ -998,7 +1034,7 @@ impl Engine {
         if parent_in_document {
             self.mark_in_document(node, true);
             let next = self.tree.get(node).and_then(|e| e.next);
-            self.invalidate_structure(parent, Some(node), next);
+            self.invalidate_structure(parent, node, Some(node), next);
         }
         Ok(())
     }
@@ -1011,7 +1047,7 @@ impl Engine {
         self.unlink(node);
         if was_in_document {
             self.mark_in_document(node, false);
-            self.invalidate_structure(parent, None, next);
+            self.invalidate_structure(parent, node, None, next);
         }
         Ok(())
     }
@@ -1274,31 +1310,29 @@ impl Engine {
             let reach = self.stylist.sibling_reach(&self.device);
             self.mark_later_siblings(node, reach);
         }
-        self.invalidate_has(node, None);
+        self.invalidate_has(node, HasCause::Text);
     }
 
-    fn invalidate_has(&mut self, node: NodeId, change: Option<&Change>) {
+    fn invalidate_has(&mut self, node: NodeId, cause: HasCause) {
         if self.dirty {
             return;
         }
-        let (any, subjects_only, sibling) = self.stylist.has_info(&self.device);
+        let (any, sibling) = self.stylist.has_info(&self.device);
         if !any {
             return;
         }
-        if let Some(change) = change {
+        if let HasCause::Key(change) = &cause {
             let lang = self.atoms.get("lang");
             if !self.stylist.has_hit(&self.device, change, lang) {
                 return;
             }
         }
-        if !subjects_only {
-            self.dirty = true;
-            return;
-        }
-        self.mark_has_anchors(node, sibling);
+        let mut anchors = Vec::new();
+        self.anchors_around(node, sibling, &mut anchors);
+        self.mark_affected_anchors(&anchors, &cause);
     }
 
-    fn mark_has_anchors(&mut self, node: NodeId, sibling: bool) {
+    fn anchors_around(&self, node: NodeId, sibling: bool, out: &mut Vec<NodeId>) {
         let mut cursor = Some(node);
         let mut steps = 0usize;
         let limit = self.tree.len();
@@ -1310,15 +1344,62 @@ impl Engine {
             if sibling {
                 let mut previous = self.tree.get(current).and_then(|e| e.prev);
                 while let Some(p) = previous {
-                    self.mark(p, RESTYLE_SELF);
+                    out.push(p);
                     previous = self.tree.get(p).and_then(|e| e.prev);
                 }
             }
             let parent = self.tree.get(current).and_then(|e| e.parent);
-            if let Some(p) = parent {
-                self.mark(p, RESTYLE_SELF);
-            }
+            out.extend(parent);
             cursor = parent;
+        }
+    }
+
+    fn mark_affected_anchors(&mut self, anchors: &[NodeId], cause: &HasCause) {
+        let lang = self.atoms.get("lang");
+        let mut subtree_hits: HashMap<usize, bool> = HashMap::new();
+        let mut marks = Vec::new();
+        for &anchor in anchors {
+            let Some(lists) = self.tree.get(anchor).map(|e| e.has_anchor.as_slice()) else { continue };
+            let mut role = 0;
+            for &(key, list_role) in lists {
+                if role & list_role == list_role {
+                    continue;
+                }
+                let affected = match self.stylist.has_deps(key) {
+                    None => key == 0 || self.stylist.has_unlisted(),
+                    Some(deps) => match cause {
+                        HasCause::Key(change) => deps.hit(change, lang),
+                        HasCause::Text => deps.structural(),
+                        HasCause::Nodes(root) => {
+                            deps.structural()
+                                || *subtree_hits.entry(key).or_insert_with(|| {
+                                    self.tree.subtree(*root).any(|n| self.tree.get(n).is_some_and(|e| deps.may_match(&e.classes, e.dom_id, e.state.bits())))
+                                })
+                        }
+                    },
+                };
+                if affected {
+                    role |= list_role;
+                }
+            }
+            if role != 0 {
+                marks.push((anchor, role));
+            }
+        }
+        for (anchor, role) in marks {
+            self.mark_anchor(anchor, role);
+        }
+    }
+
+    fn mark_anchor(&mut self, node: NodeId, role: u8) {
+        if role & ROLE_SUBTREE != 0 {
+            self.mark(node, RESTYLE_SUBTREE);
+        } else if role & ROLE_OWN != 0 {
+            self.mark(node, RESTYLE_SELF);
+        }
+        if role & ROLE_SIBLINGS != 0 {
+            let reach = self.stylist.sibling_reach(&self.device);
+            self.mark_later_siblings(node, reach);
         }
     }
 
@@ -1341,7 +1422,7 @@ impl Engine {
             let reach = self.stylist.sibling_reach(&self.device);
             self.mark_later_siblings(node, reach);
         }
-        self.invalidate_has(node, Some(change));
+        self.invalidate_has(node, HasCause::Key(change));
     }
 
     fn mark_later_siblings(&mut self, node: NodeId, reach: Option<u32>) {
@@ -1357,7 +1438,7 @@ impl Engine {
         }
     }
 
-    fn invalidate_structure(&mut self, parent: NodeId, inserted: Option<NodeId>, next: Option<NodeId>) {
+    fn invalidate_structure(&mut self, parent: NodeId, moved: NodeId, inserted: Option<NodeId>, next: Option<NodeId>) {
         if self.dirty || !self.tree.get(parent).is_some_and(|e| e.in_document) {
             return;
         }
@@ -1365,21 +1446,18 @@ impl Engine {
             self.dirty = true;
             return;
         }
-        let (has_any, has_subjects_only, has_sibling) = self.stylist.has_info(&self.device);
+        let (has_any, has_sibling) = self.stylist.has_info(&self.device);
         if has_any {
-            if !has_subjects_only {
-                self.dirty = true;
-                return;
-            }
-            self.mark(parent, RESTYLE_SELF);
-            self.mark_has_anchors(parent, has_sibling);
+            let mut anchors = vec![parent];
+            self.anchors_around(parent, has_sibling, &mut anchors);
             if has_sibling {
                 let mut child = self.tree.get(parent).and_then(|e| e.first_child);
                 while let Some(c) = child {
-                    self.mark(c, RESTYLE_SELF);
+                    anchors.push(c);
                     child = self.tree.get(c).and_then(|e| e.next);
                 }
             }
+            self.mark_affected_anchors(&anchors, &HasCause::Nodes(moved));
         }
         let (positional, empty) = self.stylist.structure(&self.device);
         let Some(p) = self.tree.get(parent) else { return };
@@ -1592,6 +1670,7 @@ impl Engine {
                 inline: kept.get(&node).and_then(|k| k.0.clone()),
                 hints: kept.get(&node).and_then(|k| k.1.clone()),
                 restyle: 0,
+                has_anchor: Vec::new(),
             });
         }
         self.tree.document_element = tree.root.filter(|n| self.tree.get(*n).is_some());

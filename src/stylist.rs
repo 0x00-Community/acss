@@ -7,11 +7,11 @@ use crate::limits;
 use crate::properties::DeclarationBlock;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration, Registry};
-use crate::selectors::Structural;
 use crate::selectors::{
     Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, Pseudo, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Scope, SelectorList, Simple, complex_css,
     matches_one, matches_pseudo, matches_scoped, start_element,
 };
+use crate::selectors::{HasDeps, Structural};
 use crate::source::{AppliedSource, RuleCondition, RuleSource};
 use crate::stylesheets::keyframes::KeyframesRule;
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, StyleRule, Stylesheet};
@@ -351,11 +351,21 @@ pub(crate) struct Stylist {
     pub skipped_imports: usize,
     filters: Option<HashMap<NodeId, Option<AncestorFilter>>>,
     pub shortcuts: bool,
+    pub has_anchors: Vec<(NodeId, u8, usize)>,
 }
 
 impl Default for Stylist {
     fn default() -> Self {
-        Stylist { sheets: Vec::new(), next_id: 1, index: None, registered: Registry::new(), skipped_imports: 0, filters: None, shortcuts: true }
+        Stylist {
+            sheets: Vec::new(),
+            next_id: 1,
+            index: None,
+            registered: Registry::new(),
+            skipped_imports: 0,
+            filters: None,
+            shortcuts: true,
+            has_anchors: Vec::new(),
+        }
     }
 }
 
@@ -659,6 +669,7 @@ impl Stylist {
                 .collect()
         };
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
+        ctx.recording = true;
         start_element(&mut ctx);
         let mut out = Vec::new();
         let mut filter: Option<Option<AncestorFilter>> = None;
@@ -710,6 +721,7 @@ impl Stylist {
         if ctx.exhausted {
             log::warn!("acss: selector matching ran out of steps on an element; some rules were treated as not matching");
         }
+        self.has_anchors.append(&mut ctx.anchors);
         out
     }
 
@@ -739,9 +751,21 @@ impl Stylist {
         self.index.as_ref().map_or((true, true), |i| (i.deps.positional(), i.deps.uses_empty()))
     }
 
-    pub fn has_info(&mut self, device: &Device) -> (bool, bool, bool) {
+    pub fn has_info(&mut self, device: &Device) -> (bool, bool) {
         self.ensure_index(device);
-        self.index.as_ref().map_or((true, false, true), |i| (i.deps.has_any(), i.deps.has_only_on_subjects(), i.deps.has_sibling()))
+        self.index.as_ref().map_or((true, true), |i| (i.deps.has_any(), i.deps.has_sibling()))
+    }
+
+    pub fn has_deps(&self, key: usize) -> Option<&HasDeps> {
+        self.index.as_ref()?.deps.has_list(key)
+    }
+
+    pub fn has_list_live(&self, key: usize) -> bool {
+        key != 0 && self.index.as_ref().is_some_and(|i| i.deps.has_list(key).is_some())
+    }
+
+    pub fn has_unlisted(&self) -> bool {
+        self.index.as_ref().is_none_or(|i| i.deps.has_unlisted())
     }
 
     pub fn has_hit(&mut self, device: &Device, change: &Change, lang: Option<Atom>) -> bool {

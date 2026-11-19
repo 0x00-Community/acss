@@ -107,6 +107,7 @@ pub struct Element {
     pub inline: Option<Arc<DeclarationBlock>>,
     pub hints: Option<Arc<DeclarationBlock>>,
     pub restyle: u8,
+    pub has_anchor: Vec<(usize, u8)>,
 }
 
 pub const RESTYLE_SELF: u8 = 1;

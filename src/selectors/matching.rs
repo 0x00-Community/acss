@@ -1,3 +1,4 @@
+use super::deps::{ROLE_ALL, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, has_key};
 use super::{
     AttrOp, CASE_INSENSITIVE_ATTRIBUTES, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth, NthKind, Pseudo, Scope, SelectorList, Simple, Structural,
 };
@@ -33,6 +34,9 @@ pub(crate) struct Ctx<'a, H: Host> {
     pseudo: bool,
     in_has: bool,
     pub nesting: Option<&'a Nest>,
+    role: u8,
+    pub recording: bool,
+    pub anchors: Vec<(NodeId, u8, usize)>,
 }
 
 impl<'a, H: Host> Ctx<'a, H> {
@@ -51,6 +55,9 @@ impl<'a, H: Host> Ctx<'a, H> {
             pseudo: false,
             in_has: false,
             nesting: None,
+            role: ROLE_OWN,
+            recording: false,
+            anchors: Vec::new(),
         }
     }
 
@@ -122,11 +129,11 @@ pub(crate) fn matches_pseudo<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, n
 }
 
 fn scoped_list<'a, H: Host>(ctx: &mut Ctx<'a, H>, list: &SelectorList, node: NodeId, root: Option<NodeId>, nest: Option<&'a Nest>) -> bool {
-    let outer = (ctx.scope, ctx.nesting, std::mem::replace(&mut ctx.pseudo, false));
+    let outer = (ctx.scope, ctx.nesting, std::mem::replace(&mut ctx.pseudo, false), std::mem::replace(&mut ctx.role, ROLE_ALL));
     ctx.scope = root;
     ctx.nesting = nest;
     let matched = matches_list(ctx, list, node);
-    (ctx.scope, ctx.nesting, ctx.pseudo) = outer;
+    (ctx.scope, ctx.nesting, ctx.pseudo, ctx.role) = outer;
     matched
 }
 
@@ -225,6 +232,20 @@ fn step(ctx: &Ctx<'_, impl Host>, comb: Combinator, node: NodeId) -> Option<Node
 }
 
 fn matches_complex<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, anchor: Option<NodeId>) -> bool {
+    let outer = ctx.role;
+    let matched = matches_complex_at(ctx, c, node, anchor, outer);
+    ctx.role = outer;
+    matched
+}
+
+fn role_of(comb: Combinator) -> u8 {
+    match comb {
+        Combinator::Descendant | Combinator::Child => ROLE_SUBTREE,
+        Combinator::NextSibling | Combinator::LaterSibling => ROLE_SIBLINGS,
+    }
+}
+
+fn matches_complex_at<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, anchor: Option<NodeId>, outer: u8) -> bool {
     let Some(first) = c.compounds.first() else { return false };
     if !matches_compound(ctx, first, node) {
         return false;
@@ -249,7 +270,12 @@ fn matches_complex<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, anc
         let level = k + 1;
         let matched = if level < n {
             match c.compounds.get(level) {
-                Some(compound) => matches_compound(ctx, compound, candidate),
+                Some(compound) => {
+                    ctx.role = role_of(comb);
+                    let matched = matches_compound(ctx, compound, candidate);
+                    ctx.role = outer;
+                    matched
+                }
                 None => false,
             }
         } else {
@@ -340,6 +366,9 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
             !inner && !ctx.over_budget
         }
         Simple::Has(list) => {
+            if ctx.recording {
+                ctx.anchors.push((node, ctx.role, has_key(list)));
+            }
             let outer = std::mem::replace(&mut ctx.in_has, true);
             let matched = matches_has(ctx, list, node);
             ctx.in_has = outer;
@@ -400,7 +429,9 @@ fn structural<H: Host>(ctx: &mut Ctx<'_, H>, s: Structural, node: NodeId, e: &El
             }
             ctx.nesting = nest.parent.as_deref();
             let pseudo = std::mem::replace(&mut ctx.pseudo, false);
+            let role = std::mem::replace(&mut ctx.role, ROLE_ALL);
             let matched = matches_list(ctx, &nest.list, node);
+            ctx.role = role;
             ctx.pseudo = pseudo;
             ctx.nesting = Some(nest);
             matched

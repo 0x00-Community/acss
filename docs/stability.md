@@ -52,6 +52,7 @@
 | `linear()` 缓动函数的点数 | 1024 | 这条声明当无效 |
 | `box-shadow`、`text-shadow` 的阴影个数 | 1024 | 这条声明当无效 |
 | `filter`、`backdrop-filter` 的函数个数 | 1024 | 这条声明当无效 |
+| 一个元素上记的 `:has()` 锚 (`HAS_ANCHOR_LISTS`, 见 [incremental.md](incremental.md)「`:has()`」) | 64 | 先丢掉已经不在表里的, 还满就合成一笔「哪个都算」 (只会多标) |
 | 动画 `add` 把阴影列表、滤镜列表接起来后的个数 | 1024 (同 `SHADOWS`、`FILTERS`) | 合不了, 照关键帧的值 |
 | `will-change` 的项数 | 1024 | 这条声明当无效 |
 | `attr()` 取到的属性值长度 | 2 MiB (同 `var()` 单个值) | 当属性不存在 (用后备或无效) |
@@ -149,10 +150,11 @@
 | `stylesheet` | 任意字节当 CSS, 加到一棵 11 个元素的小树上 | 不 panic; 重算后每个元素每个数值属性的计算值里没有 `NaN` / `inf` |
 | `declaration` | `名字:值` | 不 panic; `set_property` 收下的值读回来再设一遍不变; `cssText` 解析回来再序列化不变; 当内联样式算出的计算值里没有 `NaN` / `inf` |
 | `selector` | 任意选择器文字 | 不 panic; 序列化后再解析不变; `matches()` 和 `querySelectorAll` 对每个元素的结论一致 (不含 `:scope` / `&` 的) |
-| `restyle_incremental` (2026-11-19, 阶段 4 的裁判; cargo 不许 bin 叫 `incremental`, 和它的构建目录重名, `tests/fuzz_props/incremental.rs`) | 字节当操作序列: 先建 8 到 17 个元素的树和两张表, 再最多 200 步: 建 / 插 / 删 / 移元素, 改 class / id / 属性 / 状态 / 文字孩子数 / 内联样式 / 呈现提示, 插 / 删 / 换 / 改 media / 禁用样式表, 改视口和配色; 随机时刻重算 | 每次重算后, 文档里每个元素和它的 `::before` / `::after` / `::selection` 的全部长写和三个自定义属性 = 一个新引擎从头喂同一份文档算出的; 再随机挑一个元素比 `style_of_undisplayed`、`::marker` (`pseudo_style_of`) 和 `value_source`. 第一个字节的第二位是 1 的输入是「带动画的」 (2026-11-19): 词汇多了 `@keyframes` (直接写、在 `@media` / `@layer` 里; 关键帧块里有 `animation-timing-function` / `animation-composition`、`!important`、缺 0% / 100% 的中性两头)、`animation-*` / `transition-*` 声明 (时长 0、负延迟、次数 `infinite` / 0 / 小数、方向、填充、暂停和恢复、`allow-discrete`、`transition-property` 列表和 `all`)、拨钟的一步 (`set_time` 往前 0 / 16 / 100 / 250 / 700 / 1000 / 4000 毫秒, 或往回 300 毫秒); 从头算的引擎没有历史 (开始时间、改之前的样式), 参照换成另一个引擎: 收到一模一样的调用和时间, 但每次重算前 `set_shortcuts(false)` (逼一次整页重算, 不算样式改动, 所以「只有时钟走了」的判断两边一样), 所以每次都关掉捷径整页重算; 每次重算后比全部元素, 外加 `needs_tick()` 和 `time()`. 不带动画的输入照旧和新引擎从头算的比. 从头算的那个引擎关掉所有捷径 (`set_shortcuts(false)`: 不用层叠结果缓存、不用祖先过滤器、不按键挑候选规则, 每个元素试所有规则), 这样捷径本身的错也比得出来. `INC_STATS=1` 打出增量引擎走整页和走标记的次数 (2026-11-19 约 59% 走标记). 一半的文档 (第一个字节是偶数) 只用 `:has()` 写在主语上、不带 `of S`、没有 `@layer` 的规则, 不然整页重算的退路太多, 增量的路径练得少 规则的词汇有组合符、`:nth-child(of)`、`:has()`、`:empty`、状态、`@media` / `@layer` / `@supports`、`var()`、`inherit`、`display: none` / `contents`、`rem` / `lh` / `sibling-index()` |
+| `restyle_incremental` (2026-11-19, 阶段 4 的裁判; cargo 不许 bin 叫 `incremental`, 和它的构建目录重名, `tests/fuzz_props/incremental.rs`) | 字节当操作序列: 先建 8 到 17 个元素的树和两张表, 再最多 200 步: 建 / 插 / 删 / 移元素, 改 class / id / 属性 / 状态 / 文字孩子数 / 内联样式 / 呈现提示, 插 / 删 / 换 / 改 media / 禁用样式表, 改视口和配色; 随机时刻重算 | 每次重算后, 文档里每个元素和它的 `::before` / `::after` / `::selection` 的全部长写和三个自定义属性 = 一个新引擎从头喂同一份文档算出的; 再随机挑一个元素比 `style_of_undisplayed`、`::marker` (`pseudo_style_of`) 和 `value_source`. 第一个字节的第二位是 1 的输入是「带动画的」 (2026-11-19): 词汇多了 `@keyframes` (直接写、在 `@media` / `@layer` 里; 关键帧块里有 `animation-timing-function` / `animation-composition`、`!important`、缺 0% / 100% 的中性两头)、`animation-*` / `transition-*` 声明 (时长 0、负延迟、次数 `infinite` / 0 / 小数、方向、填充、暂停和恢复、`allow-discrete`、`transition-property` 列表和 `all`)、拨钟的一步 (`set_time` 往前 0 / 16 / 100 / 250 / 700 / 1000 / 4000 毫秒, 或往回 300 毫秒); 从头算的引擎没有历史 (开始时间、改之前的样式), 参照换成另一个引擎: 收到一模一样的调用和时间, 但每次重算前 `set_shortcuts(false)` (逼一次整页重算, 不算样式改动, 所以「只有时钟走了」的判断两边一样), 所以每次都关掉捷径整页重算; 每次重算后比全部元素, 外加 `needs_tick()` 和 `time()`. 不带动画的输入照旧和新引擎从头算的比. 从头算的那个引擎关掉所有捷径 (`set_shortcuts(false)`: 不用层叠结果缓存、不用祖先过滤器、不按键挑候选规则, 每个元素试所有规则), 这样捷径本身的错也比得出来. `INC_STATS=1` 打出增量引擎走整页和走标记的次数 (2026-11-19 约 59% 走标记). 文档分三种 (第一个字节除以 3 的余数, 见表下), 三分之二不带 `of S`、`@layer`、嵌套和 `@scope`, 其中一半只把 `:has()` 写在主语上. 规则的词汇有组合符、`:nth-child(of)`、`:has()`、`:empty`、状态、`@media` / `@layer` / `@supports`、`var()`、`inherit`、`display: none` / `contents`、`rem` / `lh` / `sibling-index()` |
 
-`incremental` 的一半文档 (第一个字节是偶数) 只在最右一段放 `:has()`、不生成嵌套规则和 `@scope`, 这样 `:has()` 走增量那条路, 不会被别的规则拖回整页重算;
-不这样分的时候, 让 `:has()` 的锚点不标记的变异版本也能过 (2026-11-19 发现), 分了之后 0.3 秒就报错.
+`incremental` 按第一个字节除以 3 的余数分三种文档 (和「带动画」那一位无关): 一种只在最右一段放 `:has()`; 一种 `:has()` 放在哪都行 (`:is(.c:has(.b) *)`、
+`:not(:has(> .a))`、`:has(~ .d)`、`:has(.a + .b)` 也在词汇里); 这两种都不生成嵌套规则、`@scope`、`@layer` 和 `of S`, 不然整页重算的退路太多, 增量的路径练得少.
+剩下一种什么都生成. 不这样分的时候, 让 `:has()` 的锚点不标记的变异版本也能过 (2026-11-19 发现). 增量精度那几处改动的变异检查见下「失效精度的变异检查」.
 `incremental` 自己先验过能抓到漏重算: 故意让 `set_state` 不标脏, 它在 3 秒内报出差异 (元素的 `font-size` 19.2px 对从头算的 16px). 冒烟版默认 60 串不带动画的
 (`incremental_equals_from_scratch`) 加 60 串带动画的 (`incremental_with_animations_equals_the_full_restyle_reference`), 调试构建约 12 秒 (两个测试并行).
 带动画的参照的变异检验 (2026-11-19, 带动画的冒烟版, 默认 60 串, 默认种子和种子 1、3、5、8, 发布构建; 变异前这几个都通过): `set_time` 不标有动画的元素 →
