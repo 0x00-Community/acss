@@ -45,6 +45,18 @@ struct Wanted {
     allow_discrete: bool,
 }
 
+fn sample_at(t: &Transition, base: &ComputedStyle, now: f64, cx: &AnimateContext) -> ComputedStyle {
+    let local = now - t.start;
+    let progress = if t.duration > 0.0 { (local / t.duration).clamp(0.0, 1.0) } else { 1.0 };
+    let eased = t.easing.apply(progress, local < 0.0);
+    let driver = Driver::CssTransition { all: false, allow_discrete: t.allow_discrete };
+    let cx = cx.allowing_keywords(super::animate::allows_keywords(&t.to));
+    let mut out = base.clone();
+    let mut set = LonghandSet::default();
+    blend(&t.from, &t.to, std::iter::once(t.id), (eased, driver), &cx, (&mut out, &mut set));
+    out
+}
+
 fn declares_transitions(style: &ComputedStyle) -> bool {
     let g = &style.groups;
     !matches!(g.transition_property(), TransitionProperties::None)
@@ -294,7 +306,7 @@ impl Engine {
         self.now = now;
         let nodes: Vec<NodeId> = self.running.keys().copied().collect();
         for node in nodes {
-            self.mark_quietly(node, RESTYLE_SELF);
+            self.mark(node, RESTYLE_SELF);
         }
     }
 
@@ -310,6 +322,8 @@ impl Engine {
     pub(super) fn forget_unstyled_animations(&mut self) {
         let tree = &self.tree;
         let gone: Vec<NodeId> = self.running.keys().copied().filter(|node| !tree.get(*node).is_some_and(|e| e.in_document && e.style.is_some())).collect();
+        let tree = &self.tree;
+        self.derived.retain(|node, _| tree.get(*node).is_some_and(|e| e.in_document && e.style.is_some()));
         for node in gone {
             let Some(state) = self.running.remove(&node) else { continue };
             for a in &state.css {
@@ -358,12 +372,14 @@ impl Engine {
     }
 
     pub(super) fn animate_style(&mut self, host: &impl Host, node: NodeId, around: Around, base: Arc<ComputedStyle>) -> Arc<ComputedStyle> {
+        let inherited = self.inherited_derived(node, &base);
         let before = self.tree.get(node).and_then(|e| e.style.clone()).or_else(|| self.before_change.remove(&node));
         let running = self.running.remove(&node);
         let undisplayed = base.is_display_none();
         let names = !undisplayed && base.groups.animation_name().0.iter().any(|n| matches!(n, AnimationName::Name(_)));
         let transitions = before.is_some() && declares_transitions(&base);
         if !names && !transitions && running.as_ref().is_none_or(|r| r.transitions.is_empty() && (undisplayed || r.css.is_empty())) {
+            self.record_derived(node, inherited);
             return base;
         }
         let mut running = running.unwrap_or_default();
@@ -376,19 +392,43 @@ impl Engine {
             self.run_css_animations(host, node, around, base, &mut running.css)
         };
         match &before {
-            Some(_) if self.ticks_only => {}
-            Some(before) => self.update_transitions(node, before, &after, &animated, &mut running.transitions),
+            Some(before) => {
+                let excluded = animated.union(&inherited);
+                self.update_transitions(node, before, &after, &excluded, &mut running.transitions);
+            }
             None => {
                 for t in std::mem::take(&mut running.transitions) {
                     self.cancel_transition(node, &t);
                 }
             }
         }
-        let style = self.apply_transitions(host, node, around, (after, animated), &mut running.transitions);
+        let (style, transitioned) = self.apply_transitions(host, node, around, (after, animated), &mut running.transitions);
+        self.record_derived(node, animated.union(&transitioned).union(&inherited));
         if !running.css.is_empty() || !running.transitions.is_empty() {
             self.running.insert(node, running);
         }
         style
+    }
+
+    fn inherited_derived(&self, node: NodeId, style: &ComputedStyle) -> LonghandSet {
+        let Some(parent) = self.tree.get(node).and_then(|e| e.parent) else { return LonghandSet::default() };
+        let Some(from_parent) = self.derived.get(&parent) else { return LonghandSet::default() };
+        let Some(parent_style) = self.tree.get(parent).and_then(|e| e.style.clone()) else { return LonghandSet::default() };
+        let mut out = LonghandSet::default();
+        for id in from_parent.iter() {
+            if id.inherited() && crate::properties::same(&style.groups, &parent_style.groups, id) {
+                out.insert(id);
+            }
+        }
+        out
+    }
+
+    fn record_derived(&mut self, node: NodeId, set: LonghandSet) {
+        if set.is_empty() {
+            self.derived.remove(&node);
+        } else {
+            self.derived.insert(node, set);
+        }
     }
 
     fn run_css_animations(
@@ -486,10 +526,14 @@ impl Engine {
             if let Some(old) = &previous {
                 self.cancel_transition(node, old);
             }
+            let before = match &previous {
+                Some(old) => Arc::new(sample_at(old, before, now, &cx)),
+                None => before.clone(),
+            };
             if w.duration.max(0.0) + w.delay <= 0.0 || animated.contains(w.id) || crate::properties::same(&before.groups, &after.groups, w.id) {
                 continue;
             }
-            if !transitionable(w.id, before, after, w.allow_discrete, &cx) {
+            if !transitionable(w.id, &before, after, w.allow_discrete, &cx) {
                 continue;
             }
             let mut start = now + w.delay;
@@ -515,7 +559,7 @@ impl Engine {
                 seen: None,
                 interval_start: (now - start).clamp(0.0, duration),
                 id: w.id,
-                from: before.clone(),
+                from: before,
                 to: after.clone(),
                 start,
                 duration,
@@ -534,7 +578,7 @@ impl Engine {
         around: Around,
         (after, animated): (Arc<ComputedStyle>, LonghandSet),
         running: &mut Vec<Transition>,
-    ) -> Arc<ComputedStyle> {
+    ) -> (Arc<ComputedStyle>, LonghandSet) {
         let now = self.now;
         for t in running.iter_mut() {
             let local = now - t.start;
@@ -565,7 +609,7 @@ impl Engine {
         }
         running.retain(|t| now - t.start < t.duration);
         if running.is_empty() {
-            return after;
+            return (after, LonghandSet::default());
         }
         let device = self.device;
         let cx = AnimateContext::new(&device);
@@ -579,8 +623,9 @@ impl Engine {
             let cx = cx.allowing_keywords(super::animate::allows_keywords(&t.to));
             blend(&t.from, &t.to, std::iter::once(t.id), (eased, driver), &cx, (&mut out, &mut set));
         }
-        let animated = Animated { set: set.union(&animated), groups: &out.groups, over_important: set };
-        self.compute_with(host, node, around, None, None, Some(AnimationLayer::Computed(animated))).unwrap_or(after)
+        let layered = Animated { set: set.union(&animated), groups: &out.groups, over_important: set };
+        let style = self.compute_with(host, node, around, None, None, Some(AnimationLayer::Computed(layered))).unwrap_or(after);
+        (style, set)
     }
 
     fn apply_keyframes(&mut self, host: &impl Host, target: &Target, effect: &Effect, cx: &AnimateContext, stack: &mut Stack) -> bool {

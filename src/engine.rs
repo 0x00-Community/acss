@@ -184,12 +184,10 @@ impl Audit {
 pub struct Engine {
     now: f64,
     running: HashMap<NodeId, running::Running>,
+    derived: HashMap<NodeId, LonghandSet>,
     before_change: HashMap<NodeId, Arc<ComputedStyle>>,
     events: VecDeque<crate::animation::AnimationEvent>,
     events_dropped: bool,
-    styles_changed: bool,
-    ticks_only: bool,
-    forced: bool,
     atoms: Atoms,
     tree: Tree,
     selectors: SelectorCache,
@@ -213,12 +211,10 @@ impl Default for Engine {
         Engine {
             now: 0.0,
             running: HashMap::new(),
+            derived: HashMap::new(),
             before_change: HashMap::new(),
             events: VecDeque::new(),
             events_dropped: false,
-            styles_changed: false,
-            ticks_only: false,
-            forced: false,
             atoms: Atoms::default(),
             tree: Tree::default(),
             selectors: SelectorCache::default(),
@@ -453,7 +449,6 @@ impl Engine {
         }
         self.pending_sheets.push(targets);
         self.pending = true;
-        self.styles_changed = true;
     }
 
     fn apply_pending_sheets(&mut self, host: &impl Host) {
@@ -1214,7 +1209,7 @@ impl Engine {
 
     pub fn set_shortcuts(&mut self, on: bool) {
         self.stylist.shortcuts = on;
-        self.forced = true;
+        self.dirty = true;
     }
 
     pub fn set_random_seed(&mut self, seed: u64) {
@@ -1226,12 +1221,9 @@ impl Engine {
 
     pub fn restyle(&mut self, host: &impl Host) {
         self.maintain(host);
-        self.ticks_only = !self.dirty && !self.styles_changed;
-        self.styles_changed = false;
-        if self.dirty || self.forced {
+        if self.dirty {
             self.recompute(host);
             self.dirty = false;
-            self.forced = false;
             self.pending = false;
         } else if self.pending {
             self.pending = false;
@@ -1245,16 +1237,10 @@ impl Engine {
         }
         self.pending_sheets.clear();
         self.before_change.clear();
-        self.ticks_only = false;
         self.forget_unstyled_animations();
     }
 
     fn mark(&mut self, node: NodeId, flag: u8) {
-        self.styles_changed = true;
-        self.mark_quietly(node, flag);
-    }
-
-    fn mark_quietly(&mut self, node: NodeId, flag: u8) {
         if self.dirty {
             return;
         }

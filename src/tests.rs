@@ -3326,6 +3326,46 @@ mod running_transitions {
     }
 
     #[test]
+    fn inherited_animated_values_start_no_transitions_whatever_else_changes() {
+        for variant in ["ticks", "unrelated class", "full restyle"] {
+            let mut p = Page::new();
+            p.sheet("@keyframes fade { from { color: rgb(0, 0, 0) } to { color: rgb(0, 0, 200) } } div { animation: fade 10s linear } p { transition: color 1s linear }");
+            let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[]), ("span", Some(0), &[])]);
+            p.engine.set_time(0.0);
+            p.engine.restyle(&p.dom);
+            for frame in 1..=120 {
+                let ms = f64::from(frame) * 16.0;
+                p.engine.set_time(ms);
+                match variant {
+                    "unrelated class" => p.set_attr(ids[2], "class", Some(if frame % 2 == 0 { "a" } else { "b" })),
+                    "full restyle" => p.engine.set_shortcuts(true),
+                    _ => {}
+                }
+                let blue = (ms / 10000.0 * 200.0).round();
+                assert_eq!(p.value(ids[1], "color"), format!("rgb(0, 0, {blue})"), "{variant}, frame {frame}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_reversal_in_the_same_frame_as_a_tick_starts_from_the_value_now() {
+        let mut p = Page::new();
+        p.sheet("div { opacity: 0; transition: opacity 10s linear } div.on { opacity: 1 }");
+        let ids = p.tree(&[("div", None, &[])]);
+        p.engine.set_time(0.0);
+        p.engine.restyle(&p.dom);
+        p.set_attr(ids[0], "class", Some("on"));
+        p.engine.restyle(&p.dom);
+        p.engine.set_time(2500.0);
+        assert_eq!(p.value(ids[0], "opacity"), "0.25");
+        p.engine.set_time(5000.0);
+        p.set_attr(ids[0], "class", Some(""));
+        assert_eq!(p.value(ids[0], "opacity"), "0.5");
+        p.engine.set_time(7500.0);
+        assert_eq!(p.value(ids[0], "opacity"), "0.25");
+    }
+
+    #[test]
     fn discrete_properties_need_allow_discrete() {
         let (mut p, div) = page("div { float: left; transition: float 10s linear } div.on { float: right }");
         class(&mut p, div, "on");
