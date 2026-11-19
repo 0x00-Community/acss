@@ -225,6 +225,8 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   0 到 1 的「半角」值插, 夹到 0 到 1 再换回来 (0 是 `-infinity`, 1 是 `infinity`); 规范没定义 `add`, 返回错 (按原值). `add` 对别的形状是逐个数相加.
   还不插的: 长度是 `calc()` 树 (不是 px 加 %) 的、位置是逻辑边的、角度不是 `deg` 的, 都当离散. 为了 `path()` 对 `shape()` 时分得出 `by` / `to`,
   `shape-outside` 的计算值留原样的相对命令, 序列化时才换成绝对命令 ([data-model.md](data-model.md)「属性表」里基本形状的那段).
+  [stability.md](stability.md)「上限」), 超了这一对当离散. `mask-position` (`MaskPositions`) 和 `mask-size` 同上
+  (属性表原来写的是离散, 2026-11-19 照规范和 webref 改成可重复列表).
 - **做法的规矩** (按物理长写一个个来): 表里不能动画的 (`none`): CSS 动画和 Web Animations 不碰, 留元素现在的值; 过渡不开始, 直接是终值.
   插值失败的 (离散): 动画在进度 0.5 处从起值翻到终值; 过渡只有 `allow-discrete` 时这样翻, 否则不开始、直接是终值. `add` / `accumulate`: 先把关键帧的值和元素现在的值
   按那种做法合起来, 再插值; 合不了的照原值. 中性关键帧本身就是元素现在的值, 不管它标的是哪种做法都不再和现在的值合.
@@ -257,6 +259,19 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   `overflow-clip-margin` 还在 `discrete_for_now!`: 规范 (css-overflow-4: `<visual-box>` 一样时按计算值插值) 和属性表说插, Firefox 也插 (0.3 处 `36.9px`),
   Safari 不认这个属性, 但 `overflow-no-interpolation.html` 照 Chrome 要求不插,
   这 42 条现在过, 插了就倒退, 等定下来再说.
+- **网格轨道** (`src/values/animate/grid.rs`): `grid-template-columns/-rows`. 规范 (css-grid-2 的属性表和 7.2.3.3「Interpolation/Combination of repeat()」):
+  两边轨道数 (一个 `repeat()` 算一项) 相等时逐项 by computed value type, 否则离散; 对应的 `repeat()` 要第一个参数相同、里面的轨道数相同, 否则离散.
+  照浏览器 (三家都全过 WPT 的 `grid-template-*-interpolation/-composition.html`) 多出来的几条: 插不了的那一个轨道 (`1fr` 对 `auto`、长度对 `fr`、
+  `minmax()` 里的一头) 自己在 0.5 处翻 (`add` / `accumulate` 取关键帧的), 别的轨道照插, 所以整个属性算能插值、过渡会开始; 线名整个跟着翻
+  (进度 0.5 之前用起值的, 之后用终值的, `add` 取关键帧的), 结构照那一边; `repeat(auto-fill/auto-fit)` 即使两边一样也离散 (WPT 要这样; 照规范的字面
+  第一个参数相同就该能插). `subgrid`、`none` 对轨道列表离散. 能插的: 长度百分比、`fr`、`fit-content()` 和 `minmax()` 的两头, 都不小于 0.
+  递归只到 `repeat()` 里一层 (解析不收嵌套的 `repeat()`), 结果不比输入长, 不用新上限.
+  `grid-auto-columns/-rows` (规范: 长度一样时逐项 by computed value type) 要求每一项都能插, 有一项不能就整个离散: WPT 的 `grid-no-interpolation.html`
+  要 `auto` → `123px` 不插值 (过渡不开始), 三家都过, Firefox 是把这两个属性整个当离散的. 这两个属性只有单元测试和这一条 WPT.
+  裁判里 `grid-template-*` 读的是排版后的值 (不判), 验证是本地临时让裁判照计算值比 (不提交): 这两个属性的 3200 个子测试 (含 `grid-lanes/`) 改前 2304 过、改后全过.
+  `counter-reset` / `counter-increment` / `counter-set` 还是离散: webref (css-lists-3) 写 by computed value type, 但 WPT 的
+  `css-lists-no-interpolation.html` 要 `add 5` → `add 123` 不插值, 三家浏览器都过; `reversed(foo) 5` → `reversed(foo) 123` 也要不插值
+  (Firefox 过, Chrome 和 Safari 不认 `reversed()`). Firefox 的属性表把三个计数器属性都当离散. 先跟浏览器.
 - 插值后的值直接写进元素现在样式的副本, 读要的属性. 依赖它的别的值 (动画 `font-size` 时的 `em`) 还没跟着重算.
 
 ## 影响范围

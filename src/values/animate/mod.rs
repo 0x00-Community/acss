@@ -16,6 +16,7 @@ use super::ui::{ComputedZoom, TabSizeOf};
 use super::{Device, ToComputed};
 
 mod fonts;
+mod grid;
 mod lists;
 mod shadows;
 mod shapes;
@@ -411,4 +412,4 @@ macro_rules! discrete_for_now {
     };
 }
 
-discrete_for_now!(OffsetDistance, OffsetRotate, OverflowClipMargin, Rotate, Scale, Transform, Translate,);
+discrete_for_now!(OffsetDistance, OffsetRotate, OverflowClipMargin, Rotate, Scale, Transform, Translate);
