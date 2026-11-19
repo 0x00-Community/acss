@@ -749,6 +749,9 @@ fn pair(a: &ComputedFunction, b: &ComputedFunction, procedure: Procedure, cx: &A
                 }
             }
         }
+        // skewX(), skewY() and skew() do not share a primitive: only the same function pairs up and anything else
+        // goes to the matrix, as in all three browsers (transform-interpolation-verify-reftests.html).
+        Family::Skew if !same => return Ok(None),
         Family::Skew => {
             let ((ax, ay), (bx, by)) = (skew2(a)?, skew2(b)?);
             let (x, y) = (mix(ax, bx, procedure), mix(ay, by, procedure));
@@ -974,7 +977,9 @@ mod tests {
         assert_eq!(css(&at("translateX(10px)", "translateZ(20px)", 0.5)), "translate3d(5px, 0px, 10px)");
         assert_eq!(css(&at("none", "rotate(180deg)", 0.25)), "rotate(45deg)");
         assert_eq!(css(&at("scale(2) rotate(30deg)", "none", 0.5)), "scale(1.5) rotate(15deg)");
-        assert_eq!(css(&at("skewX(10deg)", "skew(20deg, 10deg)", 0.5)), "skew(15deg, 5deg)");
+        let (t10, t20) = (10f64.to_radians().tan(), 20f64.to_radians().tan());
+        let as_matrices = at(&format!("matrix(1, 0, {t10}, 1, 0, 0)"), &format!("matrix(1, {t10}, {t20}, 1, 0, 0)"), 0.5);
+        assert_matrix(&at("skewX(10deg)", "skew(20deg, 10deg)", 0.5), &css(&as_matrices));
         assert_eq!(css(&at("rotate(0deg) scale(1) translate(20px)", "rotate(270deg) translate(10px) scale(2)", 0.0)), "rotate(0deg) matrix(1, 0, 0, 1, 20, 0)");
         assert_matrix(&at("rotateY(360deg)", "rotateX(720deg)", 0.5), "matrix(1, 0, 0, 1, 0, 0)");
     }
@@ -1101,5 +1106,19 @@ mod tests {
         let back = at("rotate(45deg)", "rotate3d(0, 0, -1, 45deg)", 0.5);
         assert_matrix(&back, "matrix(1, 0, 0, 1, 0, 0)");
         assert_flat(&back);
+    }
+
+    #[test]
+    fn different_skews_go_to_the_matrix() {
+        let mid = at("skewX(0deg) rotate(0deg)", "skewY(0deg) rotate(360deg)", 0.5);
+        assert_matrix(&mid, "matrix(1, 0, 0, 1, 0, 0)");
+        assert_flat(&mid);
+        assert_matrix(&at("skewX(0deg) rotate(0deg)", "skewX(0deg) rotate(360deg)", 0.5), "matrix(-1, 0, 0, -1, 0, 0)");
+        assert_eq!(css(&at("skew(60deg, 0deg)", "skew(0deg, 60deg)", 0.5)), "skew(30deg, 30deg)");
+        let sum = sampled("skewX(45deg)", "skewY(45deg)", Procedure::Accumulate { count: 1 }).unwrap();
+        assert_matrix(&sum, "matrix(1, 1, 0.5, 1.5, 0, 0)");
+        let device = Device::default();
+        let held = crate::values::Transform::animate(&sum, &sum, Procedure::Interpolate { progress: 0.5 }, &AnimateContext::new(&device)).unwrap();
+        assert_matrix(&held, "matrix(1, 1, 0.5, 1.5, 0, 0)");
     }
 }
