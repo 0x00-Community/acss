@@ -11,7 +11,7 @@ use crate::selectors::{Change, Ctx, NthCache, ParseContext, Pseudo, ROLE_OWN, RO
 use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
-use crate::stylist::{SheetId, Stylist, Subject};
+use crate::stylist::{KeyCounts, SheetId, Stylist, Subject};
 use crate::tree::{Element, NodeId, PseudoStyles, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE, State, Tree};
 use crate::values::font::{FontFace, FontMetrics};
 use crate::values::{Device, Display, Uses};
@@ -398,7 +398,7 @@ impl Engine {
         if self.dirty {
             return;
         }
-        let Some(targets) = self.stylist.sheet_targets(id, &self.device) else {
+        let Some(mut targets) = self.stylist.sheet_targets(id, &self.device) else {
             self.dirty = true;
             return;
         };
@@ -412,6 +412,7 @@ impl Engine {
                 }
                 return;
             }
+            targets.resolve(&KeyCounts::of(&self.tree));
             let hit: Vec<NodeId> = self.tree.iter().filter(|e| e.in_document && targets.matches(e)).map(|e| e.id).collect();
             for node in hit {
                 self.mark(node, RESTYLE_SELF);
@@ -427,11 +428,23 @@ impl Engine {
     }
 
     fn apply_pending_sheets(&mut self, host: &impl Host) {
-        let pending = std::mem::take(&mut self.pending_sheets);
+        let mut pending = std::mem::take(&mut self.pending_sheets);
         if pending.is_empty() || self.dirty {
             return;
         }
+        let counts = KeyCounts::of(&self.tree);
+        for targets in &mut pending {
+            targets.resolve(&counts);
+        }
         if pending.iter().any(|t| t.all && !t.confirmable()) {
+            if let Some(root) = self.tree.document_element {
+                self.mark(root, RESTYLE_SUBTREE);
+            }
+            return;
+        }
+        let keyed = self.tree.iter().filter(|e| e.in_document && pending.iter().any(|t| t.matches(e))).count();
+        let selectors: usize = pending.iter().map(|t| t.selector_count()).sum();
+        if keyed.saturating_mul(selectors) > limits::CONFIRM_WORK {
             if let Some(root) = self.tree.document_element {
                 self.mark(root, RESTYLE_SUBTREE);
             }

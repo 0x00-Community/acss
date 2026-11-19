@@ -761,10 +761,57 @@ pub(crate) struct Targets {
     pub all: bool,
     unconfirmable: bool,
     lists: Vec<Arc<SelectorList>>,
+    subjects: Vec<Box<[TargetKey]>>,
     ids: HashSet<Atom>,
     classes: HashSet<Atom>,
     attrs: HashSet<Atom>,
     tags: HashSet<Atom>,
+}
+
+#[derive(Clone, Copy)]
+enum TargetKey {
+    Id(Atom),
+    Class(Atom),
+    Attr(Atom, Atom),
+    Tag(Atom, Atom),
+}
+
+#[derive(Default)]
+pub(crate) struct KeyCounts {
+    ids: HashMap<Atom, usize>,
+    classes: HashMap<Atom, usize>,
+    attrs: HashMap<Atom, usize>,
+    tags: HashMap<Atom, usize>,
+}
+
+impl KeyCounts {
+    pub fn of(tree: &Tree) -> KeyCounts {
+        let mut counts = KeyCounts::default();
+        for e in tree.iter().filter(|e| e.in_document) {
+            if let Some(id) = e.dom_id {
+                *counts.ids.entry(id).or_default() += 1;
+            }
+            for class in &e.classes {
+                *counts.classes.entry(*class).or_default() += 1;
+            }
+            for (_, local) in &e.attributes {
+                *counts.attrs.entry(*local).or_default() += 1;
+            }
+            *counts.tags.entry(e.local).or_default() += 1;
+        }
+        counts
+    }
+
+    fn of_key(&self, key: TargetKey) -> usize {
+        let get = |map: &HashMap<Atom, usize>, k: Atom| map.get(&k).copied().unwrap_or(0);
+        let pair = |map: &HashMap<Atom, usize>, a: Atom, b: Atom| if a == b { get(map, a) } else { get(map, a).saturating_add(get(map, b)) };
+        match key {
+            TargetKey::Id(a) => get(&self.ids, a),
+            TargetKey::Class(a) => get(&self.classes, a),
+            TargetKey::Attr(a, b) => pair(&self.attrs, a, b),
+            TargetKey::Tag(a, b) => pair(&self.tags, a, b),
+        }
+    }
 }
 
 impl Targets {
@@ -790,52 +837,64 @@ impl Targets {
     fn add_list(&mut self, list: &SelectorList) -> bool {
         for complex in &list.0 {
             let Some(subject) = complex.compounds.first().map(keyed_compound) else { continue };
-            let mut keyed = false;
+            let mut keys = Vec::new();
+            let mut nesting = false;
             for simple in &subject.0 {
                 match simple {
-                    Simple::Id(atom, _) => {
-                        self.ids.insert(*atom);
-                        keyed = true;
-                        break;
-                    }
-                    Simple::Class(atom, _) => {
-                        self.classes.insert(*atom);
-                        keyed = true;
-                        break;
-                    }
+                    Simple::Id(atom, _) => keys.push(TargetKey::Id(*atom)),
+                    Simple::Class(atom, _) => keys.push(TargetKey::Class(*atom)),
+                    Simple::Attr(attr) => keys.push(TargetKey::Attr(attr.name.lower, attr.name.original)),
+                    Simple::Type(_, name) => keys.push(TargetKey::Tag(name.lower, name.original)),
+                    Simple::Structural(Structural::Nesting) => nesting = true,
                     _ => {}
                 }
             }
-            if keyed {
-                continue;
-            }
-            for simple in &subject.0 {
-                match simple {
-                    Simple::Attr(attr) => {
-                        self.attrs.insert(attr.name.lower);
-                        self.attrs.insert(attr.name.original);
-                        keyed = true;
-                        break;
-                    }
-                    Simple::Type(_, name) => {
-                        self.tags.insert(name.lower);
-                        self.tags.insert(name.original);
-                        keyed = true;
-                        break;
-                    }
-                    Simple::Structural(Structural::Nesting) => return false,
-                    _ => {}
+            if keys.is_empty() {
+                if nesting {
+                    return false;
                 }
-            }
-            if !keyed {
                 self.all = true;
+            } else {
+                self.subjects.push(keys.into_boxed_slice());
             }
         }
         true
     }
 
+    pub fn resolve(&mut self, counts: &KeyCounts) {
+        let rank = |key: &TargetKey| match key {
+            TargetKey::Id(_) => 0u8,
+            TargetKey::Class(_) => 1,
+            TargetKey::Attr(..) => 2,
+            TargetKey::Tag(..) => 3,
+        };
+        for keys in &self.subjects {
+            let Some(best) = keys.iter().min_by_key(|k| (counts.of_key(**k), rank(k))) else { continue };
+            match *best {
+                TargetKey::Id(a) => {
+                    self.ids.insert(a);
+                }
+                TargetKey::Class(a) => {
+                    self.classes.insert(a);
+                }
+                TargetKey::Attr(a, b) => {
+                    self.attrs.insert(a);
+                    self.attrs.insert(b);
+                }
+                TargetKey::Tag(a, b) => {
+                    self.tags.insert(a);
+                    self.tags.insert(b);
+                }
+            }
+        }
+    }
+
     pub fn confirmable(&self) -> bool {
         !self.unconfirmable
+    }
+
+    pub fn selector_count(&self) -> usize {
+        self.lists.iter().map(|l| l.0.len()).sum()
     }
 
     pub fn confirms<H: Host>(&self, ctx: &mut Ctx<'_, H>, node: NodeId) -> bool {
@@ -854,7 +913,7 @@ impl Targets {
     }
 
     pub fn is_empty(&self) -> bool {
-        !self.all && self.ids.is_empty() && self.classes.is_empty() && self.attrs.is_empty() && self.tags.is_empty()
+        !self.all && self.subjects.is_empty()
     }
 
     pub fn matches(&self, element: &crate::tree::Element) -> bool {

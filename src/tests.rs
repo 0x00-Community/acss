@@ -1136,6 +1136,34 @@ mod cascade {
     }
 
     #[test]
+    fn a_new_sheet_is_keyed_by_the_rarest_class_in_the_document() {
+        let spec: &[Spec] = &[
+            ("div", None, &[]),
+            ("p", Some(0), &[("class", "common")]),
+            ("p", Some(0), &[("class", "common")]),
+            ("p", Some(0), &[("class", "common rare")]),
+            ("p", Some(0), &[("class", "common"), ("data-n", "1")]),
+        ];
+        let (mut p, ids) = page("p { color: blue }", spec);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
+        let before = p.engine.restyle_stats();
+        p.sheet(".common.absent { color: red } .common[data-absent] { color: red }");
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.engine.restyle_stats().elements - before.elements, 0);
+        let before = p.engine.restyle_stats();
+        let sheet = p.sheet(".common.rare { color: green } .common[data-n] { color: red }");
+        assert_eq!(p.value(ids[3], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[4], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.engine.restyle_stats().elements - before.elements, 2);
+        let before = p.engine.restyle_stats();
+        p.engine.remove_sheet(sheet);
+        assert_eq!(p.value(ids[3], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[4], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.engine.restyle_stats().elements - before.elements, 2);
+    }
+
+    #[test]
     fn specificity_order_and_importance() {
         let (mut p, ids) = page(
             "#x { color: green } .a { color: blue } div { color: red } span { color: red !important } span { color: blue }",
