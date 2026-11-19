@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      5818,
-      5825
+      6654,
+      6661
     ],
     "test_shorthand_value": [
       1812,
       1815
     ],
     "test_valid_value": [
-      9288,
-      16156
+      9340,
+      16331
     ]
   },
   "by_property": {
@@ -200,7 +200,7 @@
     ],
     "block-size": [
       17,
-      143
+      144
     ],
     "block-step": [
       41,
@@ -419,8 +419,8 @@
       1
     ],
     "border-left-width": [
-      2,
-      2
+      50,
+      50
     ],
     "border-radius": [
       29,
@@ -551,8 +551,8 @@
       4
     ],
     "color": [
-      3575,
-      3745
+      3589,
+      3762
     ],
     "color-interpolation": [
       5,
@@ -860,7 +860,7 @@
     ],
     "flex-basis": [
       16,
-      16
+      22
     ],
     "flex-direction": [
       6,
@@ -928,7 +928,7 @@
     ],
     "font-size": [
       19,
-      19
+      21
     ],
     "font-size-adjust": [
       76,
@@ -999,8 +999,8 @@
       29
     ],
     "font-weight": [
-      24,
-      24
+      71,
+      71
     ],
     "font-width": [
       19,
@@ -1095,8 +1095,8 @@
       29
     ],
     "height": [
-      33,
-      159
+      68,
+      201
     ],
     "hyphenate-character": [
       12,
@@ -1132,7 +1132,7 @@
     ],
     "inline-size": [
       27,
-      153
+      154
     ],
     "inset": [
       31,
@@ -1191,8 +1191,8 @@
       452
     ],
     "letter-spacing": [
-      13,
-      13
+      38,
+      38
     ],
     "lighting-color": [
       8,
@@ -1259,16 +1259,16 @@
       128
     ],
     "margin-left": [
-      1,
-      132
+      70,
+      201
     ],
     "margin-right": [
       3,
       129
     ],
     "margin-top": [
-      4,
-      130
+      56,
+      196
     ],
     "margin-trim": [
       21,
@@ -1318,17 +1318,21 @@
       5,
       5
     ],
+    "math-depth": [
+      0,
+      1
+    ],
     "max-block-size": [
       17,
-      143
+      144
     ],
     "max-height": [
-      34,
-      160
+      37,
+      165
     ],
     "max-inline-size": [
       17,
-      143
+      144
     ],
     "max-lines": [
       13,
@@ -1339,28 +1343,28 @@
       39
     ],
     "max-width": [
-      34,
-      165
+      37,
+      170
     ],
     "min-block-size": [
       17,
-      143
+      144
     ],
     "min-height": [
-      22,
-      148
+      24,
+      152
     ],
     "min-inline-size": [
       17,
-      143
+      144
     ],
     "min-size": [
       39,
       39
     ],
     "min-width": [
-      22,
-      148
+      24,
+      152
     ],
     "mix-blend-mode": [
       19,
@@ -1403,8 +1407,8 @@
       12
     ],
     "opacity": [
-      37,
-      37
+      277,
+      277
     ],
     "order": [
       6,
@@ -1423,8 +1427,8 @@
       154
     ],
     "outline-offset": [
-      10,
-      10
+      24,
+      24
     ],
     "outline-style": [
       13,
@@ -1600,7 +1604,7 @@
     ],
     "rotate": [
       38,
-      38
+      40
     ],
     "row-gap": [
       11,
@@ -1739,8 +1743,8 @@
       10
     ],
     "scale": [
-      42,
-      42
+      54,
+      56
     ],
     "scroll-axis-lock": [
       14,
@@ -1935,8 +1939,8 @@
       17
     ],
     "tab-size": [
-      9,
-      9
+      14,
+      14
     ],
     "table-layout": [
       4,
@@ -2023,8 +2027,8 @@
       22
     ],
     "text-indent": [
-      21,
-      21
+      24,
+      24
     ],
     "text-justify": [
       7,
@@ -2087,8 +2091,8 @@
       524
     ],
     "transform": [
-      53,
-      63
+      211,
+      221
     ],
     "transform-box": [
       8,
@@ -2107,8 +2111,8 @@
       2
     ],
     "transition-delay": [
-      10,
-      10
+      62,
+      64
     ],
     "transition-duration": [
       9,
@@ -2175,8 +2179,8 @@
       7
     ],
     "width": [
-      114,
-      251
+      203,
+      408
     ],
     "will-change": [
       147,
@@ -2211,8 +2215,8 @@
       8
     ],
     "z-index": [
-      15,
-      15
+      30,
+      32
     ],
     "zoom": [
       16,
@@ -2224,15 +2228,15 @@
     "anchor-size() (anchor positioning)": 4305,
     "color-layers()": 153,
     "display: grid-lanes (tentative)": 9,
-    "other": 35,
-    "relative color syntax": 17
+    "other": 157,
+    "relative color syntax": 18
   },
-  "judged": 25795,
+  "judged": 26806,
   "not_judged": {
-    "computed-value calls (judged after the cascade lands)": 16452,
+    "computed-value calls (judged after the cascade lands)": 16497,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 2545
+    "property not in our table": 2548
   },
-  "passed": 18917,
-  "recorded": 43398
+  "passed": 19805,
+  "recorded": 44457
 }

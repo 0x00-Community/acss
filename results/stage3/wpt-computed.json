@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      5722,
-      5812
+      5743,
+      5833
     ],
     "test_pseudo_computed_value": [
       69,
@@ -499,8 +499,8 @@
       4
     ],
     "color": [
-      8434,
-      8503
+      8449,
+      8518
     ],
     "color-interpolation": [
       5,
@@ -1939,8 +1939,8 @@
       8
     ],
     "z-index": [
-      8,
-      8
+      14,
+      14
     ],
     "zoom": [
       22,
@@ -1996,12 +1996,16 @@
       "css/css-ui/parsing/outline-width-computed.html": [
         3,
         3
+      ],
+      "css/css-values/clamp-length-computed.html": [
+        24,
+        24
       ]
     },
-    "judged": 972,
-    "passed": 971
+    "judged": 996,
+    "passed": 995
   },
-  "judged": 13839,
+  "judged": 13860,
   "not_judged": {
     "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
@@ -2010,6 +2014,6 @@
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 13699,
-  "recorded": 16452
+  "passed": 13720,
+  "recorded": 16497
 }
