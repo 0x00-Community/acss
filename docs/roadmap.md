@@ -23,7 +23,7 @@
 
 - 选择器 (`src/selectors/`, 含 `@namespace` 和带前缀的选择器), 两个从 WPT 抽出来的裁判.
 - 属性表 380 个长写、86 个简写 (见 [data-model.md](data-model.md)「现在表里有的」), webref 的 758 个属性里有 467 个, 例外 10 条 (2026-11-19 用户同意加的三处: `border` 重置 `border-image-*`、
-  简写 `font-synthesis`、旧简写 `page-break-*`, 共 5 条). 2026-11-19 白天加的: `corner-*-shape`、`mask-border-*`、`math-depth`、`flex-wrap: balance` 和 `flex-line-count`、相对颜色、`alpha()`、
+  简写 `font-synthesis`、旧简写 `page-break-*`, 共 5 条; 同一天用户也同意了 `animation` 重置 `animation-range-*` 这条, 它顶替了已经失效的旧条目, 条数不变). 2026-11-19 白天加的: `corner-*-shape`、`mask-border-*`、`math-depth`、`flex-wrap: balance` 和 `flex-line-count`、相对颜色、`alpha()`、
   `contrast-color()`、`palette-mix()`、`sibling-index()` / `sibling-count()`、`light-dark()` 里放图和 `image(<颜色> | <网址>)`、注册属性的 `<image>` / `<transform-*>` 和算好的初始值;
   晚上: `scroll()` / `view()` 时间线、`animation-range-*` 和简写 `animation-range`、带命名空间的 `attr()`、`ident()`、`url()` 的请求修饰符、`white-space-trim`, 修了
   表格上的 `-webkit-*` 对齐、字号关键字表 (照 WPT 和 Chrome 的整数表).
