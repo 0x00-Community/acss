@@ -83,7 +83,7 @@ struct IndexEntry {
 #[derive(Default)]
 struct Index {
     entries: Vec<IndexEntry>,
-    contexts: Vec<(SheetId, Arc<[RuleCondition]>)>,
+    contexts: Vec<(SheetId, Option<Arc<Conditions>>)>,
     registry: Registry,
     shared: Option<Arc<Registry>>,
     ids: HashMap<Atom, Vec<u32>>,
@@ -186,7 +186,12 @@ impl Default for Stylist {
     }
 }
 
-type Emit<'e> = dyn FnMut(&StyleRule, u32, &Arc<[RuleCondition]>) + 'e;
+type Emit<'e> = dyn FnMut(&StyleRule, u32, &Option<Arc<Conditions>>) + 'e;
+
+struct Conditions {
+    condition: RuleCondition,
+    outer: Option<Arc<Conditions>>,
+}
 
 struct Walk<'a> {
     device: &'a Device,
@@ -194,8 +199,7 @@ struct Walk<'a> {
     registering: bool,
     layer_of_node: Vec<u32>,
     properties: Vec<(Name, Arc<Registration>, usize)>,
-    conditions: Vec<RuleCondition>,
-    context: Option<Arc<[RuleCondition]>>,
+    conditions: Option<Arc<Conditions>>,
 }
 
 impl Stylist {
@@ -345,15 +349,7 @@ impl Stylist {
         let mut skipped_imports = 0;
         for origin in [Origin::UserAgent, Origin::User, Origin::Author] {
             let active: Vec<&Sheet> = self.sheets.iter().filter(|s| s.origin == origin && !s.disabled && s.media.matches(device)).collect();
-            let mut walk = Walk {
-                device,
-                layers: LayerTree::new(),
-                registering: true,
-                layer_of_node: Vec::new(),
-                properties: Vec::new(),
-                conditions: Vec::new(),
-                context: None,
-            };
+            let mut walk = Walk { device, layers: LayerTree::new(), registering: true, layer_of_node: Vec::new(), properties: Vec::new(), conditions: None };
             for sheet in &active {
                 walk.rules(&sheet.sheet.rules, 0, &mut |_, _, _| {}, &mut skipped_imports);
             }
@@ -373,7 +369,7 @@ impl Stylist {
                 walk.rules(
                     &sheet.sheet.rules,
                     0,
-                    &mut |rule: &StyleRule, layer: u32, conditions: &Arc<[RuleCondition]>| {
+                    &mut |rule: &StyleRule, layer: u32, conditions: &Option<Arc<Conditions>>| {
                         if index.entries.len() >= limits::RULES {
                             return;
                         }
@@ -510,7 +506,14 @@ impl Stylist {
         let (sheet, conditions) = index.contexts.get(id as usize)?;
         let complex = entry.selectors.0.get(entry.complex)?;
         let level = if important { entry.important } else { entry.normal };
-        Some(RuleSource { sheet: *sheet, origin: origin_of(level), important, selector: complex_css(complex), value, conditions: conditions.to_vec() })
+        let mut chain = Vec::new();
+        let mut cursor = conditions.as_deref();
+        while let Some(link) = cursor {
+            chain.push(link.condition.clone());
+            cursor = link.outer.as_deref();
+        }
+        chain.reverse();
+        Some(RuleSource { sheet: *sheet, origin: origin_of(level), important, selector: complex_css(complex), value, conditions: chain })
     }
 
     pub fn has_pseudo_rules(&mut self, device: &Device, pseudo: Pseudo) -> bool {
@@ -565,27 +568,15 @@ impl Index {
 }
 
 impl Walk<'_> {
-    fn context(&mut self) -> Arc<[RuleCondition]> {
-        match &self.context {
-            Some(context) => context.clone(),
-            None => {
-                let context: Arc<[RuleCondition]> = Arc::from(self.conditions.as_slice());
-                self.context = Some(context.clone());
-                context
-            }
-        }
-    }
-
     fn within(&mut self, condition: RuleCondition, rules: &[Rule], layer: usize, emit: &mut Emit, skipped_imports: &mut usize) {
         if self.registering {
             self.rules(rules, layer, emit, skipped_imports);
             return;
         }
-        self.conditions.push(condition);
-        self.context = None;
+        let outer = self.conditions.take();
+        self.conditions = Some(Arc::new(Conditions { condition, outer: outer.clone() }));
         self.rules(rules, layer, emit, skipped_imports);
-        self.conditions.pop();
-        self.context = None;
+        self.conditions = outer;
     }
 
     fn rules(&mut self, rules: &[Rule], layer: usize, emit: &mut Emit, skipped_imports: &mut usize) {
@@ -594,8 +585,7 @@ impl Walk<'_> {
                 Rule::Style(s) => {
                     if !self.registering {
                         let rank = self.layer_of_node.get(layer).copied().unwrap_or(0);
-                        let context = self.context();
-                        emit(s, rank, &context);
+                        emit(s, rank, &self.conditions);
                     }
                     self.rules(&s.nested, layer, emit, skipped_imports);
                 }
