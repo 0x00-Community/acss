@@ -1864,6 +1864,85 @@ mod cascade {
         assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
     }
 
+    fn keyframe_opacity(p: &mut Page, name: &str) -> Option<Vec<String>> {
+        let rule = p.engine.keyframes(name)?;
+        Some(
+            rule.frames()
+                .iter()
+                .map(|f| {
+                    let values: Vec<String> = f.block.entries().iter().map(|e| format!("{:?}", e.decl)).collect();
+                    format!("{} {}", f.offset, values.join(";"))
+                })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn keyframes_names_cascade_by_layer_then_order() {
+        let mut p = Page::new();
+        p.sheet("@keyframes a { from { opacity: 0.1 } } @keyframes \"a\" { from { opacity: 0.2 } }");
+        let second = keyframe_opacity(&mut p, "a");
+        assert!(second.as_ref().is_some_and(|f| f.len() == 1 && f.iter().all(|x| x.contains("0.2"))), "{second:?}");
+        let mut p = Page::new();
+        p.sheet("@keyframes b { to { opacity: 0.3 } } @layer { @keyframes b { to { opacity: 0.4 } } }");
+        assert!(keyframe_opacity(&mut p, "b").is_some_and(|f| f.iter().all(|x| x.contains("0.3"))));
+        let mut p = Page::new();
+        p.sheet("@layer low, high; @layer high { @keyframes c { to { opacity: 0.5 } } } @layer low { @keyframes c { to { opacity: 0.6 } } }");
+        assert!(keyframe_opacity(&mut p, "c").is_some_and(|f| f.iter().all(|x| x.contains("0.5"))));
+        assert!(p.engine.keyframes("C").is_none());
+        assert!(p.engine.keyframes("none").is_none());
+    }
+
+    #[test]
+    fn keyframes_follow_media_supports_and_sheet_state() {
+        let mut p = Page::new();
+        p.sheet("@media (min-width: 1000px) { @keyframes wide { to { opacity: 1 } } } @supports (bogus: 1) { @keyframes never { to { opacity: 1 } } }");
+        assert!(p.engine.keyframes("wide").is_none());
+        assert!(p.engine.keyframes("never").is_none());
+        p.engine.set_device(Device { width: 1200.0, ..Device::default() });
+        assert!(p.engine.keyframes("wide").is_some());
+        let sheet = p.engine.add_sheet("@keyframes printed { to { opacity: 1 } }", Origin::Author, "print", None).unwrap();
+        assert!(p.engine.keyframes("printed").is_none());
+        p.engine.set_sheet_media(sheet, "all");
+        assert!(p.engine.keyframes("printed").is_some());
+        p.engine.set_sheet_disabled(sheet, true);
+        assert!(p.engine.keyframes("printed").is_none());
+        p.engine.set_sheet_disabled(sheet, false);
+        p.engine.set_sheet_text(sheet, "@keyframes renamed { to { opacity: 1 } }");
+        assert!(p.engine.keyframes("printed").is_none());
+        assert!(p.engine.keyframes("renamed").is_some());
+        p.engine.remove_sheet(sheet);
+        assert!(p.engine.keyframes("renamed").is_none());
+        let nested = p.sheet("div { @keyframes inner { to { opacity: 1 } } }");
+        assert!(p.engine.keyframes("inner").is_none());
+        assert_eq!(p.engine.sheet_stats(nested).map(|s| s.ignored_at_rules), Some(0));
+    }
+
+    #[test]
+    fn author_keyframes_win_over_user_agent_ones() {
+        let mut p = Page::new();
+        p.engine.add_sheet("@keyframes k { to { opacity: 0.7 } }", Origin::UserAgent, "", None).unwrap();
+        p.sheet("@keyframes k { to { opacity: 0.8 } }");
+        p.engine.add_sheet("@keyframes k { to { opacity: 0.9 } }", Origin::UserAgent, "", None).unwrap();
+        assert!(keyframe_opacity(&mut p, "k").is_some_and(|f| f.iter().all(|x| x.contains("0.8"))));
+    }
+
+    #[test]
+    fn a_sheet_with_keyframes_restyles_the_document() {
+        let spec: &[Spec] = &[("div", None, &[]), ("p", Some(0), &[])];
+        let (mut p, ids) = page("p { color: blue }", spec);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
+        let before = p.engine.restyle_stats();
+        let sheet = p.sheet("@keyframes spin { to { opacity: 0 } }");
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.engine.restyle_stats().full - before.full, 1);
+        assert_eq!(p.engine.sheet_stats(sheet).map(|s| (s.ignored_at_rules, s.invalid_rules)), Some((0, 0)));
+        let before = p.engine.restyle_stats();
+        p.engine.remove_sheet(sheet);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.engine.restyle_stats().full - before.full, 1);
+    }
+
     #[test]
     fn replacing_a_sheet_forgets_its_layer_order() {
         let mut p = Page::new();

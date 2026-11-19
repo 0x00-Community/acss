@@ -12,6 +12,7 @@ use crate::properties::{DeclarationBlock, LonghandSet, ParseMode, PropertyId};
 use crate::selectors::{Change, Ctx, NthCache, ParseContext, Pseudo, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, SelectorList, matches_element, parse_list};
 use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
+use crate::stylesheets::keyframes::KeyframesRule;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
 use crate::stylist::{KeyCounts, SheetId, Stylist, Subject};
 use crate::tree::{Element, NodeId, PseudoStyles, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE, State, Tree};
@@ -500,6 +501,10 @@ impl Engine {
     pub fn set_sheet_scope_root(&mut self, id: SheetId, root: Option<NodeId>) -> bool {
         self.dirty = true;
         self.stylist.set_owner(id, root)
+    }
+
+    pub fn keyframes(&mut self, name: &str) -> Option<Arc<KeyframesRule>> {
+        self.stylist.keyframes(&self.device, name)
     }
 
     pub fn sheet_stats(&self, id: SheetId) -> Option<SheetStats> {

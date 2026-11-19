@@ -19,6 +19,7 @@ pub use selectors::Pseudo;
 pub use source::{RuleCondition, RuleSource, ValueSource};
 pub use style::ComputedStyle;
 pub use stylesheets::Origin;
+pub use stylesheets::keyframes::{Frame, KeyframeBlock, KeyframesRule};
 pub use stylist::SheetId;
 pub use tree::{NodeId, State};
 pub use values::Device;

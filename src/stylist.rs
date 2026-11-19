@@ -13,6 +13,7 @@ use crate::selectors::{
     matches_one, matches_pseudo, matches_scoped, start_element,
 };
 use crate::source::{AppliedSource, RuleCondition, RuleSource};
+use crate::stylesheets::keyframes::KeyframesRule;
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, StyleRule, Stylesheet};
 use crate::tree::{NodeId, Tree};
 use crate::values::Device;
@@ -249,6 +250,7 @@ struct Index {
     contexts: Vec<(SheetId, Option<Arc<Conditions>>)>,
     registry: Registry,
     shared: Option<Arc<Registry>>,
+    keyframes: HashMap<Box<str>, Arc<KeyframesRule>>,
     elements: Buckets,
     pseudo: [Buckets; Pseudo::COUNT],
 }
@@ -370,6 +372,7 @@ struct Walk<'a> {
     registering: bool,
     layer_of_node: Vec<u32>,
     properties: Vec<(Name, Arc<Registration>, usize)>,
+    keyframes: Vec<(Arc<KeyframesRule>, usize)>,
     conditions: Option<Arc<Conditions>>,
 }
 
@@ -446,6 +449,11 @@ impl Stylist {
         self.index.as_ref().and_then(|i| i.shared.clone())
     }
 
+    pub fn keyframes(&mut self, device: &Device, name: &str) -> Option<Arc<KeyframesRule>> {
+        self.ensure_index(device);
+        self.index.as_ref().and_then(|i| i.keyframes.get(name).cloned())
+    }
+
     pub fn register(&mut self, name: Name, registration: Registration) -> Result<(), RegisterError> {
         if self.registered.contains_key(&name) {
             return Err(RegisterError::AlreadyRegistered);
@@ -511,7 +519,7 @@ impl Stylist {
                         walk(&s.nested, out);
                     }
                     Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } | Rule::Scope { rules } => walk(rules, out),
-                    Rule::LayerStatement(_) | Rule::Import { .. } | Rule::Property { .. } | Rule::Ignored => {}
+                    Rule::LayerStatement(_) | Rule::Import { .. } | Rule::Property { .. } | Rule::Keyframes(_) | Rule::Ignored => {}
                 }
             }
         }
@@ -529,7 +537,15 @@ impl Stylist {
         let mut skipped_imports = 0;
         for origin in [Origin::UserAgent, Origin::User, Origin::Author] {
             let active: Vec<&Sheet> = self.sheets.iter().filter(|s| s.origin == origin && !s.disabled && s.media.matches(device)).collect();
-            let mut walk = Walk { device, layers: LayerTree::new(), registering: true, layer_of_node: Vec::new(), properties: Vec::new(), conditions: None };
+            let mut walk = Walk {
+                device,
+                layers: LayerTree::new(),
+                registering: true,
+                layer_of_node: Vec::new(),
+                properties: Vec::new(),
+                keyframes: Vec::new(),
+                conditions: None,
+            };
             for sheet in &active {
                 walk.rules(&sheet.sheet.rules, 0, &mut |_, _, _| {}, &mut skipped_imports);
             }
@@ -538,6 +554,11 @@ impl Stylist {
             properties.sort_by_key(|(_, _, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
             for (name, registration, _) in properties {
                 index.registry.insert(name, registration);
+            }
+            let mut keyframes = std::mem::take(&mut walk.keyframes);
+            keyframes.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
+            for (rule, _) in keyframes {
+                index.keyframes.insert(rule.name.clone(), rule);
             }
             walk.registering = false;
             walk.layers.anonymous = 0;
@@ -830,7 +851,7 @@ impl Targets {
                 self.add_list(&style.selectors) && self.add_rules(&style.nested, depth + 1)
             }
             Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::Scope { rules } => self.add_rules(rules, depth + 1),
-            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Property { .. } => false,
+            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Property { .. } | Rule::Keyframes(_) => false,
             Rule::Import { .. } | Rule::Ignored => true,
         })
     }
@@ -1047,6 +1068,11 @@ impl Walk<'_> {
                 Rule::Property { name, registration } => {
                     if self.registering && self.properties.len() < limits::REGISTRATIONS {
                         self.properties.push((name.clone(), registration.clone(), layer));
+                    }
+                }
+                Rule::Keyframes(rule) => {
+                    if self.registering && self.keyframes.len() < limits::RULES {
+                        self.keyframes.push((rule.clone(), layer));
                     }
                 }
                 Rule::Ignored => {}

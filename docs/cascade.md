@@ -184,17 +184,34 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
 不存 (有测试保证和正常遍历算出的一样).
 
 - **样式表** (`src/stylesheets/`): 样式规则、`@media`、`@supports` (解析时求值, 含 `selector()` 和 `at-rule()`: `at-rule()` 只对 acss 当规则解析的
-  `@media` / `@supports` / `@layer` / `@namespace` / `@import` / `@scope` / `@property` 给真 (`supports::SUPPORTED_AT_RULES`), 解析后忽略的那些做了再加. `selector()` 比样式规则里的选择器严:
+  `@media` / `@supports` / `@layer` / `@namespace` / `@import` / `@scope` / `@property` / `@keyframes` (含 `@-webkit-keyframes`) 给真 (`supports::SUPPORTED_AT_RULES`), 解析后忽略的那些做了再加. `selector()` 比样式规则里的选择器严:
   只能是一个复合选择器, 用样式表的 `@namespace` 前缀, `:is()` 这类宽容列表里有一项不认得就是假, 不认得的 `::-webkit-*` 伪元素是假 (样式规则里照兼容规则收下它, 只是从不匹配);
   WPT `css-conditional/at-supports-*`)、`@layer` (块和语句, 匿名的)、`@import` (只记地址,
   宿主还取不来, `Engine::sheet_imports` 列出; 没加载的 `@import` 计数在 `Stylist::skipped_imports`). `@property` 解析成注册 (描述符不全、语法或初始值不合法的整条丢掉),
-  `@keyframes`、`@font-face` 这些解析后忽略并计数. 样式规则里嵌套的规则 (CSS Nesting) 见下「嵌套规则」 (`SheetStats::nested_style_rules` 留着, 现在总是 0). 伪元素里 `::before` / `::after` 的规则进索引 (各一个桶, 见下「伪元素」); 别的伪元素 (`::marker`、`::placeholder` …) 的规则还不进, 选择器个数
+  `@keyframes` 见下「`@keyframes`」; `@font-face` 这些解析后忽略并计数 (`SheetStats::ignored_at_rules`, 不含 `@keyframes`). 样式规则里嵌套的规则 (CSS Nesting) 见下「嵌套规则」 (`SheetStats::nested_style_rules` 留着, 现在总是 0). 伪元素里 `::before` / `::after` 的规则进索引 (各一个桶, 见下「伪元素」); 别的伪元素 (`::marker`、`::placeholder` …) 的规则还不进, 选择器个数
   计在 `SheetStats::pseudo_element_selectors`; 影子模式的总数行把这两个数加起来报, 让「没比到的」看得见.
 - **媒体查询** (`media.rs`): Media Queries 4 的语法 (含范围写法、`not` / `only`、`and` / `or`), 三值逻辑 (认不得的特征是「不知道」, 整条不命中).
   `@media` 后面什么都不写是空列表, 和 `all` 一样命中 (WPT `mq-invalid-media-type-006.html`); 逗号之间空着的那一项才是 `not all`.
   特征见代码里的 `FEATURES`; 长度里的 `em` 按初始字号 16px 算.
 - **规则索引** (`src/stylist.rs`): 现在是每次样式表或设备变了就整个重建 (单条插删在阶段 4). 分桶: 最右一段有 id 的进 id 桶; 否则在它的 class / 属性名 / 标签里挑加入时最短的那个桶 (一样长时 class > 属性名 > 标签), 都没有的进通用桶. 挑最短的是为了不让一个常见的 class (`.x.c1` … `.x.c5000`) 把几千条规则堆进一个桶, 每个 `.x` 元素都要全试一遍;
   类型和属性选择器按小写和原样两个原子各放一份 (HTML 元素存的是小写, 别的元素原样). 没有 bloom filter. 带 `::before` / `::after` 的选择器各进自己的一个桶, 不进元素的桶, 所以元素的匹配不受影响; 上面「伪元素」列的那 9 个之外的伪元素的选择器不进索引.
+
+**`@keyframes`** (2026-11-19, `src/stylesheets/keyframes.rs`). 照 css-animations-1 解析成规则 `Rule::Keyframes(Arc<KeyframesRule>)`, `@-webkit-keyframes` 一样.
+名字是 `<custom-ident>` (不能是 `none`、`default` 和 CSS 全局关键字, 不分大小写地比) 或非空的 `<string>`, 名字本身区分大小写; 不合法的整条规则丢掉, 计入 `invalid_rules`.
+可以在 `@media`、`@supports`、`@layer` 里, 不能在样式规则里 (CSS Nesting 只收条件规则), 写在样式规则里的当无效. 关键帧块的选择器是 `from`、`to`、
+0% 到 100% 的百分比 (`calc()` 在解析时能算成一个百分比的也收) 的逗号列表; 有一项不合法 (超出范围、`entry 10%` 这种时间线范围名、要元素才算得出的 `calc()`)
+整个关键帧块丢掉, 计入 `invalid_rules`. 块里的声明照样式规则的解析, 但 `!important` 的整条忽略, 属性表里不能动画的 (`animation = "none"`) 丢掉,
+例外是 `animation-timing-function` 和 `animation-composition`: 只认它们自己的长写 (`animation` 简写整个丢), 不进声明块, 存成这一块的
+`timing` (列表的第一项) 和 `composition` (`initial` / `unset` 存成初始值, 别的全局关键字和带 `var()` 的当没写). 自定义属性留着.
+`KeyframesRule` 留源码顺序的块 (`blocks`: 偏移列表、声明块、`timing`、`composition`), 另外建好按偏移排的 `frames()`: 每个偏移一项,
+偏移、`timing`、`composition` 都一样的块合成一项 (后面的声明盖前面的), `timing` 或 `composition` 不同的同偏移块各留一项 (css-animations-2, 和 Web Animations 的
+`getKeyframes()` 一样), 排序稳定. 上限: 一个关键帧块的选择器数 (`KEYFRAME_SELECTORS`), 一条规则的关键帧数 (`KEYFRAMES`, 每个偏移算一个),
+见 [stability.md](stability.md)「上限」.
+
+**名字表.** `Stylist::keyframes(device, name)` / `Engine::keyframes(name)` 给这个名字赢的那条. 和 `@property` 的注册一起在建索引的第一遍收: 只看启用的、
+媒体匹配的表, 里面不匹配的 `@media` 和假的 `@supports` 里的不算. 同一来源里按 layer 的顺序排 (稳定排序, 同一层里后写的赢), 不在 layer 里的排最后,
+所以赢过所有 layer 里的 (css-cascade-5「Layering name-defining at-rules」); 来源之间作者的盖用户的盖 UA 的. 名字精确比较.
+加、删、改、换媒体、启停一张含 `@keyframes` 的表 (在条件块里也算) 和 `@property` 一样走整页重算 (`Targets::add_rules` 遇到它返回假).
 
 **嵌套规则** (2026-11-18). 样式规则的规则体里可以再写样式规则和 `@media` / `@supports` / `@layer` 这类条件块. 做法:
 

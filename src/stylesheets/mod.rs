@@ -1,3 +1,4 @@
+pub mod keyframes;
 pub mod media;
 pub mod supports;
 
@@ -46,6 +47,7 @@ pub(crate) enum Rule {
     LayerStatement(Vec<LayerName>),
     Import { url: String },
     Property { name: Name, registration: Arc<Registration> },
+    Keyframes(Arc<keyframes::KeyframesRule>),
     Ignored,
 }
 
@@ -63,19 +65,8 @@ pub(crate) struct Stylesheet {
     pub stats: ParseStats,
 }
 
-const IGNORED_AT_RULES: &[&str] = &[
-    "keyframes",
-    "-webkit-keyframes",
-    "font-face",
-    "counter-style",
-    "page",
-    "container",
-    "starting-style",
-    "font-feature-values",
-    "font-palette-values",
-    "position-try",
-    "view-transition",
-];
+const IGNORED_AT_RULES: &[&str] =
+    &["font-face", "counter-style", "page", "container", "starting-style", "font-feature-values", "font-palette-values", "position-try", "view-transition"];
 
 enum Prelude {
     Media(MediaList),
@@ -84,6 +75,7 @@ enum Prelude {
     Import(String),
     Namespace(Option<String>, String),
     Property(Name),
+    Keyframes(Box<str>),
     Scope(Option<Arc<SelectorList>>, Option<Arc<SelectorList>>),
     Ignored,
 }
@@ -402,6 +394,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 input.expect_exhausted()?;
                 if crate::properties::custom::is_custom_name(&name) { Ok(Prelude::Property(Name::new(&name))) } else { invalid() }
             }
+            "keyframes" | "-webkit-keyframes" if self.style.is_none() => Ok(Prelude::Keyframes(keyframes::parse_name(input)?)),
             other if IGNORED_AT_RULES.contains(&other) => {
                 while input.next().is_ok() {}
                 Ok(Prelude::Ignored)
@@ -476,6 +469,11 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 Some(registration) => self.emit(Rule::Property { name, registration: Arc::new(registration) }),
                 None => return invalid(),
             },
+            Prelude::Keyframes(name) => {
+                let (rule, invalid_blocks) = keyframes::parse_body(name, input, self.mode, &self.namespaces);
+                self.stats.invalid_rules += invalid_blocks;
+                self.emit(Rule::Keyframes(Arc::new(rule)));
+            }
             Prelude::Ignored => {
                 while input.next().is_ok() {}
                 self.stats.ignored_at_rules += 1;
@@ -557,7 +555,7 @@ impl Stylesheet {
                 .map(|r| match r {
                     Rule::Style(s) => 1 + count(&s.nested),
                     Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } | Rule::Scope { rules } => count(rules),
-                    Rule::LayerStatement(_) | Rule::Import { .. } | Rule::Property { .. } | Rule::Ignored => 0,
+                    Rule::LayerStatement(_) | Rule::Import { .. } | Rule::Property { .. } | Rule::Keyframes(_) | Rule::Ignored => 0,
                 })
                 .sum()
         }
@@ -597,7 +595,8 @@ mod tests {
         assert_eq!(sheet.style_rule_count(), 8);
         assert_eq!(sheet.stats.pseudo_element_selectors, 1);
         assert_eq!(sheet.stats.nested_style_rules, 0);
-        assert_eq!(sheet.stats.ignored_at_rules, 1);
+        assert_eq!(sheet.stats.ignored_at_rules, 0);
+        assert!(sheet.rules.iter().any(|r| matches!(r, Rule::Keyframes(k) if &*k.name == "spin" && k.frames().len() == 1)));
         assert!(matches!(sheet.rules.first(), Some(Rule::Import { url }) if url == "a.css"));
         assert!(matches!(sheet.rules.get(1), Some(Rule::LayerStatement(names)) if names.len() == 2));
         assert!(sheet.stats.invalid_rules >= 3);

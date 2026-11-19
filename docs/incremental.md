@@ -184,7 +184,8 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
 
 ### 现在做到的 (2026-11-19, 阶段 5 第一步)
 
-只有采样 (`Engine::sample_animation`, `src/engine/animate.rs`), 没有时钟、`@keyframes`、状态和事件.
+只有采样 (`Engine::sample_animation`, `src/engine/animate.rs`) 和 `@keyframes` 的规则与名字表 (`Engine::keyframes(name)`, 见 [cascade.md](cascade.md)「`@keyframes`」),
+没有时钟、状态和事件. 含 `@keyframes` 的表变了现在是整页重算 (上面表里「用了这个名字的动画重建」等有了动画状态再做).
 
 - **层叠里的动画层**: 作者和行内的普通声明之上、所有 `!important` 之下 (`LEVEL_ANIMATION`); 来源算作者, `revert` 照作者的退, `revert-layer` 退到它下面的行内和作者层.
   过渡层 (在最上面) 等做过渡时加.

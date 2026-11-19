@@ -7,7 +7,7 @@ use crate::values::{PResult, invalid};
 
 pub type SelectorCheck<'a> = &'a mut dyn FnMut(&str) -> bool;
 
-pub const SUPPORTED_AT_RULES: &[&str] = &["media", "supports", "layer", "namespace", "import", "scope", "property"];
+pub const SUPPORTED_AT_RULES: &[&str] = &["media", "supports", "layer", "namespace", "import", "scope", "property", "keyframes", "-webkit-keyframes"];
 
 pub fn declaration_supported(name: &str, value: &str, mode: ParseMode) -> bool {
     let Some(id) = PropertyId::parse(name) else { return false };
