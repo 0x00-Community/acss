@@ -3174,6 +3174,19 @@ mod running_animations {
     }
 
     #[test]
+    fn the_timeline_does_not_go_back() {
+        let (mut p, div) = page(&format!("{FADE} div {{ animation: fade 10s linear }}"));
+        assert_eq!(at(&mut p, div, 5000.0, "opacity"), "0.5");
+        assert_eq!(at(&mut p, div, 2000.0, "opacity"), "0.5");
+        assert_eq!(p.engine.time(), 5000.0);
+        p.engine.set_time(f64::NAN);
+        assert_eq!(p.engine.time(), 5000.0);
+        assert_eq!(at(&mut p, div, 7500.0, "opacity"), "0.75");
+        assert_eq!(at(&mut p, div, 10000.0, "opacity"), "1");
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "1");
+    }
+
+    #[test]
     fn removing_the_element_or_the_name_stops_it() {
         let (mut p, div) = page(&format!("{FADE} div {{ animation: fade 10s linear infinite }} div.off {{ animation: none }}"));
         assert_eq!(at(&mut p, div, 1000.0, "opacity"), "0.1");

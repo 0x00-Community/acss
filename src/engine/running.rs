@@ -285,7 +285,10 @@ fn position(t: &Timing, local: f64) -> Observed {
 
 impl Engine {
     pub fn set_time(&mut self, now: f64) {
-        if !now.is_finite() || now == self.now {
+        if !now.is_finite() || now <= self.now {
+            if now < self.now {
+                log::debug!("acss: set_time({now}) is earlier than the timeline's {}; the document timeline does not go back, ignored", self.now);
+            }
             return;
         }
         self.now = now;
