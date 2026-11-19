@@ -705,6 +705,14 @@ pub enum ComputedColor {
     Mix(Box<Mix<ComputedColor, f32>>),
     Relative(Box<ComputedRelative>),
     Contrast(Box<ComputedColor>),
+    Interpolated(Box<Interpolation>),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Interpolation {
+    pub from: ComputedColor,
+    pub to: ComputedColor,
+    pub progress: f32,
 }
 
 impl ComputedColor {
@@ -717,6 +725,7 @@ impl ComputedColor {
             ComputedColor::Mix(m) => m.resolve(current),
             ComputedColor::Relative(r) => r.apply(&r.origin.resolve(current)),
             ComputedColor::Contrast(c) => contrast(&c.resolve(current)),
+            ComputedColor::Interpolated(i) => mix::interpolate(&i.from.resolve(current), &i.to.resolve(current), i.progress),
         }
     }
 }
@@ -775,6 +784,17 @@ impl ToCss for ComputedColor {
                 dest.push_str("contrast-color(");
                 c.to_css(dest);
                 dest.push(')');
+            }
+            ComputedColor::Interpolated(i) => {
+                dest.push_str("color-mix(in srgb, ");
+                i.from.to_css(dest);
+                dest.push(' ');
+                write_decimal(dest, (1.0 - i.progress) * 100.0);
+                dest.push_str("%, ");
+                i.to.to_css(dest);
+                dest.push(' ');
+                write_decimal(dest, i.progress * 100.0);
+                dest.push_str("%)");
             }
         }
     }

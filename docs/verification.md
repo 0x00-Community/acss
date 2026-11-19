@@ -177,7 +177,7 @@ Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete
 调用最多的目录: `css-transforms` 285、`css-backgrounds` 219、`css-masking` 215、`motion` 182、`css-values` 163、`css-fonts` 141、`css-sizing` 138、`css-grid` 136.
 接上 `sample_animation`、还没有任何插值 (所有类型都还是 `discrete_for_now!`) 时 (2026-11-19): 过 22627 / 41154. 按做法: `test_no_interpolation` 14770 / 14784、
 `test_not_animatable` 214 / 217 (证明离散翻转、过渡不开始、不能动画这些规矩和整条路是通的)、`test_interpolation` 6521 / 21971 (只有起止点和离散的过)、`test_composition` 1122 / 4182.
-从这一版起进 `gate.sh`.
+从这一版起进 `gate.sh`. 第一批插值 (数、长度百分比、颜色和 36 种用它们的类型) 之后: 28507 / 41154, 没有回退.
 
 **WPT 和浏览器对不上时** 先查三家浏览器在钉住的那个 WPT 提交上这条子测试的结果: `https://wpt.fyi/api/runs?sha=a17acfbc8a&products=chrome,firefox,safari` 给每家的 `results_url`,
 把结尾的 `-summary_v2.json.gz` 换成 `/<测试路径>` 就是那个测试逐条子测试的 JSON (状态和失败信息). 三家都不过的期望是测试自己的问题: 我们照浏览器做, 这几条在裁判里留作失败,

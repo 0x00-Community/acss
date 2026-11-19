@@ -345,3 +345,61 @@ pub fn mix(space: Space, hue_method: HueMethod, items: &[(AbsoluteColor, Option<
         _ => out,
     }
 }
+
+fn legacy(color: &AbsoluteColor) -> bool {
+    matches!(color.space, Space::Legacy | Space::Hsl | Space::Hwb)
+}
+
+fn settle(mut out: AbsoluteColor, legacy: bool) -> AbsoluteColor {
+    out.alpha = finite(out.alpha).clamp(0.0, 1.0);
+    if out.alpha == 0.0 {
+        out.c0 = 0.0;
+        out.c1 = 0.0;
+        out.c2 = 0.0;
+    }
+    if !legacy {
+        if out.space == Space::Oklab {
+            out.c0 = out.c0.clamp(0.0, 1.0);
+        }
+        return out;
+    }
+    let mut out = out.to_space(Space::Legacy);
+    out.c0 = out.c0.clamp(0.0, 1.0);
+    out.c1 = out.c1.clamp(0.0, 1.0);
+    out.c2 = out.c2.clamp(0.0, 1.0);
+    out
+}
+
+pub fn interpolate(a: &AbsoluteColor, b: &AbsoluteColor, t: f32) -> AbsoluteColor {
+    let legacy = legacy(a) && legacy(b);
+    let space = if legacy { Space::Srgb } else { Space::Oklab };
+    let (a, b) = (a.to_space(space), b.to_space(space));
+    let t = f64::from(t);
+    let (alpha_a, alpha_b, alpha_missing) = match pick(a.alpha, b.alpha, a.missing & MISSING_ALPHA != 0, b.missing & MISSING_ALPHA != 0) {
+        Some((x, y)) => (f64::from(x), f64::from(y), false),
+        None => (1.0, 1.0, true),
+    };
+    let alpha = (alpha_a + (alpha_b - alpha_a) * t).clamp(0.0, 1.0);
+    let mut out = AbsoluteColor { space, c0: 0.0, c1: 0.0, c2: 0.0, alpha: alpha as f32, missing: if alpha_missing { MISSING_ALPHA } else { 0 } };
+    let comps = [(a.c0, b.c0, MISSING_0), (a.c1, b.c1, MISSING_1), (a.c2, b.c2, MISSING_2)];
+    let mut results = [0.0f32; 3];
+    for ((x, y, bit), slot) in comps.into_iter().zip(results.iter_mut()) {
+        let Some((x, y)) = pick(x, y, a.missing & bit != 0, b.missing & bit != 0) else {
+            out.missing |= bit;
+            continue;
+        };
+        let (xa, ya) = (f64::from(x) * alpha_a, f64::from(y) * alpha_b);
+        let v = xa + (ya - xa) * t;
+        *slot = finite((if alpha != 0.0 { v / alpha } else { 0.0 }) as f32);
+    }
+    [out.c0, out.c1, out.c2] = results;
+    settle(out, legacy)
+}
+
+pub fn add(a: &AbsoluteColor, b: &AbsoluteColor) -> AbsoluteColor {
+    let legacy = legacy(a) && legacy(b);
+    let space = if legacy { Space::Srgb } else { Space::Oklab };
+    let (x, y) = (a.to_space(space), b.to_space(space));
+    let sum = AbsoluteColor { space, c0: x.c0 + y.c0, c1: x.c1 + y.c1, c2: x.c2 + y.c2, alpha: x.alpha + y.alpha, missing: x.missing & y.missing };
+    settle(sum, legacy)
+}

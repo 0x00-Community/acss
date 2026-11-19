@@ -337,6 +337,7 @@ fn computed_is_legacy(color: &ComputedColor) -> bool {
         ComputedColor::Absolute(c) => matches!(c.space, Space::Legacy | Space::Hsl | Space::Hwb),
         ComputedColor::CurrentColor => true,
         ComputedColor::Contrast(_) => true,
+        ComputedColor::Interpolated(i) => computed_is_legacy(&i.from) && computed_is_legacy(&i.to),
         ComputedColor::Mix(_) | ComputedColor::Relative(_) => false,
     }
 }

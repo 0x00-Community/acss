@@ -5,7 +5,7 @@ use crate::animation::{Composite, Driver, Keyframe, Sample};
 use crate::properties::{Animation, DeclarationBlock, LonghandId, PropertyId};
 use crate::style::ComputedStyle;
 use crate::tree::NodeId;
-use crate::values::animate::Procedure;
+use crate::values::animate::{AnimateContext, Procedure};
 
 impl Engine {
     pub fn sample_animation(&mut self, host: &impl Host, node: NodeId, sample: &Sample, read: &str) -> Option<String> {
@@ -18,8 +18,9 @@ impl Engine {
         };
         let from = self.keyframe_style(host, node, &sample.property, &sample.from, &base)?;
         let to = self.keyframe_style(host, node, &sample.property, &sample.to, &base)?;
-        let from = composite(&base, from, sample.from_composite, &longhands);
-        let to = composite(&base, to, sample.to_composite, &longhands);
+        let cx = AnimateContext::new(&self.device);
+        let from = composite(&base, from, sample.from_composite, &longhands, &cx);
+        let to = composite(&base, to, sample.to_composite, &longhands, &cx);
         let transition = matches!(sample.driver, Driver::CssTransition { .. });
         let allow_discrete = matches!(sample.driver, Driver::CssTransition { allow_discrete: true, .. });
         let mut out = (*base).clone();
@@ -32,7 +33,7 @@ impl Engine {
                 continue;
             }
             let progress = Procedure::Interpolate { progress: sample.progress };
-            if crate::properties::animate(&mut out.groups, id, &from.groups, &to.groups, progress) {
+            if crate::properties::animate(&mut out.groups, id, &from.groups, &to.groups, progress, &cx) {
                 continue;
             }
             let flipped = if transition && !allow_discrete || sample.progress >= 0.5 { &to } else { &from };
@@ -58,7 +59,7 @@ impl Engine {
     }
 }
 
-fn composite(base: &ComputedStyle, keyframe: Arc<ComputedStyle>, how: Composite, longhands: &[LonghandId]) -> Arc<ComputedStyle> {
+fn composite(base: &ComputedStyle, keyframe: Arc<ComputedStyle>, how: Composite, longhands: &[LonghandId], cx: &AnimateContext) -> Arc<ComputedStyle> {
     let procedure = match how {
         Composite::Replace => return keyframe,
         Composite::Add => Procedure::Add,
@@ -67,7 +68,7 @@ fn composite(base: &ComputedStyle, keyframe: Arc<ComputedStyle>, how: Composite,
     let mut out = (*keyframe).clone();
     for logical in longhands {
         let id = base.axes.to_physical(*logical);
-        crate::properties::animate(&mut out.groups, id, &base.groups, &keyframe.groups, procedure);
+        crate::properties::animate(&mut out.groups, id, &base.groups, &keyframe.groups, procedure, cx);
     }
     Arc::new(out)
 }

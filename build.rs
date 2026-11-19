@@ -543,7 +543,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     writeln!(s, "        _ => {{}}\n    }}\n}}\n")?;
 
-    writeln!(s, "pub fn animate(out: &mut Groups, target: LonghandId, a: &Groups, b: &Groups, procedure: crate::values::animate::Procedure) -> bool {{")?;
+    writeln!(
+        s,
+        "pub fn animate(out: &mut Groups, target: LonghandId, a: &Groups, b: &Groups, procedure: crate::values::animate::Procedure, cx: &crate::values::animate::AnimateContext) -> bool {{"
+    )?;
     writeln!(s, "    use crate::values::animate::Animated;\n    match target {{")?;
     for p in &props {
         let Some(g) = &p.l.group else { continue };
@@ -553,7 +556,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let (gf, pf) = (field(g), field(&p.l.name));
         writeln!(
             s,
-            "        LonghandId::{} => match <{} as Animated>::animate(&a.{gf}.{pf}, &b.{gf}.{pf}, procedure) {{ Ok(v) => {{ std::sync::Arc::make_mut(&mut out.{gf}).{pf} = v; true }} Err(_) => false }},",
+            "        LonghandId::{} => match <{} as Animated>::animate(&a.{gf}.{pf}, &b.{gf}.{pf}, procedure, cx) {{ Ok(v) => {{ std::sync::Arc::make_mut(&mut out.{gf}).{pf} = v; true }} Err(_) => false }},",
             p.variant, p.specified
         )?;
     }
