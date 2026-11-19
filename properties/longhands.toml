@@ -4632,3 +4632,23 @@ group = "border"
 animation = "interpolate"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-left-clip"
+
+[[longhand]]
+name = "border-shape"
+value = "BorderShape"
+initial = "none"
+inherited = false
+group = "border"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-shape"
+
+[[longhand]]
+name = "object-view-box"
+value = "ObjectViewBox"
+initial = "none"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-images-5/#propdef-object-view-box"

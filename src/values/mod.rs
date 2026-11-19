@@ -73,7 +73,7 @@ pub use misc::{
 pub use number::{Opacity, ZIndex};
 pub use outline::{AutoColor, CaretColor, OutlineOffset};
 pub use scroll::{ScrollMargin, ScrollPadding, ScrollSnapAlign, ScrollSnapType};
-pub use shape::{ClipPath, OffsetAnchor, OffsetDistance, OffsetPath, OffsetPosition, OffsetRotate, ShapeOutside};
+pub use shape::{BorderShape, ClipPath, ObjectViewBox, OffsetAnchor, OffsetDistance, OffsetPath, OffsetPosition, OffsetRotate, ShapeOutside};
 pub use svg::{BaselineShift, Coordinate, DashArray, Paint, PaintOrder, PathData, Radius, StrokeDashoffset, StrokeWidth, UrlOrNone};
 pub use text::{
     HyphenateCharacter, LetterSpacing, TextEmphasisPosition, TextEmphasisStyle, TextIndent, TextOverflow, TextSizeAdjust, TextTransform, TextUnderlinePosition,

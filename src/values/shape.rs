@@ -695,6 +695,7 @@ pub enum GeometryBox {
     FillBox,
     StrokeBox,
     ViewBox,
+    HalfBorderBox,
 }
 
 impl GeometryBox {
@@ -707,6 +708,7 @@ impl GeometryBox {
             GeometryBox::FillBox => "fill-box",
             GeometryBox::StrokeBox => "stroke-box",
             GeometryBox::ViewBox => "view-box",
+            GeometryBox::HalfBorderBox => "half-border-box",
         }
     }
 
@@ -1256,3 +1258,123 @@ mod tests {
         assert_eq!(clip(&format!("shape(from 0 0, {commands})")), None);
     }
 }
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct BorderShapeOf<S, B>(pub Vec<(Box<S>, B)>);
+
+pub type BorderShape = BorderShapeOf<BasicShape, Option<GeometryBox>>;
+pub type ComputedBorderShape = BorderShapeOf<ComputedBasicShape, GeometryBox>;
+
+impl Parse for BorderShape {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+            return Ok(BorderShapeOf(Vec::new()));
+        }
+        let mut shapes = Vec::new();
+        while shapes.len() < 2 {
+            let Ok(shape) = input.try_parse(BasicShape::parse) else { break };
+            let reference = input
+                .try_parse(|i| {
+                    if i.try_parse(|i| i.expect_ident_matching("half-border-box")).is_ok() {
+                        return Ok(GeometryBox::HalfBorderBox);
+                    }
+                    GeometryBox::parse(i, true)
+                })
+                .ok();
+            shapes.push((Box::new(shape), reference));
+        }
+        if shapes.is_empty() { invalid() } else { Ok(BorderShapeOf(shapes)) }
+    }
+}
+
+impl ToCss for BorderShape {
+    fn to_css(&self, dest: &mut String) {
+        if self.0.is_empty() {
+            dest.push_str("none");
+        }
+        for (i, (shape, reference)) in self.0.iter().enumerate() {
+            if i > 0 {
+                dest.push(' ');
+            }
+            write_boxed(dest, &Some(shape.clone()), reference);
+        }
+    }
+}
+
+impl ToComputed for BorderShape {
+    type Computed = ComputedBorderShape;
+    fn to_computed(&self, cx: &Context) -> ComputedBorderShape {
+        let implied = |i: usize, count: usize| match (count, i) {
+            (1, _) => GeometryBox::HalfBorderBox,
+            (_, 0) => GeometryBox::BorderBox,
+            _ => GeometryBox::PaddingBox,
+        };
+        let count = self.0.len();
+        let mut shapes: Vec<(Box<ComputedBasicShape>, GeometryBox)> =
+            self.0.iter().enumerate().map(|(i, (shape, reference))| (Box::new(shape.compute(cx, false)), reference.unwrap_or(implied(i, count)))).collect();
+        if let [a, b] = shapes.as_slice()
+            && a == b
+        {
+            shapes.truncate(1);
+        }
+        BorderShapeOf(shapes)
+    }
+}
+
+impl ToCss for ComputedBorderShape {
+    fn to_css(&self, dest: &mut String) {
+        let count = self.0.len();
+        if count == 0 {
+            dest.push_str("none");
+        }
+        for (i, (shape, reference)) in self.0.iter().enumerate() {
+            if i > 0 {
+                dest.push(' ');
+            }
+            let implied = match (count, i) {
+                (1, _) => GeometryBox::HalfBorderBox,
+                (_, 0) => GeometryBox::BorderBox,
+                _ => GeometryBox::PaddingBox,
+            };
+            write_boxed(dest, &Some(shape.clone()), &Some(*reference).filter(|r| *r != implied));
+        }
+    }
+}
+
+resolved_as_computed!(ComputedBorderShape);
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct ObjectViewBoxOf<S>(pub Option<Box<S>>);
+
+pub type ObjectViewBox = ObjectViewBoxOf<BasicShape>;
+pub type ComputedObjectViewBox = ObjectViewBoxOf<ComputedBasicShape>;
+
+impl Parse for ObjectViewBox {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+            return Ok(ObjectViewBoxOf(None));
+        }
+        match BasicShape::parse(input)? {
+            shape @ (ShapeOf::Inset(..) | ShapeOf::Rect(..) | ShapeOf::Xywh(..)) => Ok(ObjectViewBoxOf(Some(Box::new(shape)))),
+            _ => invalid(),
+        }
+    }
+}
+
+impl<S: ToCss> ToCss for ObjectViewBoxOf<S> {
+    fn to_css(&self, dest: &mut String) {
+        match &self.0 {
+            None => dest.push_str("none"),
+            Some(shape) => shape.to_css(dest),
+        }
+    }
+}
+
+impl ToComputed for ObjectViewBox {
+    type Computed = ComputedObjectViewBox;
+    fn to_computed(&self, cx: &Context) -> ComputedObjectViewBox {
+        ObjectViewBoxOf(self.0.as_ref().map(|s| Box::new(s.compute(cx, false))))
+    }
+}
+
+resolved_as_computed!(ComputedObjectViewBox);
