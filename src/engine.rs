@@ -342,10 +342,22 @@ enum SheetRules {
     New,
 }
 
+fn only_reset_values_differ(old: &ComputedStyle, new: &ComputedStyle) -> bool {
+    old.groups.display() == new.groups.display()
+        && old.groups.justify_items() == new.groups.justify_items()
+        && old.axes == new.axes
+        && old.groups.same_inherited(&new.groups)
+        && (Arc::ptr_eq(&old.custom, &new.custom) || old.custom == new.custom)
+        && old.custom_own == new.custom_own
+        && old.custom_taint == new.custom_taint
+        && old.registry == new.registry
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Force {
     None,
     Animations,
+    ParentReset,
     Cascade,
     Subtree,
 }
@@ -1639,6 +1651,11 @@ impl Engine {
         let mut stack: Vec<(NodeId, Force)> = vec![(root, Force::None)];
         while let Some((node, force)) = stack.pop() {
             let Some(element) = self.tree.get_mut(node) else { continue };
+            let force = match force {
+                Force::ParentReset if element.style.as_deref().is_some_and(|s| !s.uses.contains(Uses::PARENT_RESET)) => Force::None,
+                Force::ParentReset => Force::Cascade,
+                other => other,
+            };
             let flags = std::mem::take(&mut element.restyle);
             let own = if flags & RESTYLE_SUBTREE != 0 {
                 Force::Subtree
@@ -1683,8 +1700,12 @@ impl Engine {
                         children = Force::Subtree;
                     }
                 }
-                if changed || *style.groups.display() == Display::Contents {
+                if *style.groups.display() == Display::Contents {
                     children = children.max(Force::Cascade);
+                } else if changed {
+                    let parent = self.stylist.shortcuts && self.tree.get(node).is_some_and(|e| e.first_child.is_some());
+                    let reset_only = parent && old.as_deref().is_some_and(|o| only_reset_values_differ(o, &style));
+                    children = children.max(if reset_only { Force::ParentReset } else { Force::Cascade });
                 }
                 if old.as_deref().is_none_or(ComputedStyle::is_display_none) {
                     children = Force::Subtree;

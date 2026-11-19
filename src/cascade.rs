@@ -275,12 +275,15 @@ struct Applier<'a> {
 }
 
 impl Applier<'_> {
-    fn wide(&self, groups: &mut Groups, target: LonghandId, wide: CssWide) {
+    fn wide(&mut self, groups: &mut Groups, target: LonghandId, wide: CssWide) {
         let inherit = match wide {
             CssWide::Inherit => true,
             CssWide::Initial => false,
             _ => target.inherited(),
         };
+        if inherit && !target.inherited() && self.inputs.parent.is_some() {
+            self.uses = self.uses.union(Uses::PARENT_RESET);
+        }
         let from = if inherit { self.inputs.parent.unwrap_or(self.inputs.initial) } else { self.inputs.initial };
         copy(groups, target, &from.groups);
     }
