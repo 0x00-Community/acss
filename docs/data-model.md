@@ -330,7 +330,7 @@ stylo 生成代码里那种按标签直接读内存的写法, 代价是编译慢
   `min()` / `max()` / `clamp()` 这类比较 (还有 `round()`、`mod()`、`hypot()` 这些) 里的百分比不化简, 指定值和计算值都留着 (百分比的基准可能是负的, 比如 `background-position` 的
   「容器减图片」, 那时 20% 小于 10%; WPT `minmax-percentage-serialize.html`), 只有一个参数的 `min(1%)` 写成 `calc(1%)`. 例外是百分比本身就是值、没有长度基准的地方
   (`<percentage>`, 如 `linear()` 的停靠点, 和 `opacity` 这类「数或百分比」), 照常比较化简 (`Accept::percent_comparable`).
-- **数值都是有限的**: NaN 算作 0, 无穷钳到最大的有限值 (css-values-4 的规定), 在算出计算值的地方统一做. 整数饱和, 不回绕.
+- **数值都是有限的**: NaN 算作 0, 无穷钳到最大的有限值 (css-values-4 的规定), 在算出计算值的地方统一做. 整数饱和, 不回绕. 颜色 (`lab()` 这类和 `color()`) 的分量钳到最大有限值的, 写出来时写成 `calc(infinity)` / `calc(-infinity)` (WPT `color-computed-lab.html`: `lch(50 calc(infinity) 0)` 的计算值照原样).
 - **颜色**: 计算值留着颜色空间和 `currentColor` (插值要用); 给使用方的是 `to_srgb(current_color)`.
 
 ## 声明块

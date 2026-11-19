@@ -153,6 +153,10 @@ impl AbsoluteColor {
                 let comp = |dest: &mut String, v: f32, bit: u8| {
                     if self.missing & bit != 0 {
                         dest.push_str("none");
+                    } else if v >= f32::MAX {
+                        dest.push_str("calc(infinity)");
+                    } else if v <= -f32::MAX {
+                        dest.push_str("calc(-infinity)");
                     } else {
                         write_decimal(dest, v);
                     }
