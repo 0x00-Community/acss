@@ -347,11 +347,12 @@ pub(crate) struct Stylist {
     registered: Registry,
     pub skipped_imports: usize,
     filters: Option<HashMap<NodeId, Option<AncestorFilter>>>,
+    pub shortcuts: bool,
 }
 
 impl Default for Stylist {
     fn default() -> Self {
-        Stylist { sheets: Vec::new(), next_id: 1, index: None, registered: Registry::new(), skipped_imports: 0, filters: None }
+        Stylist { sheets: Vec::new(), next_id: 1, index: None, registered: Registry::new(), skipped_imports: 0, filters: None, shortcuts: true }
     }
 }
 
@@ -628,14 +629,20 @@ impl Stylist {
             Some(pseudo) => index.pseudo.get(pseudo.index()),
             None => Some(&index.elements),
         };
-        let candidates = buckets.map(|b| b.candidates(e)).unwrap_or_default();
+        let candidates = if self.shortcuts {
+            buckets.map(|b| b.candidates(e)).unwrap_or_default()
+        } else {
+            (0..index.entries.len() as u32)
+                .filter(|id| index.entries.get(*id as usize).and_then(|entry| entry.selectors.0.get(entry.complex)).is_some_and(|c| c.pseudo == pseudo))
+                .collect()
+        };
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         start_element(&mut ctx);
         let mut out = Vec::new();
         let mut filter: Option<Option<AncestorFilter>> = None;
         for id in candidates {
             let Some(entry) = index.entries.get(id as usize) else { continue };
-            if entry.ancestors.iter().any(|k| k.0 != 0) {
+            if self.shortcuts && entry.ancestors.iter().any(|k| k.0 != 0) {
                 let filter = filter.get_or_insert_with(|| AncestorFilter::remembered(&mut self.filters, tree, node));
                 if let Some(f) = filter
                     && entry.ancestors.iter().any(|k| k.0 != 0 && !f.may_contain(*k))

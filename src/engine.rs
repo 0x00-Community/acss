@@ -186,6 +186,7 @@ pub struct Engine {
     pending: bool,
     pending_sheets: Vec<crate::stylist::Targets>,
     cache: CascadeCache,
+    stats: RestyleStats,
     device: Device,
     initial: Option<Arc<ComputedStyle>>,
     stylist: Stylist,
@@ -205,6 +206,7 @@ impl Default for Engine {
             pending: false,
             pending_sheets: Vec::new(),
             cache: CascadeCache::default(),
+            stats: RestyleStats::default(),
             initial: None,
             device,
             stylist: Stylist::default(),
@@ -258,6 +260,13 @@ impl Shared {
 enum Eagerness {
     Stored,
     OnDemand,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct RestyleStats {
+    pub full: u64,
+    pub marked: u64,
+    pub elements: u64,
 }
 
 #[derive(PartialEq, Eq, Hash)]
@@ -765,7 +774,10 @@ impl Engine {
     }
 
     fn recompute(&mut self, host: &impl Host) {
-        self.cache.begin();
+        self.stats.full += 1;
+        if self.stylist.shortcuts {
+            self.cache.begin();
+        }
         self.stylist.begin_pass();
         self.recompute_all(host);
         self.stylist.end_pass();
@@ -786,6 +798,7 @@ impl Engine {
             let parent = self.tree.get(node).and_then(|e| e.parent);
             let parent_style = parent.and_then(|p| self.tree.get(p)).and_then(|e| e.style.clone());
             let parent_display = self.parent_display(parent);
+            self.stats.elements += 1;
             let Some(style) = self.compute(host, node, Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_display }, None, None) else {
                 return;
             };
@@ -1117,6 +1130,15 @@ impl Engine {
         }
     }
 
+    pub fn restyle_stats(&self) -> RestyleStats {
+        self.stats
+    }
+
+    pub fn set_shortcuts(&mut self, on: bool) {
+        self.stylist.shortcuts = on;
+        self.dirty = true;
+    }
+
     pub fn restyle(&mut self, host: &impl Host) {
         self.maintain(host);
         if self.dirty {
@@ -1319,7 +1341,10 @@ impl Engine {
     }
 
     fn restyle_marked(&mut self, host: &impl Host) {
-        self.cache.begin();
+        self.stats.marked += 1;
+        if self.stylist.shortcuts {
+            self.cache.begin();
+        }
         self.stylist.begin_pass();
         self.restyle_marked_walk(host);
         self.stylist.end_pass();
@@ -1353,6 +1378,7 @@ impl Engine {
                 }
                 let parent_display = self.parent_display(parent);
                 let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_display };
+                self.stats.elements += 1;
                 let Some(computed) = self.compute(host, node, around, None, None) else { continue };
                 let changed = !old.as_ref().is_some_and(|o| Arc::ptr_eq(o, &computed) || **o == *computed);
                 let style = match old.clone() {
