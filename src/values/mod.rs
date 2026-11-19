@@ -11,6 +11,7 @@ pub mod columns;
 pub mod content;
 pub mod decoration;
 pub mod display;
+pub mod easing;
 pub mod effects;
 pub mod flex;
 pub mod font;

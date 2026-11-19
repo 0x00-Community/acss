@@ -285,6 +285,19 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   层叠到这些长写时直接拷动画值, 不再看声明, 除非赢的声明是 `!important` 而这是 CSS 动画 / Web Animations (过渡在最上面, `!important` 也盖).
   先算的那批长写 (`font-size`、书写方向这些) 在先算的那一轮里换, 所以同一元素上的 `em`、`currentcolor` 这类跟着动画值算 (测试
   `animate_cascade`). 采样最后对元素用这份动画值重新层叠一次 (不进层叠结果缓存), 读要的属性. 孩子跟着重算要等真正跑起来的动画 (状态和时钟).
+- 插值后的值直接写进元素现在样式的副本, 读要的属性. 依赖它的别的值 (动画 `font-size` 时的 `em`) 还没跟着重算.
+- **缓动函数** (`src/values/easing.rs`, 给以后的时钟用, 还没接进引擎): `ComputedEasing::apply(输入进度, before 标志)` 照 css-easing-2 算输出进度,
+  是纯函数. `linear` 原样; `ease` 这几个关键字是规范给的四个数的 `cubic-bezier()`. `cubic-bezier()` 在 0 到 1 里先用牛顿法解 x(t) = 输入
+  (最多 8 步, 误差小于 1e-12 且 t 在 0 到 1 里才算解出), 不行就二分 (最多 64 步; x1、x2 在 0 到 1 里, x(t) 单调), 再算 y(t), y 可以出 0 到 1.
+  输入在 0 到 1 之外时沿端点的切线外推. 切线取「端点和第一个跟它不重合的控制点」的连线: 规范写的是 x1 > 0 用 P1, 否则 x2 > 0 用 P2, 否则 0;
+  但 x1 = 0、y1 ≠ 0 时真正的切线是竖的, 三家浏览器都返回 0 (1 那头同理返回 1), `cubic-bezier-timing-functions-output.html` 的四条就是测这个,
+  所以照浏览器; P1、P2 都和 P0 重合 (`cubic-bezier(0, 0, 0, 0)`) 时切线是 P0→P3, 斜率 1, 规范写的是 0, 这里也照几何. `steps()` 照规范的六步
+  (含 before 标志: 输入乘步数正好是整数时少一步; 输入 ≥ 0 时不低于 0; 输入 ≤ 1 时不超过跳数), 输入在 0 到 1 之外照样算. `linear()` 的控制点在算计算值时
+  已经照规范补齐、改成不降 (`expand_stops`, 位置存的是百分数), 这里只求值: 正好落在点上时取最后一个那样的点 (before 标志在第一个点上取第一个),
+  两头外的用最前两个 / 最后两个点外推, 这两个点位置一样时取端点的值. 输入是 NaN 时当 0, 结果是 NaN 时给 0, 无穷照 css-values-4 夹到最大的有限数.
+  单元测试的数取自 WPT: `css/css-easing/cubic-bezier-timing-functions-output.html` (外推和竖直切线)、`step-timing-functions-output.html`
+  (缓动套缓动, 输入出 0 到 1)、`step-jump-none.html`、`linear-timing-functions-output.html` (含和 `steps(5, jump-start)` 等价的那条)、
+  `web-animations/timing-model/time-transformations/transformed-progress.html` (关键字的定义和 before 标志在步的边界上).
 
 ## 影响范围
 
