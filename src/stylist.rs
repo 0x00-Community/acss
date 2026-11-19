@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::atom::{Atom, Atoms};
@@ -7,6 +7,7 @@ use crate::limits;
 use crate::properties::DeclarationBlock;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration, Registry};
+use crate::selectors::Structural;
 use crate::selectors::{
     Change, Complex, Ctx, Deps, Nest, NthCache, Pseudo, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Scope, SelectorList, Simple, complex_css, matches_one,
     matches_pseudo, matches_scoped, start_element,
@@ -311,6 +312,15 @@ impl Stylist {
         self.sheets.iter().find(|s| s.id == id).map(|s| s.origin)
     }
 
+    pub fn sheet_targets(&self, id: SheetId, device: &Device) -> Option<Targets> {
+        let mut targets = Targets::default();
+        let Some(sheet) = self.sheets.iter().find(|s| s.id == id) else { return Some(targets) };
+        if sheet.disabled || !sheet.media.matches(device) {
+            return Some(targets);
+        }
+        targets.add_rules(&sheet.sheet.rules, 0).then_some(targets)
+    }
+
     pub fn sheet(&self, id: SheetId) -> Option<&Stylesheet> {
         self.sheets.iter().find(|s| s.id == id).map(|s| &*s.sheet)
     }
@@ -558,6 +568,117 @@ impl Stylist {
     pub fn has_pseudo_rules(&mut self, device: &Device, pseudo: Pseudo) -> bool {
         self.ensure_index(device);
         self.index.as_ref().and_then(|i| i.pseudo.get(pseudo.index())).is_some_and(|list| !list.is_empty())
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Targets {
+    pub all: bool,
+    unconfirmable: bool,
+    lists: Vec<Arc<SelectorList>>,
+    ids: HashSet<Atom>,
+    classes: HashSet<Atom>,
+    attrs: HashSet<Atom>,
+    tags: HashSet<Atom>,
+}
+
+impl Targets {
+    fn add_rules(&mut self, rules: &[Rule], depth: usize) -> bool {
+        if depth > usize::from(limits::PARSE_NESTING) {
+            return false;
+        }
+        rules.iter().all(|rule| match rule {
+            Rule::Style(style) => {
+                if style.nest.is_some() || style.scope.is_some() {
+                    self.unconfirmable = true;
+                } else {
+                    self.lists.push(style.selectors.clone());
+                }
+                self.add_list(&style.selectors) && self.add_rules(&style.nested, depth + 1)
+            }
+            Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::Scope { rules } => self.add_rules(rules, depth + 1),
+            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Property { .. } => false,
+            Rule::Import { .. } | Rule::Ignored => true,
+        })
+    }
+
+    fn add_list(&mut self, list: &SelectorList) -> bool {
+        for complex in &list.0 {
+            let Some(subject) = complex.compounds.first() else { continue };
+            let mut keyed = false;
+            for simple in &subject.0 {
+                match simple {
+                    Simple::Id(atom, _) => {
+                        self.ids.insert(*atom);
+                        keyed = true;
+                        break;
+                    }
+                    Simple::Class(atom, _) => {
+                        self.classes.insert(*atom);
+                        keyed = true;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            if keyed {
+                continue;
+            }
+            for simple in &subject.0 {
+                match simple {
+                    Simple::Attr(attr) => {
+                        self.attrs.insert(attr.name.lower);
+                        self.attrs.insert(attr.name.original);
+                        keyed = true;
+                        break;
+                    }
+                    Simple::Type(_, name) => {
+                        self.tags.insert(name.lower);
+                        self.tags.insert(name.original);
+                        keyed = true;
+                        break;
+                    }
+                    Simple::Structural(Structural::Nesting) => return false,
+                    _ => {}
+                }
+            }
+            if !keyed {
+                self.all = true;
+            }
+        }
+        true
+    }
+
+    pub fn confirmable(&self) -> bool {
+        !self.unconfirmable
+    }
+
+    pub fn confirms<H: Host>(&self, ctx: &mut Ctx<'_, H>, node: NodeId) -> bool {
+        if self.unconfirmable {
+            return true;
+        }
+        for complex in self.lists.iter().flat_map(|l| l.0.iter()) {
+            if complex.pseudo.is_some() || complex.has_pseudo_element {
+                return true;
+            }
+            start_element(ctx);
+            if matches_one(ctx, complex, node) || ctx.exhausted {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn is_empty(&self) -> bool {
+        !self.all && self.ids.is_empty() && self.classes.is_empty() && self.attrs.is_empty() && self.tags.is_empty()
+    }
+
+    pub fn matches(&self, element: &crate::tree::Element) -> bool {
+        self.all
+            || element.dom_id.is_some_and(|id| self.ids.contains(&id))
+            || element.classes.iter().any(|c| self.classes.contains(c))
+            || element.attributes.iter().any(|(_, local)| self.attrs.contains(local))
+            || self.tags.contains(&element.local)
     }
 }
 

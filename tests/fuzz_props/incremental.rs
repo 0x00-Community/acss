@@ -262,7 +262,12 @@ impl Doc {
         let mut css = String::new();
         for _ in 0..b.below(4) + 1 {
             let rule = format!("{} {{ {} }}", Doc::selector(b), Doc::block(b, 3));
-            match b.below(6) {
+            match b.below(8) {
+                6 => {
+                    let inner = format!("{}{} {{ {} }}", b.pick(&["& ", "& > ", "& + ", "&", "&:hover", ".b &", ""]), Doc::selector(b), Doc::block(b, 2));
+                    css.push_str(&format!("{} {{ {}; {inner} }} ", Doc::selector(b), Doc::block(b, 2)));
+                }
+                7 => css.push_str(&format!("@scope ({}) {{ {rule} }} ", b.pick(SELECTORS))),
                 0 => css.push_str(&format!("@media (min-width: {}px) {{ {rule} }} ", b.below(3) * 400)),
                 1 => css.push_str(&format!("@layer l{} {{ {rule} }} ", b.below(2))),
                 2 => css.push_str(&format!("@supports (display: {}) {{ {rule} }} ", b.pick(&["grid", "bogus"]))),

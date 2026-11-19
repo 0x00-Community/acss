@@ -184,6 +184,7 @@ pub struct Engine {
     broken: bool,
     dirty: bool,
     pending: bool,
+    pending_sheets: Vec<crate::stylist::Targets>,
     device: Device,
     initial: Option<Arc<ComputedStyle>>,
     stylist: Stylist,
@@ -201,6 +202,7 @@ impl Default for Engine {
             broken: false,
             dirty: true,
             pending: false,
+            pending_sheets: Vec::new(),
             initial: None,
             device,
             stylist: Stylist::default(),
@@ -256,6 +258,12 @@ enum Eagerness {
     OnDemand,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SheetRules {
+    Old,
+    New,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Force {
     None,
@@ -300,12 +308,13 @@ impl Engine {
             return None;
         }
         let sheet = Stylesheet::parse(text, &mut self.atoms, parse_mode(origin));
-        self.dirty = true;
-        self.stylist.add(sheet, origin, MediaList::parse_text(media), text.len(), before)
+        let id = self.stylist.add(sheet, origin, MediaList::parse_text(media), text.len(), before)?;
+        self.invalidate_sheet(id, SheetRules::New);
+        Some(id)
     }
 
     pub fn remove_sheet(&mut self, id: SheetId) -> bool {
-        self.dirty = true;
+        self.invalidate_sheet(id, SheetRules::Old);
         self.stylist.remove(id)
     }
 
@@ -316,18 +325,82 @@ impl Engine {
         }
         let Some(origin) = self.stylist.sheet_origin(id) else { return false };
         let sheet = Stylesheet::parse(text, &mut self.atoms, parse_mode(origin));
-        self.dirty = true;
-        self.stylist.replace(id, sheet, text.len())
+        self.invalidate_sheet(id, SheetRules::Old);
+        let replaced = self.stylist.replace(id, sheet, text.len());
+        self.invalidate_sheet(id, SheetRules::New);
+        replaced
     }
 
     pub fn set_sheet_media(&mut self, id: SheetId, media: &str) -> bool {
-        self.dirty = true;
-        self.stylist.set_media(id, MediaList::parse_text(media))
+        self.invalidate_sheet(id, SheetRules::Old);
+        let set = self.stylist.set_media(id, MediaList::parse_text(media));
+        self.invalidate_sheet(id, SheetRules::New);
+        set
     }
 
     pub fn set_sheet_disabled(&mut self, id: SheetId, disabled: bool) -> bool {
-        self.dirty = true;
-        self.stylist.set_disabled(id, disabled)
+        self.invalidate_sheet(id, SheetRules::Old);
+        let set = self.stylist.set_disabled(id, disabled);
+        self.invalidate_sheet(id, SheetRules::New);
+        set
+    }
+
+    fn invalidate_sheet(&mut self, id: SheetId, rules: SheetRules) {
+        if self.dirty {
+            return;
+        }
+        let Some(targets) = self.stylist.sheet_targets(id, &self.device) else {
+            self.dirty = true;
+            return;
+        };
+        if targets.is_empty() {
+            return;
+        }
+        if rules == SheetRules::Old {
+            if targets.all {
+                if let Some(root) = self.tree.document_element {
+                    self.mark(root, RESTYLE_SUBTREE);
+                }
+                return;
+            }
+            let hit: Vec<NodeId> = self.tree.iter().filter(|e| e.in_document && targets.matches(e)).map(|e| e.id).collect();
+            for node in hit {
+                self.mark(node, RESTYLE_SELF);
+            }
+            return;
+        }
+        if self.pending_sheets.len() >= limits::PENDING_SHEET_CHANGES {
+            self.dirty = true;
+            return;
+        }
+        self.pending_sheets.push(targets);
+        self.pending = true;
+    }
+
+    fn apply_pending_sheets(&mut self, host: &impl Host) {
+        let pending = std::mem::take(&mut self.pending_sheets);
+        if pending.is_empty() || self.dirty {
+            return;
+        }
+        if pending.iter().any(|t| t.all && !t.confirmable()) {
+            if let Some(root) = self.tree.document_element {
+                self.mark(root, RESTYLE_SUBTREE);
+            }
+            return;
+        }
+        self.nth_cache.clear();
+        let mut hits = Vec::new();
+        {
+            let mut ctx = Ctx::new(&self.tree, &self.atoms, host, None, &mut self.nth_cache);
+            for element in self.tree.iter().filter(|e| e.in_document) {
+                if pending.iter().any(|t| t.matches(element) && t.confirms(&mut ctx, element.id)) {
+                    hits.push(element.id);
+                }
+            }
+        }
+        for node in hits {
+            self.mark(node, RESTYLE_SELF);
+        }
     }
 
     pub fn register_property(&mut self, name: &str, syntax: &str, inherits: bool, initial: Option<&str>) -> Result<(), RegisterError> {
@@ -968,8 +1041,15 @@ impl Engine {
             self.pending = false;
         } else if self.pending {
             self.pending = false;
-            self.restyle_marked(host);
+            self.apply_pending_sheets(host);
+            if self.dirty {
+                self.recompute(host);
+                self.dirty = false;
+            } else {
+                self.restyle_marked(host);
+            }
         }
+        self.pending_sheets.clear();
     }
 
     fn mark(&mut self, node: NodeId, flag: u8) {
