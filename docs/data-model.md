@@ -165,11 +165,11 @@ WPT 剩的: `scroll-snap-stop: before` (1 条, webref 没有这个值).
 带值的一批 (2026-11-18): 多栏 (`column-count`、`column-width`、`column-height`、`column-fill`、`column-span`、`column-rule-width` / `-style` / `-color`, 简写 `columns` 和 `column-rule`)、
 滚动 (`scroll-margin-*` 和 `scroll-padding-*` 的物理、逻辑长写和简写, `scroll-snap-type`、`scroll-snap-align`)、`contain-intrinsic-width` / `-height` (逻辑的 `-inline-size` / `-block-size`, 简写 `contain-intrinsic-size`)、
 `overflow-clip-margin`、`zoom`、`orphans`、`widows`、`will-change`、`accent-color`、`image-orientation`、`hyphenate-character`、`text-underline-offset`、`text-underline-position`、
-`text-size-adjust` (别名 `-webkit-text-size-adjust`)、`text-emphasis-style` / `-color` / `-position` (简写 `text-emphasis`)、`-webkit-text-fill-color`、`-webkit-text-stroke-width` / `-color` (简写 `-webkit-text-stroke`).
+`text-size-adjust` (别名 `-webkit-text-size-adjust`)、`text-emphasis-style` / `-color` / `-position` (简写 `text-emphasis`; 只写 `filled` / `open` 时形状看元素的书写模式: 横排 `circle`, 竖排 `sesame`)、`-webkit-text-fill-color`、`-webkit-text-stroke-width` / `-color` (简写 `-webkit-text-stroke`).
 简写多了两种写法: `any-order` (几个长写任意顺序各至多一次, 没写的取初始值; 序列化第一个长写总写, 别的不是初始值才写) 和 `columns` (宽和栏数任意顺序, `auto` 归没写的那个, 后面可以跟 `/ 高`).
 线型简写 (`border-top`、`outline`、`column-rule`) 三个都是初始值时写 `medium` (原来写 `none`; WPT 的 `outline-valid.html` 两个都收, `column-rule-valid.html` 只收 `medium`).
 只做了值, 没做的效果: `zoom` 不缩放别的长度的计算值. WPT 剩的: `text-emphasis-position` 的初始值
-(WPT 要 `auto`, webref 是 `over right`, 照 webref, 1 条)、竖排时 `text-emphasis-style: filled` 的形状 (要 `sesame`, 计算时还拿不到书写方向, 2 条)、`sibling-index()` 和容器单位的几条.
+(WPT 要 `auto`, webref 是 `over right`, 照 webref, 1 条)、`sibling-index()` 和容器单位的几条.
 
 字体的尾巴 (2026-11-19, `values/font_features.rs`): `font-feature-settings`、`font-variation-settings` (计算值按标签排序, 同一个标签留最后一个)、`font-variant-ligatures`、`font-variant-east-asian`、
 `font-variant-alternates`、`font-size-adjust`、`font-palette` (含 `palette-mix()`, 和 `color-mix()` 共用 `Mix` 的解析和序列化, 项是调色板)、`font-language-override`, 简写 `font-variant` (七个长写各至多一组值, 任意顺序; `normal` / `none` 只能单独写).

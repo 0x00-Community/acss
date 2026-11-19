@@ -436,9 +436,11 @@ impl ToCss for TextEmphasisStyle {
 
 impl ToComputed for TextEmphasisStyle {
     type Computed = TextEmphasisStyle;
-    fn to_computed(&self, _cx: &Context) -> TextEmphasisStyle {
+    fn to_computed(&self, cx: &Context) -> TextEmphasisStyle {
         match self {
-            TextEmphasisStyle::Mark { open, shape: None } => TextEmphasisStyle::Mark { open: *open, shape: Some("circle") },
+            TextEmphasisStyle::Mark { open, shape: None } => {
+                TextEmphasisStyle::Mark { open: *open, shape: Some(if cx.axes.vertical { "sesame" } else { "circle" }) }
+            }
             other => other.clone(),
         }
     }
