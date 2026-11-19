@@ -750,9 +750,37 @@ fn css_animation(page: &mut Page, target: NodeId, sample: &Sample) -> Option<Arc
     style
 }
 
+fn css_transition(page: &mut Page, target: NodeId, sample: &Sample, all: bool, allow_discrete: bool) -> Option<Arc<ComputedStyle>> {
+    let property = dashed(&sample.property);
+    let value = |k: &Keyframe| match k {
+        Keyframe::Neutral => String::new(),
+        Keyframe::Value(v) => v.clone(),
+    };
+    page.set(target, &property, &value(&sample.from));
+    page.computed(target, &property);
+    page.set(target, "transition-duration", "100s");
+    page.set(target, "transition-delay", "-50s");
+    page.set(target, "transition-timing-function", &create_easing(sample.progress));
+    page.set(target, "transition-property", if all { "all" } else { &property });
+    if allow_discrete {
+        page.set(target, "transition-behavior", "allow-discrete");
+    }
+    page.set(target, &property, &value(&sample.to));
+    let mut engine = std::mem::take(&mut page.dom.engine);
+    engine.restyle(&page.dom);
+    let style = engine.style(target);
+    page.dom.engine = engine;
+    style
+}
+
 fn sample(page: &mut Page, target: NodeId, sample: &Sample) -> Option<Arc<ComputedStyle>> {
     if sample.driver == Driver::CssAnimation && !sample.property.starts_with("--") {
         return css_animation(page, target, sample);
+    }
+    if let Driver::CssTransition { all, allow_discrete } = sample.driver
+        && !sample.property.starts_with("--")
+    {
+        return css_transition(page, target, sample, all, allow_discrete);
     }
     let keyframe = |k: &Keyframe| match k {
         Keyframe::Neutral => acss::Keyframe::Neutral,

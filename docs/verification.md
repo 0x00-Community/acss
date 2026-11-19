@@ -181,7 +181,10 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
 **CSS 动画走真的路** (2026-11-19 晚): 「CSS Animations」这种做法照 `interpolation-testcommon.js` 在浏览器里的做法: 加一张只有 `@keyframes animationN { from {…} to {…} }` 的表
 (合成的调用每个关键帧带 `animation-composition`), 在目标上设内联 `animation-name`、`animation-duration: 100s`、`animation-delay: -50s` 和同样算出来的缓动
 (`createEasing`: 0 → `steps(1, end)`, 1 → `steps(1, start)`, 0.5 → `linear`, 其余 `cubic-bezier(0, b, 1, b)`), 读计算值, 再删表. 走的是引擎的时钟、`@keyframes`、
-时间模型和缓动, 不是 `sample_animation`. 自定义属性的 CSS 动画还走 `sample_animation` (动画值进层叠还不管自定义属性). 换过来时 4 条外推的整数 / 宽度先变成了不过:
+时间模型和缓动, 不是 `sample_animation`. 自定义属性的 CSS 动画还走 `sample_animation` (动画值进层叠还不管自定义属性).
+「CSS Transitions」的四种做法同样照浏览器里的做法: 内联设起值、读一次计算值 (相当于 `getComputedStyle` 冲一次样式)、内联设 `transition-duration: 100s`、
+`transition-delay: -50s`、缓动、`transition-property` (属性或 `all`)、需要时 `transition-behavior: allow-discrete`, 再设终值 (中性的就清掉), 读计算值. 走的是引擎的过渡
+(改前改后的样式、开始、`display` 的特别规矩), 结果和原来的采样一样 (52066 条一条没变); 自定义属性还走 `sample_animation`. 换过来时 4 条外推的整数 / 宽度先变成了不过:
 `cubic-bezier()` 的参数原来按 `f32` 解析, 让缓动在 0.5 处给不出正好的 −0.5; 改成照原文按 `f64` 读之后全过.
 
 **采样的入口** (2026-11-19 做了, 做法见 [incremental.md](incremental.md)「动画和过渡」的「现在做到的」). 裁判的 `sample` 把自己的类型换成 acss 的再调, 形状是:
