@@ -1324,7 +1324,7 @@ impl Engine {
     }
 
     fn mark(&mut self, node: NodeId, flag: u8) {
-        if self.dirty {
+        if self.dirty || self.undisplayed(node) {
             return;
         }
         let Some(element) = self.tree.get_mut(node).filter(|e| e.in_document) else { return };
@@ -1342,6 +1342,12 @@ impl Engine {
             steps += 1;
             cursor = e.parent;
         }
+    }
+
+    fn undisplayed(&self, node: NodeId) -> bool {
+        let Some(element) = self.tree.get(node) else { return false };
+        element.style.is_none()
+            && element.parent.is_some_and(|p| self.tree.get(p).is_none_or(|parent| parent.style.as_deref().is_none_or(ComputedStyle::is_display_none)))
     }
 
     fn invalidate_around(&mut self, node: NodeId) {
