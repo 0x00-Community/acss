@@ -333,6 +333,7 @@ fn cases_found_by_cargo_fuzz() {
     assert!(started.elapsed().as_secs() < 5, "all: var() input took {:?}", started.elapsed());
     fuzz_props::declaration("--\u{1c}: :".as_bytes());
     fuzz_props::declaration(b"transition:inf4\0");
+    fuzz_props::declaration(b"animation:\"\0\0\0r\0\0@BZ+B ");
     for name in [
         "will-change",
         "container-name",

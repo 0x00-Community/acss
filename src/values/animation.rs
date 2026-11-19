@@ -625,7 +625,7 @@ impl ToCss for AnimationName {
     fn to_css(&self, dest: &mut String) {
         match self {
             AnimationName::None => dest.push_str("none"),
-            AnimationName::Name(name) if reserved(name) || name.eq_ignore_ascii_case("none") => write_string(dest, name),
+            AnimationName::Name(name) if reserved(name) || name.eq_ignore_ascii_case("none") || name.ends_with(char::is_whitespace) => write_string(dest, name),
             AnimationName::Name(name) => write_ident(dest, name),
         }
     }
