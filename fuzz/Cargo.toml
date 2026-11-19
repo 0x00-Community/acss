@@ -38,8 +38,8 @@ doc = false
 bench = false
 
 [[bin]]
-name = "incremental"
-path = "fuzz_targets/incremental.rs"
+name = "restyle_incremental"
+path = "fuzz_targets/restyle_incremental.rs"
 test = false
 doc = false
 bench = false
