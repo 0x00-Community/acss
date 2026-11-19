@@ -58,3 +58,4 @@ pub const KEYFRAME_SELECTORS: usize = 1024;
 pub const ANIMATIONS_PER_ELEMENT: usize = 256;
 pub const ANIMATION_WORK: usize = 1 << 20;
 pub const ANIMATION_KEYFRAME_STYLE_COST: usize = 4096;
+pub const TRANSITIONS_PER_ELEMENT: usize = 1024;

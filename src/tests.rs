@@ -3132,3 +3132,102 @@ mod running_animations {
         assert!(!p.engine.needs_tick());
     }
 }
+
+mod running_transitions {
+    use super::*;
+
+    fn page(css: &str) -> (Page, NodeId) {
+        let mut p = Page::new();
+        p.sheet(css);
+        let ids = p.tree(&[("div", None, &[])]);
+        p.engine.set_time(0.0);
+        p.engine.restyle(&p.dom);
+        (p, ids[0])
+    }
+
+    fn at(p: &mut Page, node: NodeId, ms: f64, property: &str) -> String {
+        p.engine.set_time(ms);
+        p.value(node, property)
+    }
+
+    fn class(p: &mut Page, node: NodeId, value: &str) {
+        p.set_attr(node, "class", Some(value));
+    }
+
+    #[test]
+    fn a_change_starts_a_transition_that_runs_to_the_end() {
+        let (mut p, div) = page("div { opacity: 0; transition: opacity 10s linear } div.on { opacity: 1 }");
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
+        class(&mut p, div, "on");
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
+        assert!(p.engine.needs_tick());
+        assert_eq!(at(&mut p, div, 5000.0, "opacity"), "0.5");
+        assert_eq!(at(&mut p, div, 10000.0, "opacity"), "1");
+        assert!(!p.engine.needs_tick());
+    }
+
+    #[test]
+    fn reversing_halfway_shortens_the_way_back() {
+        let (mut p, div) = page("div { opacity: 0; transition: opacity 10s linear } div.on { opacity: 1 }");
+        class(&mut p, div, "on");
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
+        assert_eq!(at(&mut p, div, 2500.0, "opacity"), "0.25");
+        class(&mut p, div, "");
+        assert_eq!(at(&mut p, div, 2500.0, "opacity"), "0.25");
+        assert_eq!(at(&mut p, div, 3750.0, "opacity"), "0.125");
+        assert_eq!(at(&mut p, div, 5000.0, "opacity"), "0");
+        assert!(!p.engine.needs_tick());
+    }
+
+    #[test]
+    fn transitions_between_important_values_win_over_them() {
+        let (mut p, div) = page("div { opacity: 0 !important; transition: opacity 10s linear } div.on { opacity: 1 !important }");
+        class(&mut p, div, "on");
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
+        assert_eq!(at(&mut p, div, 5000.0, "opacity"), "0.5");
+    }
+
+    #[test]
+    fn negative_delay_and_cancelling_by_property() {
+        let (mut p, div) = page("div { width: 0px; transition: width 10s linear -5s } div.on { width: 100px } div.off { width: 100px; transition: none }");
+        class(&mut p, div, "on");
+        assert_eq!(at(&mut p, div, 0.0, "width"), "50px");
+        class(&mut p, div, "off");
+        assert_eq!(at(&mut p, div, 1000.0, "width"), "100px");
+        assert!(!p.engine.needs_tick());
+    }
+
+    #[test]
+    fn a_full_restyle_keeps_running_transitions_and_their_start() {
+        let (mut p, div) = page("div { opacity: 0; transition: opacity 10s linear } div.on { opacity: 1 }");
+        class(&mut p, div, "on");
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
+        assert_eq!(at(&mut p, div, 2000.0, "opacity"), "0.2");
+        p.sheet("p { color: red }");
+        assert_eq!(at(&mut p, div, 4000.0, "opacity"), "0.4");
+        class(&mut p, div, "");
+        p.sheet("i { color: red }");
+        assert_eq!(at(&mut p, div, 4000.0, "opacity"), "0.4");
+    }
+
+    #[test]
+    fn display_none_waits_for_the_end_of_an_allow_discrete_transition() {
+        let (mut p, div) = page("div { transition: display 10s allow-discrete } div.gone { display: none }");
+        class(&mut p, div, "gone");
+        assert_eq!(at(&mut p, div, 0.0, "display"), "block");
+        assert_eq!(at(&mut p, div, 9000.0, "display"), "block");
+        assert_eq!(at(&mut p, div, 10000.0, "display"), "none");
+    }
+
+    #[test]
+    fn discrete_properties_need_allow_discrete() {
+        let (mut p, div) = page("div { float: left; transition: float 10s linear } div.on { float: right }");
+        class(&mut p, div, "on");
+        assert_eq!(at(&mut p, div, 1000.0, "float"), "right");
+        let (mut p, div) = page("div { float: left; transition: float 10s linear allow-discrete } div.on { float: right }");
+        class(&mut p, div, "on");
+        assert_eq!(at(&mut p, div, 0.0, "float"), "left");
+        assert_eq!(at(&mut p, div, 4000.0, "float"), "left");
+        assert_eq!(at(&mut p, div, 6000.0, "float"), "right");
+    }
+}

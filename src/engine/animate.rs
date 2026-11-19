@@ -36,7 +36,8 @@ impl Engine {
         let mut out = (*base).clone();
         let mut set = LonghandSet::default();
         blend(&from, &to, ids.iter().copied(), (sample.progress, sample.driver), &cx, (&mut out, &mut set));
-        let animated = Animated { set, groups: &out.groups, over_important: transition };
+        let over_important = if transition { set } else { LonghandSet::default() };
+        let animated = Animated { set, groups: &out.groups, over_important };
         let around = self.around(node)?;
         self.compute_with(host, node, around.borrow(), None, None, Some(AnimationLayer::Computed(animated)))
     }

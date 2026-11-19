@@ -562,6 +562,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     writeln!(s, "        _ => false,\n    }}\n}}\n")?;
 
+    writeln!(s, "pub fn same(a: &Groups, b: &Groups, id: LonghandId) -> bool {{\n    match id {{")?;
+    for p in &props {
+        let Some(g) = &p.l.group else { continue };
+        let (gf, pf) = (field(g), field(&p.l.name));
+        writeln!(s, "        LonghandId::{} => std::sync::Arc::ptr_eq(&a.{gf}, &b.{gf}) || a.{gf}.{pf} == b.{gf}.{pf},", p.variant)?;
+    }
+    writeln!(s, "        _ => true,\n    }}\n}}\n")?;
+
     writeln!(s, "pub fn write_computed(groups: &Groups, id: LonghandId, cx: &crate::values::ResolveContext, dest: &mut String) {{")?;
     writeln!(s, "    use crate::values::ToResolved;\n    match id {{")?;
     for p in &props {

@@ -6,17 +6,89 @@ use super::{AnimationLayer, Around, Engine, Host};
 use crate::animation::Driver;
 use crate::cascade::Animated;
 use crate::limits;
-use crate::properties::{LonghandId, LonghandSet};
+use crate::properties::{LonghandId, LonghandSet, PropertyId};
 use crate::style::ComputedStyle;
 use crate::stylesheets::keyframes::KeyframesRule;
 use crate::tree::{NodeId, RESTYLE_SELF};
 use crate::values::ToComputed;
 use crate::values::animate::AnimateContext;
-use crate::values::animation::{AnimationName, Composition, ComputedEasing, ComputedIterationCount, Direction, FillMode, PlayState};
+use crate::values::animation::{
+    AnimationName, Composition, ComputedEasing, ComputedIterationCount, Direction, FillMode, PlayState, TransitionBehavior, TransitionProperties,
+    TransitionProperty,
+};
 
 #[derive(Default)]
 pub(crate) struct Running {
     css: Vec<CssAnimation>,
+    transitions: Vec<Transition>,
+}
+
+struct Transition {
+    id: LonghandId,
+    from: Arc<ComputedStyle>,
+    to: Arc<ComputedStyle>,
+    start: f64,
+    duration: f64,
+    easing: ComputedEasing,
+    allow_discrete: bool,
+    reversing: Arc<ComputedStyle>,
+    shortening: f64,
+}
+
+struct Wanted {
+    id: LonghandId,
+    duration: f64,
+    delay: f64,
+    easing: ComputedEasing,
+    allow_discrete: bool,
+}
+
+fn declares_transitions(style: &ComputedStyle) -> bool {
+    let g = &style.groups;
+    !matches!(g.transition_property(), TransitionProperties::None)
+        && g.transition_duration().0.iter().zip(g.transition_delay().0.iter().cycle()).any(|(d, l)| d.0.max(0.0) + l.0 > 0.0)
+}
+
+fn transition_params(style: &ComputedStyle) -> Vec<Wanted> {
+    let g = &style.groups;
+    let TransitionProperties::List(list) = g.transition_property() else { return Vec::new() };
+    let seconds = |v: Option<f32>| f64::from(v.unwrap_or(0.0)) * 1000.0;
+    let mut wanted: Vec<Wanted> = Vec::new();
+    for (index, entry) in list.iter().enumerate() {
+        let ids: Vec<LonghandId> = match entry {
+            TransitionProperty::All => {
+                LonghandId::ALL.iter().copied().filter(|id| id.animation() != crate::properties::Animation::None && id.logical().is_none()).collect()
+            }
+            TransitionProperty::Ident(name) => match PropertyId::parse(name) {
+                Some(PropertyId::Longhand(id)) => vec![style.axes.to_physical(id)],
+                Some(PropertyId::Shorthand(id)) => id.longhands().iter().map(|l| style.axes.to_physical(*l)).collect(),
+                _ => Vec::new(),
+            },
+        };
+        let duration = seconds(cycle(&g.transition_duration().0, index).map(|s| s.0)).max(0.0);
+        let delay = seconds(cycle(&g.transition_delay().0, index).map(|s| s.0));
+        let easing = cycle(&g.transition_timing_function().0, index).unwrap_or(ComputedEasing::Ease);
+        let allow_discrete = cycle(&g.transition_behavior().0, index) == Some(TransitionBehavior::AllowDiscrete);
+        for id in ids {
+            wanted.retain(|w| w.id != id);
+            wanted.push(Wanted { id, duration, delay, easing: easing.clone(), allow_discrete });
+        }
+    }
+    wanted
+}
+
+fn transitionable(id: LonghandId, before: &ComputedStyle, after: &ComputedStyle, allow_discrete: bool, cx: &AnimateContext) -> bool {
+    if id.animation() == crate::properties::Animation::None {
+        return false;
+    }
+    let mut scratch = before.groups.clone();
+    if crate::properties::animate(&mut scratch, id, &before.groups, &after.groups, crate::values::animate::Procedure::Interpolate { progress: 0.5 }, cx) {
+        return true;
+    }
+    if id == LonghandId::Visibility && (before.longhand_css(id) == "visible" || after.longhand_css(id) == "visible") {
+        return true;
+    }
+    allow_discrete
 }
 
 struct CssAnimation {
@@ -160,7 +232,8 @@ impl Engine {
     }
 
     pub fn needs_tick(&self) -> bool {
-        self.running.values().any(|r| r.css.iter().any(|a| a.ticking && a.paused_at.is_none()))
+        let now = self.now;
+        self.running.values().any(|r| r.css.iter().any(|a| a.ticking && a.paused_at.is_none()) || r.transitions.iter().any(|t| now - t.start < t.duration))
     }
 
     pub(super) fn forget_unstyled_animations(&mut self) {
@@ -168,25 +241,49 @@ impl Engine {
         self.running.retain(|node, _| tree.get(*node).is_some_and(|e| e.in_document && e.style.is_some()));
     }
 
+    pub(super) fn keep_before_change_styles(&mut self) {
+        let running = &self.running;
+        self.before_change =
+            self.tree.iter().filter_map(|e| e.style.clone().filter(|s| running.contains_key(&e.id) || declares_transitions(s)).map(|s| (e.id, s))).collect();
+    }
+
     pub(super) fn animate_style(&mut self, host: &impl Host, node: NodeId, around: Around, base: Arc<ComputedStyle>) -> Arc<ComputedStyle> {
-        let names: Vec<Box<str>> = base
-            .groups
-            .animation_name()
-            .0
-            .iter()
-            .filter_map(|n| match n {
-                AnimationName::Name(name) => Some(name.as_str().into()),
-                AnimationName::None => None,
-            })
-            .take(limits::ANIMATIONS_PER_ELEMENT)
-            .collect();
-        if base.is_display_none() || (names.is_empty() && !self.running.contains_key(&node)) {
-            self.running.remove(&node);
+        let before = self.tree.get(node).and_then(|e| e.style.clone()).or_else(|| self.before_change.remove(&node));
+        let running = self.running.remove(&node);
+        let undisplayed = base.is_display_none();
+        let names = !undisplayed && base.groups.animation_name().0.iter().any(|n| matches!(n, AnimationName::Name(_)));
+        let transitions = before.is_some() && declares_transitions(&base);
+        if !names && !transitions && running.as_ref().is_none_or(|r| r.transitions.is_empty() && (undisplayed || r.css.is_empty())) {
             return base;
         }
+        let mut running = running.unwrap_or_default();
+        let after = if undisplayed {
+            running.css.clear();
+            base
+        } else {
+            self.run_css_animations(host, node, around, base, &mut running.css)
+        };
+        match &before {
+            Some(before) => self.update_transitions(before, &after, &mut running.transitions),
+            None => running.transitions.clear(),
+        }
+        let style = self.apply_transitions(host, node, around, after, &mut running.transitions);
+        if !running.css.is_empty() || !running.transitions.is_empty() {
+            self.running.insert(node, running);
+        }
+        style
+    }
+
+    fn run_css_animations(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        around: Around,
+        base: Arc<ComputedStyle>,
+        running: &mut Vec<CssAnimation>,
+    ) -> Arc<ComputedStyle> {
         let now = self.now;
-        let mut old = self.running.remove(&node).unwrap_or_default().css;
-        let mut css = Vec::new();
+        let mut old = std::mem::take(running);
         let list = base.groups.animation_name().0.clone();
         let mut timings = Vec::new();
         for (index, name) in list.iter().enumerate().take(limits::ANIMATIONS_PER_ELEMENT) {
@@ -206,7 +303,7 @@ impl Engine {
                 }
                 _ => {}
             }
-            css.push(animation);
+            running.push(animation);
             timings.push(t);
         }
         let device = self.device;
@@ -214,7 +311,7 @@ impl Engine {
         let mut out = (*base).clone();
         let mut set = LonghandSet::default();
         let mut stack = Stack { out: &mut out, set: &mut set, budget: limits::ANIMATION_WORK };
-        for (animation, t) in css.iter_mut().zip(&timings) {
+        for (animation, t) in running.iter_mut().zip(&timings) {
             let local = animation.paused_at.unwrap_or(now) - animation.start;
             let (at, ticking) = position(t, local);
             animation.ticking = ticking;
@@ -226,14 +323,92 @@ impl Engine {
                 break;
             }
         }
-        if !css.is_empty() {
-            self.running.insert(node, Running { css });
-        }
         if set.is_empty() {
             return base;
         }
-        let animated = Animated { set, groups: &out.groups, over_important: false };
+        let animated = Animated { set, groups: &out.groups, over_important: LonghandSet::default() };
         self.compute_with(host, node, around, None, None, Some(AnimationLayer::Computed(animated))).unwrap_or(base)
+    }
+
+    fn update_transitions(&self, before: &Arc<ComputedStyle>, after: &Arc<ComputedStyle>, running: &mut Vec<Transition>) {
+        let now = self.now;
+        let device = self.device;
+        let cx = AnimateContext::new(&device);
+        let wanted = transition_params(after);
+        running.retain(|t| wanted.iter().any(|w| w.id == t.id));
+        for w in wanted {
+            let existing = running.iter().position(|t| t.id == w.id);
+            if let Some(i) = existing
+                && running.get(i).is_some_and(|t| crate::properties::same(&t.to.groups, &after.groups, w.id))
+            {
+                continue;
+            }
+            let previous = existing.map(|i| running.remove(i));
+            if w.duration.max(0.0) + w.delay <= 0.0 || crate::properties::same(&before.groups, &after.groups, w.id) {
+                continue;
+            }
+            if !transitionable(w.id, before, after, w.allow_discrete, &cx) {
+                continue;
+            }
+            let mut start = now + w.delay;
+            let mut duration = w.duration;
+            let mut reversing = before.clone();
+            let mut shortening = 1.0;
+            if let Some(old) = previous
+                && crate::properties::same(&old.reversing.groups, &after.groups, w.id)
+            {
+                let progress = if old.duration > 0.0 { ((now - old.start) / old.duration).clamp(0.0, 1.0) } else { 1.0 };
+                let output = old.easing.apply(progress, false);
+                shortening = (output * old.shortening + (1.0 - old.shortening)).abs().clamp(0.0, 1.0);
+                duration *= shortening;
+                if w.delay < 0.0 {
+                    start = now + w.delay * shortening;
+                }
+                reversing = old.to.clone();
+            }
+            if running.len() >= limits::TRANSITIONS_PER_ELEMENT {
+                continue;
+            }
+            running.push(Transition {
+                id: w.id,
+                from: before.clone(),
+                to: after.clone(),
+                start,
+                duration,
+                easing: w.easing,
+                allow_discrete: w.allow_discrete,
+                reversing,
+                shortening,
+            });
+        }
+    }
+
+    fn apply_transitions(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        around: Around,
+        after: Arc<ComputedStyle>,
+        running: &mut Vec<Transition>,
+    ) -> Arc<ComputedStyle> {
+        let now = self.now;
+        running.retain(|t| now - t.start < t.duration);
+        if running.is_empty() {
+            return after;
+        }
+        let device = self.device;
+        let cx = AnimateContext::new(&device);
+        let mut out = (*after).clone();
+        let mut set = LonghandSet::default();
+        for t in running.iter() {
+            let local = now - t.start;
+            let progress = if t.duration > 0.0 { (local / t.duration).clamp(0.0, 1.0) } else { 1.0 };
+            let eased = t.easing.apply(progress, local < 0.0);
+            let driver = Driver::CssTransition { all: false, allow_discrete: t.allow_discrete };
+            blend(&t.from, &t.to, std::iter::once(t.id), (eased, driver), &cx, (&mut out, &mut set));
+        }
+        let animated = Animated { set, groups: &out.groups, over_important: set };
+        self.compute_with(host, node, around, None, None, Some(AnimationLayer::Computed(animated))).unwrap_or(after)
     }
 
     fn apply_keyframes(&mut self, host: &impl Host, target: &Target, effect: &Effect, cx: &AnimateContext, stack: &mut Stack) -> bool {

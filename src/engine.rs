@@ -184,6 +184,7 @@ impl Audit {
 pub struct Engine {
     now: f64,
     running: HashMap<NodeId, running::Running>,
+    before_change: HashMap<NodeId, Arc<ComputedStyle>>,
     atoms: Atoms,
     tree: Tree,
     selectors: SelectorCache,
@@ -206,6 +207,7 @@ impl Default for Engine {
         Engine {
             now: 0.0,
             running: HashMap::new(),
+            before_change: HashMap::new(),
             atoms: Atoms::default(),
             tree: Tree::default(),
             selectors: SelectorCache::default(),
@@ -837,6 +839,7 @@ impl Engine {
 
     fn recompute_all(&mut self, host: &impl Host) {
         self.nth_cache.clear();
+        self.keep_before_change_styles();
         for element in self.tree.iter_mut() {
             element.style = None;
             element.pseudo_styles = None;
@@ -1209,6 +1212,7 @@ impl Engine {
             }
         }
         self.pending_sheets.clear();
+        self.before_change.clear();
         self.forget_unstyled_animations();
     }
 

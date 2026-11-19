@@ -47,15 +47,15 @@ pub(crate) struct Inputs<'a> {
 pub(crate) struct Animated<'a> {
     pub set: LonghandSet,
     pub groups: &'a Groups,
-    pub over_important: bool,
+    pub over_important: LonghandSet,
 }
 
 impl Animated<'_> {
     fn wins(&self, id: LonghandId, pick: &Pick) -> bool {
-        if !self.set.contains(id) {
-            return false;
+        if self.over_important.contains(id) {
+            return true;
         }
-        self.over_important || !matches!(pick, Pick::Decided(item) if item.priority.level > LEVEL_ANIMATION)
+        self.set.contains(id) && !matches!(pick, Pick::Decided(item) if item.priority.level > LEVEL_ANIMATION)
     }
 }
 
@@ -657,7 +657,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         }
     }
     if let Some(animated) = inputs.animated {
-        touched = touched.union(&animated.set);
+        touched = touched.union(&animated.set).union(&animated.over_important);
     }
     let source = Metrics::new(&inputs, &groups);
     let metrics = |which: MetricsOf| source.get(which);
