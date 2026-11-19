@@ -14,7 +14,7 @@ use crate::stylesheets::{MediaList, Origin, Stylesheet};
 use crate::stylist::{SheetId, Stylist, Subject};
 use crate::tree::{Element, NodeId, PseudoStyles, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE, State, Tree};
 use crate::values::font::{FontFace, FontMetrics};
-use crate::values::{Device, Display};
+use crate::values::{Device, Display, Uses};
 
 pub const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
 
@@ -905,7 +905,8 @@ impl Engine {
         self.link(node, parent, prev, before);
         if parent_in_document {
             self.mark_in_document(node, true);
-            self.invalidate_children(parent);
+            let next = self.tree.get(node).and_then(|e| e.next);
+            self.invalidate_structure(parent, Some(node), next);
         }
         Ok(())
     }
@@ -914,10 +915,11 @@ impl Engine {
         let element = self.tree.get(node).ok_or(Error::UnknownNode)?;
         let Some(parent) = element.parent else { return Err(Error::NoParent) };
         let was_in_document = element.in_document;
+        let next = element.next;
         self.unlink(node);
         if was_in_document {
             self.mark_in_document(node, false);
-            self.invalidate_children(parent);
+            self.invalidate_structure(parent, None, next);
         }
         Ok(())
     }
@@ -1198,10 +1200,52 @@ impl Engine {
         }
     }
 
-    fn invalidate_children(&mut self, parent: NodeId) {
-        self.invalidate_around(parent);
-        if !self.dirty {
-            self.mark(parent, RESTYLE_SUBTREE);
+    fn invalidate_structure(&mut self, parent: NodeId, inserted: Option<NodeId>, next: Option<NodeId>) {
+        if self.dirty || !self.tree.get(parent).is_some_and(|e| e.in_document) {
+            return;
+        }
+        if self.stylist.reaches_outside_parent(&self.device) {
+            self.dirty = true;
+            return;
+        }
+        let (positional, empty) = self.stylist.structure(&self.device);
+        let Some(p) = self.tree.get(parent) else { return };
+        let first = p.first_child;
+        let only_child = first.is_some() && first == p.last_child;
+        let emptiness_changed = p.text_children == 0 && if inserted.is_some() { only_child } else { first.is_none() };
+        if empty && emptiness_changed {
+            self.invalidate_around(parent);
+        }
+        if let Some(node) = inserted {
+            self.mark(node, RESTYLE_SUBTREE);
+        }
+        let mut children = Vec::new();
+        let mut cursor = first;
+        while let Some(c) = cursor {
+            children.push(c);
+            cursor = self.tree.get(c).and_then(|e| e.next);
+        }
+        if positional {
+            for c in children {
+                self.mark(c, RESTYLE_SUBTREE);
+            }
+            return;
+        }
+        for c in &children {
+            let uses_siblings = self
+                .tree
+                .get(*c)
+                .is_some_and(|e| e.style.iter().chain(e.pseudo_styles.iter().flat_map(|p| p.iter().flatten())).any(|s| s.uses.contains(Uses::SIBLINGS)));
+            if uses_siblings {
+                self.mark(*c, RESTYLE_SELF);
+            }
+        }
+        if self.stylist.looks_at_siblings(&self.device)
+            && let Some(start) = next
+        {
+            let reach = self.stylist.sibling_reach(&self.device);
+            self.mark(start, RESTYLE_SUBTREE);
+            self.mark_later_siblings(start, reach);
         }
     }
 

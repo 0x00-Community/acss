@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use super::{Combinator, Complex, Nest, Scope, SelectorList, Simple};
+use super::{Combinator, Complex, Nest, Scope, SelectorList, Simple, Structural};
 use crate::atom::Atom;
 use crate::limits;
 
@@ -25,6 +25,8 @@ pub(crate) struct Deps {
     lang: bool,
     later: bool,
     next_run: u32,
+    positional: bool,
+    empty: bool,
 }
 
 pub(crate) enum Change<'a> {
@@ -96,8 +98,18 @@ impl Deps {
             }),
             Simple::State(_, state) => self.keys(role).for_each(|k| k.states |= state.bits()),
             Simple::Lang(_) => self.lang = true,
+            Simple::Structural(Structural::Empty) => self.empty = true,
+            Simple::Structural(
+                Structural::FirstChild
+                | Structural::LastChild
+                | Structural::OnlyChild
+                | Structural::FirstOfType
+                | Structural::LastOfType
+                | Structural::OnlyOfType,
+            ) => self.positional = true,
             Simple::Is(list) | Simple::Where(list) | Simple::Not(list) | Simple::Has(list) => self.add_list_at(list, role, distance, depth + 1),
             Simple::Nth(nth) => {
+                self.positional = true;
                 if let Some(list) = &nth.of {
                     self.add_list_at(list, role, distance, depth + 1);
                 }
@@ -135,6 +147,14 @@ impl Deps {
             depth += 1;
             cursor = s.parent.as_deref();
         }
+    }
+
+    pub fn positional(&self) -> bool {
+        self.positional
+    }
+
+    pub fn uses_empty(&self) -> bool {
+        self.empty
     }
 
     pub fn sibling_reach(&self) -> Option<u32> {

@@ -646,6 +646,11 @@ impl Stylist {
         self.index.as_ref().map_or(ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS, |i| i.deps.reach(change, lang))
     }
 
+    pub fn structure(&mut self, device: &Device) -> (bool, bool) {
+        self.ensure_index(device);
+        self.index.as_ref().map_or((true, true), |i| (i.deps.positional(), i.deps.uses_empty()))
+    }
+
     pub fn sibling_reach(&mut self, device: &Device) -> Option<u32> {
         self.ensure_index(device);
         self.index.as_ref().and_then(|i| i.deps.sibling_reach())
