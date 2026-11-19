@@ -144,14 +144,18 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
 - 一个文件一份 DOM: 照 `createTargetContainer` 在 `body` 下建 `div > div > div`, 里面一个空 `div` 和两个 `.container` (有 `#target-template` 就把模板内容克隆进去,
   `.target` 加上 `actual` / `expected`, 它的父元素加 `.parent`), 每条子测试之后把两个目标的内联样式还原. 期望值是 acss 自己算的: 在 `expected` 目标上设
   `属性: 期望`, 读计算值 (中性关键帧不设), 和浏览器里一样. 比较前两边都过一遍 `normalizeValue` 的移植 (数保留两位、照 `toFixed` 四舍五入、`-0` 写成 `0`, 记号之间加空格,
-  网址只留最后一段), 单元测试 `normalize_matches_wpt` 的期望是拿原版 JS 跑出来的.
+  网址只留最后一段), 单元测试 `normalize_matches_wpt` 里数和记号的期望是拿原版 JS (bun) 跑出来的, 网址那一条是照 `sanitizeUrls` 手推的 (它要浏览器的 `<a>` 解析网址).
 - 判: `CSS.supports` 对起止值和 `underlying` 都要真 (假的算失败, 不算不判), 然后问采样的入口 (下面) 要实际值. 入口现在是测试里的桩, 一律答「没有」,
   算失败 (原因「acss has no animation sampling yet (stub)」).
 - 不判、单独计数 (以子测试计): 表里没有的属性、`getComputedStyle` 给排版后的值的属性 (同 `wpt_computed`)、自定义比较函数、期望里有运行时从页面读出的值、
   调用之前脚本改过页面 (这里不重放). 有脚本错误的文件另报个数.
 - 自检 `WPT_INTERPOLATION_SELF_CHECK=1`: 只对 `test_interpolation` 的进度 0 和 1, 把起值 / 终值直接设成内联样式读回来, 和期望比; 只打一行数和不一样的例子,
-  不进判的总数. 用来证明期望那一侧和比较是通的 (桩全失败时看不出裁判坏没坏). 2026-11-19: 6268 / 7199 一样, 不一样的都是该不一样的 (`display` 的过渡在 0 处是终值、
-  `background-position` 的列表要补齐到同样长、`left 20px` 这类在插值里算成 `calc(0% + 20px)`).
+  不进判的总数 (`WPT_INTERPOLATION_SELF_CHECK_SHOW=<条数>` 打出更多的例子). 用来证明期望那一侧和比较是通的 (桩全失败时看不出裁判坏没坏). 采样在自检之前做,
+  自检不影响判的结果. 2026-11-19: 6268 / 7199 一样; 不一样的 931 条按属性分组, 每组抽看了例子, 都是插值的结果本来就和起止值的写法不同:
+  `offset-path` 120 (插值后 `path()` 写成绝对命令)、初始值插值时变成函数形式 (`filter: none` → `hue-rotate(0deg)`、`box-shadow`、`translate: none` → `0px`)、
+  长度和百分比混着插值写成 `calc(0% + …)` (`clip-path`、`background-position`、`text-underline-offset`、`border-image-width`、`shape-outside`)、`rotate` 的轴归一、
+  颜色在 `oklab` 里插值、列表补齐到同样长 (`background-size`、`repeat()` 展开)、`display` 的过渡在 0 处已是终值. 只有一组像是 acss 自己的: 自定义属性
+  `--number: random(300, 100)` 读回 `0`, 待查.
 
 **采样的入口 (阶段 5 的提议, 还没做)**. 裁判调的是测试里的 `sample(page, 目标, &Sample, 读哪个属性) -> Option<String>`, 做好后换成 acss 的调用, 形状是:
 
