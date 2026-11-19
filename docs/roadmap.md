@@ -62,6 +62,9 @@
 `image()` 的其他写法 (WPT 不测, 浏览器没做)、
 嵌套规则和 `@scope` 的 CSSOM. 锚点定位、动画和过渡的值、`@container` 和容器单位在后面的阶段.
 
+阶段 5 的裁判先建好了 (2026-11-19, 见 [verification.md](verification.md)「阶段 5 的裁判」): WPT 里 336 个文件 2432 次插值类调用, 57646 条子测试, 判 41154 条, 过 0
+(采样入口还是桩); 自检读回起止值 6268 / 7199 一样. 提议的入口是 `Engine::sample_animation`.
+
 阶段 1 的数字都在 `results/stage1/` 和记分板上. 还欠的 (`results/stage1/scoreboard.json` 的 `pending`): 用户挑的页面集、acde-dopame 桌面进页面集.
 阶段 1 的基线是在删 `web/` 之前的版本上跑的 (`.234` 上 `~/acde-test/acss-base`: acdert `352c012`、blitz `96e852f`、acdebin-dbg `0a0ac4c6`).
 

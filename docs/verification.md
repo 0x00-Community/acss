@@ -85,6 +85,9 @@ acdert 的 WPT 基线里整体超时 (没有逐条的数字).
 `*-testcommon.js`), DOM、`CSS`、`getComputedStyle` 是什么都答应的空壳, 辅助函数换成只记参数的版本. 所以循环、模板字符串、数组表驱动的调用都录得到 (2026-11-18: 1425 个文件
 42723 次调用, 字面量提取只有约 15.6k); 只有 1 个文件因为脚本出错没录到. 算的、继承的 (`test_computed_value`、`assert_inherited` …) 也录了, 等层叠做好再判.
 分母是录到的全部调用, 表里没有的属性单独计数, 不从分母里去掉.
+2026-11-19 修了录制的一个漏洞: `src` 写成相对路径 (`../../support/parsing-testcommon.js`) 的页面原来没被替换, 跑的是真的辅助函数, 一次调用也没录到;
+现在按解析后的路径认. 重录后 1579 个文件 44457 次调用 (原来 1553 和 43398, 漏的 26 个在 `css-values`), 解析类过 19805 (原来 18917)、计算值类过 14715 (原来 14670),
+和基线逐次比没有从过变不过的. 基线和 `results/stage3/` 还是旧录制的, 换新录制要重录后 `gate.sh accept`.
 
 2026-11-18 (`results/stage3/wpt-values.json`, 表里 56 个属性时): 42723 次调用里, 表中属性的解析类 11669 次, 过 3599; 没过的 8070 次全在还没做的功能上: 锚点定位
 (`anchor()` 2359、`anchor-size()` 4305; 功能范围里写了不做, 要不要至少能解析待定)、相对颜色 1206、`color-layers()` 153、`sibling-index()` / `sibling-count()` 23、`contrast-color()` 16、
@@ -127,6 +130,48 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
 - 改动前后逐次对过 (`WPT_COMPUTED_CALLS=<文件>` 让裁判写出每次调用的结果): 状态变了的 958 次全是带占位的调用; 普通调用一次没变,
   解析类裁判 (`wpt_values.rs`) 的输出也没变. 原来的不判桶「期望值是页面运行时读出来的」17 次里 15 次现在判了、2 次进了「元素找不到」, 不判的总数从 5099 降到 5084.
   普通调用的数从 8314 / 11174 变成 8306 / 10233: 少的 941 次判的是挪到单独计数里的 (932 次原来算失败的渐变, 1 次 `border-width`, 8 次原来就过的继承类).
+
+**阶段 5 的裁判** `tests/wpt_interpolation.rs` (2026-11-19): `css/` 下所有调 `interpolation-testcommon.js` 的 `test_interpolation`、`test_no_interpolation`、
+`test_not_animatable`、`test_composition` 的文件. 录调用用同一个脚本加 `interpolation` 参数: `bun scripts/judge/wpt-values.ts <WPT 检出> target/judge/wpt-interpolation.json interpolation`
+(`neutralKeyframe` 录成 `{"neutral": true}`; 被替换的 `*-testcommon.js` 按解析后的路径认, 写成相对路径 `../../../support/…` 的也算). 再
+`WPT_INTERPOLATION=target/judge/wpt-interpolation.json WPT_DIR=<WPT 检出> UA_SHEET=<同上> cargo test --release --test wpt_interpolation -- --ignored --nocapture`
+(`WPT_INTERPOLATION_SUMMARY=<文件>` 写摘要, `WPT_INTERPOLATION_CALLS=<文件>` 一行一条子测试, 子测试名照 WPT 的写法).
+
+- 计数的单位是子测试, 和浏览器里一样: 一次调用 × 每种做法 × 每个期望点 × 期望里的每个属性. 做法照 `interpolation-testcommon.js` 展开: `test_interpolation` 四种 (过渡、
+  `transition: all` 的过渡、CSS 动画、Web Animations), 另两个不插值的再加两种 `allow-discrete` 的过渡共六种, `test_composition` 两种 (CSS 动画、Web Animations);
+  `method`、`target_names` 只留点名的, `transition: all` 的两种跳过自定义属性, Web Animations 跳过空串的起止值, `options[做法名]` 换掉显式的期望, 期望里 `option` 优先于 `expect`.
+  不插值的期望照 `expectFlip`: 动画、Web Animations 和 `allow-discrete` 的过渡在 0.5 翻, 普通过渡一直是终值; 不能动画的: 动画保持 `underlying`, 过渡一直是终值.
+- 一个文件一份 DOM: 照 `createTargetContainer` 在 `body` 下建 `div > div > div`, 里面一个空 `div` 和两个 `.container` (有 `#target-template` 就把模板内容克隆进去,
+  `.target` 加上 `actual` / `expected`, 它的父元素加 `.parent`), 每条子测试之后把两个目标的内联样式还原. 期望值是 acss 自己算的: 在 `expected` 目标上设
+  `属性: 期望`, 读计算值 (中性关键帧不设), 和浏览器里一样. 比较前两边都过一遍 `normalizeValue` 的移植 (数保留两位、照 `toFixed` 四舍五入、`-0` 写成 `0`, 记号之间加空格,
+  网址只留最后一段), 单元测试 `normalize_matches_wpt` 的期望是拿原版 JS 跑出来的.
+- 判: `CSS.supports` 对起止值和 `underlying` 都要真 (假的算失败, 不算不判), 然后问采样的入口 (下面) 要实际值. 入口现在是测试里的桩, 一律答「没有」,
+  算失败 (原因「acss has no animation sampling yet (stub)」).
+- 不判、单独计数 (以子测试计): 表里没有的属性、`getComputedStyle` 给排版后的值的属性 (同 `wpt_computed`)、自定义比较函数、期望里有运行时从页面读出的值、
+  调用之前脚本改过页面 (这里不重放). 有脚本错误的文件另报个数.
+- 自检 `WPT_INTERPOLATION_SELF_CHECK=1`: 只对 `test_interpolation` 的进度 0 和 1, 把起值 / 终值直接设成内联样式读回来, 和期望比; 只打一行数和不一样的例子,
+  不进判的总数. 用来证明期望那一侧和比较是通的 (桩全失败时看不出裁判坏没坏). 2026-11-19: 6268 / 7199 一样, 不一样的都是该不一样的 (`display` 的过渡在 0 处是终值、
+  `background-position` 的列表要补齐到同样长、`left 20px` 这类在插值里算成 `calc(0% + 20px)`).
+
+**采样的入口 (阶段 5 的提议, 还没做)**. 裁判调的是测试里的 `sample(page, 目标, &Sample, 读哪个属性) -> Option<String>`, 做好后换成 acss 的调用, 形状是:
+
+```
+Engine::sample_animation(&mut self, host: &impl Host, node: NodeId, sample: &Sample, read: &str) -> Option<String>
+Sample { property, from: Keyframe, from_composite: Composite, to: Keyframe, to_composite: Composite, driver: Driver, progress: f64 }
+Keyframe = Neutral | Value(字符串)        Composite = Replace | Add | Accumulate
+Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete: bool }
+```
+
+在 `node` 现在的基础样式上 (裁判已照 WPT 设好: 过渡设起值, 不能动画和合成的设 `underlying`) 采样这一个效果在 `progress` 处的值, 返回 `read` (长写或简写) 的计算值,
+不留状态. 做法的规矩 (0.5 处翻、过渡对不能插值的不开始、动画不碰不能动画的属性、`add` / `accumulate`) 都归 acss 管, 裁判不替它把「离散」翻成起值或终值,
+否则判的是裁判自己. 起止值用字符串, 因为关键帧要对着基础样式算 (`em`、`var()`、`inherit`), 属性常是简写, 期望还可能是别的属性. 真正的动画 (时钟、`@keyframes`、
+过渡的开始和取消、事件, 见 [incremental.md](incremental.md)「动画和过渡」) 由同一套插值做, 另由 `css/css-animations`、`css/css-transitions` 的整轮 WPT 判.
+
+2026-11-19 的基线 (WPT `a17acfbc8a`, `results/stage5/wpt-interpolation.json`): 336 个文件 2432 次调用 (`test_interpolation` 1355、`test_no_interpolation` 503、
+`test_composition` 568、`test_not_animatable` 6), 展开成 57646 条子测试. 判了 41154 条, 过 0 (桩 41038、`CSS.supports` 假 116); 不判 16492: 排版后的值 13938、
+属性不在表里 932、运行时读值 588、脚本先改了页面 570、自定义比较 464. 有脚本错误的 3 个文件引用了不存在的 `../interpolation/resources/interpolation-test.js`.
+调用最多的目录: `css-transforms` 285、`css-backgrounds` 219、`css-masking` 215、`motion` 182、`css-values` 163、`css-fonts` 141、`css-sizing` 138、`css-grid` 136.
+这个裁判还没进 `gate.sh`: 有了第一个过的子测试再进.
 
 **WPT 和浏览器对不上时** 先查三家浏览器在钉住的那个 WPT 提交上这条子测试的结果: `https://wpt.fyi/api/runs?sha=a17acfbc8a&products=chrome,firefox,safari` 给每家的 `results_url`,
 把结尾的 `-summary_v2.json.gz` 换成 `/<测试路径>` 就是那个测试逐条子测试的 JSON (状态和失败信息). 三家都不过的期望是测试自己的问题: 我们照浏览器做, 这几条在裁判里留作失败,
