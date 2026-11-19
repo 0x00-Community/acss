@@ -281,16 +281,19 @@ struct CacheEntry {
 struct CascadeCache {
     on: bool,
     map: HashMap<CacheKey, CacheEntry>,
+    parsed: std::cell::RefCell<crate::cascade::ParseCache>,
 }
 
 impl CascadeCache {
     fn begin(&mut self) {
         self.map.clear();
+        self.parsed.get_mut().clear();
         self.on = true;
     }
 
     fn end(&mut self) {
         self.map.clear();
+        self.parsed.get_mut().clear();
         self.on = false;
     }
 }
@@ -664,6 +667,7 @@ impl Engine {
             metrics: &metrics,
             siblings: Some(&siblings),
             trace,
+            parsed: if self.cache.on { Some(&self.cache.parsed) } else { None },
         }));
         if let Some(key) = key
             && !element_read.get()

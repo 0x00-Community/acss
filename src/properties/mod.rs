@@ -117,7 +117,7 @@ pub struct Unparsed {
     pub(crate) namespaces: Option<std::sync::Arc<crate::selectors::Namespaces>>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum ParseMode {
     #[default]
     Author,

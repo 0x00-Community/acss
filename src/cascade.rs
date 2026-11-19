@@ -37,6 +37,18 @@ pub(crate) struct Inputs<'a> {
     pub metrics: crate::values::font::MetricsQuery<'a>,
     pub siblings: Option<&'a dyn Fn() -> (u32, u32)>,
     pub trace: Option<&'a Trace>,
+    pub parsed: Option<&'a std::cell::RefCell<ParseCache>>,
+}
+
+#[derive(Default)]
+pub(crate) struct ParseCache {
+    map: HashMap<(PropertyId, crate::properties::ParseMode, Box<str>), Option<Vec<Declaration>>>,
+}
+
+impl ParseCache {
+    pub fn clear(&mut self) {
+        self.map.clear();
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -286,9 +298,23 @@ impl Applier<'_> {
             Some(s) => PropertyId::Shorthand(s),
             None => PropertyId::Longhand(declared),
         };
-        let mut parser = cssparser::Parser::new(&text);
-        parser.set_nested_block_limit(limits::PARSE_NESTING);
-        parser.parse_entirely(|p| parse_property_value(&id, p, unparsed.mode)).ok()
+        let parse = |text: &str| {
+            let mut parser = cssparser::Parser::new(text);
+            parser.set_nested_block_limit(limits::PARSE_NESTING);
+            parser.parse_entirely(|p| parse_property_value(&id, p, unparsed.mode)).ok()
+        };
+        let Some(cache) = self.inputs.parsed.filter(|_| text.len() <= limits::PARSE_CACHE_TEXT) else { return parse(&text) };
+        let Ok(mut cache) = cache.try_borrow_mut() else { return parse(&text) };
+        let key = (id.clone(), unparsed.mode, Box::<str>::from(text.as_str()));
+        if let Some(found) = cache.map.get(&key) {
+            return found.clone();
+        }
+        let parsed = parse(&text);
+        if cache.map.len() >= limits::PARSE_CACHE {
+            cache.map.clear();
+        }
+        cache.map.insert(key, parsed.clone());
+        parsed
     }
 
     fn apply(&mut self, groups: &mut Groups, target: LonghandId, decl: &Declaration, cx: &Context) -> Option<CssWide> {
