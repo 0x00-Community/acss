@@ -1,6 +1,9 @@
 // Properties checked by the fuzz targets (fuzz/fuzz_targets) and by tests/fuzz_smoke.rs on stable.
 #![allow(dead_code)]
 
+mod incremental;
+pub use incremental::incremental;
+
 use acss::properties::{DeclarationBlock, LonghandId};
 use acss::{ElementFacts, Engine, HTML_NAMESPACE, Host, NodeId, Origin, State};
 

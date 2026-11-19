@@ -127,7 +127,9 @@
 | `stylesheet` | 任意字节当 CSS, 加到一棵 11 个元素的小树上 | 不 panic; 重算后每个元素每个数值属性的计算值里没有 `NaN` / `inf` |
 | `declaration` | `名字:值` | 不 panic; `set_property` 收下的值读回来再设一遍不变; `cssText` 解析回来再序列化不变; 当内联样式算出的计算值里没有 `NaN` / `inf` |
 | `selector` | 任意选择器文字 | 不 panic; 序列化后再解析不变; `matches()` 和 `querySelectorAll` 对每个元素的结论一致 (不含 `:scope` / `&` 的) |
+| `incremental` (2026-11-19, 阶段 4 的裁判, `tests/fuzz_props/incremental.rs`) | 字节当操作序列: 先建 8 到 17 个元素的树和两张表, 再最多 200 步: 建 / 插 / 删 / 移元素, 改 class / id / 属性 / 状态 / 文字孩子数 / 内联样式 / 呈现提示, 插 / 删 / 换 / 改 media / 禁用样式表, 改视口和配色; 随机时刻重算 | 每次重算后, 文档里每个元素和它的 `::before` / `::after` / `::selection` 的全部长写和三个自定义属性 = 一个新引擎从头喂同一份文档算出的; 再随机挑一个元素比 `style_of_undisplayed`、`::marker` (`pseudo_style_of`) 和 `value_source`. 规则的词汇有组合符、`:nth-child(of)`、`:has()`、`:empty`、状态、`@media` / `@layer` / `@supports`、`var()`、`inherit`、`display: none` / `contents`、`rem` / `lh` / `sibling-index()` |
 
+`incremental` 自己先验过能抓到漏重算: 故意让 `set_state` 不标脏, 它在 3 秒内报出差异 (元素的 `font-size` 19.2px 对从头算的 16px). 冒烟版默认 60 串 (调试构建约 9 秒).
 `tests/fuzz_smoke.rs` 用固定种子从一堆 CSS 记号里随机拼输入, 每次 `cargo test` 都跑 (`FUZZ_SEED`、`FUZZ_ITERATIONS` 可调). 2026-11-18 它找出并修掉的: 自定义属性的值和
 `:is()` 里留原文的项没闭合时 (`max({...`、`url(`、结尾的 `\`、没结束的字符串和注释) 写出来再读回去不一样, 现在存的时候按分词器补全闭合; 自定义属性的值中间的 `!` 被当成
 重要标记的开头, 现在只认结尾的 `!important`; `setProperty` 的值里顶层的 `;` 和结尾的 `!important` 现在不收. 8 个种子各 6 万次输入通过.

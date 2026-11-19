@@ -285,6 +285,16 @@ fn selectors() {
 }
 
 #[test]
+fn incremental_equals_from_scratch() {
+    let mut rng = seed(0x6a09_e667_f3bc_c908);
+    for _ in 0..iterations(60) {
+        let len = rng.below(1200) + 300;
+        let bytes: Vec<u8> = (0..len).map(|_| rng.next() as u8).collect();
+        fuzz_props::incremental(&bytes);
+    }
+}
+
+#[test]
 fn cases_found_by_cargo_fuzz() {
     let slow = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/fuzz/declaration-all-var-timeout.bin")).unwrap_or_default();
     let started = std::time::Instant::now();

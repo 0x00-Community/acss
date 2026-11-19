@@ -36,3 +36,10 @@ path = "fuzz_targets/selector.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "incremental"
+path = "fuzz_targets/incremental.rs"
+test = false
+doc = false
+bench = false
