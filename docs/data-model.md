@@ -256,7 +256,9 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
   WPT 和 webref 不一致、照 webref 的: `ruby-overhang: none`、`border-clip` 的 `normal` (webref 是 `none`)、单个角的简写里带 `/` 的半径.
 遮罩边框 (2026-11-19, css-masking-1): `mask-border-source` / `-slice` (初始 `0`) / `-width` (初始 `auto`) / `-outset` / `-repeat` 用 `border-image-*` 的值类型,
 加 `mask-border-mode` (`luminance` / `alpha`); 简写 `mask-border` 和 `border-image` 同一个写法, 多一个任意位置的 mode. 规范说 `mask` 简写也重置 `mask-border-*`
-(WPT `mask-shorthand-subproperties-reset.html`), webref 的 `mask` 长写表里没有, 要加例外, 没做.
+(WPT `mask-shorthand-subproperties-reset.html`、`mask-valid.sub.html`): webref 的 `mask` 长写表里没有, 2026-11-19 用户同意加例外后做了, 和 `border` 重置 `border-image-*` 一样
+(`mask-border-source` / `-slice` / `-width` / `-outset` / `-repeat` 五个是 `mask` 只重置不设置的长写, 它们不是初始值时读不出 `mask` 简写). `mask-border-mode` 不重置:
+`mask-valid.sub.html` 的「不设无关长写」检查要它不变; `mask-shorthand-subproperties-reset.html` 要重置它 (只在引擎支持时测, 不是裁判记录的调用), 两个 WPT 测试冲突, 照前一个.
 树计数函数 (2026-11-19, css-values-5): `sibling-index()`、`sibling-count()` 是没有参数的数学函数 (calc 的 `Func`, 类型是整数), 单独写和在 `calc()` 里都行
 (`calc(sibling-index())` 写回成 `sibling-index()`). 解析时留着, 计算值时按元素在兄弟里的位置换成数: `Context::siblings` 是个用到才算的回调, 走选择器那份 nth 缓存
 (一个父元素的兄弟一次走完, 两个方向的序号都记下), 所以没用到的元素不花钱. 用到的样式记 `Uses::SIBLINGS`, 阶段 4 做增量时兄弟增删要让这些元素重算.
@@ -296,7 +298,7 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
 遮罩 (2026-11-18): `mask-image`、`mask-mode`、`mask-repeat`、`mask-position`、`mask-clip`、`mask-origin`、`mask-size`、`mask-composite` 和简写 `mask`, 都是按层的列表, 图、平铺、尺寸用背景的类型.
 `mask-position` 照规范和 Chrome 是一个长写 (一串 `<position>`); stylo 把它拆成 `mask-position-x` / `-y`, 影子模式里这一项按名字对不上 (acss 的记在 `stylo_lacks`, stylo 的两个不是初始值时记在「没比到的」).
 简写每层的顺序是「图 位置 / 尺寸 平铺 origin clip 合成 模式」, 省掉初始值, 全是初始值写 `none`; origin 和 clip 相同时只写一个, origin 是 `border-box` 而 clip 是 `no-clip` 时只写 `no-clip`.
-没做的: `mask-border-*` (简写该重置它们, WPT 的简写测试里 10 条因此不过)、`image()`.
+没做的: `image()`. 简写重置 `mask-border-*` 见下「遮罩边框」.
 
 网格 (2026-11-18, 长写和三个简写): `grid-template-columns` / `-rows` (`none`、轨道列表、`subgrid` 加线名列表; 轨道尺寸是长度 / 百分比、`fr`、`min-content`、`max-content`、`auto`、
 `minmax()` (最小值不能是 `fr`)、`fit-content()`; `repeat()` 的次数是正整数 (超过 10,000 钳到 10,000)、`auto-fill` 或 `auto-fit`, 不能嵌套; 自动重复最多一个, 有它时它外面的轨道都得是固定尺寸,

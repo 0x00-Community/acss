@@ -55,3 +55,8 @@ reason = "same as page-break-before (page-break-inside: auto | avoid maps to bre
 property = "white-space"
 field = "longhands"
 reason = "css-text-4 defines white-space as normal | pre | pre-wrap | pre-line | <'white-space-collapse'> || <'text-wrap-mode'> || <'white-space-trim'>, so it sets white-space-trim too, and WPT css-text/parsing/white-space-shorthand.html and white-space-shorthand-longhands.html check that; webref's longhand list stops at text-wrap-mode. The user agreed to this exception on 2026-11-19"
+
+[[exception]]
+property = "mask"
+field = "longhands"
+reason = "css-masking-1 says the mask shorthand also resets mask-border to its initial value, and WPT css-masking/parsing/mask-valid.sub.html (test_shorthand_value) and mask-shorthand-subproperties-reset.html check the mask-border longhands after setting mask; webref lists only the mask-layer longhands. Our table keeps five mask-border longhands as reset-only longhands (resets in shorthands.toml), like border and border-image; not mask-border-mode, because mask-valid.sub.html's 'should not set unrelated longhands' check expects mask to leave it alone (mask-shorthand-subproperties-reset.html would reset it, but only if the engine supports it, and it is not a judged call). The user agreed to this exception on 2026-11-19"
