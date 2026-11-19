@@ -258,22 +258,27 @@ impl Applier<'_> {
         copy(groups, target, &from.groups);
     }
 
-    fn substitute(&mut self, unparsed: &Unparsed, declared: LonghandId) -> Option<Declaration> {
+    fn substitute(&mut self, unparsed: &Unparsed, declared: LonghandId, cx: &Context) -> Option<Declaration> {
         if let Some((key, decls)) = &self.substituted
             && std::ptr::eq(*key, unparsed)
         {
             return decls.as_ref()?.iter().find(|d| d.longhand() == Some(declared)).cloned();
         }
-        let decls = self.substitute_all(unparsed, declared);
+        let decls = self.substitute_all(unparsed, declared, cx);
         let found = decls.as_ref().and_then(|decls| decls.iter().find(|d| d.longhand() == Some(declared)).cloned());
         self.substituted = Some((unparsed as *const Unparsed, decls));
         found
     }
 
-    fn substitute_all(&mut self, unparsed: &Unparsed, declared: LonghandId) -> Option<Vec<Declaration>> {
+    fn substitute_all(&mut self, unparsed: &Unparsed, declared: LonghandId, cx: &Context) -> Option<Vec<Declaration>> {
         let scope = scope(self.inputs);
+        let resolve = |calc: &crate::values::calc::Calc| match calc.compute(cx) {
+            crate::values::calc::Node::Leaf(leaf) if leaf.unit == crate::values::calc::Unit::Number => Some(leaf.value),
+            _ => None,
+        };
         let mut sub = Substitution::new(&self.customs.inherited, self.customs.own.as_deref(), &scope, self.budget, self.customs.taint.as_deref())
-            .with_namespaces(unparsed.namespaces.as_deref());
+            .with_namespaces(unparsed.namespaces.as_deref())
+            .with_resolver(&resolve);
         let text = sub.run(&unparsed.css);
         self.budget = sub.budget;
         let text = text?;
@@ -289,7 +294,7 @@ impl Applier<'_> {
     fn apply(&mut self, groups: &mut Groups, target: LonghandId, decl: &Declaration, cx: &Context) -> Option<CssWide> {
         match decl {
             Declaration::Wide(_, w) => self.wide(groups, target, *w),
-            Declaration::Unparsed(declared, u) => match self.substitute(u, *declared) {
+            Declaration::Unparsed(declared, u) => match self.substitute(u, *declared, cx) {
                 Some(Declaration::Wide(_, w @ (CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule))) => return Some(w),
                 Some(Declaration::Wide(_, w)) => self.wide(groups, target, w),
                 Some(Declaration::Unparsed(..)) | None => self.wide(groups, target, CssWide::Unset),

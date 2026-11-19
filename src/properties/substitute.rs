@@ -79,6 +79,8 @@ const URL_FUNCTIONS: [&str; 7] = ["url", "src", "image-set", "-webkit-image-set"
 
 pub(crate) type Pending = (Name, Arc<str>, Option<Arc<Namespaces>>);
 
+pub(crate) type CalcResolver<'a> = &'a dyn Fn(&crate::values::calc::Calc) -> Option<f32>;
+
 pub struct Substitution<'a> {
     pub(crate) namespaces: Option<&'a Namespaces>,
     pub customs: &'a CustomMap,
@@ -88,11 +90,17 @@ pub struct Substitution<'a> {
     pub taint: Option<&'a Taint>,
     pub tainted: bool,
     pub url_depth: u32,
+    pub(crate) resolve: Option<CalcResolver<'a>>,
 }
 
 impl<'a> Substitution<'a> {
     pub fn new(customs: &'a CustomMap, own: Option<&'a CustomMap>, scope: &'a Scope<'a>, budget: usize, taint: Option<&'a Taint>) -> Self {
-        Substitution { namespaces: None, customs, own, scope, budget, taint, tainted: false, url_depth: 0 }
+        Substitution { namespaces: None, customs, own, scope, budget, taint, tainted: false, url_depth: 0, resolve: None }
+    }
+
+    pub(crate) fn with_resolver(mut self, resolve: CalcResolver<'a>) -> Self {
+        self.resolve = Some(resolve);
+        self
     }
 
     pub(crate) fn with_namespaces(mut self, namespaces: Option<&'a Namespaces>) -> Self {
@@ -223,7 +231,7 @@ impl Substitution<'_> {
     fn reference(&mut self, input: &mut Parser, function: &str, depth: u8) -> Result<String, ()> {
         if function == "ident" {
             let text = self.argument(input, depth)?;
-            return ident_from(&text).ok_or(());
+            return ident_from(&text, self.resolve).ok_or(());
         }
         if !super::custom::has_reference_arguments(function) {
             return Err(());
@@ -415,7 +423,7 @@ fn unsafe_in_attribute(text: &str) -> bool {
     walk(&mut parser, 0)
 }
 
-fn ident_from(text: &str) -> Option<String> {
+fn ident_from(text: &str, resolve: Option<CalcResolver>) -> Option<String> {
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     let mut joined = String::new();
@@ -426,8 +434,12 @@ fn ident_from(text: &str) -> Option<String> {
             Token::Function(name) if crate::values::calc::is_math_function(name) => {
                 let name = name.to_string();
                 let calc = crate::values::calc::parse_math_function(&mut parser, &name, crate::values::calc::Accept::Integer).ok()?;
-                let leaf = calc.numeric().filter(|l| l.unit == crate::values::calc::Unit::Number && l.value.is_finite())?;
-                joined.push_str(&crate::values::number::round_to_i32(leaf.value).to_string());
+                let value = match calc.numeric() {
+                    Some(leaf) => (leaf.unit == crate::values::calc::Unit::Number).then_some(leaf.value),
+                    None => resolve.and_then(|r| r(&calc)),
+                };
+                let value = value.filter(|v| v.is_finite())?;
+                joined.push_str(&crate::values::number::round_to_i32(value).to_string());
             }
             _ => return None,
         }
