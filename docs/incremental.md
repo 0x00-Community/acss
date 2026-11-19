@@ -194,7 +194,7 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
 - **插值**: 特征 `Animated` (`src/values/animate.rs`) 挂在**指定值的类型**上, 输入输出是它的计算值: 值的范围 (非负、整数) 属于指定值的类型 (`Padding` 非负,
   `Margin` 不限, 计算值都是同一种长度百分比), 所以夹到范围里的事在这里做. 三种做法 `Procedure`: 插值 (进度可以在 0 到 1 之外)、`add`、`accumulate`.
   不能插值 (类型不配、`auto` 对长度这种) 返回错, 由调用方按做法当离散处理. 属性表里 `animation = "interpolate"` 的长写由 `build.rs` 生成分派
-  (`properties::animate`); 还没写插值的类型用 `discrete_for_now!` 列着 (能搜到, 不是默认实现), 现在还剩 14 个.
+  (`properties::animate`); 还没写插值的类型用 `discrete_for_now!` 列着 (能搜到, 不是默认实现), 现在还剩 7 个.
   底下一层是计算值上的 `Lerp` (`src/values/animate/mod.rs`): 数 (按范围夹)、整数 (插值后四舍五入, .5 往正无穷)、长度百分比、颜色, 和套着它们的
   `auto` / `normal` 这类外壳 (两边同一种才插, 否则不能插值). 第一批 (2026-11-19) 接上了数、长度百分比、颜色和用它们拼成的 36 种指定值类型
   (`margin`、`padding`、尺寸、`gap`、圆角、`opacity`、`font-size`、`line-height`、`z-index`、边框宽度 (插值后照计算值的规则对齐设备像素)、`zoom` (0 当 1) …).
@@ -212,6 +212,19 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   `repeat(auto, …)` 里面的当可重复列表; 只有一边有时不能插值. 宽度插值后照边框宽度的规则对齐设备像素. 展开和补齐后的项数有上限 (`ANIMATED_LIST_ITEMS`,
   [stability.md](stability.md)「上限」), 超了这一对当离散. `mask-position` (`MaskPositions`) 和 `mask-size` 的插值写好了, 但属性表里它们是
   `animation = "discrete"` (规范和 webref 是可重复列表), 表没改前不插.
+- **形状** (`src/values/animate/shapes.rs`, `clip-path`、`shape-outside`、`offset-path`、`border-shape`、`object-view-box`、`d`、`corner-*-shape`):
+  照 css-shapes-1「Interpolation of Basic Shapes」「Interpolating shape()」. 参考框要一样 (只写框、没有形状的不插), 形状函数要同一种. `inset()`
+  (`xywh()`、`rect()` 计算值已是 `inset()`, 所以三种互相能插) 逐边插, 圆角缺的当 0; `circle()` / `ellipse()` 的半径两边都是长度才插 (关键字和省掉的
+  `closest-side` 都不插), 省掉的 `at` 当 `center` (`offset-path` 里省掉的位置跟 `offset-position` 走, 所以只一边有时不插); `polygon()` 要顶点数和填充规则
+  一样, `round` 缺的当 0. 半径插值后夹到非负 (只有百分比的也夹). `path()` 对 `path()`: 命令个数和种类 (不分大小写) 一样才插, 两边先换成绝对命令再逐个数插,
+  结果是绝对命令; `path()` 对 `shape()`: 路径先换成等价的 `shape()` (第一个 `M` 是 `from`, 小写命令是 `by`, 大写是 `to`, `Q` 是一个控制点的 `curve`,
+  `T` 是没控制点的 `smooth`), 再照 `shape()` 插, 结果是 `shape()`. `shape()` 逐条命令: 同一种命令、同是 `by` 或 `to`、控制点个数一样; 控制点的锚点
+  (省掉的按命令的默认算, `<position>` 算 `origin`) 要一样; 圆弧省掉的第二个半径当第一个, 省掉的 `rotate` 当 0; `cw` / `large` 两边不同时进度在 0 到 1 之间是
+  `cw` / `large`, 0 及以下是起值的, 1 及以上是终值的. `ray()` 要大小和 `contain` 一样, `at` 两边都有或都没有, 角度插. `border-shape` 一边一个形状、
+  一边两个时, 一个的那边当两个一样的 (框也要配上), 结果两个一样时并成一个. `corner-*-shape` 照 css-borders-4「Interpolating corner shapes」: 参数换成
+  0 到 1 的「半角」值插, 夹到 0 到 1 再换回来 (0 是 `-infinity`, 1 是 `infinity`); 规范没定义 `add`, 返回错 (按原值). `add` 对别的形状是逐个数相加.
+  还不插的: 长度是 `calc()` 树 (不是 px 加 %) 的、位置是逻辑边的、角度不是 `deg` 的, 都当离散. 为了 `path()` 对 `shape()` 时分得出 `by` / `to`,
+  `shape-outside` 的计算值留原样的相对命令, 序列化时才换成绝对命令 ([data-model.md](data-model.md)「属性表」里基本形状的那段).
 - **做法的规矩** (按物理长写一个个来): 表里不能动画的 (`none`): CSS 动画和 Web Animations 不碰, 留元素现在的值; 过渡不开始, 直接是终值.
   插值失败的 (离散): 动画在进度 0.5 处从起值翻到终值; 过渡只有 `allow-discrete` 时这样翻, 否则不开始、直接是终值. `add` / `accumulate`: 先把关键帧的值和元素现在的值
   按那种做法合起来, 再插值; 合不了的照原值. 中性关键帧本身就是元素现在的值, 不管它标的是哪种做法都不再和现在的值合.

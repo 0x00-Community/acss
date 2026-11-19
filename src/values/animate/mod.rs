@@ -18,6 +18,7 @@ use super::{Device, ToComputed};
 mod fonts;
 mod lists;
 mod shadows;
+mod shapes;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Procedure {
@@ -410,19 +411,4 @@ macro_rules! discrete_for_now {
     };
 }
 
-discrete_for_now!(
-    BorderShape,
-    ClipPath,
-    CornerShape,
-    ObjectViewBox,
-    OffsetDistance,
-    OffsetPath,
-    OffsetRotate,
-    OverflowClipMargin,
-    PathData,
-    Rotate,
-    Scale,
-    ShapeOutside,
-    Transform,
-    Translate,
-);
+discrete_for_now!(OffsetDistance, OffsetRotate, OverflowClipMargin, Rotate, Scale, Transform, Translate,);
