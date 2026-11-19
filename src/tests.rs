@@ -937,6 +937,35 @@ fn nth_child_over_long_sibling_lists_is_linear() {
 }
 
 #[test]
+fn gap_rule_shorthands_expand_and_line_up() {
+    use crate::properties::DeclarationBlock;
+    let cases: &[(&str, &str, &str)] = &[
+        ("column-rule: currentcolor none medium", "column-rule", "medium"),
+        ("column-rule: repeat(3, lime 16px, dashed purple, 10px dotted)", "column-rule-width", "repeat(3, 16px, medium, 10px)"),
+        ("column-rule: repeat(3, lime 16px, dashed purple, 10px dotted)", "column-rule-color", "repeat(3, lime, purple, currentcolor)"),
+        ("column-rule: repeat(3, lime 16px, dashed purple, 10px dotted)", "column-rule", "repeat(3, 16px lime, dashed purple, 10px dotted)"),
+        ("column-rule-width: repeat(2, 1px, 3px, 5px); column-rule-style: repeat(2, solid, double); column-rule-color: repeat(2, red)", "column-rule", ""),
+        ("column-rule-width: 15px, 25px; column-rule-style: solid, dotted; column-rule-color: red, blue", "column-rule", "15px solid red, 25px dotted blue"),
+        ("rule: 5px solid red", "row-rule-style", "solid"),
+        ("rule: 5px solid red; row-rule-color: blue", "rule", ""),
+        ("rule-inset: 10px / 20px", "column-rule-inset", "10px 10px / 20px 20px"),
+        ("rule-inset: overlap-join overlap-join / overlap-join overlap-join", "rule-inset", "overlap-join"),
+        ("rule-inset-cap: 1px 2px", "row-rule-inset-cap-end", "2px"),
+        ("rule-inset-cap: 1px 2px", "rule-inset-cap", "1px 2px"),
+    ];
+    for (style, property, expected) in cases {
+        assert_eq!(&DeclarationBlock::parse(style).property_value(property), expected, "{style} -> {property}");
+    }
+    for invalid in
+        ["column-rule: repeat(auto, 5px), 5px, repeat(auto, 5px)", "column-rule: repeat(0, red)", "column-rule-width: 30%", "rule-inset: 10px 20px 30px"]
+    {
+        assert!(DeclarationBlock::parse(invalid).is_empty(), "{invalid}");
+    }
+    let many = format!("column-rule-width: {}", vec!["1px"; 1025].join(", "));
+    assert!(DeclarationBlock::parse(&many).is_empty(), "more values than GAP_LIST_VALUES");
+}
+
+#[test]
 fn background_shorthand_serialization() {
     use crate::properties::DeclarationBlock;
     let cases: &[(&str, &str, &str)] = &[

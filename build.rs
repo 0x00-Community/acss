@@ -128,6 +128,9 @@ const FORMS: &[(&str, &str)] = &[
     ("font-synthesis", "FontSynthesis"),
     ("legacy-break", "LegacyBreak"),
     ("animation-range", "AnimationRange"),
+    ("gap-rule", "GapRule"),
+    ("inset", "Inset"),
+    ("pair-repeat", "PairRepeat"),
 ];
 const NOT_IN_ALL: &[&str] = &["direction", "unicode-bidi"];
 

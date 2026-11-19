@@ -14,6 +14,7 @@ pub mod effects;
 pub mod flex;
 pub mod font;
 pub mod font_features;
+pub mod gaps;
 pub mod gradient;
 pub mod grid;
 pub mod image;
@@ -53,6 +54,7 @@ pub use font_features::{
     FontFeatureSettings, FontLanguageOverride, FontPalette, FontSizeAdjust, FontVariantAlternates, FontVariantEastAsian, FontVariantLigatures,
     FontVariationSettings,
 };
+pub use gaps::{InsetValue, LineColorList, LineStyleList, LineWidthList};
 pub use grid::{GridAutoFlow, GridLine, GridTemplate, GridTemplateAreas, TrackSizes};
 pub use image::{Image, Images};
 pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};

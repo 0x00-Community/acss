@@ -674,6 +674,8 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         Form::FontSynthesis => return parse_font_synthesis(input, longhands),
         Form::LegacyBreak => return parse_legacy_break(input, id),
         Form::AnimationRange => return parse_animation_range(input),
+        Form::GapRule => return super::gaps::parse_gap_rule(input, longhands),
+        Form::Inset => return super::gaps::parse_inset(input, longhands),
         Form::LineRepeat => {
             let first: Vec<LonghandId> = longhands.iter().take(3).copied().collect();
             let line = parse_line(input, &first)?;
@@ -691,7 +693,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
     let Some(first) = longhands.first().copied() else { return invalid() };
     let max = match id.form() {
         Form::FourSides => 4,
-        Form::Pair => 2,
+        Form::Pair | Form::PairRepeat => 2,
         Form::Same => 1,
         Form::All
         | Form::Font
@@ -722,6 +724,8 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         | Form::FontSynthesis
         | Form::LegacyBreak
         | Form::AnimationRange
+        | Form::GapRule
+        | Form::Inset
         | Form::BorderRadius => {
             return invalid();
         }
@@ -743,6 +747,8 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         (Form::FourSides, 4) => &[0, 1, 2, 3],
         (Form::Pair, 1) => &[0, 0],
         (Form::Pair, 2) => &[0, 1],
+        (Form::PairRepeat, 1) => &[0, 0, 0, 0],
+        (Form::PairRepeat, 2) => &[0, 1, 0, 1],
         _ => return invalid(),
     };
     let mut out = Vec::with_capacity(order.len());
@@ -829,6 +835,15 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
             }
         }
         (Form::Line, [width, style, color]) => line_text([width, style, color], [initial(0), initial(1), initial(2)]),
+        (Form::GapRule, texts) => super::gaps::join_gap_rule(texts, [initial(0), initial(1), initial(2)]),
+        (Form::Inset, texts) => super::gaps::join_inset(texts),
+        (Form::PairRepeat, [a, b, c, d]) if a == c && b == d => {
+            if a == b {
+                a.clone()
+            } else {
+                format!("{a} {b}")
+            }
+        }
         (Form::AnyOrder, texts) => {
             let parts: Vec<&str> = texts.iter().enumerate().filter(|(i, t)| *i == 0 || t.as_str() != initial(*i)).map(|(_, t)| t.as_str()).collect();
             parts.join(" ")

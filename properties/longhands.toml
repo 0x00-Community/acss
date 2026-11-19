@@ -3257,7 +3257,7 @@ spec = "https://drafts.csswg.org/css-multicol-2/#propdef-column-span"
 
 [[longhand]]
 name = "column-rule-width"
-value = "LineWidth"
+value = "LineWidthList"
 initial = "medium"
 inherited = false
 group = "box"
@@ -3267,8 +3267,7 @@ spec = "https://drafts.csswg.org/css-gaps-1/#propdef-column-rule-width"
 
 [[longhand]]
 name = "column-rule-style"
-keywords = ["none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"]
-keyword_type = "BorderStyle"
+value = "LineStyleList"
 initial = "none"
 inherited = false
 group = "box"
@@ -3278,7 +3277,7 @@ spec = "https://drafts.csswg.org/css-gaps-1/#propdef-column-rule-style"
 
 [[longhand]]
 name = "column-rule-color"
-value = "Color"
+value = "LineColorList"
 initial = "currentcolor"
 inherited = false
 group = "box"
@@ -4010,3 +4009,169 @@ group = "mask"
 animation = "discrete"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-border-mode"
+
+# css-gaps-1 gap decorations: the row-rule-* counterparts of column-rule-*, rule breaks, visibility and insets, rule-overlap
+
+[[longhand]]
+name = "row-rule-width"
+value = "LineWidthList"
+initial = "medium"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-row-rule-width"
+
+[[longhand]]
+name = "row-rule-style"
+value = "LineStyleList"
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-row-rule-style"
+
+[[longhand]]
+name = "row-rule-color"
+value = "LineColorList"
+initial = "currentcolor"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-row-rule-color"
+
+[[longhand]]
+name = "column-rule-break"
+keywords = ["none", "normal", "intersection"]
+keyword_type = "RuleBreak"
+initial = "normal"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-column-rule-break"
+
+[[longhand]]
+name = "column-rule-visibility-items"
+keywords = ["all", "around", "between", "normal"]
+keyword_type = "RuleVisibilityItems"
+initial = "normal"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-column-rule-visibility-items"
+
+[[longhand]]
+name = "column-rule-inset-cap-start"
+value = "InsetValue"
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-column-rule-inset-cap-start"
+
+[[longhand]]
+name = "column-rule-inset-cap-end"
+value = "InsetValue"
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-column-rule-inset-cap-end"
+
+[[longhand]]
+name = "column-rule-inset-junction-start"
+value = "InsetValue"
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-column-rule-inset-junction-start"
+
+[[longhand]]
+name = "column-rule-inset-junction-end"
+value = "InsetValue"
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-column-rule-inset-junction-end"
+
+[[longhand]]
+name = "row-rule-break"
+keywords = ["none", "normal", "intersection"]
+keyword_type = "RuleBreak"
+initial = "normal"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-row-rule-break"
+
+[[longhand]]
+name = "row-rule-visibility-items"
+keywords = ["all", "around", "between", "normal"]
+keyword_type = "RuleVisibilityItems"
+initial = "normal"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-row-rule-visibility-items"
+
+[[longhand]]
+name = "row-rule-inset-cap-start"
+value = "InsetValue"
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-row-rule-inset-cap-start"
+
+[[longhand]]
+name = "row-rule-inset-cap-end"
+value = "InsetValue"
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-row-rule-inset-cap-end"
+
+[[longhand]]
+name = "row-rule-inset-junction-start"
+value = "InsetValue"
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-row-rule-inset-junction-start"
+
+[[longhand]]
+name = "row-rule-inset-junction-end"
+value = "InsetValue"
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-row-rule-inset-junction-end"
+
+[[longhand]]
+name = "rule-overlap"
+keywords = ["row-over-column", "column-over-row"]
+initial = "row-over-column"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-gaps-1/#propdef-rule-overlap"

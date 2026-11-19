@@ -23,6 +23,7 @@ pub const LIST_SYMBOLS: usize = 1024;
 pub const COLOR_SCHEMES: usize = 1024;
 pub const CURSOR_IMAGES: usize = 1024;
 pub const DASHES: usize = 1024;
+pub const GAP_LIST_VALUES: usize = 1024;
 pub const TRANSFORM_FUNCTIONS: usize = 1024;
 pub const LINEAR_STOPS: usize = 1024;
 pub const SHADOWS: usize = 1024;
