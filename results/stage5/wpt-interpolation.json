@@ -129,7 +129,7 @@
       944
     ],
     "css/css-transforms": [
-      4342,
+      4352,
       4400
     ],
     "css/css-transitions": [
@@ -179,11 +179,11 @@
   },
   "by_helper": {
     "test_composition": [
-      6218,
+      6220,
       6312
     ],
     "test_interpolation": [
-      25737,
+      25745,
       27943
     ],
     "test_no_interpolation": [
@@ -197,11 +197,11 @@
   },
   "by_method": {
     "CSS Animations": [
-      12950,
+      12953,
       13554
     ],
     "CSS Transitions": [
-      9758,
+      9760,
       10422
     ],
     "CSS Transitions with transition-behavior:allow-discrete": [
@@ -213,11 +213,11 @@
       3409
     ],
     "CSS Transitions with transition: all": [
-      9720,
+      9722,
       10380
     ],
     "Web Animations": [
-      12938,
+      12941,
       13542
     ]
   },
@@ -1175,7 +1175,7 @@
       194
     ],
     "transform": [
-      2410,
+      2420,
       2420
     ],
     "transform-origin": [
@@ -1237,7 +1237,7 @@
   },
   "failed_by_reason": {
     "CSS.supports is false for from / to / underlying": 1616,
-    "sampled value differs from the expected one": 1034
+    "sampled value differs from the expected one": 1024
   },
   "files": {
     "files with a script error (calls before it still count)": 3
@@ -1251,7 +1251,7 @@
     "script changed the page before the call (not replayed)": 570,
     "transforms differ and their matrices depend on the box size (not judged)": 4
   },
-  "passed": 52066,
+  "passed": 52076,
   "recorded_calls": 2432,
   "recorded_subtests": 57646
 }
