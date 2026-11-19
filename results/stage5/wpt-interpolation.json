@@ -17,7 +17,7 @@
       348
     ],
     "css/css-backgrounds": [
-      2966,
+      4204,
       5054
     ],
     "css/css-borders": [
@@ -61,7 +61,7 @@
       2508
     ],
     "css/css-gaps": [
-      1722,
+      2380,
       2380
     ],
     "css/css-grid": [
@@ -69,7 +69,7 @@
       576
     ],
     "css/css-images": [
-      148,
+      288,
       372
     ],
     "css/css-inline": [
@@ -85,11 +85,11 @@
       84
     ],
     "css/css-masking": [
-      3866,
+      4122,
       5830
     ],
     "css/css-multicol": [
-      1012,
+      1230,
       1230
     ],
     "css/css-overflow": [
@@ -113,7 +113,7 @@
       883
     ],
     "css/css-tables": [
-      34,
+      120,
       120
     ],
     "css/css-text": [
@@ -129,7 +129,7 @@
       1752
     ],
     "css/css-transitions": [
-      376,
+      558,
       700
     ],
     "css/css-ui": [
@@ -153,11 +153,11 @@
       192
     ],
     "css/filter-effects": [
-      786,
+      2076,
       2076
     ],
     "css/motion": [
-      2524,
+      2856,
       4586
     ],
     "svg/geometry": [
@@ -165,7 +165,7 @@
       210
     ],
     "svg/painting": [
-      164,
+      280,
       280
     ],
     "svg/path": [
@@ -175,11 +175,11 @@
   },
   "by_helper": {
     "test_composition": [
-      1924,
+      2828,
       4182
     ],
     "test_interpolation": [
-      11645,
+      15257,
       21971
     ],
     "test_no_interpolation": [
@@ -193,11 +193,11 @@
   },
   "by_method": {
     "CSS Animations": [
-      6681,
+      7943,
       10098
     ],
     "CSS Transitions": [
-      5113,
+      6109,
       8007
     ],
     "CSS Transitions with transition-behavior:allow-discrete": [
@@ -209,11 +209,11 @@
       2499
     ],
     "CSS Transitions with transition: all": [
-      5098,
+      6094,
       7965
     ],
     "Web Animations": [
-      6672,
+      7934,
       10086
     ]
   },
@@ -255,7 +255,7 @@
       409
     ],
     "backdrop-filter": [
-      390,
+      1122,
       1122
     ],
     "backface-visibility": [
@@ -287,15 +287,15 @@
       42
     ],
     "background-position": [
-      94,
+      546,
       546
     ],
     "background-position-x": [
-      18,
+      112,
       112
     ],
     "background-position-y": [
-      18,
+      112,
       112
     ],
     "background-repeat": [
@@ -303,7 +303,7 @@
       42
     ],
     "background-size": [
-      220,
+      448,
       448
     ],
     "baseline-shift": [
@@ -375,7 +375,7 @@
       100
     ],
     "border-spacing": [
-      34,
+      120,
       120
     ],
     "border-top-color": [
@@ -399,7 +399,7 @@
       68
     ],
     "box-shadow": [
-      112,
+      482,
       482
     ],
     "box-sizing": [
@@ -431,7 +431,7 @@
       42
     ],
     "clip": [
-      308,
+      396,
       396
     ],
     "clip-path": [
@@ -471,7 +471,7 @@
       238
     ],
     "column-rule-color": [
-      176,
+      428,
       428
     ],
     "column-rule-inset-cap-end": [
@@ -495,7 +495,7 @@
       42
     ],
     "column-rule-width": [
-      148,
+      424,
       424
     ],
     "column-span": [
@@ -587,7 +587,7 @@
       42
     ],
     "filter": [
-      354,
+      912,
       912
     ],
     "fit-tolerance": [
@@ -827,11 +827,11 @@
       420
     ],
     "mask-position": [
-      28,
+      196,
       196
     ],
     "object-position": [
-      28,
+      168,
       168
     ],
     "object-view-box": [
@@ -843,7 +843,7 @@
       36
     ],
     "offset-anchor": [
-      202,
+      368,
       368
     ],
     "offset-distance": [
@@ -855,7 +855,7 @@
       2886
     ],
     "offset-position": [
-      202,
+      368,
       368
     ],
     "offset-rotate": [
@@ -923,7 +923,7 @@
       238
     ],
     "row-rule-color": [
-      80,
+      244,
       244
     ],
     "row-rule-inset-cap-end": [
@@ -943,7 +943,7 @@
       168
     ],
     "row-rule-width": [
-      56,
+      240,
       240
     ],
     "rx": [
@@ -975,11 +975,11 @@
       1944
     ],
     "stroke-dasharray": [
-      46,
+      136,
       136
     ],
     "stroke-dashoffset": [
-      4,
+      30,
       30
     ],
     "stroke-width": [
@@ -1027,7 +1027,7 @@
       210
     ],
     "text-shadow": [
-      46,
+      228,
       228
     ],
     "text-size-adjust": [
@@ -1094,7 +1094,7 @@
   "failed_by_reason": {
     "CSS.supports is false for from / to / underlying": 116,
     "acss gave no value": 51,
-    "sampled value differs from the expected one": 12431
+    "sampled value differs from the expected one": 7915
   },
   "files": {
     "files with a script error (calls before it still count)": 3
@@ -1107,7 +1107,7 @@
     "resolved value needs layout (not judged)": 13938,
     "script changed the page before the call (not replayed)": 570
   },
-  "passed": 28556,
+  "passed": 33072,
   "recorded_calls": 2432,
   "recorded_subtests": 57646
 }
