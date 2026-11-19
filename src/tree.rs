@@ -108,11 +108,19 @@ pub struct Element {
     pub hints: Option<Arc<DeclarationBlock>>,
     pub restyle: u8,
     pub has_anchor: Vec<(usize, u8)>,
+    pub child_flags: u8,
 }
 
 pub const RESTYLE_SELF: u8 = 1;
 pub const RESTYLE_SUBTREE: u8 = 1 << 1;
 pub const RESTYLE_DESCENDANTS: u8 = 1 << 2;
+
+pub const CHILD_POSITION_SELF: u8 = 1;
+pub const CHILD_POSITION_SUBTREE: u8 = 1 << 1;
+pub const CHILD_SIBLINGS_SELF: u8 = 1 << 2;
+pub const CHILD_SIBLINGS_SUBTREE: u8 = 1 << 3;
+pub const CHILD_EDGE_SELF: u8 = 1 << 4;
+pub const CHILD_EDGE_SUBTREE: u8 = 1 << 5;
 
 #[derive(Default)]
 pub struct Tree {

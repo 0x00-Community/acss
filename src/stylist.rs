@@ -352,6 +352,7 @@ pub(crate) struct Stylist {
     filters: Option<HashMap<NodeId, Option<AncestorFilter>>>,
     pub shortcuts: bool,
     pub has_anchors: Vec<(NodeId, u8, usize)>,
+    pub child_flags: Vec<(NodeId, u8)>,
 }
 
 impl Default for Stylist {
@@ -365,6 +366,7 @@ impl Default for Stylist {
             filters: None,
             shortcuts: true,
             has_anchors: Vec::new(),
+            child_flags: Vec::new(),
         }
     }
 }
@@ -722,6 +724,7 @@ impl Stylist {
             log::warn!("acss: selector matching ran out of steps on an element; some rules were treated as not matching");
         }
         self.has_anchors.append(&mut ctx.anchors);
+        self.child_flags.append(&mut ctx.child_flags);
         out
     }
 

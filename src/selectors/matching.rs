@@ -5,7 +5,9 @@ use super::{
 use crate::atom::Atoms;
 use crate::engine::Host;
 use crate::limits;
-use crate::tree::{Element, NodeId, Tree};
+use crate::tree::{
+    CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, Element, NodeId, Tree,
+};
 
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 
@@ -37,6 +39,7 @@ pub(crate) struct Ctx<'a, H: Host> {
     role: u8,
     pub recording: bool,
     pub anchors: Vec<(NodeId, u8, usize)>,
+    pub child_flags: Vec<(NodeId, u8)>,
 }
 
 impl<'a, H: Host> Ctx<'a, H> {
@@ -58,6 +61,7 @@ impl<'a, H: Host> Ctx<'a, H> {
             role: ROLE_OWN,
             recording: false,
             anchors: Vec::new(),
+            child_flags: Vec::new(),
         }
     }
 
@@ -86,6 +90,15 @@ impl<'a, H: Host> Ctx<'a, H> {
 
     fn element(&self, node: NodeId) -> Option<&'a Element> {
         self.tree.get(node)
+    }
+
+    fn note_parent(&mut self, node: NodeId, own: u8, deep: u8, role: u8) {
+        if !self.recording || self.in_has {
+            return;
+        }
+        if let Some(parent) = self.tree.get(node).and_then(|e| e.parent) {
+            self.child_flags.push((parent, if role == ROLE_OWN { own } else { deep }));
+        }
     }
 }
 
@@ -257,6 +270,9 @@ fn matches_complex_at<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, 
     }
     let comb_at = |k: usize| -> Option<Combinator> { if k + 1 < n { c.combinators.get(k).copied() } else { c.relative } };
     let Some(comb) = comb_at(0) else { return false };
+    if matches!(comb, Combinator::NextSibling | Combinator::LaterSibling) {
+        ctx.note_parent(node, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, outer);
+    }
     let mut stack: Vec<(usize, NodeId)> = Vec::new();
     match step(ctx, comb, node) {
         Some(next) => stack.push((0, next)),
@@ -291,6 +307,9 @@ fn matches_complex_at<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, 
                 return true;
             }
             let Some(next_comb) = comb_at(level) else { return false };
+            if matches!(next_comb, Combinator::NextSibling | Combinator::LaterSibling) {
+                ctx.note_parent(candidate, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, role_of(comb));
+            }
             match step(ctx, next_comb, candidate) {
                 Some(next) => stack.push((level, next)),
                 None if matches!(next_comb, Combinator::Descendant | Combinator::Child) => return false,
@@ -358,8 +377,22 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
             attribute_value(attr.op, value, &attr.value, insensitive)
         }
         Simple::State(_, bits) => e.state.contains(*bits),
-        Simple::Structural(s) => structural(ctx, *s, node, e),
-        Simple::Nth(nth) => matches_nth(ctx, nth, node),
+        Simple::Structural(s) => {
+            let role = ctx.role;
+            match s {
+                Structural::FirstChild | Structural::LastChild | Structural::OnlyChild => ctx.note_parent(node, CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, role),
+                Structural::FirstOfType | Structural::LastOfType | Structural::OnlyOfType => {
+                    ctx.note_parent(node, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, role)
+                }
+                Structural::Root | Structural::Empty | Structural::Scope | Structural::Nesting => {}
+            }
+            structural(ctx, *s, node, e)
+        }
+        Simple::Nth(nth) => {
+            let role = ctx.role;
+            ctx.note_parent(node, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, role);
+            matches_nth(ctx, nth, node)
+        }
         Simple::Is(list) | Simple::Where(list) => matches_list(ctx, list, node),
         Simple::Not(list) => {
             let inner = matches_list(ctx, list, node);
