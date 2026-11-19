@@ -583,13 +583,16 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let mut applier = Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2, substituted: None };
 
     let mut rest: [Pick; LonghandId::COUNT] = [Pick::Undecided(Floor::Open); LonghandId::COUNT];
+    let mut touched = LonghandSet::default();
     for item in &seq.items {
         let Some(id) = item.decl.longhand() else { continue };
         if LonghandSet::EARLY.contains(id) {
             continue;
         }
-        if let Some(slot) = rest.get_mut(axes.to_physical(id).index()) {
+        let physical = axes.to_physical(id);
+        if let Some(slot) = rest.get_mut(physical.index()) {
             slot.offer(item);
+            touched.insert(physical);
         }
     }
     let source = Metrics::new(&inputs, &groups);
@@ -598,7 +601,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let mut font_cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics, inputs.siblings);
     font_cx.for_font_size = true;
     for id in LonghandId::ALL {
-        if LonghandSet::EARLY.contains(id) || LonghandSet::LOGICAL.contains(id) {
+        if !touched.contains(id) || LonghandSet::EARLY.contains(id) || LonghandSet::LOGICAL.contains(id) {
             continue;
         }
         let pick = rest.get(id.index()).copied().unwrap_or(Pick::Unset);
