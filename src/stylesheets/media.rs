@@ -545,6 +545,7 @@ fn length_px(l: &LengthPercentage, device: &Device) -> f64 {
         base: std::cell::Cell::new(None),
         metrics: None,
         siblings: None,
+        axes: Default::default(),
     };
     f64::from(l.compute(&cx, Range::All).resolve(0.0))
 }

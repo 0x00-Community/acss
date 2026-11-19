@@ -234,6 +234,7 @@ fn context<'a>(
         base: Cell::new(None),
         metrics: Some(metrics),
         siblings,
+        axes: WritingAxes::new(*groups.writing_mode(), *groups.direction()),
     }
 }
 

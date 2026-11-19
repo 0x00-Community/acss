@@ -1071,6 +1071,22 @@ mod cascade {
     }
 
     #[test]
+    fn logical_position_keywords_follow_the_writing_mode() {
+        let one: &[Spec] = &[("div", None, &[("id", "t")])];
+        let value = |css: &str| {
+            let (mut p, ids) = page(css, one);
+            p.value(ids[0], "object-position")
+        };
+        assert_eq!(value("#t { object-position: x-start }"), "0% 50%");
+        assert_eq!(value("#t { object-position: x-end 10px top 20px }"), "calc(100% - 10px) 20px");
+        assert_eq!(value("#t { object-position: x-start; direction: rtl }"), "100% 50%");
+        assert_eq!(value("#t { object-position: y-end; direction: rtl }"), "50% 100%");
+        assert_eq!(value("#t { object-position: x-start y-start; writing-mode: vertical-rl }"), "100% 0%");
+        assert_eq!(value("#t { object-position: x-start y-start; writing-mode: vertical-lr; direction: rtl }"), "0% 100%");
+        assert_eq!(value("#t { object-position: x-start y-start; writing-mode: sideways-lr }"), "0% 100%");
+    }
+
+    #[test]
     fn specificity_order_and_importance() {
         let (mut p, ids) = page(
             "#x { color: green } .a { color: blue } div { color: red } span { color: red !important } span { color: blue }",

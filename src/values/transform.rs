@@ -568,7 +568,7 @@ impl ToCss for PositionPair {
 impl ToComputed for PositionPair {
     type Computed = ComputedPositionPair;
     fn to_computed(&self, cx: &Context) -> ComputedPositionPair {
-        ComputedPositionPair { x: self.x.to_computed(cx), y: self.y.to_computed(cx) }
+        ComputedPositionPair { x: self.x.0.to_computed_physical(cx), y: self.y.0.to_computed_physical(cx) }
     }
 }
 

@@ -157,7 +157,10 @@ WPT `filter-computed.html` 剩 13 条不过, 都用了容器单位 `cqw` (还没
 `text-box-trim`、`field-sizing`、`resize`、`caption-side`、`empty-cells`、`text-orientation`、`hyphens`、`line-break`、`word-break`、`text-wrap-style`、`text-decoration-skip-ink`、`ruby-align`、
 `forced-color-adjust`、`print-color-adjust`、`interpolate-size`、`interactivity`、`font-kerning`、`font-optical-sizing`、`font-synthesis-weight` / `-style` / `-small-caps` / `-position`、
 `font-variant-emoji`、`font-variant-position`、`math-shift`、`math-style`、`mix-blend-mode`、`overscroll-behavior-x` / `-y` (逻辑的 `-inline` / `-block`, 简写 `overscroll-behavior`); 另有 `object-position` (`<position>`).
-WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测试, 28 条)、`scroll-snap-stop: before` (1 条).
+`<position>` 里的 `x-start` / `x-end` / `y-start` / `y-end` (webref 的 `<position-one>`; 2026-11-19): 各种写法都收; 成对的位置 (`object-position`、`perspective-origin`、`offset-position`、`offset-anchor`)
+算计算值时按元素的书写模式和方向换成物理的一边 (x 轴的 start 是行内方向或块方向落在 x 轴上的那一头, y 轴同理; WPT `css-values/position/position-computed.tentative.html` 这样期望, Safari 也这样),
+`background-position-x` / `-y` 照旧留关键字 (见上面 WPT 自己的矛盾). 为此计算的上下文里有书写模式 (`Context::axes`). 还不收 `<position-one>` 里的 `block-start` / `inline-start` 这些 (WPT 不测).
+WPT 剩的: `scroll-snap-stop: before` (1 条, webref 没有这个值).
 
 带值的一批 (2026-11-18): 多栏 (`column-count`、`column-width`、`column-height`、`column-fill`、`column-span`、`column-rule-width` / `-style` / `-color`, 简写 `columns` 和 `column-rule`)、
 滚动 (`scroll-margin-*` 和 `scroll-padding-*` 的物理、逻辑长写和简写, `scroll-snap-type`、`scroll-snap-align`)、`contain-intrinsic-width` / `-height` (逻辑的 `-inline-size` / `-block-size`, 简写 `contain-intrinsic-size`)、

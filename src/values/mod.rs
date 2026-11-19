@@ -178,6 +178,7 @@ pub struct Context<'a> {
     pub base: Cell<Option<&'a url::Url>>,
     pub metrics: Option<&'a dyn Fn(font::MetricsOf) -> font::FontMetrics>,
     pub siblings: Option<&'a dyn Fn() -> (u32, u32)>,
+    pub axes: crate::properties::WritingAxes,
 }
 
 impl Context<'_> {

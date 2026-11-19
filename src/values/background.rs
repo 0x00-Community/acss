@@ -483,6 +483,27 @@ impl ToComputed for Position {
     }
 }
 
+impl Position {
+    pub fn to_computed_physical(&self, cx: &Context) -> ComputedPosition {
+        let PositionComponent::Side(side @ (Side::LogicalStart | Side::LogicalEnd), offset) = &self.component else { return self.to_computed(cx) };
+        let at_start = (*side == Side::LogicalStart) == starts_at_left_or_top(self.axis, cx.axes);
+        let side = if at_start { Side::Start } else { Side::End };
+        Position { axis: self.axis, component: PositionComponent::Side(side, offset.clone()) }.to_computed(cx)
+    }
+}
+
+fn starts_at_left_or_top(axis: Axis, axes: crate::properties::WritingAxes) -> bool {
+    use crate::properties::{LogicalSide, PhysicalSide};
+    for side in [LogicalSide::InlineStart, LogicalSide::BlockStart] {
+        match (axis, axes.physical(side)) {
+            (Axis::X, PhysicalSide::Left) | (Axis::Y, PhysicalSide::Top) => return true,
+            (Axis::X, PhysicalSide::Right) | (Axis::Y, PhysicalSide::Bottom) => return false,
+            _ => {}
+        }
+    }
+    true
+}
+
 impl ToComputed for PositionX {
     type Computed = ComputedPosition;
     fn to_computed(&self, cx: &Context) -> ComputedPosition {
@@ -525,7 +546,7 @@ enum Item {
 fn item(input: &mut Parser) -> PResult<Item> {
     if let Ok(word) = input.try_parse(|i| {
         let ident = i.expect_ident()?.to_ascii_lowercase();
-        if matches!(ident.as_str(), "left" | "right" | "top" | "bottom" | "center") { Ok(ident) } else { invalid() }
+        if matches!(ident.as_str(), "left" | "right" | "top" | "bottom" | "center" | "x-start" | "x-end" | "y-start" | "y-end") { Ok(ident) } else { invalid() }
     }) {
         return Ok(Item::Keyword(word));
     }
@@ -533,11 +554,11 @@ fn item(input: &mut Parser) -> PResult<Item> {
 }
 
 fn horizontal(word: &str) -> Option<Side> {
-    Axis::X.side(word).filter(|s| matches!(s, Side::Start | Side::End))
+    Axis::X.side(word)
 }
 
 fn vertical(word: &str) -> Option<Side> {
-    Axis::Y.side(word).filter(|s| matches!(s, Side::Start | Side::End))
+    Axis::Y.side(word)
 }
 
 pub fn parse_bg_position(input: &mut Parser) -> PResult<(PositionX, PositionY)> {

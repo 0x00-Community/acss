@@ -50,6 +50,7 @@ pub(crate) fn root_context(device: &Device) -> Context<'_> {
         base: std::cell::Cell::new(None),
         metrics: None,
         siblings: None,
+        axes: Default::default(),
     }
 }
 
