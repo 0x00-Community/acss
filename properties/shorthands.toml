@@ -854,3 +854,23 @@ name = "corner-inline-end"
 longhands = ["corner-start-end-shape", "corner-end-end-shape", "border-start-end-radius", "border-end-end-radius"]
 form = "corner"
 spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-inline-end"
+
+# css-sizing-4 size shorthands (2026-11-19)
+
+[[shorthand]]
+name = "size"
+longhands = ["width", "height"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-sizing-4/#propdef-size"
+
+[[shorthand]]
+name = "min-size"
+longhands = ["min-width", "min-height"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-sizing-4/#propdef-min-size"
+
+[[shorthand]]
+name = "max-size"
+longhands = ["max-width", "max-height"]
+form = "pair"
+spec = "https://drafts.csswg.org/css-sizing-4/#propdef-max-size"
