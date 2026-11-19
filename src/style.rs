@@ -4,7 +4,7 @@ use std::sync::Arc;
 use crate::properties::custom::Name;
 use crate::properties::registry::Registry;
 use crate::properties::{Groups, LonghandId, PropertyId, ShorthandId, WritingAxes, build_initial, keywords, parse_longhand_value, write_computed};
-use crate::values::font::{MEDIUM, NORMAL_LINE_HEIGHT};
+use crate::values::font::MEDIUM;
 use crate::values::{AbsoluteColor, Context, Device, ResolveContext, Uses};
 
 pub type CustomMap = BTreeMap<Name, Option<Arc<str>>>;
@@ -38,9 +38,9 @@ pub(crate) fn root_context(device: &Device) -> Context<'_> {
         font_size: MEDIUM,
         parent_font_size: MEDIUM,
         root_font_size: MEDIUM,
-        line_height: MEDIUM * NORMAL_LINE_HEIGHT,
-        parent_line_height: MEDIUM * NORMAL_LINE_HEIGHT,
-        root_line_height: MEDIUM * NORMAL_LINE_HEIGHT,
+        line_height: crate::values::font::ComputedLineHeight::Normal,
+        parent_line_height: crate::values::font::ComputedLineHeight::Normal,
+        root_line_height: crate::values::font::ComputedLineHeight::Normal,
         for_font_size: false,
         for_line_height: false,
         dark: crate::values::ColorScheme::Normal.is_dark(device.dark),
@@ -71,10 +71,6 @@ impl ComputedStyle {
 
     pub fn font_size(&self) -> f32 {
         self.groups.font_size().px
-    }
-
-    pub fn line_height_px(&self) -> f32 {
-        self.groups.line_height().px(self.font_size())
     }
 
     pub fn color(&self) -> &AbsoluteColor {

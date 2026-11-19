@@ -159,9 +159,9 @@ pub struct Context<'a> {
     pub font_size: f32,
     pub parent_font_size: f32,
     pub root_font_size: f32,
-    pub line_height: f32,
-    pub parent_line_height: f32,
-    pub root_line_height: f32,
+    pub line_height: font::ComputedLineHeight,
+    pub parent_line_height: font::ComputedLineHeight,
+    pub root_line_height: font::ComputedLineHeight,
     pub for_font_size: bool,
     pub for_line_height: bool,
     pub dark: bool,
@@ -181,6 +181,30 @@ impl Context<'_> {
     pub fn em(&self) -> f32 {
         self.note(Uses::FONT);
         if self.for_font_size { self.parent_font_size } else { self.font_size }
+    }
+
+    pub fn lh(&self) -> f32 {
+        self.note(Uses::LINE_HEIGHT);
+        if self.for_line_height || self.for_font_size {
+            self.line_height_px(self.parent_line_height, self.parent_font_size, font::MetricsOf::Parent)
+        } else {
+            self.line_height_px(self.line_height, self.font_size, font::MetricsOf::Own)
+        }
+    }
+
+    pub fn rlh(&self) -> f32 {
+        self.note(Uses::LINE_HEIGHT.union(Uses::ROOT_FONT));
+        self.line_height_px(self.root_line_height, self.root_font_size, font::MetricsOf::Root)
+    }
+
+    fn line_height_px(&self, line_height: font::ComputedLineHeight, font_size: f32, which: font::MetricsOf) -> f32 {
+        match line_height {
+            font::ComputedLineHeight::Normal => {
+                self.note(if which == font::MetricsOf::Root { Uses::ROOT_FONT } else { Uses::FONT });
+                self.metrics.and_then(|get| get(which).line_spacing).unwrap_or(font_size * font::NORMAL_LINE_HEIGHT)
+            }
+            other => other.px(font_size),
+        }
     }
 
     pub fn font_metrics(&self, root: bool) -> font::FontMetrics {

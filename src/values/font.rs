@@ -45,6 +45,7 @@ pub struct FontFace {
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct FontMetrics {
+    pub line_spacing: Option<f32>,
     pub x_height: Option<f32>,
     pub zero_advance: Option<f32>,
     pub cap_height: Option<f32>,

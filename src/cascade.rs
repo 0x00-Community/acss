@@ -16,7 +16,7 @@ use crate::stylist::{
     Applied, LEVEL_AUTHOR_IMPORTANT, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, LEVEL_UA_IMPORTANT, LEVEL_USER_IMPORTANT, Priority, origin_of,
 };
 use crate::values::display::Inside;
-use crate::values::font::{FontFace, FontMetrics, MetricsOf, MetricsQuery};
+use crate::values::font::{ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
 use crate::values::{Context, Device, Display, Uses};
 
 pub(crate) struct Inputs<'a> {
@@ -202,12 +202,12 @@ fn context<'a>(
     siblings: Option<&'a dyn Fn() -> (u32, u32)>,
 ) -> Context<'a> {
     let parent_font = parent.map_or(crate::values::font::MEDIUM, ComputedStyle::font_size);
-    let parent_lh = parent.map_or(crate::values::font::MEDIUM * crate::values::font::NORMAL_LINE_HEIGHT, ComputedStyle::line_height_px);
+    let parent_lh = parent.map_or(ComputedLineHeight::Normal, |p| *p.groups.line_height());
     let font = groups.font_size().px;
-    let lh = groups.line_height().px(font);
+    let lh = *groups.line_height();
     let (root_font, root_lh) = match (is_root, root) {
         (true, _) | (false, None) => (font, lh),
-        (false, Some(r)) => (r.font_size(), r.line_height_px()),
+        (false, Some(r)) => (r.font_size(), *r.groups.line_height()),
     };
     Context {
         device,

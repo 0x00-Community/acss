@@ -1186,14 +1186,8 @@ impl LengthResolver<'_, '_> {
             Unit::Rcap => Some(value * cx.font_metrics(true).cap_height.unwrap_or(root() * 0.7)),
             Unit::Ic => Some(value * cx.font_metrics(false).ic_width.unwrap_or(cx.em())),
             Unit::Ric => Some(value * cx.font_metrics(true).ic_width.unwrap_or(root())),
-            Unit::Lh => {
-                cx.note(Uses::LINE_HEIGHT);
-                Some(value * if cx.for_line_height || cx.for_font_size { cx.parent_line_height } else { cx.line_height })
-            }
-            Unit::Rlh => {
-                cx.note(Uses::LINE_HEIGHT.union(Uses::ROOT_FONT));
-                Some(value * cx.root_line_height)
-            }
+            Unit::Lh => Some(value * cx.lh()),
+            Unit::Rlh => Some(value * cx.rlh()),
             Unit::Vw | Unit::Svw | Unit::Lvw | Unit::Dvw | Unit::Cqw | Unit::Vi | Unit::Svi | Unit::Lvi | Unit::Dvi | Unit::Cqi => viewport(vw),
             Unit::Vh | Unit::Svh | Unit::Lvh | Unit::Dvh | Unit::Cqh | Unit::Vb | Unit::Svb | Unit::Lvb | Unit::Dvb | Unit::Cqb => viewport(vh),
             Unit::Vmin | Unit::Svmin | Unit::Lvmin | Unit::Dvmin | Unit::Cqmin => viewport(vw.min(vh)),

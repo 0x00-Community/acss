@@ -72,6 +72,7 @@ impl Host for Dom {
     fn font_metrics(&self, face: &crate::FontFace, size: f32) -> Option<crate::FontMetrics> {
         let wide = face.family.is_monospace();
         self.font_metrics.then_some(crate::FontMetrics {
+            line_spacing: Some(size * if wide { 1.5 } else { 1.25 }),
             x_height: Some(size * 0.4),
             zero_advance: Some(size * if wide { 0.75 } else { 0.6 }),
             cap_height: None,
@@ -1259,6 +1260,25 @@ mod cascade {
         assert_eq!(p.value(ids[1], "width"), "18px");
         assert_eq!(p.value(ids[1], "margin-left"), "12px");
         assert_eq!(p.value(ids[1], "margin-right"), "30px");
+    }
+
+    #[test]
+    fn lh_with_normal_line_height_uses_the_fonts_line_spacing() {
+        let css = "html { font: 16px serif } div { font: 20px serif; width: 2lh; height: 1rlh } \
+                   p { font: 10px monospace; line-height: 1lh; width: 1lh; margin-left: 2rlh } \
+                   span { line-height: 30px; width: 1lh }";
+        let spec: &[Spec] = &[("html", None, &[]), ("div", Some(0), &[]), ("p", Some(1), &[]), ("span", Some(1), &[])];
+        let (mut p, ids) = page(css, spec);
+        assert_eq!(p.value(ids[1], "width"), "48px");
+        assert_eq!(p.value(ids[1], "height"), "19.2px");
+        let (mut p, ids) = page(css, spec);
+        p.dom.font_metrics = true;
+        assert_eq!(p.value(ids[1], "width"), "50px");
+        assert_eq!(p.value(ids[1], "height"), "20px");
+        assert_eq!(p.value(ids[2], "line-height"), "25px");
+        assert_eq!(p.value(ids[2], "width"), "25px");
+        assert_eq!(p.value(ids[2], "margin-left"), "40px");
+        assert_eq!(p.value(ids[3], "width"), "30px");
     }
 
     #[test]
