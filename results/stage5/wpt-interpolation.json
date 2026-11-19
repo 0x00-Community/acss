@@ -21,7 +21,7 @@
       5054
     ],
     "css/css-borders": [
-      618,
+      626,
       626
     ],
     "css/css-box": [
@@ -113,8 +113,8 @@
       196
     ],
     "css/css-sizing": [
-      3679,
-      3791
+      3835,
+      3835
     ],
     "css/css-tables": [
       120,
@@ -129,8 +129,8 @@
       944
     ],
     "css/css-transforms": [
-      1932,
-      1980
+      4342,
+      4400
     ],
     "css/css-transitions": [
       700,
@@ -141,8 +141,8 @@
       992
     ],
     "css/css-values": [
-      1073,
-      3315
+      1127,
+      3351
     ],
     "css/css-variables": [
       36,
@@ -179,16 +179,16 @@
   },
   "by_helper": {
     "test_composition": [
-      5602,
-      5694
+      6218,
+      6312
     ],
     "test_interpolation": [
-      23899,
-      26147
+      25737,
+      27943
     ],
     "test_no_interpolation": [
-      19720,
-      20158
+      19894,
+      20244
     ],
     "test_not_animatable": [
       217,
@@ -197,28 +197,28 @@
   },
   "by_method": {
     "CSS Animations": [
-      12191,
-      12798
+      12950,
+      13554
     ],
     "CSS Transitions": [
-      9234,
-      9943
+      9758,
+      10422
     ],
     "CSS Transitions with transition-behavior:allow-discrete": [
-      3319,
-      3394
+      3350,
+      3409
     ],
     "CSS Transitions with transition-property:all and transition-behavor:allow-discrete": [
-      3319,
-      3394
+      3350,
+      3409
     ],
     "CSS Transitions with transition: all": [
-      9196,
-      9901
+      9720,
+      10380
     ],
     "Web Animations": [
-      12179,
-      12786
+      12938,
+      13542
     ]
   },
   "by_property": {
@@ -543,7 +543,7 @@
       112
     ],
     "corner-top-left-shape": [
-      124,
+      132,
       132
     ],
     "corner-top-right-shape": [
@@ -755,8 +755,8 @@
       1600
     ],
     "height": [
-      684,
-      1568
+      708,
+      1602
     ],
     "hyphenate-character": [
       42,
@@ -787,8 +787,8 @@
       42
     ],
     "inline-size": [
-      2,
-      6
+      4,
+      18
     ],
     "interpolate-size": [
       84,
@@ -895,7 +895,7 @@
       24
     ],
     "max-height": [
-      672,
+      706,
       770
     ],
     "max-inline-size": [
@@ -903,7 +903,7 @@
       24
     ],
     "max-width": [
-      674,
+      708,
       780
     ],
     "min-block-size": [
@@ -911,7 +911,7 @@
       24
     ],
     "min-height": [
-      548,
+      582,
       716
     ],
     "min-inline-size": [
@@ -919,7 +919,7 @@
       24
     ],
     "min-width": [
-      558,
+      592,
       726
     ],
     "object-position": [
@@ -1174,6 +1174,10 @@
       194,
       194
     ],
+    "transform": [
+      2410,
+      2420
+    ],
     "transform-origin": [
       114,
       114
@@ -1207,8 +1211,8 @@
       192
     ],
     "width": [
-      628,
-      1424
+      676,
+      1458
     ],
     "word-spacing": [
       174,
@@ -1233,21 +1237,21 @@
   },
   "failed_by_reason": {
     "CSS.supports is false for from / to / underlying": 1616,
-    "sampled value differs from the expected one": 1162
+    "sampled value differs from the expected one": 1034
   },
   "files": {
     "files with a script error (calls before it still count)": 3
   },
-  "judged": 52216,
+  "judged": 54716,
   "not_judged": {
-    "computed values differ where only the laid-out used values could be compared (not judged)": 452,
+    "computed values differ where only the laid-out used values could be compared (not judged)": 372,
     "custom comparison function (not judged)": 464,
     "expected uses a run-time read (not judged)": 588,
     "property not in our table": 932,
-    "resolved value is a matrix of the laid-out box (not judged)": 2424,
-    "script changed the page before the call (not replayed)": 570
+    "script changed the page before the call (not replayed)": 570,
+    "transforms differ and their matrices depend on the box size (not judged)": 4
   },
-  "passed": 49438,
+  "passed": 52066,
   "recorded_calls": 2432,
   "recorded_subtests": 57646
 }

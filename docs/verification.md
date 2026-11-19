@@ -205,7 +205,7 @@ Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete
 调用最多的目录: `css-transforms` 285、`css-backgrounds` 219、`css-masking` 215、`motion` 182、`css-values` 163、`css-fonts` 141、`css-sizing` 138、`css-grid` 136.
 接上 `sample_animation`、还没有任何插值 (所有类型都还是 `discrete_for_now!`) 时 (2026-11-19): 过 22627 / 41154. 按做法: `test_no_interpolation` 14770 / 14784、
 `test_not_animatable` 214 / 217 (证明离散翻转、过渡不开始、不能动画这些规矩和整条路是通的)、`test_interpolation` 6521 / 21971 (只有起止点和离散的过)、`test_composition` 1122 / 4182.
-从这一版起进 `gate.sh`. 第一批插值 (数、长度百分比、颜色和 36 种用它们的类型) 之后: 28507 / 41154, 没有回退. 加上 `visibility` / `display` 的特别规矩、列表和位置组、阴影和滤镜组、`mask-position` / `mask-size` 改回列表之后: 33072 / 41154; 字体和其他组、形状组之后: 39075 / 41154; 网格轨道 (这个裁判不判 `grid-template-*`, 数不变) 和自定义属性之后: 39114 / 41154. 变换组合进、裁判改成按计算值判排版后的值 (见上) 之后: 判 52216 条, 过 49438.
+从这一版起进 `gate.sh`. 第一批插值 (数、长度百分比、颜色和 36 种用它们的类型) 之后: 28507 / 41154, 没有回退. 加上 `visibility` / `display` 的特别规矩、列表和位置组、阴影和滤镜组、`mask-position` / `mask-size` 改回列表之后: 33072 / 41154; 字体和其他组、形状组之后: 39075 / 41154; 网格轨道 (这个裁判不判 `grid-template-*`, 数不变) 和自定义属性之后: 39114 / 41154. 变换组合进、裁判改成按计算值判排版后的值 (见上) 之后: 判 52216 条, 过 49438. 过渡到中性关键帧照 WPT 重放、`transform` 按矩阵比、录制补上视口之后: 判 54716 条, 过 52066 (95.2%).
 排版后的值改成上面那样判之后 (同一个提交上): 判 41154 → 52216 条, 过 39114 → 47854, 没有回退; 新判的 11062 条过 8740. 还不判的: `transform` 2424、
 要排版才能比的 452 (`transform-origin` / `perspective-origin` 的百分比对 px 172、`interpolate-size` 的 182、`width` / `height` 的百分比和关键字 98).
 新判失败的 2322 条全在尺寸属性上: `calc-size()` 不认 (`CSS.supports` 假) 1500、`interpolate-size: allow-keywords` 和 `calc-size()` 的插值没做 710 (acss 缺的功能);
