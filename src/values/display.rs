@@ -2,14 +2,14 @@ use cssparser::Parser;
 
 use super::{Context, PResult, Parse, ToComputed, ToCss, invalid, resolved_as_computed};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Outside {
     Block,
     Inline,
     RunIn,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Inside {
     Flow,
     FlowRoot,
@@ -20,7 +20,7 @@ pub enum Inside {
     Math,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Internal {
     TableRowGroup,
     TableHeaderGroup,
@@ -61,7 +61,7 @@ const INSIDE: [(Inside, &str); 7] = [
     (Inside::Math, "math"),
 ];
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Display {
     Pair { outside: Outside, inside: Inside, list_item: bool },
     Internal(Internal),

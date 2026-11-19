@@ -49,6 +49,10 @@ impl AppliedSource {
         AppliedSource(id.min(u32::MAX - 2))
     }
 
+    pub fn raw(self) -> u32 {
+        self.0
+    }
+
     pub fn kind(self) -> SourceKind {
         match self {
             AppliedSource::HINTS => SourceKind::Hints,
