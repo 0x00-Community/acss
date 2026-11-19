@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      5478,
-      5484
+      5800,
+      5807
     ],
     "test_shorthand_value": [
-      1658,
-      1668
+      1784,
+      1797
     ],
     "test_valid_value": [
-      8918,
-      15797
+      9229,
+      16118
     ]
   },
   "by_property": {
@@ -37,6 +37,10 @@
     "-webkit-border-top-right-radius": [
       1,
       1
+    ],
+    "-webkit-line-clamp": [
+      10,
+      10
     ],
     "-webkit-perspective": [
       12,
@@ -190,6 +194,10 @@
       9,
       9
     ],
+    "block-ellipsis": [
+      14,
+      14
+    ],
     "block-size": [
       17,
       143
@@ -234,6 +242,10 @@
       8,
       8
     ],
+    "border-block-end-radius": [
+      18,
+      18
+    ],
     "border-block-end-style": [
       6,
       6
@@ -249,6 +261,10 @@
     "border-block-start-color": [
       8,
       8
+    ],
+    "border-block-start-radius": [
+      18,
+      18
     ],
     "border-block-start-style": [
       7,
@@ -278,6 +294,10 @@
       1,
       1
     ],
+    "border-bottom-radius": [
+      18,
+      18
+    ],
     "border-bottom-right-radius": [
       1,
       1
@@ -289,6 +309,10 @@
     "border-bottom-width": [
       1,
       1
+    ],
+    "border-clip": [
+      8,
+      11
     ],
     "border-collapse": [
       4,
@@ -338,6 +362,10 @@
       8,
       8
     ],
+    "border-inline-end-radius": [
+      8,
+      8
+    ],
     "border-inline-end-style": [
       6,
       6
@@ -353,6 +381,10 @@
     "border-inline-start-color": [
       8,
       8
+    ],
+    "border-inline-start-radius": [
+      18,
+      18
     ],
     "border-inline-start-style": [
       7,
@@ -378,6 +410,10 @@
       150,
       150
     ],
+    "border-left-radius": [
+      18,
+      18
+    ],
     "border-left-style": [
       1,
       1
@@ -398,6 +434,10 @@
       150,
       150
     ],
+    "border-right-radius": [
+      18,
+      18
+    ],
     "border-right-style": [
       1,
       1
@@ -405,6 +445,10 @@
     "border-right-width": [
       1,
       1
+    ],
+    "border-shape": [
+      24,
+      24
     ],
     "border-spacing": [
       8,
@@ -425,6 +469,10 @@
     "border-top-left-radius": [
       2,
       2
+    ],
+    "border-top-radius": [
+      18,
+      18
     ],
     "border-top-right-radius": [
       1,
@@ -474,9 +522,17 @@
       6,
       6
     ],
+    "caret-animation": [
+      10,
+      10
+    ],
     "caret-color": [
       29,
       29
+    ],
+    "caret-shape": [
+      13,
+      13
     ],
     "clear": [
       8,
@@ -638,9 +694,21 @@
       8,
       8
     ],
+    "continue": [
+      13,
+      13
+    ],
+    "corner": [
+      85,
+      85
+    ],
     "corner-block-end-shape": [
       19,
       19
+    ],
+    "corner-block-start": [
+      23,
+      23
     ],
     "corner-block-start-shape": [
       19,
@@ -694,6 +762,14 @@
       17,
       17
     ],
+    "corner-top": [
+      33,
+      33
+    ],
+    "corner-top-left": [
+      30,
+      35
+    ],
     "corner-top-left-shape": [
       17,
       17
@@ -746,6 +822,10 @@
       13,
       13
     ],
+    "dynamic-range-limit": [
+      29,
+      29
+    ],
     "empty-cells": [
       4,
       4
@@ -769,6 +849,10 @@
     "filter": [
       113,
       113
+    ],
+    "fit-tolerance": [
+      20,
+      20
     ],
     "flex": [
       98,
@@ -926,6 +1010,10 @@
       9,
       9
     ],
+    "frame-sizing": [
+      5,
+      5
+    ],
     "gap": [
       41,
       41
@@ -1018,6 +1106,10 @@
       19,
       19
     ],
+    "hyphenate-limit-lines": [
+      11,
+      11
+    ],
     "hyphens": [
       6,
       6
@@ -1029,6 +1121,10 @@
     "image-rendering": [
       12,
       12
+    ],
+    "image-resolution": [
+      16,
+      17
     ],
     "initial-letter": [
       24,
@@ -1105,6 +1201,10 @@
     "line-break": [
       10,
       10
+    ],
+    "line-clamp": [
+      25,
+      27
     ],
     "line-height": [
       16,
@@ -1230,6 +1330,14 @@
       17,
       143
     ],
+    "max-lines": [
+      13,
+      13
+    ],
+    "max-size": [
+      39,
+      39
+    ],
     "max-width": [
       34,
       165
@@ -1246,6 +1354,10 @@
       17,
       143
     ],
+    "min-size": [
+      39,
+      39
+    ],
     "min-width": [
       22,
       148
@@ -1261,6 +1373,10 @@
     "object-position": [
       86,
       86
+    ],
+    "object-view-box": [
+      12,
+      12
     ],
     "offset": [
       60,
@@ -1422,6 +1538,10 @@
       19,
       19
     ],
+    "path-length": [
+      20,
+      20
+    ],
     "perspective": [
       3,
       3
@@ -1550,6 +1670,18 @@
       8,
       8
     ],
+    "ruby-merge": [
+      9,
+      9
+    ],
+    "ruby-overhang": [
+      13,
+      14
+    ],
+    "ruby-position": [
+      8,
+      8
+    ],
     "rule": [
       146,
       146
@@ -1617,6 +1749,10 @@
     "scroll-behavior": [
       5,
       5
+    ],
+    "scroll-initial-target": [
+      7,
+      7
     ],
     "scroll-margin": [
       31,
@@ -1722,6 +1858,10 @@
       28,
       28
     ],
+    "scroll-target-group": [
+      11,
+      11
+    ],
     "scrollbar-color": [
       13,
       13
@@ -1749,6 +1889,10 @@
     "shape-rendering": [
       6,
       6
+    ],
+    "size": [
+      28,
+      28
     ],
     "stop-color": [
       20,
@@ -1802,6 +1946,10 @@
       13,
       13
     ],
+    "text-align-all": [
+      12,
+      12
+    ],
     "text-align-last": [
       13,
       13
@@ -1821,6 +1969,10 @@
     "text-box-trim": [
       10,
       10
+    ],
+    "text-combine-upright": [
+      4,
+      4
     ],
     "text-decoration": [
       25,
@@ -1857,6 +2009,10 @@
     "text-emphasis-position": [
       10,
       10
+    ],
+    "text-fit": [
+      16,
+      16
     ],
     "text-group-align": [
       22,
@@ -1986,6 +2142,10 @@
       13,
       13
     ],
+    "view-transition-group": [
+      14,
+      14
+    ],
     "view-transition-name": [
       35,
       35
@@ -2022,6 +2182,10 @@
       14,
       14
     ],
+    "word-space-transform": [
+      11,
+      13
+    ],
     "word-spacing": [
       12,
       12
@@ -2056,15 +2220,15 @@
     "anchor-size() (anchor positioning)": 4305,
     "color-layers()": 153,
     "display: grid-lanes (tentative)": 9,
-    "other": 52,
+    "other": 66,
     "relative color syntax": 17
   },
-  "judged": 24948,
+  "judged": 25721,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16452,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 3280
+    "property not in our table": 2607
   },
-  "passed": 18053,
+  "passed": 18812,
   "recorded": 43398
 }
