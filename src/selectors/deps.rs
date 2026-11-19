@@ -32,40 +32,40 @@ impl Need {
         need
     }
 
+    fn items(&self) -> usize {
+        self.classes.len() + self.ids.len() + self.locals.len()
+    }
+
     fn add(&mut self, compound: &Compound, depth: usize) {
-        let need = self;
         for simple in &compound.0 {
+            if self.items() >= limits::DEP_NEED_ITEMS {
+                return;
+            }
             match simple {
                 Simple::Is(list) | Simple::Where(list) if depth < usize::from(limits::SELECTOR_NESTING) => {
                     if let [only] = list.0.as_slice()
                         && let [inner] = only.compounds.as_slice()
                         && only.relative.is_none()
                     {
-                        need.add(inner, depth + 1);
+                        self.add(inner, depth + 1);
                     }
                 }
-                Simple::Class(atom, _) => need.classes.push(*atom),
-                Simple::Id(atom, _) => need.ids.push(*atom),
-                Simple::State(_, state) => need.states |= state.bits(),
+                Simple::Class(atom, _) => self.classes.push(*atom),
+                Simple::Id(atom, _) => self.ids.push(*atom),
+                Simple::State(_, state) => self.states |= state.bits(),
                 Simple::Type(_, name) => {
-                    need.locals.push(name.lower);
-                    need.locals.push(name.original);
+                    self.locals.push(name.lower);
+                    self.locals.push(name.original);
                 }
                 _ => {}
             }
         }
     }
 
-    fn met(&self, e: &Subject, change: &Change) -> bool {
-        let (classes, ids, states) = match change {
-            Change::Classes(c) => (*c, &[][..], 0),
-            Change::Id(i) => (&[][..], *i, 0),
-            Change::State(bits) => (&[][..], &[][..], *bits),
-            Change::Attr(_) => (&[][..], &[][..], 0),
-        };
-        self.classes.iter().all(|c| classes.contains(c) || e.classes.contains(c))
-            && self.ids.iter().all(|i| ids.contains(i) || e.id == Some(*i))
-            && (self.states & !states) & !e.state == 0
+    fn met(&self, e: &Facts) -> bool {
+        self.classes.iter().all(|c| e.changed_classes.contains(c) || e.classes.contains(c))
+            && self.ids.iter().all(|i| e.changed_ids.contains(i) || e.id == Some(*i))
+            && (self.states & !e.changed_states) & !e.state == 0
             && (self.locals.is_empty() || self.locals.contains(&e.local))
     }
 }
@@ -77,6 +77,28 @@ pub(crate) struct Subject<'a> {
     pub local: Atom,
 }
 
+struct Facts {
+    classes: HashSet<Atom>,
+    changed_classes: HashSet<Atom>,
+    id: Option<Atom>,
+    changed_ids: HashSet<Atom>,
+    state: u64,
+    changed_states: u64,
+    local: Atom,
+}
+
+impl Facts {
+    fn of(e: &Subject, change: &Change) -> Facts {
+        let (changed_classes, changed_ids, changed_states) = match change {
+            Change::Classes(c) => (c.iter().copied().collect(), HashSet::new(), 0),
+            Change::Id(i) => (HashSet::new(), i.iter().copied().collect(), 0),
+            Change::State(bits) => (HashSet::new(), HashSet::new(), *bits),
+            Change::Attr(_) => (HashSet::new(), HashSet::new(), 0),
+        };
+        Facts { classes: e.classes.iter().copied().collect(), changed_classes, id: e.id, changed_ids, state: e.state, changed_states, local: e.local }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Key {
     Class(Atom),
@@ -86,27 +108,47 @@ enum Key {
 }
 
 #[derive(Default, Debug)]
-struct Precise(HashMap<Key, HashSet<Need>>);
+struct KeyNeeds {
+    any: bool,
+    needs: Vec<u32>,
+}
+
+#[derive(Default, Debug)]
+struct Precise(HashMap<Key, KeyNeeds>);
 
 impl Precise {
-    fn add(&mut self, key: Key, need: &Need) {
-        let needs = self.0.entry(key).or_default();
-        if !needs.contains(need) {
-            needs.insert(need.clone());
+    fn add(&mut self, key: Key, need: u32) {
+        let entry = self.0.entry(key).or_default();
+        if entry.any || entry.needs.contains(&need) {
+            return;
         }
+        if entry.needs.len() >= limits::DEP_NEEDS_PER_KEY {
+            entry.any = true;
+            entry.needs = Vec::new();
+            return;
+        }
+        entry.needs.push(need);
     }
 
-    fn hit(&self, key: Key, e: &Subject, change: &Change) -> bool {
-        self.0.get(&key).is_some_and(|needs| needs.iter().any(|n| n.met(e, change)))
-    }
-
-    fn reached(&self, e: &Subject, change: &Change) -> bool {
+    fn keys(change: &Change) -> Vec<Key> {
         match change {
-            Change::Classes(changed) => changed.iter().any(|c| self.hit(Key::Class(*c), e, change)),
-            Change::Id(changed) => changed.iter().any(|i| self.hit(Key::Id(*i), e, change)),
-            Change::Attr(name) => self.hit(Key::Attr(*name), e, change),
-            Change::State(bits) => (0..64).filter(|b| bits & (1u64 << b) != 0).any(|b| self.hit(Key::State(1u64 << b), e, change)),
+            Change::Classes(changed) => changed.iter().map(|c| Key::Class(*c)).collect(),
+            Change::Id(changed) => changed.iter().map(|i| Key::Id(*i)).collect(),
+            Change::Attr(name) => vec![Key::Attr(*name)],
+            Change::State(bits) => (0..64).filter(|b| bits & (1u64 << b) != 0).map(|b| Key::State(1u64 << b)).collect(),
         }
+    }
+
+    fn reached(&self, needs: &[Need], e: &Subject, change: &Change) -> bool {
+        let entries: Vec<&KeyNeeds> = Precise::keys(change).iter().filter_map(|k| self.0.get(k)).collect();
+        if entries.is_empty() {
+            return false;
+        }
+        if entries.iter().any(|k| k.any) {
+            return true;
+        }
+        let facts = Facts::of(e, change);
+        entries.iter().flat_map(|k| k.needs.iter()).any(|n| needs.get(*n as usize).is_none_or(|need| need.met(&facts)))
     }
 }
 
@@ -133,6 +175,9 @@ impl HasDeps {
         for complex in &list.0 {
             let mut required = Required::default();
             for simple in complex.compounds.first().map(|c| c.0.as_slice()).unwrap_or_default() {
+                if required.classes.len() + required.ids.len() >= limits::DEP_NEED_ITEMS {
+                    break;
+                }
                 match simple {
                     Simple::Class(atom, _) => required.classes.push(*atom),
                     Simple::Id(atom, _) => required.ids.push(*atom),
@@ -213,6 +258,8 @@ pub(crate) struct Deps {
     own: Keys,
     subtree: Precise,
     siblings: Precise,
+    needs: Vec<Need>,
+    need_ids: HashMap<Need, u32>,
     lang_roles: u8,
     later: bool,
     next_run: u32,
@@ -235,7 +282,18 @@ pub(crate) enum Change<'a> {
 }
 
 impl Deps {
-    fn key(&mut self, role: u8, key: Key, need: &Need) {
+    fn intern(&mut self, compound: &Compound) -> u32 {
+        let need = Need::of(compound);
+        if let Some(id) = self.need_ids.get(&need) {
+            return *id;
+        }
+        let id = u32::try_from(self.needs.len()).unwrap_or(u32::MAX);
+        self.needs.push(need.clone());
+        self.need_ids.insert(need, id);
+        id
+    }
+
+    fn key(&mut self, role: u8, key: Key, need: u32) {
         if role & ROLE_OWN != 0 {
             match key {
                 Key::Class(a) => {
@@ -292,15 +350,15 @@ impl Deps {
                 }
                 Some(Combinator::Descendant | Combinator::Child) => (ROLE_SUBTREE, 0),
             };
-            let need = if role & !ROLE_OWN != 0 { Need::of(compound) } else { Need::default() };
+            let need = if role & !ROLE_OWN != 0 { self.intern(compound) } else { u32::MAX };
             for simple in &compound.0 {
-                self.add_simple(simple, role, distance, depth, &need);
+                self.add_simple(simple, role, distance, depth, need);
             }
             previous = (role, distance);
         }
     }
 
-    fn add_simple(&mut self, simple: &Simple, role: u8, distance: u32, depth: usize, need: &Need) {
+    fn add_simple(&mut self, simple: &Simple, role: u8, distance: u32, depth: usize, need: u32) {
         match simple {
             Simple::Id(atom, _) => self.key(role, Key::Id(*atom), need),
             Simple::Class(atom, _) => self.key(role, Key::Class(*atom), need),
@@ -458,10 +516,10 @@ impl Deps {
             Change::State(bits) => keys.states & bits != 0,
         };
         let mut role = if own { ROLE_OWN } else { 0 };
-        if self.subtree.reached(subject, change) {
+        if self.subtree.reached(&self.needs, subject, change) {
             role |= ROLE_SUBTREE;
         }
-        if self.siblings.reached(subject, change) {
+        if self.siblings.reached(&self.needs, subject, change) {
             role |= ROLE_SIBLINGS;
         }
         if let Change::Attr(name) = change {
@@ -471,5 +529,66 @@ impl Deps {
             }
         }
         role
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::atom::Atoms;
+    use crate::selectors::{ParseContext, parse_list};
+
+    fn deps_of(atoms: &mut Atoms, css: &[String]) -> Deps {
+        let mut deps = Deps::default();
+        for text in css {
+            let list = parse_list(&mut ParseContext::new(atoms), text).unwrap();
+            deps.add_list(&list, ROLE_OWN, 0);
+        }
+        deps
+    }
+
+    #[test]
+    fn huge_compounds_stay_linear() {
+        let mut atoms = Atoms::default();
+        let compound: String = (0..1000).map(|i| format!(".c{i}")).collect();
+        let rules: Vec<String> = (0..200).map(|r| format!("{compound}:hover .x{r}")).collect();
+        let started = std::time::Instant::now();
+        let deps = deps_of(&mut atoms, &rules);
+        assert_eq!(deps.needs.len(), 1);
+        assert!(deps.needs.iter().all(|n| n.items() <= limits::DEP_NEED_ITEMS));
+        let classes: Vec<Atom> = (0..1000).map(|i| atoms.intern(&format!("c{i}"))).collect();
+        let local = atoms.intern("div");
+        let subject = Subject { classes: &classes, id: None, state: 0, local };
+        for _ in 0..100 {
+            let role = deps.reach(&Change::Classes(&classes), None, &subject);
+            assert_ne!(role & ROLE_SUBTREE, 0);
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn many_distinct_compounds_on_one_key_turn_coarse() {
+        let mut atoms = Atoms::default();
+        let rules: Vec<String> = (0..5000).map(|r| format!(".g{r}:hover .x")).collect();
+        let deps = deps_of(&mut atoms, &rules);
+        let hover = Key::State(crate::tree::State::HOVER.bits());
+        let entry = deps.subtree.0.get(&hover).unwrap();
+        assert!(entry.any && entry.needs.is_empty());
+        let local = atoms.intern("div");
+        let subject = Subject { classes: &[], id: None, state: crate::tree::State::HOVER.bits(), local };
+        assert_ne!(deps.reach(&Change::State(crate::tree::State::HOVER.bits()), None, &subject) & ROLE_SUBTREE, 0);
+    }
+
+    #[test]
+    fn requirements_filter_subtree_marks() {
+        let mut atoms = Atoms::default();
+        let deps = deps_of(&mut atoms, &[":where(.peer):hover ~ .x".to_owned(), ".group:hover .y".to_owned()]);
+        let local = atoms.intern("div");
+        let hover = crate::tree::State::HOVER.bits();
+        let plain = Subject { classes: &[], id: None, state: hover, local };
+        assert_eq!(deps.reach(&Change::State(hover), None, &plain) & (ROLE_SUBTREE | ROLE_SIBLINGS), 0);
+        let group = [atoms.intern("group")];
+        let grouped = Subject { classes: &group, id: None, state: hover, local };
+        assert_eq!(deps.reach(&Change::State(hover), None, &grouped) & (ROLE_SUBTREE | ROLE_SIBLINGS), ROLE_SUBTREE);
     }
 }

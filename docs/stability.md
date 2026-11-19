@@ -53,6 +53,8 @@
 | `box-shadow`、`text-shadow` 的阴影个数 | 1024 | 这条声明当无效 |
 | `filter`、`backdrop-filter` 的函数个数 | 1024 | 这条声明当无效 |
 | 一个元素上记的 `:has()` 锚 (`HAS_ANCHOR_LISTS`, 见 [incremental.md](incremental.md)「`:has()`」) | 64 | 先丢掉已经不在表里的, 还满就合成一笔「哪个都算」 (只会多标) |
+| 依赖表里一段选择器的「别的要求」(class / id / 标签的个数, `DEP_NEED_ITEMS`, 见 [incremental.md](incremental.md)「什么变了标什么」) | 32 | 后面的不记 (要求少了, 只会多标); 同样的一段只存一份 |
+| 依赖表里一个键 (祖先 / 兄弟角色) 下不同的「别的要求」(`DEP_NEEDS_PER_KEY`) | 64 | 这个键退回「有就标」 (以前的做法) |
 | 动画 `add` 把阴影列表、滤镜列表接起来后的个数 | 1024 (同 `SHADOWS`、`FILTERS`) | 合不了, 照关键帧的值 |
 | `will-change` 的项数 | 1024 | 这条声明当无效 |
 | `attr()` 取到的属性值长度 | 2 MiB (同 `var()` 单个值) | 当属性不存在 (用后备或无效) |
