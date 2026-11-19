@@ -682,3 +682,11 @@ name = "block-step"
 longhands = ["block-step-size", "block-step-insert", "block-step-align", "block-step-round"]
 form = "any-order-short"
 spec = "https://drafts.csswg.org/css-rhythm-1/#propdef-block-step"
+
+# Batch B (2026-11-19)
+
+[[shorthand]]
+name = "caret"
+longhands = ["caret-color", "caret-animation", "caret-shape"]
+form = "any-order-short"
+spec = "https://drafts.csswg.org/css-ui-4/#propdef-caret"

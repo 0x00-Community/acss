@@ -83,7 +83,7 @@ fn snake(name: &str) -> String {
 fn field(name: &str) -> String {
     let s = snake(name);
     match s.as_str() {
-        "float" | "type" | "box" | "move" => format!("r#{s}"),
+        "float" | "type" | "box" | "move" | "continue" => format!("r#{s}"),
         _ => s,
     }
 }
@@ -549,7 +549,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     writeln!(s, "impl Groups {{")?;
     for p in &props {
         let Some(g) = &p.l.group else { continue };
-        writeln!(s, "    pub fn {}(&self) -> &{} {{ &self.{}.{} }}", snake(&p.l.name), p.computed, field(g), field(&p.l.name))?;
+        writeln!(s, "    pub fn {}(&self) -> &{} {{ &self.{}.{} }}", field(&p.l.name), p.computed, field(g), field(&p.l.name))?;
     }
     writeln!(s, "}}")?;
 

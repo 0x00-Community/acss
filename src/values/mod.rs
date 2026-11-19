@@ -22,6 +22,7 @@ pub mod inline;
 pub mod length;
 pub mod list;
 pub mod mask;
+pub mod misc;
 pub mod number;
 pub mod outline;
 pub mod scroll;
@@ -65,6 +66,9 @@ pub use inline::{
 pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};
 pub use list::ListStyleType;
 pub use mask::{Composites, MaskClips, MaskModes, MaskOrigins, MaskPositions};
+pub use misc::{
+    BlockEllipsis, HyphenateLimitLines, MaxLines, PathLength, RubyPosition, TextAlignAll, TextCombineUpright, ViewTransitionGroup, WordSpaceTransform,
+};
 pub use number::{Opacity, ZIndex};
 pub use outline::{AutoColor, CaretColor, OutlineOffset};
 pub use scroll::{ScrollMargin, ScrollPadding, ScrollSnapAlign, ScrollSnapType};

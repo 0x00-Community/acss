@@ -4376,3 +4376,175 @@ group = "box"
 animation = "discrete"
 affects = "none"
 spec = "https://drafts.csswg.org/css-page-3/#propdef-page"
+
+# Batch B (2026-11-19): ruby, caret, line clamping, text-4 leftovers, small one-value properties
+
+[[longhand]]
+name = "ruby-position"
+value = "RubyPosition"
+initial = "alternate"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-ruby-1/#propdef-ruby-position"
+
+[[longhand]]
+name = "ruby-merge"
+keywords = ["separate", "merge", "auto"]
+initial = "separate"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-ruby-1/#propdef-ruby-merge"
+
+[[longhand]]
+name = "ruby-overhang"
+keywords = ["auto", "spaces"]
+initial = "auto"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-ruby-1/#propdef-ruby-overhang"
+
+[[longhand]]
+name = "caret-animation"
+keywords = ["auto", "manual"]
+initial = "auto"
+inherited = true
+group = "inherited_ui"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-ui-4/#propdef-caret-animation"
+
+[[longhand]]
+name = "caret-shape"
+keywords = ["auto", "bar", "block", "underscore"]
+initial = "auto"
+inherited = true
+group = "inherited_ui"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-ui-4/#propdef-caret-shape"
+
+[[longhand]]
+name = "text-align-all"
+value = "TextAlignAll"
+initial = "start"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-text-align-all"
+
+[[longhand]]
+name = "hyphenate-limit-lines"
+value = "HyphenateLimitLines"
+initial = "no-limit"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-hyphenate-limit-lines"
+
+[[longhand]]
+name = "word-space-transform"
+value = "WordSpaceTransform"
+initial = "none"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-word-space-transform"
+
+[[longhand]]
+name = "text-combine-upright"
+value = "TextCombineUpright"
+initial = "none"
+inherited = true
+group = "inherited_text"
+animation = "none"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-writing-modes-4/#propdef-text-combine-upright"
+
+[[longhand]]
+name = "block-ellipsis"
+value = "BlockEllipsis"
+initial = "no-ellipsis"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-overflow-4/#propdef-block-ellipsis"
+
+[[longhand]]
+name = "max-lines"
+value = "MaxLines"
+initial = "auto"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-overflow-4/#propdef-max-lines"
+
+[[longhand]]
+name = "continue"
+keywords = ["normal", "discard", "collapse", "-webkit-legacy", "overflow", "paginate", "fragments"]
+initial = "normal"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-overflow-4/#propdef-continue"
+
+[[longhand]]
+name = "scroll-initial-target"
+keywords = ["none", "nearest"]
+initial = "none"
+inherited = false
+group = "box"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-scroll-snap-2/#propdef-scroll-initial-target"
+
+[[longhand]]
+name = "scroll-target-group"
+keywords = ["none", "auto"]
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "none"
+spec = "https://drafts.csswg.org/css-overflow-5/#propdef-scroll-target-group"
+
+[[longhand]]
+name = "frame-sizing"
+keywords = ["auto", "content-width", "content-height", "content-block-size", "content-inline-size"]
+initial = "auto"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-sizing-4/#propdef-frame-sizing"
+
+[[longhand]]
+name = "view-transition-group"
+value = "ViewTransitionGroup"
+initial = "normal"
+inherited = false
+group = "effects"
+animation = "discrete"
+affects = "none"
+spec = "https://drafts.csswg.org/css-view-transitions-2/#propdef-view-transition-group"
+
+[[longhand]]
+name = "path-length"
+value = "PathLength"
+initial = "none"
+inherited = false
+group = "svg"
+animation = "interpolate"
+affects = "repaint"
+spec = "https://w3c.github.io/svgwg/svg2-draft/paths.html#PathLength"
