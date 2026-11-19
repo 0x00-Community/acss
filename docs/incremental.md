@@ -114,6 +114,13 @@
   (`outline-color` 不继承, 不再连带孩子, 重算的元素 1200 → 600、1282 → 582); Tailwind `:hover` 开 0.117 → 0.072 (0.058); Stripe 删子树 0.060 → 0.031 (0.270).
   变慢的: Tailwind 插命中多的规则 8.92 → 9.15 (+2.6%)、改 class 0.077 → 0.080 (+4%), 是比较新旧样式里继承的组和自定义属性表的开销 (Tailwind 每个元素都有
   一张 `--tw-*` 的表; 只有有孩子的元素才比, 不然是 +23%); 其余在 ±2% 里. 原始输出在 `.243` 的 `~/acde-test/anim5/` (`final-anim4`、`final-other2`).
+- **命中列表共用和按键找规则的目标之后** (2026-11-20, `.243`, 同样的测法, 每页 5 遍; 别人的任务占着机器, 负载 3.5–7.8, 3 遍之间多在 ±3% 里;
+  改前 = `e1b056e`, 改后 = `7407c9a`, 单位 ms, `改前 → 改后 (stylo)`): 整页重算 合成页 3.33 → 2.41 (2.40)、Wikipedia 26.8 → 26.2 (22.0)、Stripe 35.1 → 34.7 (43.2)、
+  Tailwind 27.5 → 25.4 (21.6)、MDN 2.08 → 1.93 (1.22); 插不命中的规则 (`add_sheet`) 各页 0.06–0.24 → 0.002 (stylo 0.06–1.7); 插命中约 600 个的规则 合成页 1.22 → 0.84 (1.00)、
+  Wikipedia 7.01 → 5.55 (4.25)、Tailwind 12.7 → 11.6 (6.17)、MDN 0.399 → 0.262 (0.171); 插子树 Wikipedia 0.183 → 0.139 (0.150)、MDN 0.207 → 0.077 (1.04).
+  别的操作在 ±3% 里. 同一版在空闲的 `.243` 上 (负载 ≤ 1.0, 对 `1a66c87`, 那时还没有每帧动画的改动) 整页重算 合成页 3.12 → 2.15、Wikipedia 24.4 → 23.8、Tailwind 25.2 → 22.9、
+  MDN 2.03 → 1.82. 命中率 (整页重算, 共用的 / 进入共用判断的): 合成页 99.5%、Tailwind 63%、MDN 47%、Wikipedia 39%、Stripe 29%.
+  插命中多的规则里, Wikipedia 上重建规则索引约占 13% (Mac 剖析, 每次 0.8 ms, 3387 条, 其中 UA 表约 170 条), 其余是匹配和层叠.
 - **跑法** (代码在仓库里): acss 一侧是忽略的测试 `tests/bench_restyle.rs`, stylo 一侧是 blitz 的补丁 `scripts/bench/blitz-restyle-bench.patch` (对 blitz `70f353da2`,
   加 `packages/blitz-dom/src/cmp_bench.rs`; 补丁里给 fontique 开了 `fontconfig-dlopen`, 因为 `.243` 没有 pkg-config). 合成页用 `python3 scripts/bench/synthetic.py > synthetic.html` 生成,
   四个真实网页是冻结的副本 (不进仓库, 在上面的目录里). 两边都要 blitz 的 UA 表 (`packages/blitz-dom/assets/default.css`).
