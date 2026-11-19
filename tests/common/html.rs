@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::cell::{Ref, RefCell};
+use std::collections::HashMap;
 
 use std::path::Path;
 
@@ -170,6 +171,7 @@ pub struct Dom {
     pub nodes: Vec<Node>,
     pub document: usize,
     pub engine: Engine,
+    pub templates: HashMap<usize, usize>,
 }
 
 pub fn id(i: usize) -> NodeId {
@@ -199,7 +201,8 @@ impl Dom {
                 state: State::empty(),
             })
             .collect();
-        let mut dom = Dom { nodes, document: 0, engine };
+        let templates = raw.iter().enumerate().filter_map(|(i, r)| r.template.map(|t| (i, t))).collect();
+        let mut dom = Dom { nodes, document: 0, engine, templates };
         for (i, node) in raw.iter().enumerate() {
             if node.element {
                 dom.created(i);
@@ -213,10 +216,6 @@ impl Dom {
             }
             if let Some(t) = raw[parent].template {
                 stack.push(t);
-                for &child in &raw[t].children {
-                    dom.append(t, child);
-                    stack.push(child);
-                }
             }
         }
         dom
@@ -327,6 +326,10 @@ impl Dom {
             self.append(new, c);
         }
         new
+    }
+
+    pub fn template_contents(&self, i: usize) -> Option<usize> {
+        self.templates.get(&i).copied()
     }
 
     pub fn descendants(&self, i: usize, out: &mut Vec<usize>) {
