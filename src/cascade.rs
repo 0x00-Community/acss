@@ -24,6 +24,7 @@ pub(crate) struct Inputs<'a> {
     pub applied: Vec<Applied>,
     pub inline: Option<&'a Arc<DeclarationBlock>>,
     pub animation: Option<&'a Arc<DeclarationBlock>>,
+    pub animated: Option<Animated<'a>>,
     pub hints: Option<&'a Arc<DeclarationBlock>>,
     pub parent: Option<&'a ComputedStyle>,
     pub root: Option<&'a ComputedStyle>,
@@ -40,6 +41,22 @@ pub(crate) struct Inputs<'a> {
     pub siblings: Option<&'a dyn Fn() -> (u32, u32)>,
     pub trace: Option<&'a Trace>,
     pub parsed: Option<&'a std::cell::RefCell<ParseCache>>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Animated<'a> {
+    pub set: LonghandSet,
+    pub groups: &'a Groups,
+    pub over_important: bool,
+}
+
+impl Animated<'_> {
+    fn wins(&self, id: LonghandId, pick: &Pick) -> bool {
+        if !self.set.contains(id) {
+            return false;
+        }
+        self.over_important || !matches!(pick, Pick::Decided(item) if item.priority.level > LEVEL_ANIMATION)
+    }
 }
 
 #[derive(Default)]
@@ -586,6 +603,12 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let mut applier = Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2, substituted: None };
     for id in LonghandId::ALL.into_iter().filter(|id| LonghandSet::EARLY.contains(*id)) {
         let pick = early.get(id.index()).copied().unwrap_or(Pick::Unset);
+        if let Some(animated) = inputs.animated
+            && animated.wins(id, &pick)
+        {
+            copy(&mut groups, id, animated.groups);
+            continue;
+        }
         let source = Metrics::new(&inputs, &groups);
         let metrics = |which: MetricsOf| source.get(which);
         let mut cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics, inputs.siblings);
@@ -633,6 +656,9 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             touched.insert(physical);
         }
     }
+    if let Some(animated) = inputs.animated {
+        touched = touched.union(&animated.set);
+    }
     let source = Metrics::new(&inputs, &groups);
     let metrics = |which: MetricsOf| source.get(which);
     let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics, inputs.siblings);
@@ -643,6 +669,12 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             continue;
         }
         let pick = rest.get(id.index()).copied().unwrap_or(Pick::Unset);
+        if let Some(animated) = inputs.animated
+            && animated.wins(id, &pick)
+        {
+            copy(&mut groups, id, animated.groups);
+            continue;
+        }
         let cx = if id.name().starts_with("font-") { &font_cx } else { &cx };
         cx.uses.set(Uses::default());
         let aims = |d: &Declaration| d.longhand().is_some_and(|l| !LonghandSet::EARLY.contains(l) && axes.to_physical(l) == id);

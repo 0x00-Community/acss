@@ -2916,3 +2916,43 @@ mod animate_custom {
         assert_eq!(sample(&mut p, div, "--len", "1px", "3px", TRANSITION, 0.5), "2px");
     }
 }
+
+mod animate_cascade {
+    use super::*;
+    use crate::{Composite, Driver, Keyframe, Sample};
+
+    fn page(css: &str) -> (Page, NodeId) {
+        let mut p = Page::new();
+        p.sheet(css);
+        let ids = p.tree(&[("div", None, &[])]);
+        (p, ids[0])
+    }
+
+    fn sample(p: &mut Page, node: NodeId, property: &str, (from, to): (&str, &str), (driver, progress): (Driver, f64), read: &str) -> String {
+        let s = Sample {
+            property: property.into(),
+            from: Keyframe::Value(from.into()),
+            from_composite: Composite::Replace,
+            to: Keyframe::Value(to.into()),
+            to_composite: Composite::Replace,
+            driver,
+            progress,
+        };
+        p.engine.sample_animation(&p.dom, node, &s, read).unwrap()
+    }
+
+    #[test]
+    fn an_animated_font_size_reaches_em_lengths_on_the_element() {
+        let (mut p, div) = page("div { width: 10em; line-height: 2em }");
+        assert_eq!(sample(&mut p, div, "font-size", ("10px", "20px"), (Driver::CssAnimation, 0.5), "width"), "150px");
+        assert_eq!(sample(&mut p, div, "font-size", ("10px", "20px"), (Driver::CssAnimation, 0.5), "line-height"), "30px");
+    }
+
+    #[test]
+    fn important_declarations_beat_animations() {
+        let (mut p, div) = page("div { opacity: 0.25 !important; color: red !important }");
+        assert_eq!(sample(&mut p, div, "opacity", ("0", "1"), (Driver::CssAnimation, 0.5), "opacity"), "0.25");
+        assert_eq!(sample(&mut p, div, "opacity", ("0", "1"), (Driver::WebAnimation, 0.5), "opacity"), "0.25");
+        assert_eq!(sample(&mut p, div, "color", ("black", "white"), (Driver::CssAnimation, 0.5), "color"), "rgb(255, 0, 0)");
+    }
+}

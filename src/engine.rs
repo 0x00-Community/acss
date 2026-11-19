@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use crate::atom::{Atom, Atoms};
-use crate::cascade::{Inputs, cascade};
+use crate::cascade::{Animated, Inputs, cascade};
 use crate::limits;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration};
@@ -323,6 +323,11 @@ enum Force {
 }
 
 #[derive(Clone, Copy)]
+enum AnimationLayer<'a> {
+    Declarations(&'a Arc<DeclarationBlock>),
+    Computed(Animated<'a>),
+}
+
 struct Around<'a> {
     parent: Option<&'a Arc<ComputedStyle>>,
     root: Option<&'a Arc<ComputedStyle>>,
@@ -632,8 +637,13 @@ impl Engine {
         around: Around,
         pseudo: Option<(Pseudo, Eagerness)>,
         trace: Option<&Trace>,
-        animation: Option<&Arc<DeclarationBlock>>,
+        layer: Option<AnimationLayer>,
     ) -> Option<Arc<ComputedStyle>> {
+        let (animation, animated) = match layer {
+            Some(AnimationLayer::Declarations(block)) => (Some(block), None),
+            Some(AnimationLayer::Computed(values)) => (None, Some(values)),
+            None => (None, None),
+        };
         let Around { parent, root, parent_display } = around;
         let eager = matches!(pseudo, Some((_, Eagerness::Stored)));
         let pseudo = pseudo.map(|(p, _)| p);
@@ -657,7 +667,7 @@ impl Engine {
         let hints = element.and_then(|e| e.hints.clone());
         let is_root = pseudo.is_none() && self.tree.document_element == Some(node);
         let html_table = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(HTML_NAMESPACE) && self.atoms.name(e.local) == Some("table"));
-        let key = (self.cache.on && trace.is_none() && inline.is_none() && hints.is_none() && animation.is_none()).then(|| CacheKey {
+        let key = (self.cache.on && trace.is_none() && inline.is_none() && hints.is_none() && animation.is_none() && animated.is_none()).then(|| CacheKey {
             parent: parent.map_or(0, |p| Arc::as_ptr(p) as usize),
             root: if is_root { 0 } else { root.map_or(0, |r| Arc::as_ptr(r) as usize) },
             rules: applied.iter().map(|a| (a.source.raw(), a.important, a.priority.proximity)).collect(),
@@ -689,6 +699,7 @@ impl Engine {
             applied,
             inline: inline.as_ref(),
             animation,
+            animated,
             hints: hints.as_ref(),
             parent: parent.map(|p| &**p),
             root: if is_root { None } else { root.map(|r| &**r) },

@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
-use super::{Around, Engine, Host};
+use super::{AnimationLayer, Around, Engine, Host};
 use crate::animation::{Composite, Driver, Keyframe, Sample};
+use crate::cascade::Animated;
 use crate::properties::custom::Name;
-use crate::properties::{Animation, DeclarationBlock, LonghandId, PropertyId};
+use crate::properties::{Animation, DeclarationBlock, LonghandId, LonghandSet, PropertyId};
 use crate::style::ComputedStyle;
 use crate::tree::NodeId;
 use crate::values::animate::{AnimateContext, Procedure, custom};
@@ -28,8 +29,10 @@ impl Engine {
         let transition = matches!(sample.driver, Driver::CssTransition { .. });
         let allow_discrete = matches!(sample.driver, Driver::CssTransition { allow_discrete: true, .. });
         let mut out = (*base).clone();
+        let mut set = LonghandSet::default();
         for logical in longhands {
             let id = base.axes.to_physical(logical);
+            set.insert(id);
             if id.animation() == Animation::None {
                 if transition {
                     crate::properties::copy(&mut out.groups, id, &to.groups);
@@ -47,7 +50,10 @@ impl Engine {
             let flipped = if transition && !allow_discrete || sample.progress >= 0.5 { &to } else { &from };
             crate::properties::copy(&mut out.groups, id, &flipped.groups);
         }
-        out.value(read)
+        let animated = Animated { set, groups: &out.groups, over_important: transition };
+        let around = self.around(node)?;
+        let style = self.compute_with(host, node, around.borrow(), None, None, Some(AnimationLayer::Computed(animated)))?;
+        style.value(read)
     }
 
     fn keyframe_style(&mut self, host: &impl Host, node: NodeId, property: &str, keyframe: &Keyframe, base: &Arc<ComputedStyle>) -> Option<Arc<ComputedStyle>> {
@@ -57,13 +63,27 @@ impl Engine {
             return Some(base.clone());
         }
         let block = Arc::new(block);
-        let element = self.tree.get(node)?;
-        let parent_id = element.parent;
+        let around = self.around(node)?;
+        self.compute_with(host, node, around.borrow(), None, None, Some(AnimationLayer::Declarations(&block)))
+    }
+
+    fn around(&self, node: NodeId) -> Option<OwnedAround> {
+        let parent_id = self.tree.get(node)?.parent;
         let parent = parent_id.and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|r| r.style.clone());
-        let parent_display = self.parent_display(parent_id);
-        let around = Around { parent: parent.as_ref(), root: root.as_ref(), parent_display };
-        self.compute_with(host, node, around, None, None, Some(&block))
+        Some(OwnedAround { parent, root, parent_display: self.parent_display(parent_id) })
+    }
+}
+
+struct OwnedAround {
+    parent: Option<Arc<ComputedStyle>>,
+    root: Option<Arc<ComputedStyle>>,
+    parent_display: Option<crate::values::Display>,
+}
+
+impl OwnedAround {
+    fn borrow(&self) -> Around<'_> {
+        Around { parent: self.parent.as_ref(), root: self.root.as_ref(), parent_display: self.parent_display }
     }
 }
 
