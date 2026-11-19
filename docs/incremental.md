@@ -79,8 +79,22 @@
   - **没有工作的改动的固定开销**: MDN 上 `display: none` 里的改 class 0.043 ms (不重算元素), stylo 0.0002; MDN 的 `:hover` 重算 1 个 (stylo 0 个).
   - Tailwind 删子树还标 151 个 (stylo 1 个): 父上有兄弟组合符的标记, 从删的位置往后的兄弟按「子树」全标.
   - 没加 `insert_rule` / `delete_rule`: blitz-dom 的 CSSOM 现在走 stylo, 影子模式整张同步给 acss, 还没有调用方; acss 的顶层规则列表和 CSSOM 的下标也不一一对应 (`@namespace`、丢掉的规则).
-  stylo 在 `display: none` 里的改动和不影响任何规则的 `:hover` 上几乎不做事 (0.0002–0.0007 ms). 对比用的代码和原始输出不在仓库里 (`.243` 的 `~/acde-test/cmp1119/`, 本机 `_local/acss-cmp-1119/`:
-  acss `tests/zz_cmp_bench.rs`, blitz 的补丁加了 `packages/blitz-dom/src/cmp_bench.rs`; 那台机器没有 pkg-config, 测试构建给 fontique 开了 `fontconfig-dlopen`).
+  stylo 在 `display: none` 里的改动和不影响任何规则的 `:hover` 上几乎不做事 (0.0002–0.0007 ms). 原始输出不在仓库里 (`.243` 的 `~/acde-test/cmp1119/`, 本机 `_local/acss-cmp-1119/`).
+- **跑法** (代码在仓库里): acss 一侧是忽略的测试 `tests/bench_restyle.rs`, stylo 一侧是 blitz 的补丁 `scripts/bench/blitz-restyle-bench.patch` (对 blitz `70f353da2`,
+  加 `packages/blitz-dom/src/cmp_bench.rs`; 补丁里给 fontique 开了 `fontconfig-dlopen`, 因为 `.243` 没有 pkg-config). 合成页用 `python3 scripts/bench/synthetic.py > synthetic.html` 生成,
+  四个真实网页是冻结的副本 (不进仓库, 在上面的目录里). 两边都要 blitz 的 UA 表 (`packages/blitz-dom/assets/default.css`).
+  ```
+  # acss, 每个要比的提交一个构建目录
+  CARGO_TARGET_DIR=<目录> cargo test --release --test bench_restyle --no-run
+  # 单跑一页: UA_SHEET=<default.css> BENCH_PAGES="<a.html> <b.html>" BENCH_RUNS=101 cargo test --release --test bench_restyle -- --ignored --nocapture
+  #   (BENCH_OPS="full hover" 只跑列出的: class hidden hover rule-nothing rule-600 subtree full; 剖析时用)
+  # blitz (放在 libacde 的 vendor/blitz 下, acde-scene 要 libacde 的工作区; 不能连 ac 源时先在能连的机器上 cargo vendor)
+  git apply <acss>/scripts/bench/blitz-restyle-bench.patch && CARGO_TARGET_DIR=<目录> cargo test --release -p blitz-dom --lib --no-run
+  # 交替跑、钉核、记负载; 再取中位数
+  ACSS_TARGETS="before:<目录1> after:<目录2>" BLITZ_TARGET=<目录> PAGES_DIR=<页面目录> UA_SHEET=<default.css> OUT=<输出> scripts/bench/run.sh
+  python3 scripts/bench/agg.py <输出> before,after
+  ```
+  每页先看两边打印的 `META` 行 (元素数、表数、挑中的元素和标签) 一致, `PROBE` 行确认插的规则生效了.
 
 ## 重算提示
 

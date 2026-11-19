@@ -1,0 +1,266 @@
+#![cfg(test)]
+// Same-machine restyle comparison with stylo (docs/incremental.md 「数字」): the same operations as the blitz-dom
+// side in scripts/bench/blitz-restyle-bench.patch, printed as RESULT lines that scripts/bench/agg.py reads.
+mod common;
+
+use std::time::Instant;
+
+use acss::{Engine, Host, Origin, Shared, SheetId, State};
+use common::html::{Dom, id, parse_html};
+
+struct Stat {
+    change: Vec<f64>,
+    style: Vec<f64>,
+    work: Vec<u64>,
+    full: Vec<u64>,
+}
+
+impl Stat {
+    fn new() -> Stat {
+        Stat { change: vec![], style: vec![], work: vec![], full: vec![] }
+    }
+}
+
+fn pct(v: &mut [f64], p: f64) -> f64 {
+    v.sort_by(f64::total_cmp);
+    let i = ((v.len() - 1) as f64 * p).round() as usize;
+    v[i]
+}
+
+fn report(page: &str, op: &str, mut s: Stat) {
+    let n = s.change.len();
+    s.work.sort();
+    let work = s.work.get(s.work.len() / 2).copied().unwrap_or(0);
+    s.full.sort();
+    let full = s.full.get(s.full.len() / 2).copied().unwrap_or(0);
+    println!(
+        "RESULT acss {page} {op} n={n} change+style med={:.4} p10={:.4} p90={:.4} style med={:.4} p10={:.4} p90={:.4} restyled={work} fullpasses={full}",
+        pct(&mut s.change, 0.5),
+        pct(&mut s.change, 0.1),
+        pct(&mut s.change, 0.9),
+        pct(&mut s.style, 0.5),
+        pct(&mut s.style, 0.1),
+        pct(&mut s.style, 0.9),
+    );
+}
+
+fn restyled(engine: &Engine, before: acss::RestyleStats) -> u64 {
+    engine.restyle_stats().elements - before.elements
+}
+
+fn timed(dom: &mut Dom, stat: &mut Stat, change: impl FnOnce(&mut Dom)) {
+    let before = dom.engine.restyle_stats();
+    let t0 = Instant::now();
+    change(dom);
+    let t1 = Instant::now();
+    let host = std::mem::take(&mut dom.engine);
+    let mut engine = host;
+    engine.restyle(&*dom);
+    let t2 = Instant::now();
+    stat.work.push(restyled(&engine, before));
+    stat.full.push(engine.restyle_stats().full - before.full);
+    dom.engine = engine;
+    stat.change.push((t2 - t0).as_secs_f64() * 1000.0);
+    stat.style.push((t2 - t1).as_secs_f64() * 1000.0);
+}
+
+fn settle(dom: &mut Dom) {
+    let mut engine = std::mem::take(&mut dom.engine);
+    engine.restyle(&*dom);
+    dom.engine = engine;
+}
+
+fn elements(dom: &Dom, root: usize) -> Vec<usize> {
+    let mut all = vec![root];
+    dom.descendants(root, &mut all);
+    all.into_iter().filter(|i| dom.is_element(*i)).collect()
+}
+
+fn insert_before(dom: &mut Dom, child: usize, before: usize) {
+    let parent = dom.nodes[before].parent.unwrap();
+    let at = dom.nodes[parent].children.iter().position(|c| *c == before).unwrap();
+    dom.nodes[parent].children.insert(at, child);
+    dom.nodes[child].parent = Some(parent);
+    dom.engine.insert(id(child), id(parent), Some(id(before))).unwrap();
+}
+
+fn detach(dom: &mut Dom, child: usize) {
+    let parent = dom.nodes[child].parent.take().unwrap();
+    dom.nodes[parent].children.retain(|c| *c != child);
+    dom.engine.remove(id(child)).unwrap();
+}
+
+#[test]
+#[ignore = "benchmark"]
+fn restyle_bench() {
+    let runs: usize = std::env::var("BENCH_RUNS").ok().and_then(|s| s.parse().ok()).unwrap_or(101);
+    let Ok(ua_path) = std::env::var("UA_SHEET") else {
+        eprintln!("set UA_SHEET (blitz's default.css) and BENCH_PAGES (space-separated HTML files)");
+        return;
+    };
+    let ua_text = std::fs::read_to_string(ua_path).unwrap();
+    let ua = Shared::new(&ua_text);
+    for path in std::env::var("BENCH_PAGES").unwrap_or_default().split_whitespace() {
+        let page = std::path::Path::new(path).file_stem().unwrap().to_string_lossy().to_string();
+        let text = std::fs::read_to_string(path).unwrap();
+        let mut dom = Dom::load_with(parse_html(&text), Engine::with_shared(&ua));
+        let root = dom.document_element().map(common::html::index).unwrap();
+        dom.html_states(root);
+        let all = elements(&dom, root);
+        let mut sheets: Vec<(usize, SheetId, String)> = Vec::new();
+        for &i in &all {
+            if dom.nodes[i].local == "style" {
+                let css: String = dom.nodes[i].children.iter().map(|c| dom.nodes[*c].text.clone()).collect();
+                let media = dom.attr_value(i, "", "media").unwrap_or("").to_owned();
+                if let Some(s) = dom.engine.add_sheet(&css, Origin::Author, &media, None) {
+                    sheets.push((i, s, css));
+                }
+            }
+            if let Some(style) = dom.attr_value(i, "", "style").map(str::to_owned) {
+                dom.engine.set_inline_style(id(i), Some(&style)).unwrap();
+            }
+        }
+        settle(&mut dom);
+        let mut counts = std::collections::BTreeMap::<String, usize>::new();
+        for &i in &all {
+            *counts.entry(dom.nodes[i].local.clone()).or_default() += 1;
+        }
+        let (tag, tag_count) = counts
+            .iter()
+            .filter(|(t, _)| !matches!(t.as_str(), "html" | "head" | "body"))
+            .min_by_key(|(t, c)| ((**c as i64 - 600).abs(), (*t).clone()))
+            .map(|(t, c)| (t.clone(), *c))
+            .unwrap();
+        let classed = |dom: &Dom, i: usize| dom.attr_value(i, "", "class").is_some_and(|c| !c.trim().is_empty());
+        let styled = |dom: &Dom, i: usize| dom.engine.style(id(i)).is_some();
+        let target = all[all.len() / 2..].iter().copied().find(|i| classed(&dom, *i) && styled(&dom, *i)).unwrap();
+        let hidden = all[all.len() / 2..].iter().copied().find(|i| classed(&dom, *i) && !styled(&dom, *i));
+        let target_pos = all.iter().position(|i| *i == target).unwrap();
+        let mut below = Vec::new();
+        dom.descendants(target, &mut below);
+        let below_styled = below.iter().filter(|i| dom.is_element(**i) && dom.engine.style(id(**i)).is_some()).count();
+        println!("META acss {page} target_descendants_styled={below_styled}");
+        let class = dom.attr_value(target, "", "class").unwrap_or("").to_owned();
+        let (last_style, last_sheet, last_text) = sheets.last().cloned().unwrap();
+        let last_pos = all.iter().position(|i| *i == last_style).unwrap();
+        let probe = all.iter().copied().find(|i| dom.nodes[*i].local == tag && dom.engine.style(id(*i)).is_some()).unwrap_or(all[0]);
+        let probe_pos = all.iter().position(|i| *i == probe).unwrap();
+        println!(
+            "META acss {page} elements={} sheets={} tag={tag} tag_count={tag_count} target={target_pos}:{}.{} last_style={last_pos} subtree=100",
+            all.len(),
+            sheets.len(),
+            dom.nodes[target].local,
+            class.split_whitespace().collect::<Vec<_>>().join(".")
+        );
+
+        let warm = 5;
+        let ops = std::env::var("BENCH_OPS").unwrap_or_default();
+        let wants = |op: &str| ops.is_empty() || ops.split_whitespace().any(|o| o == op);
+        let mut on = Stat::new();
+        let mut off = Stat::new();
+        for k in 0..(runs + warm) * usize::from(wants("class")) {
+            let (a, b) = if k < warm { (&mut Stat::new(), &mut Stat::new()) } else { (&mut on, &mut off) };
+            timed(&mut dom, a, |d| d.set_attr(target, "", "class", ""));
+            let c = class.clone();
+            timed(&mut dom, b, |d| d.set_attr(target, "", "class", &c));
+        }
+        if wants("class") {
+            report(&page, "class-remove", on);
+            report(&page, "class-restore", off);
+        }
+        if let Some(h) = hidden.filter(|_| wants("hidden")) {
+            let h_class = dom.attr_value(h, "", "class").unwrap_or("").to_owned();
+            println!("META acss {page} hidden={}:{}", all.iter().position(|i| *i == h).unwrap(), dom.nodes[h].local);
+            let mut on = Stat::new();
+            let mut off = Stat::new();
+            for k in 0..runs + warm {
+                let (a, b) = if k < warm { (&mut Stat::new(), &mut Stat::new()) } else { (&mut on, &mut off) };
+                timed(&mut dom, a, |d| d.set_attr(h, "", "class", ""));
+                let c = h_class.clone();
+                timed(&mut dom, b, |d| d.set_attr(h, "", "class", &c));
+            }
+            report(&page, "hidden-class-remove", on);
+            report(&page, "hidden-class-restore", off);
+        }
+
+        let mut on = Stat::new();
+        let mut off = Stat::new();
+        for k in 0..(runs + warm) * usize::from(wants("hover")) {
+            let (a, b) = if k < warm { (&mut Stat::new(), &mut Stat::new()) } else { (&mut on, &mut off) };
+            let base = dom.nodes[target].state;
+            let mut hovered = base;
+            hovered.set(State::HOVER, true);
+            timed(&mut dom, a, |d| d.set_state(target, hovered));
+            timed(&mut dom, b, |d| d.set_state(target, base));
+        }
+        if wants("hover") {
+            report(&page, "hover-on", on);
+            report(&page, "hover-off", off);
+        }
+
+        for (op, matching) in [("rule-nothing", false), ("rule-600", true)].into_iter().filter(|(op, _)| wants(op)) {
+            let rule_of = |k: usize| {
+                if matching { format!("{tag} {{ outline-color: rgb({}, 0, 0) }}", k % 200 + 1) } else { format!(".acss-bench-nothing-{k} {{ color: red }}") }
+            };
+            let mut add = Stat::new();
+            let mut probe_value = String::new();
+            for k in 0..runs + warm {
+                let a = if k < warm { &mut Stat::new() } else { &mut add };
+                let rule = rule_of(k);
+                let mut sheet = None;
+                timed(&mut dom, a, |d| sheet = d.engine.add_sheet(&rule, Origin::Author, "", None));
+                if matching && k == warm {
+                    probe_value = dom.engine.style(id(probe)).and_then(|s| s.value("outline-color")).unwrap_or_default();
+                }
+                dom.engine.remove_sheet(sheet.unwrap());
+                settle(&mut dom);
+            }
+            let mut append = Stat::new();
+            for k in 0..runs + warm {
+                let b = if k < warm { &mut Stat::new() } else { &mut append };
+                let appended = format!("{last_text}\n{}", rule_of(k));
+                timed(&mut dom, b, |d| {
+                    d.engine.set_sheet_text(last_sheet, &appended);
+                });
+                dom.engine.set_sheet_text(last_sheet, &last_text);
+                settle(&mut dom);
+            }
+            if matching {
+                println!("PROBE acss {page} {tag}@{probe_pos} outline-color after insert = {probe_value}");
+            }
+            report(&page, &format!("{op}-add_sheet"), add);
+            report(&page, &format!("{op}-append_sheet_text"), append);
+        }
+
+        let sub = dom.create(acss::HTML_NAMESPACE, "div");
+        dom.set_attr(sub, "", "class", "acss-bench");
+        for _ in 0..99 {
+            let span = dom.create(acss::HTML_NAMESPACE, "span");
+            dom.set_attr(span, "", "class", "x");
+            dom.append(sub, span);
+        }
+        let mut ins = Stat::new();
+        let mut rem = Stat::new();
+        for k in 0..(runs + warm) * usize::from(wants("subtree")) {
+            let (a, b) = if k < warm { (&mut Stat::new(), &mut Stat::new()) } else { (&mut ins, &mut rem) };
+            timed(&mut dom, a, |d| insert_before(d, sub, target));
+            timed(&mut dom, b, |d| detach(d, sub));
+        }
+        if wants("subtree") {
+            report(&page, "subtree100-insert", ins);
+            report(&page, "subtree100-remove", rem);
+        }
+
+        let mut full = Stat::new();
+        for k in 0..(runs + warm) * usize::from(wants("full")) {
+            let mut engine = std::mem::take(&mut dom.engine);
+            engine.rebuild(&dom);
+            dom.engine = engine;
+            let stat = if k < warm { &mut Stat::new() } else { &mut full };
+            timed(&mut dom, stat, |_| {});
+        }
+        if wants("full") {
+            report(&page, "full", full);
+        }
+    }
+}

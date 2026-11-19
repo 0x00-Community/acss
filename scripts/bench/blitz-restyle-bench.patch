@@ -1,0 +1,400 @@
+diff -ruN a/packages/blitz-dom/Cargo.toml b/packages/blitz-dom/Cargo.toml
+--- a/packages/blitz-dom/Cargo.toml	2026-11-19 16:46:36
++++ b/packages/blitz-dom/Cargo.toml	2026-11-19 19:56:11
+@@ -113,3 +113,5 @@
+ 
+ [dev-dependencies]
+ html5ever = "=0.40.1"
++# acss-cmp rig: load fontconfig at run time (the Linux bench machine has no pkg-config)
++fontique = { version = "0.12", default-features = false, features = ["fontconfig-dlopen"] }
+diff -ruN a/packages/blitz-dom/src/cmp_bench.rs b/packages/blitz-dom/src/cmp_bench.rs
+--- a/packages/blitz-dom/src/cmp_bench.rs	1970-01-01 07:30:00
++++ b/packages/blitz-dom/src/cmp_bench.rs	2026-11-19 19:52:53
+@@ -0,0 +1,375 @@
++//! acrender: acss vs Stylo, same operations on the same pages (acss docs/incremental.md 「数字」).
++//! Times the change call plus `resolve_stylist`, and `resolve_stylist` alone. Run with
++//! `BENCH_PAGES="a.html b.html" BENCH_RUNS=101 cargo test --release -p blitz-dom cmp_bench -- --ignored --nocapture`.
++
++use std::time::Instant;
++
++use blitz_traits::shell::{ColorScheme, Viewport};
++use markup5ever::{QualName, local_name, ns};
++use style::invalidation::element::restyle_hints::RestyleHint;
++use style_dom::ElementState;
++
++use crate::node::Attribute;
++use crate::qual_name;
++use crate::{BaseDocument, DocumentConfig, NodeId};
++
++struct Stat {
++    change: Vec<f64>,
++    style: Vec<f64>,
++    work: Vec<u64>,
++}
++
++impl Stat {
++    fn new() -> Stat {
++        Stat { change: vec![], style: vec![], work: vec![] }
++    }
++}
++
++fn pct(v: &mut [f64], p: f64) -> f64 {
++    v.sort_by(f64::total_cmp);
++    v[((v.len() - 1) as f64 * p).round() as usize]
++}
++
++fn report(page: &str, op: &str, mut s: Stat) {
++    let n = s.change.len();
++    s.work.sort();
++    let work = s.work.get(s.work.len() / 2).copied().unwrap_or(0);
++    println!(
++        "RESULT stylo {page} {op} n={n} change+style med={:.4} p10={:.4} p90={:.4} style med={:.4} p10={:.4} p90={:.4} newstyles={work}",
++        pct(&mut s.change, 0.5),
++        pct(&mut s.change, 0.1),
++        pct(&mut s.change, 0.9),
++        pct(&mut s.style, 0.5),
++        pct(&mut s.style, 0.1),
++        pct(&mut s.style, 0.9),
++    );
++}
++
++fn elements(doc: &BaseDocument) -> Vec<NodeId> {
++    let mut out = Vec::new();
++    let mut stack = vec![doc.root_element().id];
++    while let Some(id) = stack.pop() {
++        let node = &doc.nodes[id];
++        if node.is_element() {
++            out.push(id);
++            for c in node.children.iter().rev() {
++                stack.push(*c);
++            }
++        }
++    }
++    out
++}
++
++fn style_ptrs(doc: &BaseDocument, all: &[NodeId]) -> Vec<usize> {
++    all.iter()
++        .map(|id| {
++            doc.nodes[*id]
++                .primary_styles()
++                .map_or(0, |s| (&**s) as *const _ as *const u8 as usize)
++        })
++        .collect()
++}
++
++fn timed(doc: &mut BaseDocument, all: &[NodeId], stat: &mut Stat, change: impl FnOnce(&mut BaseDocument)) {
++    let before = style_ptrs(doc, all);
++    let t0 = Instant::now();
++    change(doc);
++    let t1 = Instant::now();
++    doc.resolve_stylist(0.0);
++    let t2 = Instant::now();
++    let after = style_ptrs(doc, all);
++    stat.work.push(before.iter().zip(&after).filter(|(a, b)| a != b).count() as u64);
++    doc.resolve(0.0);
++    stat.change.push((t2 - t0).as_secs_f64() * 1000.0);
++    stat.style.push((t2 - t1).as_secs_f64() * 1000.0);
++}
++
++fn settle(doc: &mut BaseDocument) {
++    doc.resolve_stylist(0.0);
++    doc.resolve(0.0);
++}
++
++fn class_name() -> QualName {
++    QualName::new(None, ns!(), local_name!("class"))
++}
++
++fn attr(name: &str, value: &str) -> Attribute {
++    Attribute { name: QualName::new(None, ns!(), name.into()), value: value.into() }
++}
++
++#[test]
++#[ignore = "benchmark"]
++fn cmp_bench() {
++    let runs: usize = std::env::var("BENCH_RUNS").ok().and_then(|s| s.parse().ok()).unwrap_or(101);
++    for path in std::env::var("BENCH_PAGES").expect("BENCH_PAGES").split_whitespace() {
++        let page = std::path::Path::new(path).file_stem().unwrap().to_string_lossy().to_string();
++        let text = std::fs::read_to_string(path).unwrap();
++        let config = DocumentConfig { viewport: Some(Viewport::new(800, 600, 1.0, ColorScheme::Light)), ..DocumentConfig::default() };
++        let mut doc = html::load(&text, config);
++        doc.resolve(0.0);
++        let all = elements(&doc);
++        let local = |doc: &BaseDocument, id: NodeId| doc.nodes[id].element_data().unwrap().name.local.to_string();
++        let styles: Vec<NodeId> = all.iter().copied().filter(|id| local(&doc, *id) == "style").collect();
++        let mut counts = std::collections::BTreeMap::<String, usize>::new();
++        for &id in &all {
++            *counts.entry(local(&doc, id)).or_default() += 1;
++        }
++        let (tag, tag_count) = counts
++            .iter()
++            .filter(|(t, _)| !matches!(t.as_str(), "html" | "head" | "body"))
++            .min_by_key(|(t, c)| ((**c as i64 - 600).abs(), (*t).clone()))
++            .map(|(t, c)| (t.clone(), *c))
++            .unwrap();
++        let class_of = |doc: &BaseDocument, id: NodeId| doc.nodes[id].attr(local_name!("class")).map(str::to_owned);
++        let classed = |doc: &BaseDocument, id: NodeId| class_of(doc, id).is_some_and(|c| !c.trim().is_empty());
++        let styled = |doc: &BaseDocument, id: NodeId| doc.nodes[id].primary_styles().is_some();
++        let target = all[all.len() / 2..].iter().copied().find(|id| classed(&doc, *id) && styled(&doc, *id)).unwrap();
++        let hidden = all[all.len() / 2..].iter().copied().find(|id| classed(&doc, *id) && !styled(&doc, *id));
++        let target_pos = all.iter().position(|i| *i == target).unwrap();
++        let class = class_of(&doc, target).unwrap_or_default();
++        let last_style = *styles.last().unwrap();
++        let last_pos = all.iter().position(|i| *i == last_style).unwrap();
++        let probe = all
++            .iter()
++            .copied()
++            .find(|id| local(&doc, *id) == tag && doc.nodes[*id].primary_styles().is_some())
++            .unwrap_or(all[0]);
++        let probe_pos = all.iter().position(|i| *i == probe).unwrap();
++        println!(
++            "META stylo {page} elements={} sheets={} tag={tag} tag_count={tag_count} target={target_pos}:{}.{} last_style={last_pos} subtree=100",
++            all.len(),
++            styles.len(),
++            local(&doc, target),
++            class.split_whitespace().collect::<Vec<_>>().join(".")
++        );
++
++        let warm = 5;
++        let mut on = Stat::new();
++        let mut off = Stat::new();
++        for k in 0..runs + warm {
++            let (a, b) = if k < warm { (&mut Stat::new(), &mut Stat::new()) } else { (&mut on, &mut off) };
++            timed(&mut doc, &all, a, |d| d.mutate().set_attribute(target, class_name(), ""));
++            let c = class.clone();
++            timed(&mut doc, &all, b, |d| d.mutate().set_attribute(target, class_name(), &c));
++            if k == 0 {
++                assert_eq!(class_of(&doc, target).unwrap_or_default(), class);
++            }
++        }
++        report(&page, "class-remove", on);
++        report(&page, "class-restore", off);
++        if let Some(h) = hidden {
++            let h_class = class_of(&doc, h).unwrap_or_default();
++            println!("META stylo {page} hidden={}:{}", all.iter().position(|i| *i == h).unwrap(), local(&doc, h));
++            let mut on = Stat::new();
++            let mut off = Stat::new();
++            for k in 0..runs + warm {
++                let (a, b) = if k < warm { (&mut Stat::new(), &mut Stat::new()) } else { (&mut on, &mut off) };
++                timed(&mut doc, &all, a, |d| d.mutate().set_attribute(h, class_name(), ""));
++                let c = h_class.clone();
++                timed(&mut doc, &all, b, |d| d.mutate().set_attribute(h, class_name(), &c));
++            }
++            report(&page, "hidden-class-remove", on);
++            report(&page, "hidden-class-restore", off);
++        }
++
++        let mut on = Stat::new();
++        let mut off = Stat::new();
++        for k in 0..runs + warm {
++            let (a, b) = if k < warm { (&mut Stat::new(), &mut Stat::new()) } else { (&mut on, &mut off) };
++            timed(&mut doc, &all, a, |d| d.snapshot_node_and(target, ElementState::HOVER, |n| n.hover()));
++            timed(&mut doc, &all, b, |d| d.snapshot_node_and(target, ElementState::HOVER, |n| n.unhover()));
++        }
++        report(&page, "hover-on", on);
++        report(&page, "hover-off", off);
++
++        for (op, matching) in [("rule-nothing", false), ("rule-600", true)] {
++            let mut ins = Stat::new();
++            let mut probe_value = String::new();
++            for k in 0..runs + warm {
++                let a = if k < warm { &mut Stat::new() } else { &mut ins };
++                let rule = if matching {
++                    format!("{tag} {{ outline-color: rgb({}, 0, 0) }}", k % 200 + 1)
++                } else {
++                    format!(".acss-bench-nothing-{k} {{ color: red }}")
++                };
++                let at = doc.stylesheet_rule_count(last_style, &[]).unwrap();
++                timed(&mut doc, &all, a, |d| {
++                    d.stylesheet_insert_rule(last_style, &[], &rule, at).unwrap();
++                });
++                if matching && k == warm {
++                    probe_value = format!("{:?}", doc.nodes[probe].primary_styles().unwrap().get_outline().outline_color);
++                }
++                doc.stylesheet_delete_rule(last_style, &[], at).unwrap();
++                settle(&mut doc);
++            }
++            if matching {
++                println!("PROBE stylo {page} {tag}@{probe_pos} outline-color after insert = {probe_value}");
++            }
++            report(&page, &format!("{op}-insertRule"), ins);
++        }
++
++        let sub = {
++            let mut m = doc.mutate();
++            let div = m.create_element(qual_name!("div", html), vec![attr("class", "acss-bench")]);
++            let mut spans = Vec::new();
++            for _ in 0..99 {
++                spans.push(m.create_element(qual_name!("span", html), vec![attr("class", "x")]));
++            }
++            m.append_children(div, &spans);
++            div
++        };
++        let mut ins = Stat::new();
++        let mut rem = Stat::new();
++        for k in 0..runs + warm {
++            let (a, b) = if k < warm { (&mut Stat::new(), &mut Stat::new()) } else { (&mut ins, &mut rem) };
++            timed(&mut doc, &all, a, |d| d.mutate().insert_nodes_before(target, &[sub]));
++            timed(&mut doc, &all, b, |d| d.mutate().remove_node(sub));
++        }
++        report(&page, "subtree100-insert", ins);
++        report(&page, "subtree100-remove", rem);
++
++        let root = doc.root_element().id;
++        let mut full = Stat::new();
++        for k in 0..runs + warm {
++            let stat = if k < warm { &mut Stat::new() } else { &mut full };
++            doc.nodes[root].set_restyle_hint(RestyleHint::restyle_subtree());
++            timed(&mut doc, &all, stat, |_| {});
++        }
++        report(&page, "full", full);
++    }
++}
++
++mod html {
++    use std::borrow::Cow;
++    use std::cell::{Ref, RefCell};
++
++    use html5ever::interface::{ElementFlags, NodeOrText, QuirksMode, TreeSink};
++    use html5ever::tendril::{StrTendril, TendrilSink};
++
++    use crate::node::Attribute;
++    use crate::{BaseDocument, DocumentConfig, DocumentMutator, NodeId, QualName};
++
++    struct Sink<'a, 'd> {
++        m: RefCell<&'a mut DocumentMutator<'d>>,
++        document: NodeId,
++    }
++
++    fn attrs(attrs: Vec<html5ever::Attribute>) -> Vec<Attribute> {
++        attrs
++            .into_iter()
++            .map(|a| Attribute {
++                name: a.name,
++                value: a.value.to_string(),
++            })
++            .collect()
++    }
++
++    impl<'a, 'd> TreeSink for Sink<'a, 'd> {
++        type Output = ();
++        type Handle = NodeId;
++        type ElemName<'e>
++            = Ref<'e, QualName>
++        where
++            Self: 'e;
++
++        fn finish(self) {}
++        fn parse_error(&self, _msg: Cow<'static, str>) {}
++        fn get_document(&self) -> NodeId {
++            self.document
++        }
++        fn elem_name<'e>(&'e self, target: &'e NodeId) -> Ref<'e, QualName> {
++            Ref::map(self.m.borrow(), |m| m.element_name(*target).unwrap())
++        }
++        fn create_element(
++            &self,
++            name: QualName,
++            a: Vec<html5ever::Attribute>,
++            _flags: ElementFlags,
++        ) -> NodeId {
++            self.m.borrow_mut().create_element(name, attrs(a))
++        }
++        fn create_comment(&self, text: StrTendril) -> NodeId {
++            self.m.borrow_mut().create_comment_node(&text)
++        }
++        fn create_pi(&self, _target: StrTendril, data: StrTendril) -> NodeId {
++            self.m.borrow_mut().create_comment_node(&data)
++        }
++        fn append(&self, parent: &NodeId, child: NodeOrText<NodeId>) {
++            let mut m = self.m.borrow_mut();
++            match child {
++                NodeOrText::AppendNode(id) => m.append_children(*parent, &[id]),
++                NodeOrText::AppendText(text) => {
++                    let merged = m.last_child_id(*parent).is_some_and(|last| {
++                        m.doc.get_node(last).is_some_and(|n| n.is_text_node())
++                            && m.append_text_to_node(last, &text).is_ok()
++                    });
++                    if !merged {
++                        let id = m.create_text_node(&text);
++                        m.append_children(*parent, &[id]);
++                    }
++                }
++            }
++        }
++        fn append_before_sibling(&self, sibling: &NodeId, child: NodeOrText<NodeId>) {
++            let mut m = self.m.borrow_mut();
++            match child {
++                NodeOrText::AppendNode(id) => m.insert_nodes_before(*sibling, &[id]),
++                NodeOrText::AppendText(text) => {
++                    let id = m.create_text_node(&text);
++                    m.insert_nodes_before(*sibling, &[id]);
++                }
++            }
++        }
++        fn append_based_on_parent_node(
++            &self,
++            element: &NodeId,
++            prev_element: &NodeId,
++            child: NodeOrText<NodeId>,
++        ) {
++            let has_parent = self.m.borrow().node_has_parent(*element);
++            if has_parent {
++                self.append_before_sibling(element, child)
++            } else {
++                self.append(prev_element, child)
++            }
++        }
++        fn append_doctype_to_document(
++            &self,
++            _name: StrTendril,
++            _public_id: StrTendril,
++            _system_id: StrTendril,
++        ) {
++        }
++        fn get_template_contents(&self, target: &NodeId) -> NodeId {
++            self.m.borrow_mut().template_contents(*target)
++        }
++        fn same_node(&self, x: &NodeId, y: &NodeId) -> bool {
++            x == y
++        }
++        fn set_quirks_mode(&self, _mode: QuirksMode) {}
++        fn add_attrs_if_missing(&self, target: &NodeId, a: Vec<html5ever::Attribute>) {
++            self.m.borrow_mut().add_attrs_if_missing(*target, attrs(a));
++        }
++        fn remove_from_parent(&self, target: &NodeId) {
++            self.m.borrow_mut().remove_node(*target);
++        }
++        fn reparent_children(&self, node: &NodeId, new_parent: &NodeId) {
++            self.m.borrow_mut().reparent_children(*node, *new_parent);
++        }
++    }
++
++    pub(super) fn load(text: &str, config: DocumentConfig) -> BaseDocument {
++        let mut doc = BaseDocument::new(config);
++        let document = doc.root_node().id;
++        {
++            let mut m = doc.mutate();
++            let sink = Sink {
++                m: RefCell::new(&mut m),
++                document,
++            };
++            html5ever::parse_document(sink, Default::default()).one(text);
++        }
++        doc
++    }
++}
++
+diff -ruN a/packages/blitz-dom/src/lib.rs b/packages/blitz-dom/src/lib.rs
+--- a/packages/blitz-dom/src/lib.rs	2026-11-19 16:46:36
++++ b/packages/blitz-dom/src/lib.rs	2026-11-19 19:50:25
+@@ -68,6 +68,8 @@
+ mod stylo_device;
+ #[cfg(test)]
+ mod stylo_bench; // acrender
++#[cfg(test)]
++mod cmp_bench; // acrender
+ mod stylo_to_kurbo;
+ mod stylo_to_parley;
+ pub mod traversal;
