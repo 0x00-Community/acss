@@ -6,10 +6,10 @@ use super::{AnimationLayer, Around, Engine, Host};
 use crate::animation::{AnimationEvent, Driver, EventKind};
 use crate::cascade::Animated;
 use crate::limits;
-use crate::properties::{LonghandId, LonghandSet, PropertyId};
+use crate::properties::{Groups, LonghandId, LonghandSet, PropertyId};
 use crate::style::ComputedStyle;
 use crate::stylesheets::keyframes::KeyframesRule;
-use crate::tree::{NodeId, RESTYLE_SELF};
+use crate::tree::{NodeId, RESTYLE_ANIMATIONS};
 use crate::values::animate::AnimateContext;
 use crate::values::animation::{
     AnimationName, Composition, ComputedEasing, ComputedIterationCount, Direction, FillMode, PlayState, TransitionBehavior, TransitionProperties,
@@ -22,6 +22,7 @@ pub(crate) struct Running {
     css: Vec<CssAnimation>,
     transitions: Vec<Transition>,
     after: Option<Arc<ComputedStyle>>,
+    base: Option<Arc<ComputedStyle>>,
 }
 
 struct Transition {
@@ -60,8 +61,9 @@ fn sample_at(t: &Transition, base: &ComputedStyle, now: f64, cx: &AnimateContext
 
 fn declares_transitions(style: &ComputedStyle) -> bool {
     let g = &style.groups;
-    !matches!(g.transition_property(), TransitionProperties::None)
-        && g.transition_duration().0.iter().zip(g.transition_delay().0.iter().cycle()).any(|(d, l)| d.0.max(0.0) + l.0 > 0.0)
+    let TransitionProperties::List(list) = g.transition_property() else { return false };
+    let seconds = |v: Option<f32>| f64::from(v.unwrap_or(0.0));
+    (0..list.len()).any(|i| seconds(cycle(&g.transition_duration().0, i).map(|s| s.0)).max(0.0) + seconds(cycle(&g.transition_delay().0, i).map(|s| s.0)) > 0.0)
 }
 
 fn transition_params(style: &ComputedStyle) -> Vec<Wanted> {
@@ -101,12 +103,18 @@ fn transition_params(style: &ComputedStyle) -> Vec<Wanted> {
     wanted
 }
 
-fn transitionable(id: LonghandId, before: &ComputedStyle, after: &ComputedStyle, allow_discrete: bool, cx: &AnimateContext) -> bool {
+fn transitionable(
+    id: LonghandId,
+    (before, after): (&ComputedStyle, &ComputedStyle),
+    allow_discrete: bool,
+    cx: &AnimateContext,
+    scratch: &mut Option<Groups>,
+) -> bool {
     if id.animation() == crate::properties::Animation::None {
         return false;
     }
-    let mut scratch = before.groups.clone();
-    if crate::properties::animate(&mut scratch, id, &before.groups, &after.groups, crate::values::animate::Procedure::Interpolate { progress: 0.5 }, cx) {
+    let scratch = scratch.get_or_insert_with(|| after.groups.clone());
+    if crate::properties::animate(scratch, id, &before.groups, &after.groups, crate::values::animate::Procedure::Interpolate { progress: 0.5 }, cx) {
         return true;
     }
     if id == LonghandId::Visibility && (before.longhand_css(id) == "visible" || after.longhand_css(id) == "visible") {
@@ -123,6 +131,7 @@ struct CssAnimation {
     ticking: bool,
     seen: Option<Seen>,
     active_time: f64,
+    keyframe_styles: HashMap<usize, Arc<ComputedStyle>>,
 }
 
 struct Timing {
@@ -146,6 +155,7 @@ struct Effect<'a> {
     rule: &'a KeyframesRule,
     timing: &'a Timing,
     at: Position,
+    styles: &'a mut HashMap<usize, Arc<ComputedStyle>>,
 }
 
 struct Stack<'a> {
@@ -318,7 +328,7 @@ impl Engine {
         self.now = now;
         let nodes: Vec<NodeId> = self.running.keys().copied().collect();
         for node in nodes {
-            self.mark(node, RESTYLE_SELF);
+            self.mark(node, RESTYLE_ANIMATIONS);
         }
     }
 
@@ -383,7 +393,11 @@ impl Engine {
         self.before_change = self.tree.iter().filter_map(|e| e.style.clone().map(|s| (e.id, s))).collect();
     }
 
-    pub(super) fn animate_style(&mut self, host: &impl Host, node: NodeId, around: Around, base: Arc<ComputedStyle>) -> Arc<ComputedStyle> {
+    pub(super) fn animation_base(&self, node: NodeId) -> Option<Arc<ComputedStyle>> {
+        self.running.get(&node).and_then(|r| r.base.clone())
+    }
+
+    pub(super) fn animate_style(&mut self, host: &impl Host, node: NodeId, around: Around, base: Arc<ComputedStyle>, ticking: bool) -> Arc<ComputedStyle> {
         let inherited = self.inherited_derived(node, &base);
         let before = self.tree.get(node).and_then(|e| e.style.clone()).or_else(|| self.before_change.remove(&node)).filter(|s| !s.is_display_none());
         let running = self.running.remove(&node);
@@ -399,13 +413,19 @@ impl Engine {
             None => before.clone(),
         };
         let mut running = running.unwrap_or_default();
+        if !ticking {
+            for a in &mut running.css {
+                a.keyframe_styles.clear();
+            }
+        }
+        running.base = Some(base.clone());
         let (after, animated) = if undisplayed {
             for gone in std::mem::take(&mut running.css) {
                 self.cancel_animation(node, &gone);
             }
             (base, LonghandSet::default())
         } else {
-            self.run_css_animations(host, node, around, base, &mut running.css)
+            self.run_css_animations(host, (node, around), base, &mut running)
         };
         match &before {
             Some(before) => {
@@ -427,7 +447,7 @@ impl Engine {
         }
         let uses = after.uses;
         running.after = Some(after.clone());
-        let (style, transitioned) = self.apply_transitions(host, node, around, (after, animated), &mut running.transitions);
+        let (style, transitioned) = self.apply_transitions(host, (node, around), (after, animated), &mut running.transitions);
         let style = with_uses(style, uses);
         self.record_derived(node, animated.union(&transitioned).union(&inherited));
         if !running.css.is_empty() || !running.transitions.is_empty() {
@@ -460,12 +480,12 @@ impl Engine {
     fn run_css_animations(
         &mut self,
         host: &impl Host,
-        node: NodeId,
-        around: Around,
+        (node, around): (NodeId, Around),
         base: Arc<ComputedStyle>,
-        running: &mut Vec<CssAnimation>,
+        state: &mut Running,
     ) -> (Arc<ComputedStyle>, LonghandSet) {
         let now = self.now;
+        let running = &mut state.css;
         let mut old = std::mem::take(running);
         let list = base.groups.animation_name().0.clone();
         let mut timings = Vec::new();
@@ -475,10 +495,20 @@ impl Engine {
             let t = timing(&base, index);
             let mut animation = match old.iter().position(|a| *a.name == **name) {
                 Some(found) => old.remove(found),
-                None => {
-                    CssAnimation { name: name.as_str().into(), rule: rule.clone(), start: now, paused_at: None, ticking: true, seen: None, active_time: 0.0 }
-                }
+                None => CssAnimation {
+                    name: name.as_str().into(),
+                    rule: rule.clone(),
+                    start: now,
+                    paused_at: None,
+                    ticking: true,
+                    seen: None,
+                    active_time: 0.0,
+                    keyframe_styles: HashMap::new(),
+                },
             };
+            if !Arc::ptr_eq(&animation.rule, &rule) {
+                animation.keyframe_styles.clear();
+            }
             animation.rule = rule;
             match (t.paused, animation.paused_at) {
                 (true, None) => animation.paused_at = Some(now),
@@ -510,8 +540,8 @@ impl Engine {
             animation.active_time = observed.active_time;
             let Some(at) = observed.at else { continue };
             let target = Target { node, around, base: &base };
-            let effect = Effect { rule: &animation.rule, timing: t, at };
-            if !self.apply_keyframes(host, &target, &effect, &cx, &mut stack) {
+            let mut effect = Effect { rule: &animation.rule, timing: t, at, styles: &mut animation.keyframe_styles };
+            if !self.apply_keyframes(host, &target, &mut effect, &cx, &mut stack) {
                 log::warn!("acss: animations on one element ran out of their work budget; the rest of them are not applied this frame");
                 break;
             }
@@ -533,10 +563,14 @@ impl Engine {
         animated: &LonghandSet,
         running: &mut Vec<Transition>,
     ) {
+        if running.is_empty() && !declares_transitions(after) {
+            return;
+        }
         let now = self.now;
         let device = self.device;
         let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(after));
         let wanted = transition_params(after);
+        let mut scratch = None;
         let (keep, dropped): (Vec<Transition>, Vec<Transition>) = std::mem::take(running).into_iter().partition(|t| wanted.iter().any(|w| w.id == t.id));
         *running = keep;
         for t in dropped {
@@ -563,7 +597,7 @@ impl Engine {
             if w.duration.max(0.0) + w.delay <= 0.0 || animated.contains(w.id) || crate::properties::same(&before.groups, &after.groups, w.id) {
                 continue;
             }
-            if !transitionable(w.id, &before, after, w.allow_discrete, &cx) {
+            if !transitionable(w.id, (&before, after), w.allow_discrete, &cx, &mut scratch) {
                 continue;
             }
             let mut start = now + w.delay;
@@ -604,8 +638,7 @@ impl Engine {
     fn apply_transitions(
         &mut self,
         host: &impl Host,
-        node: NodeId,
-        around: Around,
+        (node, around): (NodeId, Around),
         (after, animated): (Arc<ComputedStyle>, LonghandSet),
         running: &mut Vec<Transition>,
     ) -> (Arc<ComputedStyle>, LonghandSet) {
@@ -658,14 +691,13 @@ impl Engine {
         (style, set)
     }
 
-    fn apply_keyframes(&mut self, host: &impl Host, target: &Target, effect: &Effect, cx: &AnimateContext, stack: &mut Stack) -> bool {
+    fn apply_keyframes(&mut self, host: &impl Host, target: &Target, effect: &mut Effect, cx: &AnimateContext, stack: &mut Stack) -> bool {
         let Target { node, around, base } = *target;
-        let Effect { rule, timing: t, ref at } = *effect;
+        let Effect { rule, timing: t, ref at, ref mut styles } = *effect;
         let frames = rule.frames();
         if !stack.charge(frames.len().saturating_add(1)) {
             return false;
         }
-        let mut styles: HashMap<usize, Arc<ComputedStyle>> = HashMap::new();
         let mut declared: Vec<LonghandSet> = Vec::new();
         for frame in frames {
             let mut physical = LonghandSet::default();
@@ -705,16 +737,18 @@ impl Engine {
             let (Some(a), Some(b)) = (points.get(pick), points.get(pick + 1)) else { continue };
             segments.entry((a.0, b.0)).or_default().push(id);
         }
+        let mut charged: Vec<usize> = Vec::new();
         for ((from, to), ids) in segments {
             let offset_of = |i: Option<usize>, end: bool| i.and_then(|i| frames.get(i)).map_or(if end { 1.0 } else { 0.0 }, |f| f.offset);
             let (start, end) = (offset_of(from, false), offset_of(to, true));
             let local = if end > start { (at.progress - start) / (end - start) } else { 0.0 };
             let easing = from.and_then(|i| frames.get(i)).and_then(|f| f.timing.as_ref()).map(|e| e.to_computed(&root)).unwrap_or_else(|| t.easing.clone());
             let progress = easing.apply(local, at.before);
-            let fresh = [from, to].iter().flatten().filter(|i| !styles.contains_key(i)).count();
-            if !stack.charge(fresh.saturating_mul(limits::ANIMATION_KEYFRAME_STYLE_COST)) {
+            let fresh: Vec<usize> = [from, to].into_iter().flatten().filter(|i| !charged.contains(i)).collect();
+            if !stack.charge(fresh.len().saturating_mul(limits::ANIMATION_KEYFRAME_STYLE_COST)) {
                 return false;
             }
+            charged.extend(fresh);
             let mut style_of = |engine: &mut Engine, i: Option<usize>| -> Arc<ComputedStyle> {
                 let Some(i) = i else { return base.clone() };
                 if let Some(s) = styles.get(&i) {

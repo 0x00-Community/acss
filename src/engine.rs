@@ -18,7 +18,7 @@ use crate::stylesheets::{MediaList, Origin, Stylesheet};
 use crate::stylist::{KeyCounts, RuleSet, SheetId, Spliced, Stylist, Subject, Targets};
 use crate::tree::{
     CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, Element, NodeId,
-    PseudoStyles, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE, State, Tree,
+    PseudoStyles, RESTYLE_ANIMATIONS, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE, State, Tree,
 };
 use crate::values::font::{FontFace, FontMetrics};
 use crate::values::{Device, Display, Uses};
@@ -345,6 +345,7 @@ enum SheetRules {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Force {
     None,
+    Animations,
     Cascade,
     Subtree,
 }
@@ -947,7 +948,7 @@ impl Engine {
             let Some(style) = self.compute(host, node, around, None, None) else {
                 return;
             };
-            let style = self.animate_style(host, node, around, style);
+            let style = self.animate_style(host, node, around, style, false);
             if Some(node) == self.tree.document_element {
                 root_style = Some(style.clone());
             }
@@ -1610,6 +1611,8 @@ impl Engine {
                 Force::Subtree
             } else if flags & RESTYLE_SELF != 0 {
                 Force::Cascade
+            } else if flags & RESTYLE_ANIMATIONS != 0 {
+                Force::Animations
             } else {
                 Force::None
             };
@@ -1626,8 +1629,16 @@ impl Engine {
                 let parent_display = self.parent_display(parent);
                 let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_display };
                 self.stats.elements += 1;
-                let Some(computed) = self.compute(host, node, around, None, None) else { continue };
-                let computed = self.animate_style(host, node, around, computed);
+                let kept = if need == Force::Animations && self.stylist.shortcuts { self.animation_base(node) } else { None };
+                let ticking = kept.is_some();
+                let computed = match kept {
+                    Some(base) => base,
+                    None => {
+                        let Some(computed) = self.compute(host, node, around, None, None) else { continue };
+                        computed
+                    }
+                };
+                let computed = self.animate_style(host, node, around, computed, ticking);
                 let changed = !old.as_ref().is_some_and(|o| Arc::ptr_eq(o, &computed) || **o == *computed);
                 let style = match old.clone() {
                     Some(o) if !changed => o,
@@ -1645,7 +1656,9 @@ impl Engine {
                 if old.as_deref().is_none_or(ComputedStyle::is_display_none) {
                     children = Force::Subtree;
                 }
-                let pseudo_styles = self.compute_pseudos(host, node, &style, root_style.as_ref());
+                let no_pseudos =
+                    ticking && old.as_deref().is_some_and(|o| !o.is_display_none()) && self.tree.get(node).is_some_and(|e| e.pseudo_styles.is_none());
+                let pseudo_styles = if no_pseudos { None } else { self.compute_pseudos(host, node, &style, root_style.as_ref()) };
                 let none = style.is_display_none();
                 if let Some(e) = self.tree.get_mut(node) {
                     e.style = Some(style);
