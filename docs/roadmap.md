@@ -24,7 +24,11 @@
   裁判 `restyle_incremental` (冒烟版每次 `cargo test`, cargo-fuzz 版在 `.234` 长跑) 拿一个关掉所有捷径的引擎从头算来比, 约 59% 的重算走标记.
   性能 (整页重算, Mac, [cascade.md](cascade.md)「现在做到的」): Wikipedia 74 → 14.5 ms (stylo 11.9)、Stripe 41 → 18.6 (stylo 28.1)、Tailwind 53 → 16.7 (stylo 10.1)、MDN 1.2 (stylo 0.63).
   加一张 5000 条规则的表 (`.234`): 157–519 → 10–18 ms. 没做: `@container` (挪到以后, 等宿主给容器尺寸).
-  验收还差: 影子模式整轮 (`shadow-css13`, `.234` 上在跑; `shadow-css12` 因为显卡被虚拟机占了作废); 插规则 / 改 class / 插节点的基准和 stylo 在同一台机器上重比 (上面「数字」里 stylo 的是旧的一次).
+  验收差两项: 影子模式整轮 (`shadow-css12`、`shadow-css13` 都因为 `.234` 的显卡中途被虚拟机占了作废, `shadow-css14` 在 `.110` 上跑);
+  和 stylo 同机比增量 (2026-11-19 晚在 `.243` 上比了, **没过**, 数字在 [incremental.md](incremental.md)「数字」): 改 class 在三个真实网页上比 stylo 快,
+  但 `:hover`、插删子树在 Stripe / Wikipedia / Tailwind 上慢几十到几百倍, MDN 上什么改动都整页重算, 整页重算本身也慢 1.4–1.7 倍. 原因: 最右一段以外的 `:has()`
+  走整页重算的退路 (真实网页上很常见)、没有 `:has()` 时标得也太宽 (Tailwind `:hover` 标 318 个, stylo 算 2 个, 原因没查到)、`set_sheet_text` 整张表失效、
+  同样多的元素每个还慢 1.3–2.9 倍. 这些修完、重比过了阶段 4 才算完.
 - **阶段 5 (动画)**: 采样入口 `Engine::sample_animation` 和第一批插值 (数、长度百分比、颜色和 36 种值类型) 做了, WPT 插值裁判 0 → 28507 / 41154 (进了 `gate.sh`);
   剩下 50 种值类型分五组 (列表和位置、阴影和滤镜、变换、形状、字体和其他) 在并行做. 之后: `@keyframes` → 引擎时钟 → 过渡 → 事件.
 
