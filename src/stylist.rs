@@ -83,6 +83,8 @@ struct IndexEntry {
 #[derive(Default)]
 struct Index {
     entries: Vec<IndexEntry>,
+    wide: bool,
+    siblings: bool,
     contexts: Vec<(SheetId, Option<Arc<Conditions>>)>,
     registry: Registry,
     shared: Option<Arc<Registry>>,
@@ -377,6 +379,14 @@ impl Stylist {
                         if block.is_empty() {
                             return;
                         }
+                        index.wide = index.wide
+                            || selectors.reaches_outside_parent()
+                            || rule.nest.as_deref().is_some_and(Nest::reaches_outside_parent)
+                            || rule.scope.as_deref().is_some_and(Scope::reaches_outside_parent);
+                        index.siblings = index.siblings
+                            || selectors.looks_at_siblings()
+                            || rule.nest.as_deref().is_some_and(Nest::looks_at_siblings)
+                            || rule.scope.as_deref().is_some_and(Scope::looks_at_siblings);
                         for (i, complex) in selectors.0.iter().enumerate() {
                             if complex.has_pseudo_element && complex.pseudo.is_none() {
                                 continue;
@@ -514,6 +524,16 @@ impl Stylist {
         }
         chain.reverse();
         Some(RuleSource { sheet: *sheet, origin: origin_of(level), important, selector: complex_css(complex), value, conditions: chain })
+    }
+
+    pub fn looks_at_siblings(&mut self, device: &Device) -> bool {
+        self.ensure_index(device);
+        self.index.as_ref().is_none_or(|i| i.siblings)
+    }
+
+    pub fn reaches_outside_parent(&mut self, device: &Device) -> bool {
+        self.ensure_index(device);
+        self.index.as_ref().is_none_or(|i| i.wide)
     }
 
     pub fn has_pseudo_rules(&mut self, device: &Device, pseudo: Pseudo) -> bool {

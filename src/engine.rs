@@ -12,7 +12,7 @@ use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
 use crate::stylist::{SheetId, Stylist, Subject};
-use crate::tree::{Element, NodeId, PseudoStyles, State, Tree};
+use crate::tree::{Element, NodeId, PseudoStyles, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE, State, Tree};
 use crate::values::font::{FontFace, FontMetrics};
 use crate::values::{Device, Display};
 
@@ -183,6 +183,7 @@ pub struct Engine {
     selectors: SelectorCache,
     broken: bool,
     dirty: bool,
+    pending: bool,
     device: Device,
     initial: Option<Arc<ComputedStyle>>,
     stylist: Stylist,
@@ -199,6 +200,7 @@ impl Default for Engine {
             selectors: SelectorCache::default(),
             broken: false,
             dirty: true,
+            pending: false,
             initial: None,
             device,
             stylist: Stylist::default(),
@@ -252,6 +254,13 @@ impl Shared {
 enum Eagerness {
     Stored,
     OnDemand,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Force {
+    None,
+    Cascade,
+    Subtree,
 }
 
 #[derive(Clone, Copy)]
@@ -382,10 +391,10 @@ impl Engine {
     }
 
     pub fn set_inline_style(&mut self, node: NodeId, text: Option<&str>) -> Result<(), Error> {
-        self.dirty = true;
         let block = text.map(|t| Arc::new(DeclarationBlock::parse(t)));
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         element.inline = block.filter(|b| !b.is_empty());
+        self.mark(node, RESTYLE_SELF);
         Ok(())
     }
 
@@ -399,7 +408,7 @@ impl Engine {
         let changed = block.set_property(name, value, priority);
         if changed {
             element.inline = if block.is_empty() { None } else { Some(Arc::new(block)) };
-            self.dirty = true;
+            self.mark(node, RESTYLE_SELF);
         }
         Ok(changed)
     }
@@ -411,16 +420,16 @@ impl Engine {
         let old = block.remove_property(name);
         if block.len() != current.len() {
             element.inline = if block.is_empty() { None } else { Some(Arc::new(block)) };
-            self.dirty = true;
+            self.mark(node, RESTYLE_SELF);
         }
         Ok(old)
     }
 
     pub fn set_hints(&mut self, node: NodeId, declarations: Option<&str>) -> Result<(), Error> {
-        self.dirty = true;
         let block = declarations.map(|t| Arc::new(DeclarationBlock::parse_in(t, ParseMode::UserAgent)));
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         element.hints = block.filter(|b| !b.is_empty());
+        self.mark(node, RESTYLE_SELF);
         Ok(())
     }
 
@@ -611,6 +620,7 @@ impl Engine {
         for element in self.tree.iter_mut() {
             element.style = None;
             element.pseudo_styles = None;
+            element.restyle = 0;
         }
         let Some(root) = self.tree.document_element else { return };
         let mut cursor = Some(root);
@@ -692,7 +702,6 @@ impl Engine {
     }
 
     pub fn create(&mut self, node: NodeId, namespace: &str, local: &str) -> Result<(), Error> {
-        self.dirty = true;
         if self.tree.slot_taken(node) {
             return Err(Error::SlotTaken);
         }
@@ -719,12 +728,12 @@ impl Engine {
             pseudo_styles: None,
             inline: None,
             hints: None,
+            restyle: 0,
         });
         Ok(())
     }
 
     pub fn insert(&mut self, node: NodeId, parent: NodeId, before: Option<NodeId>) -> Result<(), Error> {
-        self.dirty = true;
         let child = self.tree.get(node).ok_or(Error::UnknownNode)?;
         if child.parent.is_some() || self.tree.document_element == Some(node) {
             return Err(Error::HasParent);
@@ -747,26 +756,24 @@ impl Engine {
         self.link(node, parent, prev, before);
         if parent_in_document {
             self.mark_in_document(node, true);
+            self.invalidate_children(parent);
         }
         Ok(())
     }
 
     pub fn remove(&mut self, node: NodeId) -> Result<(), Error> {
-        self.dirty = true;
         let element = self.tree.get(node).ok_or(Error::UnknownNode)?;
-        if element.parent.is_none() {
-            return Err(Error::NoParent);
-        }
+        let Some(parent) = element.parent else { return Err(Error::NoParent) };
         let was_in_document = element.in_document;
         self.unlink(node);
         if was_in_document {
             self.mark_in_document(node, false);
+            self.invalidate_children(parent);
         }
         Ok(())
     }
 
     pub fn destroy(&mut self, node: NodeId) -> Result<(), Error> {
-        self.dirty = true;
         let element = self.tree.get(node).ok_or(Error::UnknownNode)?;
         if element.parent.is_some() {
             self.remove(node)?;
@@ -803,27 +810,26 @@ impl Engine {
     }
 
     pub fn set_id(&mut self, node: NodeId, id: Option<&str>) -> Result<(), Error> {
-        self.dirty = true;
         self.tree.get(node).ok_or(Error::UnknownNode)?;
         let atom = id.filter(|s| !s.is_empty()).map(|s| self.atoms.intern(s));
         if let Some(element) = self.tree.get_mut(node) {
             element.dom_id = atom;
         }
+        self.invalidate_around(node);
         Ok(())
     }
 
     pub fn set_classes(&mut self, node: NodeId, class: Option<&str>) -> Result<(), Error> {
-        self.dirty = true;
         self.tree.get(node).ok_or(Error::UnknownNode)?;
         let classes = class_atoms(&mut self.atoms, class);
         if let Some(element) = self.tree.get_mut(node) {
             element.classes = classes;
         }
+        self.invalidate_around(node);
         Ok(())
     }
 
     pub fn attribute_changed(&mut self, node: NodeId, namespace: &str, local: &str, _old: Option<&str>, new: Option<&str>) -> Result<(), Error> {
-        self.dirty = true;
         let html = self.tree.get(node).ok_or(Error::UnknownNode)?.html;
         let name = (self.atoms.intern(namespace), self.intern_name(html && namespace.is_empty(), local));
         if let Some(element) = self.tree.get_mut(node) {
@@ -835,27 +841,28 @@ impl Engine {
                 _ => {}
             }
         }
+        self.invalidate_around(node);
         Ok(())
     }
 
     pub fn set_state(&mut self, node: NodeId, state: State, on: bool) -> Result<(), Error> {
-        self.dirty = true;
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         element.state.set(state, on);
+        self.invalidate_around(node);
         Ok(())
     }
 
     pub fn replace_state(&mut self, node: NodeId, state: State) -> Result<(), Error> {
-        self.dirty = true;
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         element.state = state;
+        self.invalidate_around(node);
         Ok(())
     }
 
     pub fn set_text_children(&mut self, node: NodeId, count: u32) -> Result<(), Error> {
-        self.dirty = true;
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         element.text_children = count;
+        self.invalidate_around(node);
         Ok(())
     }
 
@@ -945,6 +952,148 @@ impl Engine {
         if self.dirty {
             self.recompute(host);
             self.dirty = false;
+            self.pending = false;
+        } else if self.pending {
+            self.pending = false;
+            self.restyle_marked(host);
+        }
+    }
+
+    fn mark(&mut self, node: NodeId, flag: u8) {
+        if self.dirty {
+            return;
+        }
+        let Some(element) = self.tree.get_mut(node).filter(|e| e.in_document) else { return };
+        element.restyle |= flag;
+        self.pending = true;
+        let mut cursor = element.parent;
+        let mut steps = 0usize;
+        let limit = self.tree.len();
+        while let Some(parent) = cursor {
+            let Some(e) = self.tree.get_mut(parent) else { break };
+            if e.restyle & RESTYLE_DESCENDANTS != 0 || steps > limit {
+                break;
+            }
+            e.restyle |= RESTYLE_DESCENDANTS;
+            steps += 1;
+            cursor = e.parent;
+        }
+    }
+
+    fn invalidate_around(&mut self, node: NodeId) {
+        if self.dirty || !self.tree.get(node).is_some_and(|e| e.in_document) {
+            return;
+        }
+        if self.stylist.reaches_outside_parent(&self.device) {
+            self.dirty = true;
+            return;
+        }
+        self.mark(node, RESTYLE_SUBTREE);
+        if self.stylist.looks_at_siblings(&self.device) {
+            let mut sibling = self.tree.get(node).and_then(|e| e.next);
+            while let Some(s) = sibling {
+                self.mark(s, RESTYLE_SUBTREE);
+                sibling = self.tree.get(s).and_then(|e| e.next);
+            }
+        }
+    }
+
+    fn invalidate_children(&mut self, parent: NodeId) {
+        self.invalidate_around(parent);
+        if !self.dirty {
+            self.mark(parent, RESTYLE_SUBTREE);
+        }
+    }
+
+    fn restyle_marked(&mut self, host: &impl Host) {
+        self.nth_cache.clear();
+        let Some(root) = self.tree.document_element else { return };
+        let mut root_style = self.tree.get(root).and_then(|e| e.style.clone());
+        let mut stack: Vec<(NodeId, Force)> = vec![(root, Force::None)];
+        while let Some((node, force)) = stack.pop() {
+            let Some(element) = self.tree.get_mut(node) else { continue };
+            let flags = std::mem::take(&mut element.restyle);
+            let own = if flags & RESTYLE_SUBTREE != 0 {
+                Force::Subtree
+            } else if flags & RESTYLE_SELF != 0 {
+                Force::Cascade
+            } else {
+                Force::None
+            };
+            let need = force.max(own);
+            let mut children = if need == Force::Subtree { Force::Subtree } else { Force::None };
+            if need != Force::None {
+                let parent = element.parent;
+                let old = element.style.clone();
+                let parent_style = parent.and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
+                if parent.is_some() && parent_style.as_deref().is_none_or(ComputedStyle::is_display_none) {
+                    self.clear_styles(node, true);
+                    continue;
+                }
+                let parent_display = self.parent_display(parent);
+                let around = Around { parent: parent_style.as_deref(), root: root_style.as_deref(), parent_display };
+                let Some(computed) = self.compute(host, node, around, None, None) else { continue };
+                let changed = old.as_deref() != Some(&computed);
+                let style = match old.clone() {
+                    Some(o) if !changed => o,
+                    _ => Arc::new(computed),
+                };
+                if node == root {
+                    root_style = Some(style.clone());
+                    if changed {
+                        children = Force::Subtree;
+                    }
+                }
+                if changed || *style.groups.display() == Display::Contents {
+                    children = children.max(Force::Cascade);
+                }
+                if old.as_deref().is_none_or(ComputedStyle::is_display_none) {
+                    children = Force::Subtree;
+                }
+                let pseudo_styles = self.compute_pseudos(host, node, &style, root_style.as_deref());
+                let none = style.is_display_none();
+                if let Some(e) = self.tree.get_mut(node) {
+                    e.style = Some(style);
+                    e.pseudo_styles = pseudo_styles;
+                }
+                if none {
+                    self.clear_styles(node, false);
+                    continue;
+                }
+            } else {
+                match &element.style {
+                    None => {
+                        self.clear_styles(node, true);
+                        continue;
+                    }
+                    Some(style) if style.is_display_none() => {
+                        self.clear_styles(node, false);
+                        continue;
+                    }
+                    Some(_) => {}
+                }
+            }
+            if children == Force::None && flags & RESTYLE_DESCENDANTS == 0 {
+                continue;
+            }
+            let mut child = self.tree.get(node).and_then(|e| e.last_child);
+            while let Some(c) = child {
+                stack.push((c, children));
+                child = self.tree.get(c).and_then(|e| e.prev);
+            }
+        }
+    }
+
+    fn clear_styles(&mut self, node: NodeId, including: bool) {
+        for current in self.tree.collect_subtree(node) {
+            if current == node && !including {
+                continue;
+            }
+            if let Some(e) = self.tree.get_mut(current) {
+                e.style = None;
+                e.pseudo_styles = None;
+                e.restyle = 0;
+            }
         }
     }
 
@@ -1012,6 +1161,7 @@ impl Engine {
                 pseudo_styles: None,
                 inline: kept.get(&node).and_then(|k| k.0.clone()),
                 hints: kept.get(&node).and_then(|k| k.1.clone()),
+                restyle: 0,
             });
         }
         self.tree.document_element = tree.root.filter(|n| self.tree.get(*n).is_some());
@@ -1113,6 +1263,11 @@ impl Engine {
         for node in self.tree.collect_subtree(root) {
             if let Some(element) = self.tree.get_mut(node) {
                 element.in_document = in_document;
+                if !in_document {
+                    element.restyle = 0;
+                    element.style = None;
+                    element.pseudo_styles = None;
+                }
             }
         }
     }

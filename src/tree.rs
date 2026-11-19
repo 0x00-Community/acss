@@ -106,7 +106,12 @@ pub struct Element {
     pub pseudo_styles: Option<Box<PseudoStyles>>,
     pub inline: Option<Arc<DeclarationBlock>>,
     pub hints: Option<Arc<DeclarationBlock>>,
+    pub restyle: u8,
 }
+
+pub const RESTYLE_SELF: u8 = 1;
+pub const RESTYLE_SUBTREE: u8 = 1 << 1;
+pub const RESTYLE_DESCENDANTS: u8 = 1 << 2;
 
 #[derive(Default)]
 pub struct Tree {

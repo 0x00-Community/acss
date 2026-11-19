@@ -290,8 +290,19 @@ fn incremental_equals_from_scratch() {
     for _ in 0..iterations(60) {
         let len = rng.below(1200) + 300;
         let bytes: Vec<u8> = (0..len).map(|_| rng.next() as u8).collect();
-        fuzz_props::incremental(&bytes);
+        if let Err(panic) = std::panic::catch_unwind(|| fuzz_props::incremental(&bytes)) {
+            let path = concat!(env!("CARGO_MANIFEST_DIR"), "/target/incremental-failure.bin");
+            let _ = std::fs::write(path, &bytes);
+            eprintln!("failing input written to {path}; replay with INC_REPLAY={path}");
+            std::panic::resume_unwind(panic);
+        }
     }
+}
+
+#[test]
+fn incremental_replay() {
+    let Some(path) = std::env::var_os("INC_REPLAY") else { return };
+    fuzz_props::incremental(&std::fs::read(path).unwrap());
 }
 
 #[test]

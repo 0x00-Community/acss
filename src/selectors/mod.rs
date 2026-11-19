@@ -48,6 +48,96 @@ impl SelectorList {
     }
 }
 
+impl SelectorList {
+    pub(crate) fn reaches_outside_parent(&self) -> bool {
+        self.0.iter().flat_map(|c| c.compounds.iter()).flat_map(|c| c.0.iter()).any(|s| match s {
+            Simple::Has(_) => true,
+            Simple::Nth(nth) => nth.of.is_some(),
+            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => list.reaches_outside_parent(),
+            _ => false,
+        })
+    }
+}
+
+impl SelectorList {
+    pub(crate) fn looks_at_siblings(&self) -> bool {
+        self.0.iter().any(|c| {
+            c.combinators.iter().chain(c.relative.iter()).any(|k| matches!(k, Combinator::NextSibling | Combinator::LaterSibling))
+                || c.compounds.iter().flat_map(|c| c.0.iter()).any(|s| match s {
+                    Simple::Is(list) | Simple::Where(list) | Simple::Not(list) | Simple::Has(list) => list.looks_at_siblings(),
+                    Simple::Nth(nth) => nth.of.as_ref().is_some_and(SelectorList::looks_at_siblings),
+                    _ => false,
+                })
+        })
+    }
+}
+
+impl Nest {
+    pub(crate) fn looks_at_siblings(&self) -> bool {
+        let mut cursor = Some(self);
+        let mut depth = 0;
+        while let Some(nest) = cursor {
+            if nest.list.looks_at_siblings() || depth > crate::limits::PARSE_NESTING {
+                return true;
+            }
+            depth += 1;
+            cursor = nest.parent.as_deref();
+        }
+        false
+    }
+
+    pub(crate) fn reaches_outside_parent(&self) -> bool {
+        let mut cursor = Some(self);
+        let mut depth = 0;
+        while let Some(nest) = cursor {
+            if nest.list.reaches_outside_parent() || depth > crate::limits::PARSE_NESTING {
+                return true;
+            }
+            depth += 1;
+            cursor = nest.parent.as_deref();
+        }
+        false
+    }
+}
+
+impl Scope {
+    pub(crate) fn looks_at_siblings(&self) -> bool {
+        let mut cursor = Some(self);
+        let mut depth = 0;
+        while let Some(scope) = cursor {
+            let lists = [scope.start.as_deref(), scope.end.as_deref()];
+            let nests = [scope.start_nest.as_deref(), Some(&*scope.root_nest)];
+            if lists.into_iter().flatten().any(SelectorList::looks_at_siblings)
+                || nests.into_iter().flatten().any(Nest::looks_at_siblings)
+                || depth > crate::limits::PARSE_NESTING
+            {
+                return true;
+            }
+            depth += 1;
+            cursor = scope.parent.as_deref();
+        }
+        false
+    }
+
+    pub(crate) fn reaches_outside_parent(&self) -> bool {
+        let mut cursor = Some(self);
+        let mut depth = 0;
+        while let Some(scope) = cursor {
+            let lists = [scope.start.as_deref(), scope.end.as_deref()];
+            let nests = [scope.start_nest.as_deref(), Some(&*scope.root_nest)];
+            if lists.into_iter().flatten().any(SelectorList::reaches_outside_parent)
+                || nests.into_iter().flatten().any(Nest::reaches_outside_parent)
+                || depth > crate::limits::PARSE_NESTING
+            {
+                return true;
+            }
+            depth += 1;
+            cursor = scope.parent.as_deref();
+        }
+        false
+    }
+}
+
 impl Nest {
     pub fn new(list: std::sync::Arc<SelectorList>, parent: Option<std::sync::Arc<Nest>>) -> Nest {
         let has = list.contains_has() || parent.as_ref().is_some_and(|p| p.has);

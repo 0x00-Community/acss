@@ -313,7 +313,7 @@ impl Doc {
         }
     }
 
-    fn step(&mut self, e: &mut Engine, b: &mut Bytes) {
+    fn step(&mut self, e: &mut Engine, b: &mut Bytes) -> String {
         let any = |doc: &Doc, b: &mut Bytes| b.below(doc.nodes.len());
         match b.below(16) {
             0 | 1 => {
@@ -322,12 +322,14 @@ impl Doc {
                 if parent != child {
                     self.attach(e, child, parent, b);
                 }
+                format!("create {child} <{}> under {parent}", self.nodes[child].local)
             }
             2 => {
                 let node = any(self, b);
                 if Some(node) != self.root {
                     self.detach(e, node);
                 }
+                format!("remove {node}")
             }
             3 => {
                 let node = any(self, b);
@@ -336,23 +338,27 @@ impl Doc {
                     self.detach(e, node);
                     self.attach(e, node, parent, b);
                 }
+                format!("move {node} under {parent}")
             }
             4 => {
                 let node = any(self, b);
                 let classes: Vec<&str> = CLASSES.iter().copied().filter(|_| b.below(3) == 0).collect();
                 let value = if classes.is_empty() && b.below(2) == 0 { None } else { Some(classes.join(" ")) };
-                self.set_attr(e, node, "class", value);
+                self.set_attr(e, node, "class", value.clone());
+                format!("class of {node} = {value:?}")
             }
             5 => {
                 let node = any(self, b);
                 let value = if b.below(3) == 0 { None } else { Some(b.pick(IDS).to_owned()) };
-                self.set_attr(e, node, "id", value);
+                self.set_attr(e, node, "id", value.clone());
+                format!("id of {node} = {value:?}")
             }
             6 => {
                 let node = any(self, b);
                 let (name, values) = ATTRS[b.below(ATTRS.len())];
                 let value = if b.below(3) == 0 { None } else { Some(b.pick(values).to_owned()) };
-                self.set_attr(e, node, name, value);
+                self.set_attr(e, node, name, value.clone());
+                format!("{name} of {node} = {value:?}")
             }
             7 => {
                 let node = any(self, b);
@@ -360,23 +366,27 @@ impl Doc {
                 let on = !self.nodes[node].state.contains(state);
                 self.nodes[node].state.set(state, on);
                 assert!(e.set_state(id(node), state, on).is_ok());
+                format!("state {state:?} of {node} = {on}")
             }
             8 => {
                 let node = any(self, b);
                 self.nodes[node].text = b.below(3) as u32;
                 assert!(e.set_text_children(id(node), self.nodes[node].text).is_ok());
+                format!("text children of {node} = {}", self.nodes[node].text)
             }
             9 => {
                 let node = any(self, b);
                 let text = if b.below(3) == 0 { None } else { Some(Doc::block(b, 3)) };
                 self.nodes[node].inline = text.clone();
                 assert!(e.set_inline_style(id(node), text.as_deref()).is_ok());
+                format!("style of {node} = {text:?}")
             }
             10 => {
                 let node = any(self, b);
                 let text = if b.below(2) == 0 { None } else { Some(b.pick(&["width: 10px", "text-align: center", "color: blue", "display: none"]).to_owned()) };
                 self.nodes[node].hints = text.clone();
                 assert!(e.set_hints(id(node), text.as_deref()).is_ok());
+                format!("hints of {node} = {text:?}")
             }
             11 => {
                 let text = Doc::sheet_text(b);
@@ -384,13 +394,15 @@ impl Doc {
                 let anchor = before.and_then(|i| self.sheets.get(i)).map(|s| s.0);
                 if let Some(s) = e.add_sheet(&text, Origin::Author, "", anchor) {
                     let at = before.unwrap_or(self.sheets.len());
-                    self.sheets.insert(at, (s, text, String::new(), false));
+                    self.sheets.insert(at, (s, text.clone(), String::new(), false));
                 }
+                format!("add sheet before {before:?}: {text}")
             }
             12 if !self.sheets.is_empty() => {
                 let at = b.below(self.sheets.len());
                 let (s, ..) = self.sheets.remove(at);
                 assert!(e.remove_sheet(s));
+                format!("remove sheet {at}")
             }
             13 if !self.sheets.is_empty() => {
                 let at = b.below(self.sheets.len());
@@ -398,16 +410,19 @@ impl Doc {
                     0 => {
                         let text = Doc::sheet_text(b);
                         assert!(e.set_sheet_text(self.sheets[at].0, &text));
-                        self.sheets[at].1 = text;
+                        self.sheets[at].1 = text.clone();
+                        format!("sheet {at} text = {text}")
                     }
                     1 => {
                         let media = b.pick(&["", "print", "(min-width: 500px)", "(prefers-color-scheme: dark)"]).to_owned();
                         assert!(e.set_sheet_media(self.sheets[at].0, &media));
-                        self.sheets[at].2 = media;
+                        self.sheets[at].2 = media.clone();
+                        format!("sheet {at} media = {media}")
                     }
                     _ => {
                         self.sheets[at].3 = !self.sheets[at].3;
                         assert!(e.set_sheet_disabled(self.sheets[at].0, self.sheets[at].3));
+                        format!("sheet {at} disabled = {}", self.sheets[at].3)
                     }
                 }
             }
@@ -415,8 +430,9 @@ impl Doc {
                 self.device.width = (b.below(3) * 400 + 200) as f32;
                 self.device.dark = b.below(2) == 0;
                 e.set_device(self.device);
+                format!("device width {} dark {}", self.device.width, self.device.dark)
             }
-            _ => {}
+            _ => "nothing".to_owned(),
         }
     }
 }
@@ -459,7 +475,27 @@ fn check(doc: &Doc, incremental: &mut Engine, b: &mut Bytes, log: &[String]) {
                     (Some(a), Some(b)) => first_difference(a, b),
                     _ => format!("style present {} vs from scratch {}", ours.is_some(), theirs.is_some()),
                 };
-                panic!("element {i} ({}) {pseudo:?}: {what}\nsteps:\n{}", doc.nodes[i].local, log.join("\n"));
+                let mut chain = Vec::new();
+                let mut cursor = Some(i);
+                while let Some(c) = cursor {
+                    let display = |e: &Engine| e.style(id(c)).map(|s| s.longhand_css(LonghandId::Display)).unwrap_or_else(|| "-".to_owned());
+                    chain.push(format!("{c}:{} ours={} scratch={}", doc.nodes[c].local, display(incremental), display(&fresh)));
+                    cursor = doc.nodes[c].parent;
+                }
+                let name = what.split(':').next().unwrap_or("").to_owned();
+                let source = |e: &mut Engine| e.value_source(doc, id(i), pseudo, &name);
+                let (ours_from, theirs_from) = (source(incremental), source(&mut fresh));
+                let sheets: Vec<String> = doc.sheets.iter().map(|(_, t, m, d)| format!("[media {m:?} disabled {d}] {t}")).collect();
+                let tree: Vec<String> =
+                    (0..doc.nodes.len()).map(|n| format!("{n}<{}> parent {:?} {:?}", doc.nodes[n].local, doc.nodes[n].parent, doc.nodes[n].attrs)).collect();
+                panic!(
+                    "element {i} ({}) {pseudo:?}: {what}\nours from {ours_from:?}\nscratch from {theirs_from:?}\nancestors: {}\nsheets:\n{}\ntree:\n{}\nsteps:\n{}",
+                    doc.nodes[i].local,
+                    chain.join(" < "),
+                    sheets.join("\n"),
+                    tree.join("\n"),
+                    log.join("\n")
+                );
             }
         }
     }
@@ -514,8 +550,8 @@ pub fn incremental(data: &[u8]) {
             check(&doc, &mut engine, &mut b, &log);
             continue;
         }
-        doc.step(&mut engine, &mut b);
-        log.push(format!("step from byte {before}: {:?}", data.get(before..b.at.min(data.len())).unwrap_or_default()));
+        let what = doc.step(&mut engine, &mut b);
+        log.push(format!("byte {before}: {what}"));
     }
     engine.restyle(&doc);
     check(&doc, &mut engine, &mut b, &log);
