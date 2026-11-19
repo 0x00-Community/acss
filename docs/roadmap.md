@@ -31,6 +31,10 @@
 - **阶段 5 (动画)**: 采样入口 `Engine::sample_animation` 和第一批插值 (数、长度百分比、颜色和 36 种值类型) 做了, WPT 插值裁判 0 → 28507 / 41154 (进了 `gate.sh`);
   之后五组 (列表和位置、阴影和滤镜、变换、形状、字体和其他) 加网格、自定义属性、`visibility` / `display` 做完, 86 种值类型只剩 `overflow-clip-margin` 照 Chrome 不插值;
   裁判也扩到按计算值判排版后的值: 判 52216 条, 过 49438 (94.7%). 动画值作为计算值进层叠、缓动函数、`@keyframes` 的解析和名字表也做了. 之后: 引擎时钟和跑着的动画 → 过渡 → 事件.
+  验收的后一半「动画页面每帧样式时间不比 stylo 差」2026-11-20 在 `.243` 上同机比了 (5 页 × 7 种操作, 数字在 [incremental.md](incremental.md)「数字」):
+  跑着的动画和过渡的每一帧都比 stylo 快 (0.06–0.71 倍; 改前慢 4–9 倍, 修法见 incremental.md「每帧的快路」「孩子」). 还差一项: 给 `body` 加 class
+  开始全页过渡的那一帧 (等于整页重新匹配和层叠) Wikipedia 慢 16%、Tailwind 慢 11%, 和阶段 4 的「同样多的元素每个更慢」是同一件事.
+  WPT `css-animations` / `css-transitions` 在宿主里的那一半 (`docs/verification.md`) 是这些改动之前跑的, 改动之后没重跑.
 - **阶段 6 要带上的**: `background-clip: text` (含 `-webkit-` 别名) 和 `-webkit-text-fill-color` acss 已经解析、算计算值, 但 stylo (servo 模式) 不认,
   blitz-paint 读的是 stylo 的值, 所以画不出来 (acdemo 游戏厅 kart-royale 的倒计时、标题, server-survival 的标题; 2026-11-19 另一个会话报的,
   用户同意做). blitz-paint 换成读 acss 之后: `clip` 是 `text` 的盒子不画背景矩形, 背景层用这个盒子自己和后代行内文字的字形做遮罩;

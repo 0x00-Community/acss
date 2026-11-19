@@ -30,7 +30,7 @@
   `@scope` 的边界不细分, 三种角色都记 (保守). 每种角色记 class、id、属性名、状态位的集合. 兄弟的范围: 规则里有 `~` 时是后面所有兄弟; 只有 `+` 时是
   最长那串连续 `+` 的个数 (`.a + .b + .c` 是 2), 只标后面这么多个兄弟.
 - **遍历** (`restyle_marked`): 从文档元素先序走, 只进有标记或被父逼着重算的元素. 一个元素重算后和旧的计算值比 (`ComputedStyle` 的 `==`), 一样就留旧的 `Arc`;
-  孩子要不要跟着算: 自己「重算子树」→ 孩子全算; 值变了 → 孩子「重算自己」; 自己是 `display: contents` → 孩子「重算自己」 (孩子的 `parent_display`
+  孩子要不要跟着算: 自己「重算子树」→ 孩子全算; 值变了 → 孩子「重算自己」 (只有不继承的值变了时只算用过父的不继承的值的孩子, 见「跑着的 CSS 动画」里的「孩子」); 自己是 `display: contents` → 孩子「重算自己」 (孩子的 `parent_display`
   穿过它看更上面的); 文档元素的值变了 → 整棵树都算 (`rem`、`rlh`、根的字体量度); 之前没有样式或是 `display: none`、现在有了 → 子树全算.
   碰到 `display: none` 的元素 (不管它自己这次算没算) 不往下走, 把后代的样式和标记清掉. 伪元素的样式跟着元素一起重算.
 - **数字** (Mac, release, 3605 个元素的页: 600 个 `<li>` 在一个 `<ul>` 里, 加 600 个 `<div>`; 每种改动 30 次取中位数): 改前每次都整页重算约 26 ms. 改后: 一个元素的内联样式 0.027 ms;
@@ -84,6 +84,36 @@
   插不命中的规则 (`add_sheet`) 合成页 0.326 → 0.173 (0.059)、Wikipedia 0.795 → 0.226 (1.35)、MDN 0.180 → 0.063 (0.160); 插命中约 600 个的规则 合成页 2.54 → 2.07 (0.93),
   别的页没变. 另外 `display: none` 里的元素不再标记 (MDN 那项 0.043 → 0.0008 ms, Mac 上测的, 不在这一轮里). 剩下的主要是同样多的元素每个还慢 1.3–1.7 倍 (插命中多的规则 2–3 倍).
   stylo 在 `display: none` 里的改动和不影响任何规则的 `:hover` 上几乎不做事 (0.0002–0.0007 ms). 原始输出不在仓库里 (`.243` 的 `~/acde-test/cmp1119/`, 本机 `_local/acss-cmp-1119/`).
+- **动画和过渡的每帧** (2026-11-20, 阶段 5 验收的后一半, `.243`, 测法同上: 单线程钉在 `taskset -c 6`, 两边默认 release, 每页改前、改后、stylo 交替,
+  整套 3 遍取中位数的中位数, 3 遍之间多在 ±2% 里; 负载 1.0–1.4). 操作接在上面那些之后, 两边一样
+  (`BENCH_OPS="tick anim transition"`): 时钟从 1000 ms 起每帧走 1000/60 ms (acss `set_time` 加 `restyle`, stylo `resolve_stylist(秒)`), 计时只含样式那一步.
+  (g) 页面自己的动画 (什么都不加, 只走时钟); (h) 在 `body` 末尾加 N 个空 `div` (N = 50、500), 每个跑 `transform` 加 `opacity` 的 1s linear infinite;
+  (i) 同一个动画加到页面上已有的 N 个显示的元素上 (`body` 里按文档顺序均匀取, MDN 只有 348 个), 这些元素带着自己的子树;
+  (j) 加 `body * { transition: background-color 10s linear, opacity 10s linear }`, 给 `body` 加 class 让 `body` 里所有元素开始过渡 (这一帧单独计, 「开始」),
+  之后每轮计 20 帧 (「每帧」), 每轮末去掉 class、拨过 11 s 让它跑完. 两边都打印同一个元素在第 1、2、30 帧的 `opacity` (两边都是 0.991667、0.983333、0.75,
+  过渡是 0.998667、0.997333) 和挑中的元素 (`META` 的个数、位置和), 一样才算; 断言这几帧的值在变, 免得量的是空转.
+  改前 = `1a66c87`, 改后 = `391d31f` (下面「每帧的快路」和「孩子」两处改动, 加上 `LonghandSet::iter` 按位走). 单位 ms, `改前 → 改后 / stylo (改后比 stylo)`, 括号里大于 1 是 acss 慢:
+
+  | 操作 | 合成页 | Wikipedia | Stripe | Tailwind | MDN |
+  | --- | --- | --- | --- | --- | --- |
+  | (g) 页面自己的动画 | — (都没有) | 0.0003 → 0.0003 / 0.016 | 2.07 → 0.055 / 0.095 (0.58) | 0.071 → 0.004 / 0.017 (0.22) | — (都没有) |
+  | (h) 50 个新元素 | 1.54 → 0.253 / 0.359 (0.71) | 1.18 → 0.070 / 0.201 (0.35) | 3.76 → 0.126 / 0.418 (0.30) | 1.90 → 0.074 / 0.354 (0.21) | 1.39 → 0.068 / 0.248 (0.27) |
+  | (h) 500 个新元素 | 15.4 → 2.49 / 3.59 (0.70) | 11.6 → 0.668 / 1.91 (0.35) | 23.1 → 0.771 / 12.2 (0.06) | 17.7 → 0.687 / 3.45 (0.20) | 13.9 → 0.663 / 2.51 (0.26) |
+  | (i) 50 个已有元素 | 2.97 → 0.265 / 0.955 (0.28) | 2.84 → 0.158 / 0.475 (0.33) | 6.24 → 0.178 / 1.02 (0.17) | 5.62 → 0.257 / 1.04 (0.25) | 2.90 → 0.250 / 0.578 (0.43) |
+  | (i) 500 个已有元素 | 20.5 → 2.55 / 5.08 (0.50) | 28.2 → 1.58 / 4.77 (0.33) | 49.7 → 1.41 / 9.02 (0.16) | 50.2 → 2.45 / 9.32 (0.26) | 15.2 → 1.47 / 2.60 (0.56) |
+  | (j) 过渡, 每帧 | 66.0 → 19.2 / 37.6 (0.51) | 121 → 18.9 / 112 (0.17) | 104 → 6.21 / 52.8 (0.12) | 87.5 → 9.78 / 38.4 (0.25) | 6.72 → 0.886 / 3.58 (0.25) |
+  | (j) 过渡, 开始那一帧 | 40.0 → 31.3 / 40.6 (0.77) | 100 → 66.3 / 57.0 (1.16) | 98.3 → 57.3 / 114 (0.50) | 80.1 → 48.5 / 43.7 (1.11) | 6.45 → 3.75 / 3.68 (1.02) |
+
+  每帧重算的元素数 (改前 → 改后, 括号里是 stylo 样式指针变了的): (h) 两边都是 N (页面自己有动画的多几个); (i) 500 个: 合成页 1340 → 500 (1340)、Wikipedia 1084 → 562 (1083)、
+  Stripe 998 → 525 (983)、Tailwind 896 → 513 (896), 改后不再连带动画元素的孩子; (j) 每帧: Wikipedia 5530 → 5136 (5530). (g) 页面自己在动的元素 Stripe 22 → 15 (16)、
+  Wikipedia 0 (1)、Tailwind 1 (1), 两边差的那一两个没查原因. 改前慢 4–9 倍 (每帧把基础样式、两个关键帧、结果各层叠一遍, 还把 `transition-property: all` 展开比一遍);
+  改后**每帧都比 stylo 快** (0.06–0.71 倍). 没过的只有「开始那一帧」: 给 `body` 加 class 让全页的元素 (Wikipedia 5533 个) 重新匹配、层叠再开始过渡, 和整页重算是一回事,
+  Wikipedia 慢 16% (3 遍 66.2–66.4 对 56.9–57.1)、Tailwind 慢 11% (47.5–48.8 对 43.3–43.8)、MDN 慢 2%; 剩下的是上面「工作量一样时每个元素更慢」那一项
+  (Mac 上剖析这一帧: 匹配约 30%、层叠约 25%、过渡的整理约 15%).
+  回归检查 (上面 (a)–(f), 改前、改后 (`56e7468`, 之后的提交只动关键帧缓存和测试)、stylo 同机交替 3 遍, 负载 1.1–3.7): 插命中约 600 个的规则 合成页 2.00 → 1.17 ms (stylo 0.95)、Wikipedia 10.2 → 5.59 (3.77)
+  (`outline-color` 不继承, 不再连带孩子, 重算的元素 1200 → 600、1282 → 582); Tailwind `:hover` 开 0.117 → 0.072 (0.058); Stripe 删子树 0.060 → 0.031 (0.270).
+  变慢的: Tailwind 插命中多的规则 8.92 → 9.15 (+2.6%)、改 class 0.077 → 0.080 (+4%), 是比较新旧样式里继承的组和自定义属性表的开销 (Tailwind 每个元素都有
+  一张 `--tw-*` 的表; 只有有孩子的元素才比, 不然是 +23%); 其余在 ±2% 里. 原始输出在 `.243` 的 `~/acde-test/anim5/` (`final-anim4`、`final-other2`).
 - **跑法** (代码在仓库里): acss 一侧是忽略的测试 `tests/bench_restyle.rs`, stylo 一侧是 blitz 的补丁 `scripts/bench/blitz-restyle-bench.patch` (对 blitz `70f353da2`,
   加 `packages/blitz-dom/src/cmp_bench.rs`; 补丁里给 fontique 开了 `fontconfig-dlopen`, 因为 `.243` 没有 pkg-config). 合成页用 `python3 scripts/bench/synthetic.py > synthetic.html` 生成,
   四个真实网页是冻结的副本 (不进仓库, 在上面的目录里). 两边都要 blitz 的 UA 表 (`packages/blitz-dom/assets/default.css`).
@@ -91,7 +121,8 @@
   # acss, 每个要比的提交一个构建目录
   CARGO_TARGET_DIR=<目录> cargo test --release --test bench_restyle --no-run
   # 单跑一页: UA_SHEET=<default.css> BENCH_PAGES="<a.html> <b.html>" BENCH_RUNS=101 cargo test --release --test bench_restyle -- --ignored --nocapture
-  #   (BENCH_OPS="full hover" 只跑列出的: class hidden hover rule-nothing rule-600 subtree full; 剖析时用)
+  #   (BENCH_OPS="full hover" 只跑列出的: class hidden hover rule-nothing rule-600 subtree full tick anim transition; 剖析时用.
+  #    blitz 那边认同一个变量; run.sh 把环境变量原样传给两边)
   # blitz (放在 libacde 的 vendor/blitz 下, acde-scene 要 libacde 的工作区; 不能连 ac 源时先在能连的机器上 cargo vendor)
   git apply <acss>/scripts/bench/blitz-restyle-bench.patch && CARGO_TARGET_DIR=<目录> cargo test --release -p blitz-dom --lib --no-run
   # 交替跑、钉核、记负载; 再取中位数
@@ -438,8 +469,40 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   还在之前 / 进行中的出 `animationcancel` (`elapsed` 是当时的活动时间). 过渡: 建出来就 `transitionrun`, 过了延迟 `transitionstart`, 到时长 `transitionend`,
   被取消或被新的过渡顶掉 `transitioncancel`. `run` / `start` 的 `elapsed` 是 max(min(−延迟, 时长), 0), `end` 是时长. 队列最多 `ANIMATION_EVENTS` (4096) 个,
   满了丢新的、记一条警告, 宿主取走后恢复 (测试 `animation_events`).
+- **每帧的快路** (2026-11-20): `set_time` 给有动画状态的元素标「只是时钟走了」(`RESTYLE_ANIMATIONS`), 不再是「重算自己」. 遍历到一个只有这个标记、
+  父也没逼它重算的元素时 (`Force::Animations`):
+  - 基础样式用状态里存的上一次的 (`Running::base`), 不收集规则、不层叠. 别的改动 (DOM、表、父的值) 都会给它标「重算自己」或由父逼着重算, 那时照常算.
+  - 关键帧样式按动画存着 (`CssAnimation::keyframe_styles`), 快路上直接用; 正常路上 (基础样式重算了) 先清掉再算. 工作量上限照旧按每次采样记账
+    (缓存命中的也记), 所以超上限的情况和不走快路时一样. 每次采样后只留这次用到 (记了账) 的关键帧样式, 这一帧没采样的动画 (没在跑、或排在用完上限的
+    那个后面) 整个清掉, 所以一个元素存着的关键帧样式不超过一次采样的上限能算的个数 ([stability.md](stability.md)「上限」的 `ANIMATION_WORK`, 约 256 个).
+  - **直接盖**: 这一帧 CSS 动画动的长写都「能直接盖」, 并且都不在「有 `!important` 声明的长写」里时, 结果就是基础样式的副本写上动画值, 不再层叠.
+    「有 `!important` 声明的长写」是上一次带动画值层叠时从命中的规则和内联样式里收的 (换成物理长写, 只多不少), 只在快路上用 (快路上命中的规则没变);
+    不知道时 (正常路之后快路的第一帧没层叠过) 照常层叠并记下. 过渡: 过渡和 CSS 动画动的长写都「能直接盖」时也直接写, 正常路上也是 (过渡本来就盖
+    `!important`, CSS 动画那部分已经是层叠过的结果, 被 `!important` 挡住的值在里面也是挡住后的值).
+  - 「能直接盖」是属性表的 `direct = true` (42 个: `opacity`、`transform`、`translate`、`rotate`、`scale`、`transform-origin`、`filter`、`backdrop-filter`、
+    `background-color`、`background-position-x` / `-y`、`box-shadow`、`clip-path`、`offset-distance`、`offset-rotate`、`stroke-dashoffset` (继承的, 孩子照「孩子」那条
+    重新层叠)、宽高和它们的最小最大值、四个外边距、四个内边距、`top` / `right` / `bottom` / `left`、四条边框颜色、四个圆角).
+    条件: 不先算 (`early`)、不是逻辑属性、按插值动画 (这三条 `build.rs` 查), 并且别的属性的计算和层叠后的修正都不读它 (这条是人查的: 修正读的是
+    `display`、`position`、`float`、溢出、`outline-style` / `outline-color`、`text-align`、`justify-items`、伪元素的 `content`, 源码里也没有别处读这 42 个的值).
+    颜色、字号、行高、书写方向这些不在里面, 动它们的帧照旧层叠.
+  - 伪元素: 上次没有伪元素样式、样式也不是 `display: none` 的元素, 快路上不再收集伪元素的规则 (命中的规则没变, 有没有伪元素也就不变).
+    `*, ::before, ::after { … }` 这种表 (Tailwind) 以前每帧每个动的元素多收集两次规则.
+  - 没有在跑的过渡、`transition-*` 也不会开始任何过渡 (按 `transition-property` 的下标循环取时长和延迟, 每一项加起来都不大于 0) 时不再整理过渡.
+    以前每帧把初始值 `all` 展开成全部长写再逐个比新旧, 占动画帧的约 20%. `declares_transitions` 也改成按同样的下标取 (以前时长和延迟各按自己的列表走,
+    时长列表比延迟列表短时会漏掉).
+  - 关掉捷径 (`set_shortcuts(false)`, 模糊测试的参照) 时这些都不走. 模糊测试的动画词表加了四条 `!important` 声明 (`opacity`、`width`、
+    `margin-inline-start`、`background-color`), 让「`!important` 挡住动画」也在直接盖的路上被比; 词表还加了 `opacity: inherit`、`width: inherit`、
+    `justify-items: legacy right` / `center` (普通声明、动画声明和关键帧里都有), 管下面「孩子」那条. 拿故意改坏的版本试过裁判: 直接盖不看 `!important`
+    在种子 1–8 里有 3 个报错, 孩子不看 `Uses::PARENT_RESET`、不比 `justify-items` 都在前三个种子里报错.
+  - 另一个裁判在真实网页上: 忽略的测试 `animation_frames_match_full_restyles` (`tests/bench_restyle.rs`, 和基准同样的 `UA_SHEET`、`BENCH_PAGES`)
+    对每页开两个引擎 (一个关掉捷径), 做同样的事: 500 个已有元素和 50 个新元素跑动画 20 帧、动画元素的父上加删内联样式、停掉一半、
+    `body *` 的过渡开始、10 帧、反向、5 帧、跑完, 每一步比所有元素和伪元素的样式 (组和自定义属性表). 五个冻结页都一样 (五页共比了 88.7 万次元素, 每次连三个伪元素);
+    孩子不看 `Uses::PARENT_RESET` 的坏版本在 Wikipedia 的过渡第 1 帧就报错 (`figcaption` 的背景).
+- **孩子** (2026-11-20, 「遍历」表里「只有不继承的组变了」那一行): 元素的值变了, 但继承的组、`display` (孩子的 `parent_display`)、`justify-items`
+  (初始值 `legacy` 读父的值)、书写方向、自定义属性的表都没变时, 孩子只有用过父的不继承的值的 (显式 `inherit` 了不继承的属性, 层叠时记
+  `Uses::PARENT_RESET`) 才重新层叠, 别的不动; 以前孩子全部重新层叠. 动 `transform`、`opacity` 的元素不再每帧连带整棵子树. 关掉捷径时照旧全部重新层叠.
 - **还没做**: 伪元素的动画、自定义属性的动画值和过渡进层叠 (所以裁判里自定义属性的 CSS 动画和过渡还走 `sample_animation`)、
-  合成时下层用前面动画的结果、只盖值不重新层叠的快路.
+  合成时下层用前面动画的结果; 「有 `!important` 声明的长写」在正常路上还不知道, 所以 CSS 动画在正常路上 (比如开始的那一帧) 照旧层叠.
 - **模糊测试** (2026-11-19): 增量重算的裁判 (`tests/fuzz_props/incremental.rs`) 有一半输入带动画 (`@keyframes`、`animation-*`、`transition-*`、拨钟),
   参照是收到同样调用和时间、每次都关掉捷径整页重算的第二个引擎, 见 [stability.md](stability.md)「模糊测试」; 它报出来、还开着的「样式改动是整页一个开关」一类也写在那里.
 

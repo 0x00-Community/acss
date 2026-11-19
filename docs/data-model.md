@@ -55,7 +55,7 @@
 | 影响什么 (`affects`) | `rebuild` 重建盒 / `layout` 排版 / `overflow` 溢出 / `stacking` 层叠上下文 / `repaint` 重画 / `none` 无 ([incremental.md](incremental.md)「影响范围」) |
 | 逻辑属性 (`logical`、`physical`) | 逻辑的那个写 `logical = { group, side }` (side 是 block-start / block-end / inline-start / inline-end), 同组的四个物理属性写 `physical = { group, side }` (top / right / bottom / left). 同组的值类型必须一样 (build.rs 查), 层叠时按书写模式换过去 |
 | 解析值 (`resolved`) | `layout`: `getComputedStyle` 给的是排版后的实际值 (CSSOM 的「resolved value」), 不用宿主就判不了 |
-| 标记 (`early`) | 先算的 (别的属性的计算依赖它). 以后加: 动画值能不能直接盖 ([incremental.md](incremental.md)「动画和过渡」); 哪些伪元素上有效 |
+| 标记 (`early`、`direct`) | `early`: 先算的 (别的属性的计算依赖它). `direct`: 动画值能直接盖在基础样式上, 不用重新层叠 ([incremental.md](incremental.md)「跑着的 CSS 动画」的「每帧的快路」). 以后加: 哪些伪元素上有效 |
 | 规范链接 (`spec`) | |
 
 简写属性另一张表 (`shorthands.toml`): 名字、别名、展开成哪些长写 (`longhands`)、展开和序列化用哪种写法 (`form`: `four-sides` 是 margin 那种 1 到 4 个值,
