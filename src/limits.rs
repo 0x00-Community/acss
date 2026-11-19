@@ -26,6 +26,7 @@ pub const DASHES: usize = 1024;
 pub const PENDING_SHEET_CHANGES: usize = 64;
 pub const CASCADE_CACHE: usize = 4096;
 pub const ANCESTOR_FILTER_DEPTH: usize = 4096;
+pub const ANCESTOR_FILTER_MEMO: usize = 65_536;
 pub const GAP_LIST_VALUES: usize = 1024;
 pub const BORDER_CLIP_VALUES: usize = 1024;
 pub const GAP_REPEAT: i32 = 10_000;

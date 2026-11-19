@@ -762,7 +762,9 @@ impl Engine {
 
     fn recompute(&mut self, host: &impl Host) {
         self.cache.begin();
+        self.stylist.begin_pass();
         self.recompute_all(host);
+        self.stylist.end_pass();
         self.cache.end();
     }
 
@@ -1251,7 +1253,9 @@ impl Engine {
 
     fn restyle_marked(&mut self, host: &impl Host) {
         self.cache.begin();
+        self.stylist.begin_pass();
         self.restyle_marked_walk(host);
+        self.stylist.end_pass();
         self.cache.end();
     }
 

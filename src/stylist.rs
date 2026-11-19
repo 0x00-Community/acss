@@ -72,6 +72,7 @@ const ANCESTOR_KEYS: usize = 4;
 #[derive(Clone, Copy, Default)]
 struct AncestorKey(u32, u32);
 
+#[derive(Clone)]
 struct AncestorFilter([u64; 16]);
 
 impl AncestorFilter {
@@ -92,6 +93,51 @@ impl AncestorFilter {
     fn may_contain(&self, key: AncestorKey) -> bool {
         let (a, b) = AncestorFilter::bits(key);
         [a, b].into_iter().all(|bit| self.0.get(bit / 64).is_some_and(|w| w & (1 << (bit % 64)) != 0))
+    }
+
+    fn add_keys(&mut self, element: &crate::tree::Element) {
+        if let Some(id) = element.dom_id {
+            self.insert(AncestorKey(1, id.raw()));
+        }
+        for class in &element.classes {
+            self.insert(AncestorKey(2, class.raw()));
+        }
+    }
+
+    fn remembered(memo: &mut Option<HashMap<NodeId, Option<AncestorFilter>>>, tree: &Tree, node: NodeId) -> Option<AncestorFilter> {
+        let Some(memo) = memo else { return AncestorFilter::of_ancestors(tree, node) };
+        if let Some(found) = memo.get(&node) {
+            return found.clone();
+        }
+        if memo.len() >= limits::ANCESTOR_FILTER_MEMO {
+            memo.clear();
+        }
+        let mut chain = vec![node];
+        let mut cursor = tree.get(node).and_then(|e| e.parent);
+        let mut above: Option<Option<AncestorFilter>> = None;
+        while let Some(current) = cursor {
+            if let Some(found) = memo.get(&current) {
+                let mut filter = found.clone();
+                if let (Some(f), Some(element)) = (filter.as_mut(), tree.get(current)) {
+                    f.add_keys(element);
+                }
+                above = Some(filter);
+                break;
+            }
+            if chain.len() > limits::ANCESTOR_FILTER_DEPTH {
+                return None;
+            }
+            chain.push(current);
+            cursor = tree.get(current).and_then(|e| e.parent);
+        }
+        let mut filter = above.unwrap_or(Some(AncestorFilter([0; 16])));
+        while let Some(current) = chain.pop() {
+            memo.insert(current, filter.clone());
+            if let (Some(f), Some(element)) = (filter.as_mut(), tree.get(current)) {
+                f.add_keys(element);
+            }
+        }
+        memo.get(&node).cloned().flatten()
     }
 
     fn of_ancestors(tree: &Tree, node: NodeId) -> Option<AncestorFilter> {
@@ -177,12 +223,18 @@ struct Index {
     contexts: Vec<(SheetId, Option<Arc<Conditions>>)>,
     registry: Registry,
     shared: Option<Arc<Registry>>,
+    elements: Buckets,
+    pseudo: [Buckets; Pseudo::COUNT],
+}
+
+#[derive(Default)]
+struct Buckets {
     ids: HashMap<Atom, Vec<u32>>,
     classes: HashMap<Atom, Vec<u32>>,
     attrs: HashMap<Atom, Vec<u32>>,
     tags: HashMap<Atom, Vec<u32>>,
     universal: Vec<u32>,
-    pseudo: [Vec<u32>; Pseudo::COUNT],
+    len: usize,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -269,11 +321,12 @@ pub(crate) struct Stylist {
     index: Option<Index>,
     registered: Registry,
     pub skipped_imports: usize,
+    filters: Option<HashMap<NodeId, Option<AncestorFilter>>>,
 }
 
 impl Default for Stylist {
     fn default() -> Self {
-        Stylist { sheets: Vec::new(), next_id: 1, index: None, registered: Registry::new(), skipped_imports: 0 }
+        Stylist { sheets: Vec::new(), next_id: 1, index: None, registered: Registry::new(), skipped_imports: 0, filters: None }
     }
 }
 
@@ -517,11 +570,11 @@ impl Stylist {
                             index.contexts.push((sheet_id, conditions.clone()));
                             match complex.pseudo {
                                 Some(pseudo) => {
-                                    if let Some(list) = index.pseudo.get_mut(pseudo.index()) {
-                                        list.push(id);
+                                    if let Some(buckets) = index.pseudo.get_mut(pseudo.index()) {
+                                        buckets.add(complex, id);
                                     }
                                 }
-                                None => index.bucket(complex, id),
+                                None => index.elements.add(complex, id),
                             }
                         }
                         order = order.saturating_add(1);
@@ -546,30 +599,11 @@ impl Stylist {
             Subject::Pseudo(node, pseudo) => (node, Some(pseudo)),
         };
         let Some(e) = tree.get(node) else { return Vec::new() };
-        let candidates: Vec<u32> = match pseudo {
-            Some(pseudo) => index.pseudo.get(pseudo.index()).cloned().unwrap_or_default(),
-            None => {
-                let mut candidates: Vec<u32> = index.universal.clone();
-                let mut add = |list: Option<&Vec<u32>>| {
-                    if let Some(list) = list {
-                        candidates.extend_from_slice(list);
-                    }
-                };
-                if let Some(id) = e.dom_id {
-                    add(index.ids.get(&id));
-                }
-                for class in &e.classes {
-                    add(index.classes.get(class));
-                }
-                for (_, local) in &e.attributes {
-                    add(index.attrs.get(local));
-                }
-                add(index.tags.get(&e.local));
-                candidates.sort_unstable();
-                candidates.dedup();
-                candidates
-            }
+        let buckets = match pseudo {
+            Some(pseudo) => index.pseudo.get(pseudo.index()),
+            None => Some(&index.elements),
         };
+        let candidates = buckets.map(|b| b.candidates(e)).unwrap_or_default();
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         start_element(&mut ctx);
         let mut out = Vec::new();
@@ -577,7 +611,7 @@ impl Stylist {
         for id in candidates {
             let Some(entry) = index.entries.get(id as usize) else { continue };
             if entry.ancestors.iter().any(|k| k.0 != 0) {
-                let filter = filter.get_or_insert_with(|| AncestorFilter::of_ancestors(tree, node));
+                let filter = filter.get_or_insert_with(|| AncestorFilter::remembered(&mut self.filters, tree, node));
                 if let Some(f) = filter
                     && entry.ancestors.iter().any(|k| k.0 != 0 && !f.may_contain(*k))
                 {
@@ -666,9 +700,17 @@ impl Stylist {
         self.index.as_ref().is_none_or(|i| i.wide)
     }
 
+    pub fn begin_pass(&mut self) {
+        self.filters = Some(HashMap::new());
+    }
+
+    pub fn end_pass(&mut self) {
+        self.filters = None;
+    }
+
     pub fn has_pseudo_rules(&mut self, device: &Device, pseudo: Pseudo) -> bool {
         self.ensure_index(device);
-        self.index.as_ref().and_then(|i| i.pseudo.get(pseudo.index())).is_some_and(|list| !list.is_empty())
+        self.index.as_ref().and_then(|i| i.pseudo.get(pseudo.index())).is_some_and(|b| b.len > 0)
     }
 }
 
@@ -788,8 +830,31 @@ pub(crate) enum Subject {
     Pseudo(NodeId, Pseudo),
 }
 
-impl Index {
-    fn bucket(&mut self, complex: &Complex, id: u32) {
+impl Buckets {
+    fn candidates(&self, e: &crate::tree::Element) -> Vec<u32> {
+        let mut candidates: Vec<u32> = self.universal.clone();
+        let mut add = |list: Option<&Vec<u32>>| {
+            if let Some(list) = list {
+                candidates.extend_from_slice(list);
+            }
+        };
+        if let Some(id) = e.dom_id {
+            add(self.ids.get(&id));
+        }
+        for class in &e.classes {
+            add(self.classes.get(class));
+        }
+        for (_, local) in &e.attributes {
+            add(self.attrs.get(local));
+        }
+        add(self.tags.get(&e.local));
+        candidates.sort_unstable();
+        candidates.dedup();
+        candidates
+    }
+
+    fn add(&mut self, complex: &Complex, id: u32) {
+        self.len += 1;
         let complex = unwrapped(complex);
         let Some(rightmost) = complex.compounds.first() else {
             self.universal.push(id);
