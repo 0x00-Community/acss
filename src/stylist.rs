@@ -901,35 +901,34 @@ impl Buckets {
             self.universal.push(id);
             return;
         };
-        let mut id_key = None;
-        let mut class_key = None;
-        let mut attr_keys = None;
-        let mut tag_keys = None;
+        if let Some(atom) = rightmost.0.iter().find_map(|s| if let Simple::Id(atom, _) = s { Some(*atom) } else { None }) {
+            self.ids.entry(atom).or_default().push(id);
+            return;
+        }
+        let len = |map: &HashMap<Atom, Vec<u32>>, k: Atom| map.get(&k).map_or(0, Vec::len);
+        let mut best: Option<(usize, u8, Atom, Atom)> = None;
         for simple in &rightmost.0 {
-            match simple {
-                Simple::Id(atom, _) => id_key = Some(*atom),
-                Simple::Class(atom, _) if class_key.is_none() => class_key = Some(*atom),
-                Simple::Attr(attr) if attr_keys.is_none() => attr_keys = Some((attr.name.lower, attr.name.original)),
-                Simple::Type(_, name) => tag_keys = Some((name.lower, name.original)),
-                _ => {}
+            let candidate = match simple {
+                Simple::Class(atom, _) => (len(&self.classes, *atom), 0u8, *atom, *atom),
+                Simple::Attr(attr) => (len(&self.attrs, attr.name.lower), 1, attr.name.lower, attr.name.original),
+                Simple::Type(_, name) => (len(&self.tags, name.lower), 2, name.lower, name.original),
+                _ => continue,
+            };
+            if best.is_none_or(|b| (candidate.0, candidate.1) < (b.0, b.1)) {
+                best = Some(candidate);
             }
         }
-        let push_two = |map: &mut HashMap<Atom, Vec<u32>>, (a, b): (Atom, Atom)| {
+        let push_two = |map: &mut HashMap<Atom, Vec<u32>>, a: Atom, b: Atom| {
             map.entry(a).or_default().push(id);
             if a != b {
                 map.entry(b).or_default().push(id);
             }
         };
-        if let Some(k) = id_key {
-            self.ids.entry(k).or_default().push(id);
-        } else if let Some(k) = class_key {
-            self.classes.entry(k).or_default().push(id);
-        } else if let Some(k) = attr_keys {
-            push_two(&mut self.attrs, k);
-        } else if let Some(k) = tag_keys {
-            push_two(&mut self.tags, k);
-        } else {
-            self.universal.push(id);
+        match best {
+            Some((_, 0, atom, _)) => self.classes.entry(atom).or_default().push(id),
+            Some((_, 1, lower, original)) => push_two(&mut self.attrs, lower, original),
+            Some((_, _, lower, original)) => push_two(&mut self.tags, lower, original),
+            None => self.universal.push(id),
         }
     }
 }
