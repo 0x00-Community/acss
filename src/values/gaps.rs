@@ -66,6 +66,7 @@ fn repeat_count(input: &mut Parser) -> PResult<RepeatCount<IntegerOrCalc>> {
     }
     match IntegerOrCalc::parse(input)? {
         IntegerOrCalc::Value(v) if v < 1 => invalid(),
+        IntegerOrCalc::Value(v) => Ok(RepeatCount::Times(IntegerOrCalc::Value(v.min(limits::GAP_REPEAT)))),
         n => Ok(RepeatCount::Times(n)),
     }
 }
@@ -166,7 +167,7 @@ impl<T: ToComputed> ToComputed for GapList<T> {
                     GapItem::Repeat(count, values) => GapItem::Repeat(
                         match count {
                             RepeatCount::Auto => RepeatCount::Auto,
-                            RepeatCount::Times(n) => RepeatCount::Times(Count(n.compute(cx).max(1))),
+                            RepeatCount::Times(n) => RepeatCount::Times(Count(n.compute(cx).clamp(1, limits::GAP_REPEAT))),
                         },
                         values.iter().map(|v| v.to_computed(cx)).collect(),
                     ),
