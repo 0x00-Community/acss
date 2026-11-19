@@ -1039,4 +1039,45 @@ mod tests {
         assert!(sampled("perspective(100px)", "perspective(200px)", Procedure::Interpolate { progress: f64::NAN }).is_err());
         assert_eq!(css(&at("perspective(100px)", "perspective(200px)", 1e300)), "perspective(none)");
     }
+
+    #[test]
+    fn lists_match_like_list_interpolation_html() {
+        let cases = [
+            ("none", "translate(200px) rotate(720deg)", "translate(50px) rotate(180deg)"),
+            ("translate(200px) rotate(720deg)", "none", "translate(150px) rotate(540deg)"),
+            ("translate(100px)", "translate(200px) rotate(720deg)", "translate(125px) rotate(180deg)"),
+            ("translate(100px) rotate(720deg)", "translate(200px)", "translate(125px) rotate(540deg)"),
+            (
+                "scale(2) rotate(360deg) translate(100px) matrix(1, 0, 0, 1, 100, 0) skew(0deg)",
+                "scale(3) rotate(1080deg) translate(200px) matrix(1, 0, 0, 1, 0, 200) skew(720deg)",
+                "scale(2.25) rotate(540deg) translate(125px) matrix(1, 0, 0, 1, 75, 50) skew(180deg)",
+            ),
+            (
+                "translateX(100px) scaleX(3) translate(500px) scale(2)",
+                "translateY(200px) scale(5) translateX(100px) scaleY(3)",
+                "translate(75px, 50px) scale(3.5, 2) translate(400px, 0px) scale(1.75, 2.25)",
+            ),
+            ("rotateX(90deg) translateX(100px)", "rotate3d(50, 0, 0, 180deg) translateY(200px)", "rotateX(112.5deg) translate(75px, 50px)"),
+            ("rotateX(90deg) translateX(100px)", "rotateY(0deg) translateY(200px)", "rotateX(67.5deg) translate(75px, 50px)"),
+            ("rotate3d(1, 1, 1, -60deg) translateX(100px)", "rotate3d(2, 2, 2, 60deg) translateY(200px)", "rotate3d(1, 1, 1, -30deg) translate(75px, 50px)"),
+            ("rotate3d(1, 0, 0, 360deg) translateX(100px)", "rotate3d(0, 1, 0, -720deg) translateY(200px)", "rotate3d(0, 0, 1, 0deg) translate(75px, 50px)"),
+            ("rotate(0deg) translate(100px)", "rotate(720deg) scale(2) translate(200px)", "rotate(180deg) matrix(1.25, 0, 0, 1.25, 175, 0)"),
+            ("scale(2) rotate(0deg) translate(100px)", "rotate(720deg) scale(2) translate(200px)", "matrix(2, 0, 0, 2, 250, 0)"),
+            ("scale(2) rotate(0deg)", "rotate(720deg) scale(2) translate(200px)", "matrix(2, 0, 0, 2, 100, 0)"),
+            ("rotate(0deg) scaleX(1)", "rotate(720deg) translateX(0px) scaleX(2)", "rotate(180deg) matrix(1.25, 0, 0, 1, 0, 0)"),
+            ("rotate(720deg) translateX(0px) scaleX(2)", "rotate(0deg) scaleX(1)", "rotate(540deg) matrix(1.75, 0, 0, 1, 0, 0)"),
+            ("scaleX(-3) scaleY(2)", "scaleY(-3) translateX(0px) scaleX(2)", "scale(-2, 0) matrix(1.25, 0, 0, 1.75, 0, 0)"),
+            ("scaleY(-3) translateX(0px) scaleX(2)", "scaleX(-3) scaleY(2)", "scale(0, -2) matrix(1.75, 0, 0, 1.25, 0, 0)"),
+            ("scaleY(-3) translateX(0px)", "scaleX(-3) scaleY(2)", "scale(0, -2) matrix(1, 0, 0, 1.25, 0, 0)"),
+        ];
+        for (from, to, expected) in cases {
+            assert_matrix(&at(from, to, 0.25), expected);
+        }
+        assert_eq!(css(&at("none", "none", 0.25)), "none");
+        assert_eq!(
+            css(&at("rotate(0deg) translate(100px)", "rotate(720deg) scale(2) translate(200px)", 0.25)),
+            "rotate(180deg) matrix(1.25, 0, 0, 1.25, 175, 0)"
+        );
+        assert_close(&css(&at("rotate3d(1, 1, 1, -60deg)", "rotate3d(2, 2, 2, 60deg)", 0.25)), "rotate3d(0.57735, 0.57735, 0.57735, -30deg)");
+    }
 }
