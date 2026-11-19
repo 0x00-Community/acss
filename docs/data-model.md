@@ -90,7 +90,7 @@ MathML 的 `math-style`、`math-depth` 也是先算的 (排在 `font-size` 前):
 宽度的计算值按设备像素取整 (不到 1 个设备像素的算 1 个), 样式是 `none` / `hidden` 时宽度算成 0 (在层叠的修正里).
 第六批是弹性布局和对齐: `flex-grow` / `-shrink` / `-basis` (简写 `flex`, 序列化总是三个值)、`flex-flow`、`order`、`row-gap` / `column-gap` (简写 `gap`, 别名 `grid-*-gap`)、
 `aspect-ratio`, 和 `align-content` / `justify-content` / `align-items` / `align-self` / `justify-items` / `justify-self` (简写 `place-*`). 对齐照 WPT 现在的期望: `safe` / `unsafe`
-能放在 `normal` 前, `flex-start` / `flex-end` 算成 `flow-start` / `flow-end`; `justify-items: legacy` 的计算值看父元素 (父元素是 `legacy 某方向` 就用它, 不然是 `normal`).
+能放在 `normal` 前, `flex-start` / `flex-end` 算成 `flow-start` / `flow-end`; `justify-items: legacy` 的计算值看父元素 (父元素是 `legacy 某方向` 就用它, 不然是 `normal`). `anchor-center` 只给 `align-self` / `justify-self` (webref 和 WPT `*-items-invalid.html` 都这样, 2026-11-19 前 `*-items` 也收了).
 第七批是文字: `text-align` (`match-parent` 照父元素的 `text-align` 和方向算成 `left` / `right`; 这里当长写, 和 Chrome 一样, 没拆 `text-align-all`)、`text-align-last`、
 `text-indent` (含 `hanging`、`each-line`)、`text-transform`、`letter-spacing` (0 算成 `normal`)、`word-spacing` (`normal` 算成 `0px`)、`pointer-events` (只有 `auto` / `none`,
 SVG 的那些值还没有)、`text-overflow`, 简写 `white-space`; `white-space-trim` (`none` 或 `discard-before || discard-after || discard-inner`, 2026-11-19) 只有长写:

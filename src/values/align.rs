@@ -160,12 +160,9 @@ const NONE: Grammar = Grammar {
 
 align_type!(AlignContent, Grammar { baseline: true, distribution: true, ..NONE });
 align_type!(JustifyContent, Grammar { distribution: true, left_right: true, ..NONE });
-align_type!(AlignItems, Grammar { normal_with_overflow: true, stretch: true, baseline: true, self_positions: true, anchor_center: true, ..NONE });
+align_type!(AlignItems, Grammar { normal_with_overflow: true, stretch: true, baseline: true, self_positions: true, ..NONE });
 align_type!(AlignSelf, Grammar { auto: true, normal_with_overflow: true, stretch: true, baseline: true, self_positions: true, anchor_center: true, ..NONE });
-align_type!(
-    JustifyItems,
-    Grammar { normal_with_overflow: true, stretch: true, baseline: true, self_positions: true, left_right: true, legacy: true, anchor_center: true, ..NONE }
-);
+align_type!(JustifyItems, Grammar { normal_with_overflow: true, stretch: true, baseline: true, self_positions: true, left_right: true, legacy: true, ..NONE });
 align_type!(
     JustifySelf,
     Grammar { auto: true, normal_with_overflow: true, stretch: true, baseline: true, self_positions: true, left_right: true, anchor_center: true, ..NONE }
