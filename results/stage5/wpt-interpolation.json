@@ -24,6 +24,10 @@
       618,
       626
     ],
+    "css/css-box": [
+      648,
+      648
+    ],
     "css/css-break": [
       438,
       438
@@ -65,8 +69,8 @@
       2380
     ],
     "css/css-grid": [
-      576,
-      576
+      3776,
+      3776
     ],
     "css/css-images": [
       348,
@@ -81,8 +85,8 @@
       696
     ],
     "css/css-logical": [
-      84,
-      84
+      180,
+      180
     ],
     "css/css-masking": [
       5830,
@@ -97,8 +101,8 @@
       168
     ],
     "css/css-position": [
-      97,
-      97
+      883,
+      883
     ],
     "css/css-shapes": [
       2224,
@@ -109,8 +113,8 @@
       196
     ],
     "css/css-sizing": [
-      883,
-      883
+      3679,
+      3791
     ],
     "css/css-tables": [
       120,
@@ -125,8 +129,8 @@
       944
     ],
     "css/css-transforms": [
-      634,
-      1752
+      1932,
+      1980
     ],
     "css/css-transitions": [
       700,
@@ -137,8 +141,8 @@
       992
     ],
     "css/css-values": [
-      87,
-      119
+      1073,
+      3315
     ],
     "css/css-variables": [
       36,
@@ -157,7 +161,7 @@
       2076
     ],
     "css/motion": [
-      4072,
+      4586,
       4586
     ],
     "svg/geometry": [
@@ -175,16 +179,16 @@
   },
   "by_helper": {
     "test_composition": [
-      3916,
-      4182
+      5602,
+      5694
     ],
     "test_interpolation": [
-      20211,
-      21971
+      23899,
+      26147
     ],
     "test_no_interpolation": [
-      14770,
-      14784
+      19720,
+      20158
     ],
     "test_not_animatable": [
       217,
@@ -193,28 +197,28 @@
   },
   "by_method": {
     "CSS Animations": [
-      9584,
-      10098
+      12191,
+      12798
     ],
     "CSS Transitions": [
-      7497,
-      8007
+      9234,
+      9943
     ],
     "CSS Transitions with transition-behavior:allow-discrete": [
-      2496,
-      2499
+      3319,
+      3394
     ],
     "CSS Transitions with transition-property:all and transition-behavor:allow-discrete": [
-      2496,
-      2499
+      3319,
+      3394
     ],
     "CSS Transitions with transition: all": [
-      7469,
-      7965
+      9196,
+      9901
     ],
     "Web Animations": [
-      9572,
-      10086
+      12179,
+      12786
     ]
   },
   "by_property": {
@@ -314,6 +318,10 @@
       42,
       42
     ],
+    "block-size": [
+      4,
+      18
+    ],
     "border-bottom-left-radius": [
       42,
       42
@@ -397,6 +405,10 @@
     "border-top-width": [
       68,
       68
+    ],
+    "bottom": [
+      194,
+      194
     ],
     "box-shadow": [
       482,
@@ -734,6 +746,18 @@
       42,
       42
     ],
+    "grid-template-columns": [
+      1600,
+      1600
+    ],
+    "grid-template-rows": [
+      1600,
+      1600
+    ],
+    "height": [
+      684,
+      1568
+    ],
     "hyphenate-character": [
       42,
       42
@@ -762,6 +786,10 @@
       42,
       42
     ],
+    "inline-size": [
+      2,
+      6
+    ],
     "interpolate-size": [
       84,
       84
@@ -777,6 +805,10 @@
     "justify-self": [
       42,
       42
+    ],
+    "left": [
+      204,
+      204
     ],
     "letter-spacing": [
       174,
@@ -801,6 +833,34 @@
     "list-style-type": [
       42,
       42
+    ],
+    "margin": [
+      144,
+      144
+    ],
+    "margin-block": [
+      24,
+      24
+    ],
+    "margin-bottom": [
+      50,
+      50
+    ],
+    "margin-inline": [
+      24,
+      24
+    ],
+    "margin-left": [
+      50,
+      50
+    ],
+    "margin-right": [
+      50,
+      50
+    ],
+    "margin-top": [
+      50,
+      50
     ],
     "mask": [
       42,
@@ -830,6 +890,38 @@
       196,
       196
     ],
+    "max-block-size": [
+      6,
+      24
+    ],
+    "max-height": [
+      672,
+      770
+    ],
+    "max-inline-size": [
+      0,
+      24
+    ],
+    "max-width": [
+      674,
+      780
+    ],
+    "min-block-size": [
+      0,
+      24
+    ],
+    "min-height": [
+      548,
+      716
+    ],
+    "min-inline-size": [
+      6,
+      24
+    ],
+    "min-width": [
+      558,
+      726
+    ],
     "object-position": [
       168,
       168
@@ -839,7 +931,7 @@
       48
     ],
     "offset": [
-      10,
+      36,
       36
     ],
     "offset-anchor": [
@@ -847,7 +939,7 @@
       368
     ],
     "offset-distance": [
-      50,
+      232,
       232
     ],
     "offset-path": [
@@ -859,7 +951,7 @@
       368
     ],
     "offset-rotate": [
-      354,
+      660,
       660
     ],
     "opacity": [
@@ -898,6 +990,34 @@
       42,
       42
     ],
+    "padding": [
+      144,
+      144
+    ],
+    "padding-block": [
+      24,
+      24
+    ],
+    "padding-bottom": [
+      40,
+      40
+    ],
+    "padding-inline": [
+      24,
+      24
+    ],
+    "padding-left": [
+      40,
+      40
+    ],
+    "padding-right": [
+      40,
+      40
+    ],
+    "padding-top": [
+      40,
+      40
+    ],
     "path-length": [
       32,
       32
@@ -905,6 +1025,10 @@
     "perspective": [
       294,
       294
+    ],
+    "perspective-origin": [
+      114,
+      114
     ],
     "position": [
       97,
@@ -914,8 +1038,12 @@
       30,
       30
     ],
+    "right": [
+      194,
+      194
+    ],
     "rotate": [
-      80,
+      384,
       408
     ],
     "row-gap": [
@@ -955,7 +1083,7 @@
       30
     ],
     "scale": [
-      106,
+      464,
       488
     ],
     "scroll-axis-lock": [
@@ -1042,6 +1170,14 @@
       42,
       42
     ],
+    "top": [
+      194,
+      194
+    ],
+    "transform-origin": [
+      114,
+      114
+    ],
     "transition-delay": [
       42,
       42
@@ -1055,7 +1191,7 @@
       42
     ],
     "translate": [
-      112,
+      520,
       520
     ],
     "vertical-align": [
@@ -1069,6 +1205,10 @@
     "widows": [
       192,
       192
+    ],
+    "width": [
+      628,
+      1424
     ],
     "word-spacing": [
       174,
@@ -1092,21 +1232,22 @@
     ]
   },
   "failed_by_reason": {
-    "CSS.supports is false for from / to / underlying": 116,
-    "sampled value differs from the expected one": 1924
+    "CSS.supports is false for from / to / underlying": 1616,
+    "sampled value differs from the expected one": 1162
   },
   "files": {
     "files with a script error (calls before it still count)": 3
   },
-  "judged": 41154,
+  "judged": 52216,
   "not_judged": {
+    "computed values differ where only the laid-out used values could be compared (not judged)": 452,
     "custom comparison function (not judged)": 464,
     "expected uses a run-time read (not judged)": 588,
     "property not in our table": 932,
-    "resolved value needs layout (not judged)": 13938,
+    "resolved value is a matrix of the laid-out box (not judged)": 2424,
     "script changed the page before the call (not replayed)": 570
   },
-  "passed": 39114,
+  "passed": 49438,
   "recorded_calls": 2432,
   "recorded_subtests": 57646
 }
