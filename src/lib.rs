@@ -13,7 +13,7 @@ mod text;
 mod tree;
 pub mod values;
 
-pub use animation::{Composite, Driver, Keyframe, Sample};
+pub use animation::{AnimationEvent, Composite, Driver, EventKind, Keyframe, Sample};
 pub use engine::{Audit, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Host, InvalidSelector, Mismatch, RestyleStats, Shared, SheetStats};
 pub use selectors::Pseudo;
 pub use source::{RuleCondition, RuleSource, ValueSource};

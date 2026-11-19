@@ -381,7 +381,13 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   没有「改之前的样式」(第一次有样式) 时取消所有过渡. 每个元素最多 `TRANSITIONS_PER_ELEMENT` (1024) 个. 采样: 起点之前给起值 (缓动带 before flag),
   到了时长就结束 (值就是改之后的样式). 过渡值用同一个 `blend`, 放进层叠时盖 `!important` (`cascade::Animated` 的 `over_important` 集合).
   基础样式是 `display: none` 的元素不跑 CSS 动画, 但过渡照算: `display` 带 `allow-discrete` 的过渡跑完之前元素还显示 (测试 `running_transitions`).
-- **还没做**: 事件、伪元素的动画、自定义属性的动画值和过渡进层叠 (所以裁判里自定义属性的 CSS 动画和过渡还走 `sample_animation`)、
+- **事件** (`take_events()` 取走, `AnimationEvent { node, kind, name, elapsed }`, `elapsed` 是秒): 每个动画 / 过渡记住上次采样时的阶段 (和迭代),
+  这次的阶段变了就照 css-animations-1 / css-transitions-1 的表出事件: 动画 之前 → 进行中 `animationstart`, 跳过进行中直接到之后 start + end,
+  进行中迭代变了 `animationiteration` (一次采样最多一个), 进行中 → 之后 `animationend`, 反着走的也照表; 名字没了、元素 `display: none`、离开文档时,
+  还在之前 / 进行中的出 `animationcancel` (`elapsed` 是当时的活动时间). 过渡: 建出来就 `transitionrun`, 过了延迟 `transitionstart`, 到时长 `transitionend`,
+  被取消或被新的过渡顶掉 `transitioncancel`. `run` / `start` 的 `elapsed` 是 max(min(−延迟, 时长), 0), `end` 是时长. 队列最多 `ANIMATION_EVENTS` (4096) 个,
+  满了丢新的、记一条警告, 宿主取走后恢复 (测试 `animation_events`).
+- **还没做**: 伪元素的动画、自定义属性的动画值和过渡进层叠 (所以裁判里自定义属性的 CSS 动画和过渡还走 `sample_animation`)、
   合成时下层用前面动画的结果、只盖值不重新层叠的快路; 模糊测试的词汇里还没有动画和时钟 (要加, 参照是「同样的操作和时间重放到关掉捷径的引擎」).
 
 ## 影响范围

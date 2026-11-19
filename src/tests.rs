@@ -3244,3 +3244,54 @@ mod running_transitions {
         assert_eq!(at(&mut p, div, 6000.0, "float"), "right");
     }
 }
+
+mod animation_events {
+    use super::*;
+    use crate::EventKind::*;
+
+    fn page(css: &str) -> (Page, NodeId) {
+        let mut p = Page::new();
+        p.sheet(css);
+        let ids = p.tree(&[("div", None, &[])]);
+        p.engine.set_time(0.0);
+        p.engine.restyle(&p.dom);
+        (p, ids[0])
+    }
+
+    fn tick(p: &mut Page, ms: f64) -> Vec<(crate::EventKind, String, f64)> {
+        p.engine.set_time(ms);
+        p.engine.restyle(&p.dom);
+        p.engine.take_events().into_iter().map(|e| (e.kind, e.name, e.elapsed)).collect()
+    }
+
+    #[test]
+    fn css_animations_report_start_iteration_end_and_cancel() {
+        let (mut p, div) = page("@keyframes k { to { opacity: 0 } } div { animation: k 10s 2 }");
+        assert_eq!(p.engine.take_events().into_iter().map(|e| (e.kind, e.elapsed)).collect::<Vec<_>>(), vec![(AnimationStart, 0.0)]);
+        assert_eq!(tick(&mut p, 5000.0), vec![]);
+        assert_eq!(tick(&mut p, 15000.0), vec![(AnimationIteration, "k".into(), 10.0)]);
+        assert_eq!(tick(&mut p, 25000.0), vec![(AnimationEnd, "k".into(), 20.0)]);
+        assert_eq!(tick(&mut p, 26000.0), vec![]);
+        let (mut p, div2) = page("@keyframes k { to { opacity: 0 } } div { animation: k 10s -4s } div.off { animation: none }");
+        assert_eq!(p.engine.take_events().into_iter().map(|e| (e.kind, e.elapsed)).collect::<Vec<_>>(), vec![(AnimationStart, 4.0)]);
+        tick(&mut p, 1000.0);
+        p.set_attr(div2, "class", Some("off"));
+        assert_eq!(tick(&mut p, 2000.0), vec![(AnimationCancel, "k".into(), 5.0)]);
+        let _ = div;
+    }
+
+    #[test]
+    fn css_transitions_report_run_start_end_and_cancel() {
+        let (mut p, div) = page("div { opacity: 0; transition: opacity 10s 2s } div.on { opacity: 1 } div.stop { opacity: 1; transition: none }");
+        p.set_attr(div, "class", Some("on"));
+        assert_eq!(tick(&mut p, 0.0), vec![(TransitionRun, "opacity".into(), 0.0)]);
+        assert_eq!(tick(&mut p, 3000.0), vec![(TransitionStart, "opacity".into(), 0.0)]);
+        assert_eq!(tick(&mut p, 12000.0), vec![(TransitionEnd, "opacity".into(), 10.0)]);
+        let (mut p, div) = page("div { opacity: 0; transition: opacity 10s } div.on { opacity: 1 } div.stop { opacity: 1; transition: none }");
+        p.set_attr(div, "class", Some("on"));
+        assert_eq!(tick(&mut p, 0.0), vec![(TransitionRun, "opacity".into(), 0.0), (TransitionStart, "opacity".into(), 0.0)]);
+        p.set_attr(div, "class", Some("stop"));
+        assert_eq!(tick(&mut p, 4000.0), vec![(TransitionCancel, "opacity".into(), 4.0)]);
+        assert!(p.engine.take_events().is_empty());
+    }
+}

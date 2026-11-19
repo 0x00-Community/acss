@@ -114,7 +114,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
   哪项是 `None` 就退回老的近似 (`ex` / `ch` 0.5em、`cap` 0.7em、`ic` 1em). 宿主自己缓存. 给量度要用到的 `font-style`、`font-weight`、`font-width`、`font-variation-settings` 因此和
   `font-family`、`font-size` 一样先算 (属性表里 `early = true`); 字体属性里的 `em` 这类单位照 WPT (`using-font-relative-units-in-font-properties.html`) 按父元素的字号算.
 - 动画: `set_time(毫秒)` 给文档时间轴的现在 (还没发版, 见 [incremental.md](incremental.md)「跑着的 CSS 动画」), `time()` 读回; `needs_tick()` (有没有在跑的动画, 宿主据此出帧);
-  以后 `take_events()` (animationstart / iteration / end / cancel, transitionrun / start / end / cancel).
+  `take_events() -> Vec<AnimationEvent>` (animationstart / iteration / end / cancel, transitionrun / start / end / cancel; 元素、名字或属性名、经过的秒数), 宿主每帧重算后取走, 发给 JS.
 
 ### `@container`
 

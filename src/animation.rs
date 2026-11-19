@@ -28,3 +28,23 @@ pub struct Sample {
     pub driver: Driver,
     pub progress: f64,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EventKind {
+    AnimationStart,
+    AnimationIteration,
+    AnimationEnd,
+    AnimationCancel,
+    TransitionRun,
+    TransitionStart,
+    TransitionEnd,
+    TransitionCancel,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AnimationEvent {
+    pub node: crate::tree::NodeId,
+    pub kind: EventKind,
+    pub name: String,
+    pub elapsed: f64,
+}
