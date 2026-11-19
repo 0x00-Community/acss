@@ -238,6 +238,26 @@ Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete
 `transition-properties-not-animatable.html`、解析类. 这些要在真的运行时里跑、由 acss 答 `getComputedStyle` 和动画事件 (影子模式加一个开关, 排版和绘制仍用 stylo),
 要 acss 0.0.6 和 blitz 跟着升. 插值裁判 (上面) 只是其中按插值判的那部分.
 
+**阶段 5 在运行时里的结果** (`.110` `~/acde-test/acss-lib2`: libacde `962fe46` 加 `d8daafd`、blitz `b8e140056`、acdev `8861115b`, 同一份源码编两份,
+`plain` 是 stylo 答, `answer` 是 `ACSS_ANSWER=1` 由 acss 答 `getComputedStyle` 和动画事件; 结果在 `~/acde-test/acss-lib2-wpt/results/`):
+
+| 2026-11-20 | `css-animations` | `css-transitions` |
+| --- | --- | --- |
+| stylo (`plain-task`) | 580 | 1908 |
+| acss (`answer-task`) | 602 | 1927 |
+
+WPT 这半条过了 (每帧样式时间那半条还没比). 之前 (`plain-anim` / `answer-anim`, 没有 `d8daafd`) 是 580 / 1889 和 602 / 1841: acss 少的 53 条 `vertical-align`
+和 5 条 `text-shadow` 都是读到 `19.01px` 这种, 原因不在 acss: libacde 每次 `getComputedStyle` 冲刷都拿墙上时间重算, 同一个任务里先起的动画到读的时候已经多走了
+几十毫秒, acss 答的时候冲刷更慢, 多走得更多. `d8daafd` 让一个任务里动画时钟不走 (HTML 的文档时间线只在「更新渲染」时前进), 两边都涨了.
+acss 还比 stylo 少的 42 条 (`answer-task` 对 `plain-task`), 大头不是引擎的毛病: 影子模式交给 acss 的样式表和行内样式是 stylo 序列化出来的 (见
+[host-interface.md](host-interface.md)「影子模式」), 数字只留 6 位有效数字 (`cubic-bezier(0, 1.8333333333333333, …)` 成了 `1.83333`, 1.5 处算成 1.4999975,
+`z-index` 得 8 不是 9、颜色 247 不是 248, 共 8 条), stylo 不认的属性整条丢掉 (`text-decoration-inset-auto.html` 21 条, 推测, 没逐条核对). 这些到阶段 6 acss 直接读原文就没了.
+其余: `non-rendered-element-001.html` 4 条 (`c2da198` 修了, 还没在运行时里重跑)、`events-006.html` 伪元素上的过渡事件 2 条、`display-none-dont-cancel`、
+`revert-rule-keyframes`、`keyframes-unrelated-custom-property` 各 1 条.
+`properties-value-inherit-001.html` 在 acss 答时 302 → 287 (重跑 3 遍都是 287, stylo 3 遍都是 288): 少的 15 条是 `.container` 上等 `transitionend` 的,
+stylo 本来就不过. 推测原来过是碰巧: 测试靠 `document.getAnimations()` 把 CSS 过渡拨到结尾, libacde 的 `getAnimations()` 只有脚本建的动画, 不含 CSS 动画和过渡,
+所以事件到没到全看墙上时间; 没逐条核对. 正经修法是 libacde 的 `getAnimations()` 带上 CSS 动画和过渡 (阶段 6 之后由 acss 给).
+
 **WPT 和浏览器对不上时** 先查三家浏览器在钉住的那个 WPT 提交上这条子测试的结果: `https://wpt.fyi/api/runs?sha=a17acfbc8a&products=chrome,firefox,safari` 给每家的 `results_url`,
 把结尾的 `-summary_v2.json.gz` 换成 `/<测试路径>` 就是那个测试逐条子测试的 JSON (状态和失败信息). 三家都不过的期望是测试自己的问题: 我们照浏览器做, 这几条在裁判里留作失败,
 在 [data-model.md](data-model.md) 对应那一批里写明 (现在有: `transform-valid.html` 的 10 条小写函数名).
