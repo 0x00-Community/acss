@@ -221,6 +221,12 @@ Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete
 把 `skewX` / `skewY` 当成同一种逐个插值, 浏览器是整个化成矩阵插值得到单位矩阵; `skewX(45deg)` 上 `accumulate` 的 `skewY(45deg)` 同样该按矩阵累加);
 尺寸属性 30 条是 `interpolate-size` 没做 (从 `max-content` / `fit-content` 底下合成、到中性的过渡不开始), 之前因为一边是关键字不判, 现在两边都是 px 就判了.
 
+**阶段 5 验收要过的线** (2026-11-19 从阶段 1 的 stylo 整轮 `stylo-css` 里数的, `.234` 上 `~/acde-test/acss-base/wpt-state/results/stylo-css/results.jsonl`):
+`css/css-animations` stylo 过 580 / 1422 条子测试 (testharness 117 个文件 OK, 参考测试 16 过 12 不过), `css/css-transitions` 过 1882 / 3439 (testharness 119 个 OK).
+过得最多的是 `properties-value-001.html`、`properties-value-inherit-001/002.html` (各 288 条, 设值、等、读 `getComputedStyle`), 其次是事件接口、
+`transition-properties-not-animatable.html`、解析类. 这些要在真的运行时里跑、由 acss 答 `getComputedStyle` 和动画事件 (影子模式加一个开关, 排版和绘制仍用 stylo),
+要 acss 0.0.6 和 blitz 跟着升. 插值裁判 (上面) 只是其中按插值判的那部分.
+
 **WPT 和浏览器对不上时** 先查三家浏览器在钉住的那个 WPT 提交上这条子测试的结果: `https://wpt.fyi/api/runs?sha=a17acfbc8a&products=chrome,firefox,safari` 给每家的 `results_url`,
 把结尾的 `-summary_v2.json.gz` 换成 `/<测试路径>` 就是那个测试逐条子测试的 JSON (状态和失败信息). 三家都不过的期望是测试自己的问题: 我们照浏览器做, 这几条在裁判里留作失败,
 在 [data-model.md](data-model.md) 对应那一批里写明 (现在有: `transform-valid.html` 的 10 条小写函数名).
