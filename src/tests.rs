@@ -1105,6 +1105,17 @@ mod cascade {
     }
 
     #[test]
+    fn lang_change_reaches_later_siblings_of_a_lang_compound() {
+        let spec: &[Spec] = &[("div", None, &[]), ("p", Some(0), &[("lang", "fr")]), ("span", Some(0), &[("class", "a")])];
+        let (mut p, ids) = page(":lang(en) + .a { color: green }", spec);
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 0)");
+        p.set_attr(ids[1], "lang", Some("en"));
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 128, 0)");
+        p.set_attr(ids[1], "lang", Some("fr"));
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 0)");
+    }
+
+    #[test]
     fn specificity_order_and_importance() {
         let (mut p, ids) = page(
             "#x { color: green } .a { color: blue } div { color: red } span { color: red !important } span { color: blue }",

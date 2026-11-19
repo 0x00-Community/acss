@@ -22,7 +22,7 @@ pub(crate) struct Deps {
     own: Keys,
     subtree: Keys,
     siblings: Keys,
-    lang: bool,
+    lang_roles: u8,
     later: bool,
     next_run: u32,
     positional: bool,
@@ -102,7 +102,7 @@ impl Deps {
                 k.attrs.insert(attr.name.original);
             }),
             Simple::State(_, state) => self.keys(role).for_each(|k| k.states |= state.bits()),
-            Simple::Lang(_) => self.lang = true,
+            Simple::Lang(_) => self.lang_roles |= role,
             Simple::Structural(Structural::Empty) => self.empty = true,
             Simple::Structural(
                 Structural::FirstChild
@@ -244,8 +244,8 @@ impl Deps {
         }
         if let Change::Attr(name) = change {
             role |= ROLE_OWN;
-            if self.lang && Some(*name) == lang_attr {
-                role |= ROLE_SUBTREE;
+            if self.lang_roles != 0 && Some(*name) == lang_attr {
+                role |= ROLE_SUBTREE | (self.lang_roles & ROLE_SIBLINGS);
             }
         }
         role
