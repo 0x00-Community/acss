@@ -426,7 +426,7 @@ impl Engine {
             self.cancel_animation(node, &gone);
         }
         let device = self.device;
-        let cx = AnimateContext::new(&device);
+        let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(&base));
         let mut out = (*base).clone();
         let mut set = LonghandSet::default();
         let mut stack = Stack { out: &mut out, set: &mut set, budget: limits::ANIMATION_WORK };

@@ -153,6 +153,16 @@ blitz-dom 的 `resolve_containers`, 最多 3 轮) 是容器尺寸一变就重算
 - 变换给 `to_matrix(参考框)`.
 - 不会出现 NaN 和无穷 ([stability.md](stability.md)).
 - 名字类的 (网格线名、动画名、字体族、计数器名) 是共享的字符串, 不是原子.
+- 尺寸 (`width` / `height`、`min-*`、`max-*` 和逻辑的那些、`flex-basis` 里的尺寸) 的 `SizeOf` 多了 `CalcSize(Box<CalcSize>)` (2026-11-19, css-sizing-4 的
+  `calc-size()`, 也是 `interpolate-size: allow-keywords` 下关键字和长度插值的中间值). 对 `SizeOf` 穷举 `match` 的宿主代码要加这一支, 所以接它的那一版
+  acss 要升版本号. 宿主要做的 (照 css-sizing-4「Resolving calc-size()」):
+  - 除了算出尺寸本身, 这个值**当作它的基准**用: 基准是关键字 (`auto`、`min-content`、`max-content`、`fit-content`、`fit-content(…)`、`stretch`,
+    `flex-basis` 还有 `content`) 时就当作那个关键字 (比如 `calc-size(auto, …)` 在排版的分支上就是 `auto`); 基准是一个长度百分比时当作
+    `calc(那个值)` (定不定看它自己); 基准是 `any` 时是确定的尺寸; 基准是嵌套的 `calc-size()` 时照里面那个.
+  - 算尺寸用 `CalcSize::resolve(基准的尺寸, 百分比的基准)`: 宿主只为关键字基准 (`Basis::Keyword` / `Basis::FitContentFn`) 回答「这个关键字在这里的尺寸」
+    (排版算出来的, 比如 `auto` 的宽、内容的 `min-content`), 嵌套的和长度的基准 acss 自己算; 计算式里的百分比在百分比基准不确定时 (传 `None`) 当 `0px`,
+    长度基准里的百分比不确定时 `resolve` 给 `None`, 宿主照那个百分比平常的规矩处理 (比如当 `auto`). 结果是像素, 再照平常的 `min-*` / `max-*` 夹.
+  - 固有尺寸贡献 (intrinsic size contribution) 也用 `resolve` 的结果.
 
 acss 不依赖 taffy、parley、peniko. 转换放在 blitz 那边: 现在的 stylo_taffy 换成对着 acss 类型的一个 crate (给 `&ComputedStyle` 实现 taffy 的那几个
 style trait, taffy 是懒读的, 不存 `taffy::Style`), `stylo_to_parley`、`stylo_to_kurbo` 和 blitz-paint 里的读法同样改. 化不掉的 `calc()` 交给 taffy 的

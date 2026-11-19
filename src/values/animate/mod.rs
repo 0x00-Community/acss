@@ -2,10 +2,10 @@ use super::border::{ComputedLineWidth, snap};
 use super::calc::ComputedLp;
 use super::color::{AbsoluteColor, ComputedColor};
 use super::decoration::{CornerOf, ThicknessOf};
-use super::flex::{ComputedNumber, FlexBasisOf, GapOf};
+use super::flex::{ComputedNumber, GapOf};
 use super::font::{ComputedFontSize, ComputedLineHeight};
 use super::gaps::ComputedInsetValue;
-use super::length::{ComputedMargin, SizeOf};
+use super::length::ComputedMargin;
 use super::number::{ComputedOpacity, ComputedZIndex};
 use super::outline::{AutoOr, CaretColorOf, ComputedOutlineOffset};
 use super::scroll::{AutoOrOf, Px};
@@ -21,6 +21,7 @@ mod grid;
 mod lists;
 mod shadows;
 mod shapes;
+mod sizing;
 mod transforms;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -45,11 +46,16 @@ pub enum Bound {
 pub struct AnimateContext<'a> {
     pub device: &'a Device,
     pub bound: Bound,
+    pub keywords: bool,
 }
 
 impl<'a> AnimateContext<'a> {
     pub fn new(device: &'a Device) -> AnimateContext<'a> {
-        AnimateContext { device, bound: Bound::All }
+        AnimateContext { device, bound: Bound::All, keywords: false }
+    }
+
+    pub fn allowing_keywords(self, keywords: bool) -> AnimateContext<'a> {
+        AnimateContext { keywords, ..self }
     }
 
     fn with(self, bound: Bound) -> AnimateContext<'a> {
@@ -185,9 +191,7 @@ same_or_lerp!(AutoOr<C> { Auto } { Color });
 same_or_lerp!(GapOf<L> { Normal } { Lp });
 same_or_lerp!(ThicknessOf<L> { Auto, FromFont } { Length });
 same_or_lerp!(RadiusOf<L> { Auto } { Length });
-same_or_lerp!(FlexBasisOf<S> { Content } { Size });
 same_or_lerp!(TabSizeOf<N, L> {} { Number, Length });
-same_or_lerp!(SizeOf<L> { Auto, None, MinContent, MaxContent, FitContent, Stretch } { Lp, FitContentFn });
 
 impl Lerp for SpacingOf<ComputedLp> {
     fn lerp(&self, other: &Self, procedure: Procedure, cx: &AnimateContext) -> Animation<Self> {

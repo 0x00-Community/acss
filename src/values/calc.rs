@@ -457,6 +457,7 @@ pub enum Node {
     Leaf(Leaf),
     NoneArg,
     Channel(&'static str),
+    Size,
     Sum(Vec<Node>),
     Product(Vec<Node>),
     Negate(Box<Node>),
@@ -479,6 +480,7 @@ struct ParseState {
     nodes: usize,
     depth: u8,
     channels: &'static [&'static str],
+    size: bool,
 }
 
 impl ParseState {
@@ -516,13 +518,23 @@ pub fn parse_math_function(input: &mut Parser, name: &str, accept: Accept) -> PR
 }
 
 pub fn parse_math_function_with_channels(input: &mut Parser, name: &str, accept: Accept, channels: &'static [&'static str]) -> PResult<Calc> {
-    let mut state = ParseState { accept, nodes: 0, depth: 0, channels };
+    let mut state = ParseState { accept, nodes: 0, depth: 0, channels, size: false };
     let node = parse_function_body(input, name, &mut state)?;
     let ty = type_of(&node, &state).ok_or_else(|| cssparser::ParseError::custom(()))?;
     if !accept.matches(&ty) {
         return invalid();
     }
     Ok(Calc { node: simplify_with(node, &|l| l.canonical(), accept.percent_comparable()), accept })
+}
+
+pub fn parse_length_sum(input: &mut Parser, size: bool) -> PResult<Node> {
+    let mut state = ParseState { accept: Accept::LengthPercentage, nodes: 0, depth: 0, channels: &[], size };
+    let node = parse_sum(input, &mut state)?;
+    let ty = type_of(&node, &state).ok_or_else(|| cssparser::ParseError::custom(()))?;
+    if !Accept::LengthPercentage.matches(&ty) {
+        return invalid();
+    }
+    Ok(simplify(node, &|l| l.canonical()))
 }
 
 fn parse_function_body(input: &mut Parser, name: &str, state: &mut ParseState) -> PResult<Node> {
@@ -656,6 +668,7 @@ fn parse_value(input: &mut Parser, state: &mut ParseState) -> PResult<Node> {
             "infinity" => Leaf::number(f32::INFINITY),
             "-infinity" => Leaf::number(f32::NEG_INFINITY),
             "nan" => Leaf::number(f32::NAN),
+            "size" if state.size => return Ok(Node::Size),
             lower => match state.channels.iter().find(|c| **c == lower) {
                 Some(channel) => return Ok(Node::Channel(channel)),
                 None => return invalid(),
@@ -684,6 +697,7 @@ fn type_of(node: &Node, state: &ParseState) -> Option<CssType> {
         Node::Leaf(l) => state.leaf_type(l),
         Node::NoneArg => None,
         Node::Channel(_) => Some(CssType::default()),
+        Node::Size => Some(CssType::of(Base::Length)),
         Node::Sum(items) => {
             let mut it = items.iter();
             let mut t = type_of(it.next()?, state)?;
@@ -934,6 +948,7 @@ pub fn simplify_with(node: Node, resolve: &dyn Fn(Leaf) -> Leaf, percent_compara
         Node::Leaf(l) => Node::Leaf(resolve(l)),
         Node::NoneArg => Node::NoneArg,
         Node::Channel(c) => Node::Channel(c),
+        Node::Size => Node::Size,
         Node::Negate(child) => match simplify(*child, resolve) {
             Node::Leaf(l) => Node::Leaf(Leaf { value: -l.value, unit: l.unit }),
             Node::Negate(inner) => *inner,
@@ -1055,6 +1070,7 @@ fn write_node(node: &Node, dest: &mut String, root: bool) {
         Node::Leaf(l) => l.to_css(dest),
         Node::NoneArg => dest.push_str("none"),
         Node::Channel(c) => dest.push_str(c),
+        Node::Size => dest.push_str("size"),
         Node::Negate(child) => {
             dest.push_str("(-1 * ");
             write_node(child, dest, false);
@@ -1135,6 +1151,10 @@ fn write_node(node: &Node, dest: &mut String, root: bool) {
             dest.push(')');
         }
     }
+}
+
+pub fn write_sum(node: &Node, dest: &mut String) {
+    write_node(node, dest, true);
 }
 
 pub fn write_math(node: &Node, dest: &mut String) {
@@ -1242,12 +1262,17 @@ impl Calc {
     }
 }
 
+pub fn compute_length_sum(node: &Node, cx: &Context) -> Node {
+    let resolver = LengthResolver { cx };
+    simplify(with_tree_counts(node, cx), &|l| resolver.resolve_leaf(l, false))
+}
+
 fn counts_tree(node: &Node) -> bool {
     match node {
         Node::Func(Func::SiblingIndex | Func::SiblingCount, _) => true,
         Node::Func(_, items) | Node::Sum(items) | Node::Product(items) => items.iter().any(counts_tree),
         Node::Negate(n) | Node::Invert(n) => counts_tree(n),
-        Node::Leaf(_) | Node::NoneArg | Node::Channel(_) => false,
+        Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
     }
 }
 
@@ -1268,7 +1293,7 @@ fn with_tree_counts(node: &Node, cx: &Context) -> Node {
             Node::Product(items) => Node::Product(each(items)),
             Node::Negate(n) => Node::Negate(Box::new(replace(n, index, count))),
             Node::Invert(n) => Node::Invert(Box::new(replace(n, index, count))),
-            Node::Leaf(_) | Node::NoneArg | Node::Channel(_) => node.clone(),
+            Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => node.clone(),
         }
     }
     replace(node, index as f32, count as f32)
@@ -1278,7 +1303,7 @@ fn substitute_channels(node: &Node, value: &dyn Fn(&str) -> f32) -> Node {
     let each = |items: &[Node]| items.iter().map(|n| substitute_channels(n, value)).collect();
     match node {
         Node::Channel(c) => Node::Leaf(Leaf::number(value(c))),
-        Node::Leaf(_) | Node::NoneArg => node.clone(),
+        Node::Leaf(_) | Node::NoneArg | Node::Size => node.clone(),
         Node::Sum(items) => Node::Sum(each(items)),
         Node::Product(items) => Node::Product(each(items)),
         Node::Negate(n) => Node::Negate(Box::new(substitute_channels(n, value))),

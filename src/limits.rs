@@ -60,3 +60,5 @@ pub const ANIMATION_WORK: usize = 1 << 20;
 pub const ANIMATION_KEYFRAME_STYLE_COST: usize = 4096;
 pub const TRANSITIONS_PER_ELEMENT: usize = 1024;
 pub const ANIMATION_EVENTS: usize = 4096;
+pub const CALC_SIZE_NESTING: u8 = 16;
+pub const CALC_SIZE_DEPTH: usize = 256;

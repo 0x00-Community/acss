@@ -91,6 +91,10 @@ impl Parse for FlexBasis {
         if input.try_parse(|i| i.expect_ident_matching("content")).is_ok() {
             return Ok(FlexBasisOf::Content);
         }
+        let keywords = super::calc_size::Keywords { auto: true, content: true };
+        if let Ok(calc) = input.try_parse(|i| super::calc_size::parse(i, keywords)) {
+            return Ok(FlexBasisOf::Size(Size(super::length::SizeOf::CalcSize(Box::new(calc)))));
+        }
         Ok(FlexBasisOf::Size(Size::parse(input)?))
     }
 }

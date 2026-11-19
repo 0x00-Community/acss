@@ -25,7 +25,7 @@ impl Engine {
         };
         let from = self.keyframe_style(host, node, &sample.property, &sample.from, &base)?;
         let to = self.keyframe_style(host, node, &sample.property, &sample.to, &base)?;
-        let cx = AnimateContext::new(&self.device);
+        let cx = AnimateContext::new(&self.device).allowing_keywords(allows_keywords(&to));
         if let Some(name) = custom {
             return Some(Arc::new(sample_custom(&base, &from, &to, &name, sample, &cx)));
         }
@@ -181,4 +181,8 @@ fn special(id: LonghandId, from: &ComputedStyle, to: &ComputedStyle, progress: f
         _ => return None,
     };
     if progress <= 0.0 || progress >= 1.0 { Some(progress >= 1.0) } else { Some(to_side) }
+}
+
+pub(super) fn allows_keywords(style: &ComputedStyle) -> bool {
+    *style.groups.interpolate_size() == crate::properties::keywords::InterpolateSize::AllowKeywords
 }

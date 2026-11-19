@@ -326,6 +326,13 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   层叠到这些长写时直接拷动画值, 不再看声明, 除非赢的声明是 `!important` 而这是 CSS 动画 / Web Animations (过渡在最上面, `!important` 也盖).
   先算的那批长写 (`font-size`、书写方向这些) 在先算的那一轮里换, 所以同一元素上的 `em`、`currentcolor` 这类跟着动画值算 (测试
   `animate_cascade`). 采样最后对元素用这份动画值重新层叠一次 (不进层叠结果缓存), 读要的属性. 孩子跟着重算要等真正跑起来的动画 (状态和时钟).
+- **`calc-size()` 和 `interpolate-size`** (`src/values/calc_size.rs`, `src/values/animate/sizing.rs`, css-sizing-4 第 7 节): 尺寸属性的
+  `calc-size(基准, 计算式)` 计算值里留着基准和化简过的计算式 (`size` 是计算式里的一个长度节点), 排版时由宿主算 ([host-interface.md](host-interface.md)).
+  插值: 两边有一个是 `calc-size()`, 或者 `interpolate-size: allow-keywords` 下一边是尺寸关键字、一边是长度百分比时, 关键字当 `calc-size(关键字, size)`,
+  长度百分比当 `calc-size(any, 值)`; 两边先「为插值准备」(嵌套的基准摊平, 把里面的计算式代进 `size`; 长度基准换成 `any` 并代进去; 带百分比的基准换成
+  `100%`, 百分比改写成 `size` 的倍数再代进去), 基准一样或有一边是 `any` 才能插, 计算式是 `a × (1 − p) + b × p` (`add` / `accumulate` 是 `a + b`),
+  照计算值的规矩化简, 所以和期望里写的 `calc-size(auto, -6px + size * 1.3)` 读成计算值后一样. 不同的关键字之间还是离散. `interpolate-size` 取变化后的样式上的值
+  (采样时取终值那一侧的样式, 跑着的动画取元素的样式). `flex-basis: content` 同样能升成 `calc-size(content, size)`.
 - 插值后的值直接写进元素现在样式的副本, 读要的属性. 依赖它的别的值 (动画 `font-size` 时的 `em`) 还没跟着重算.
 - **缓动函数** (`src/values/easing.rs`, 给以后的时钟用, 还没接进引擎): `ComputedEasing::apply(输入进度, before 标志)` 照 css-easing-2 算输出进度,
   是纯函数. `linear` 原样; `ease` 这几个关键字是规范给的四个数的 `cubic-bezier()`. `cubic-bezier()` 在 0 到 1 里先用牛顿法解 x(t) = 输入

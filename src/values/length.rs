@@ -1,6 +1,7 @@
 use cssparser::{Parser, Token};
 
 use super::calc::{Accept, Calc, ComputedLp, LengthResolver, Unit, is_math_function, parse_math_function};
+use super::calc_size::{self, CalcSize, Keywords};
 use super::{Context, PResult, Parse, ToComputed, ToCss, invalid, resolved_as_computed, write_number};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -139,11 +140,15 @@ pub enum SizeOf<L> {
     FitContent,
     FitContentFn(L),
     Stretch,
+    CalcSize(Box<CalcSize>),
 }
 
 pub type ComputedSize = SizeOf<ComputedLp>;
 
 fn parse_size(input: &mut Parser, empty: &str) -> PResult<SizeOf<LengthPercentage>> {
+    if let Ok(calc) = input.try_parse(|i| calc_size::parse(i, Keywords { auto: empty == "auto", content: false })) {
+        return Ok(SizeOf::CalcSize(Box::new(calc)));
+    }
     if let Ok(lp) = input.try_parse(|i| LengthPercentage::parse_with(i, Range::NonNegative, true)) {
         return Ok(SizeOf::Lp(lp));
     }
@@ -180,6 +185,7 @@ impl<L: ToCss> ToCss for SizeOf<L> {
                 dest.push(')');
             }
             SizeOf::Stretch => dest.push_str("stretch"),
+            SizeOf::CalcSize(calc) => calc.to_css(dest),
         }
     }
 }
@@ -194,6 +200,7 @@ fn compute_size(size: &SizeOf<LengthPercentage>, cx: &Context) -> ComputedSize {
         SizeOf::FitContent => SizeOf::FitContent,
         SizeOf::FitContentFn(lp) => SizeOf::FitContentFn(lp.compute(cx, Range::NonNegative)),
         SizeOf::Stretch => SizeOf::Stretch,
+        SizeOf::CalcSize(calc) => SizeOf::CalcSize(Box::new(calc.compute(cx))),
     }
 }
 

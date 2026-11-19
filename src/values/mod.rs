@@ -6,6 +6,7 @@ pub mod background;
 pub mod border;
 pub mod border_image;
 pub mod calc;
+pub mod calc_size;
 pub mod color;
 pub mod columns;
 pub mod content;
