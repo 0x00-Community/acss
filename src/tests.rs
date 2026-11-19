@@ -1032,6 +1032,26 @@ fn webkit_aliases_take_unitless_perspective() {
 
 mod cascade {
     use super::*;
+
+    #[test]
+    fn removing_the_last_custom_property_past_the_layer_limit() {
+        for depth in 1..=2 * crate::limits::CUSTOM_LAYERS + 2 {
+            removing_the_last_custom_property_at(depth);
+        }
+    }
+
+    fn removing_the_last_custom_property_at(depth: usize) {
+        let mut p = Page::new();
+        let mut css: String = (0..depth).map(|i| format!(".l{i} {{ --a: {i}px }}")).collect();
+        css.push_str(".end { --a: initial } div { width: var(--a, 77px) }");
+        p.sheet(&css);
+        let classes: Vec<String> = (0..depth).map(|i| format!("l{i}")).chain(["end".to_owned()]).collect();
+        let attrs: Vec<[(&str, &str); 1]> = classes.iter().map(|c| [("class", c.as_str())]).collect();
+        let spec: Vec<Spec> = attrs.iter().enumerate().map(|(i, a)| ("div", i.checked_sub(1), &a[..])).collect();
+        let ids = p.tree(&spec);
+        assert_eq!(p.value(ids[depth - 1], "width"), format!("{}px", depth - 1));
+        assert_eq!(p.value(ids[depth], "width"), "77px");
+    }
     use crate::{Device, Origin, Shared};
 
     fn page(css: &str, spec: &[Spec]) -> (Page, Vec<NodeId>) {

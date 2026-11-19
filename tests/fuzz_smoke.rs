@@ -291,6 +291,16 @@ fn selectors() {
     }
 }
 
+#[test]
+fn custom_maps_match_a_flat_model() {
+    let mut rng = seed(0x3c6e_f372_fe94_f82b);
+    for _ in 0..iterations(2000) {
+        let len = rng.below(600) + 20;
+        let bytes: Vec<u8> = (0..len).map(|_| rng.next() as u8).collect();
+        fuzz_props::custom_map(&bytes);
+    }
+}
+
 fn incremental_inputs(rng: &mut Rng, count: usize, animated: Option<bool>) {
     for _ in 0..count {
         let len = rng.below(1200) + 300;

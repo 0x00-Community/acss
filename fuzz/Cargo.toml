@@ -43,3 +43,10 @@ path = "fuzz_targets/restyle_incremental.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "custom_map"
+path = "fuzz_targets/custom_map.rs"
+test = false
+doc = false
+bench = false

@@ -1,7 +1,9 @@
 // Properties checked by the fuzz targets (fuzz/fuzz_targets) and by tests/fuzz_smoke.rs on stable.
 #![allow(dead_code)]
 
+mod custom_map;
 mod incremental;
+pub use custom_map::custom_map;
 pub use incremental::incremental;
 
 use acss::properties::{DeclarationBlock, LonghandId};

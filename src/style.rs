@@ -27,7 +27,11 @@ impl CustomMap {
     }
 
     pub fn adds_nothing_to(&self, parent: &Arc<CustomMap>) -> bool {
-        self.own.is_empty() && self.parent.as_ref().is_none_or(|p| Arc::ptr_eq(p, parent))
+        self.own.is_empty()
+            && match &self.parent {
+                Some(p) => Arc::ptr_eq(p, parent),
+                None => parent.own.is_empty() && parent.parent.is_none(),
+            }
     }
 
     pub fn get(&self, name: &Name) -> Option<&Option<Arc<str>>> {
@@ -284,6 +288,24 @@ mod tests {
         assert_eq!(child.remove(&Name::new("--c")), Some(None));
         assert!(child.adds_nothing_to(&root));
         assert_eq!(*root, child);
+    }
+
+    #[test]
+    fn a_flattened_layer_emptied_by_removals_is_not_its_parent() {
+        let mut map = Arc::new(CustomMap::new());
+        for depth in 0..=crate::limits::CUSTOM_LAYERS {
+            let mut next = CustomMap::over(&map);
+            next.insert(Name::new("--a"), Some(Arc::from(depth.to_string().as_str())));
+            map = Arc::new(next);
+        }
+        let mut last = CustomMap::over(&map);
+        assert_eq!(last.remove(&Name::new("--a")).flatten().as_deref(), Some(crate::limits::CUSTOM_LAYERS.to_string().as_str()));
+        assert!(last.parent.is_none(), "the removal flattened the chain");
+        assert!(!last.adds_nothing_to(&map));
+        assert!(last.is_empty());
+        assert_ne!(last, *map);
+        let empty = Arc::new(CustomMap::new());
+        assert!(CustomMap::over(&empty).adds_nothing_to(&empty));
     }
 
     #[test]
