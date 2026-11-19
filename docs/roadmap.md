@@ -36,10 +36,11 @@
   - 页面集 A (10 页加探针页, `pages28`, acss `b0ce297`、blitz `5ac62da15`): 13 个文档、847 个元素、22.6 万个值, 比了 71 个伪元素; 不同的 2302 个全在下表的类里, **说不清的 0, 没比到的属性 0**
     (`pages23` 时是 1482 个元素, 后来 blitz 跳过样式没变的元素, 同一页数得少了).
   - 页面集 B (12 个公开网站, 我们挑的, 见 `scripts/judge/pages-b.tsv`; `scripts/judge/freeze-web.ts` 冻结成静态页, Chrome 157 那一步在 `.234` 的 `out-b/chrome`): `pagesB6`, 14 个文档、
-    12696 个元素、325 万个值、517 个伪元素, 不同的 39847 个, 没比到的属性 0; **说不清的 1586 个** (第一轮 `pagesB3` 是 4994). 中间查出并修了的 acss 的错: 字体族名里的通用族名单词、
+    12696 个元素、325 万个值、517 个伪元素, 不同的 39847 个, 没比到的属性 0; 说不清的 1586 个 (第一轮 `pagesB3` 是 4994). acss 0.0.3 加了 `value_source` 之后 (`pagesB7`, 2026-11-19,
+    blitz `798b65ebf` 的原因 `stylo-media-query`): 同样的 325 万个值, **说不清的 36 个**; 认出来的 1550 个全来自带 `prefers-reduced-motion` 的 `@media` (servo 模式的 stylo 没有这个特性, 当未知处理, 不匹配). 中间查出并修了的 acss 的错: 字体族名里的通用族名单词、
     表格上的 `-webkit-center`、`font-size: small` (Wikipedia, 14.22px 对 Chrome 13px); 宿主的错: `align` 映射到 `text-align` 的元素 (HN)、stylo 不认 `:lang()` (Stripe).
     剩下的说不清的抽样都在下表的类里: `prefers-reduced-motion`、`@container`、动画在跑的元素, 还有 stylo 字号量化带出来的 `em` 长度 (Stripe 的 `gap` acss 13.824px, Chrome 一样, stylo 13.8167px);
-    自动认不出来是因为要知道值来自哪条规则.
+    剩下的 36 个: 动画在跑的元素 (acss 报初始值)、stylo 对 `vw` / `ch` 长度的取整、`cqi` 经 `var()` 进来的宽度 (stylo 不认容器单位).
   - WPT 抽样 (432 个测试, `shadow-sample18`, 同一版): 558 个文档、590 万个值, 说不清的 82 个在 8 个测试里 (同一处多次重算重复计), 都是下表按测试名列的 (`:has()` 改 DOM 后、`:lang()`、动画和过渡).
   - `css-cascade` (`shadow-cascade7`, 同一版): 625 万个值, 说不清的 327 个在 25 个文件里: 动画 / 过渡中的值 (`revert-val-*`、`important-prop`、`at-*-content-003` 这类名字不带动画的也是)、
     没写起点的 `@scope` 的根、Shadow DOM (`scope-part`、`scope-shadow-sharing`, 不在功能范围)、stylo 改 layer / scope 后没重算 (acss 的值等于测试期望).
@@ -50,7 +51,11 @@
     `flex-wrap: balance`. 剩下的: 动画和过渡、`:has()` / `:lang()`、`:open` (宿主漏报, blitz `788dd473d` 修了)、下表列出的 stylo 的特点、系统色 (平台不同, 按测试名列)、
     `attr()` 带命名空间 (没做). 最新代码的整轮 (`shadow-css7`, acss `e256985`, 不含 corner-shape 之后的提交) 结果补在这里.
 
-还没做 (阶段 3 算完之前): 让影子模式认出「值来自 stylo 不认的规则」(要 acss 给出命中的规则, 是新接口, 要发版); 要加 webref 例外所以没做的: `mask` 简写重置 `mask-border-*`、带圆角半径的 `corner` / `corner-top-left` 简写 (都不在 webref 8.7.9 里);
+整个 `css/` 再跑一轮 (`shadow-css9`, acss 0.0.3、blitz `798b65ebf`, 2026-11-19): 有说不清的值的测试从 1184 个降到 1064 个 (名字不带动画 / 过渡的 645 → 625); 和 `shadow-css8` 比,
+修好 113 个、新出 13 个 (还没逐个看). 认成 `stylo-media-query` 的只有 16 个值 (`(color)`、`not (monochrome)`、`(color-gamut: …)` 这类, stylo 没有或不认的媒体特性, 也还没逐个核对).
+比的值的总数 (25.6 亿对 31.5 亿) 不一样, 不能直接比说不清的值的个数.
+
+还没做 (阶段 3 算完之前): 要加 webref 例外所以没做的: `mask` 简写重置 `mask-border-*`、带圆角半径的 `corner` / `corner-top-left` 简写 (都不在 webref 8.7.9 里);
 `lh` 遇到 `line-height: normal` (要宿主给字体的行距量度)、css-gaps 的列表写法、`image()` 的其他写法和 `cross-fade()`、
 嵌套规则和 `@scope` 的 CSSOM. 锚点定位、动画和过渡的值、`@container` 和容器单位在后面的阶段.
 
