@@ -1116,6 +1116,26 @@ mod cascade {
     }
 
     #[test]
+    fn shared_styles_respect_the_display_seen_through_contents() {
+        let spec: &[Spec] = &[
+            ("div", None, &[]),
+            ("section", Some(0), &[("class", "flex")]),
+            ("div", Some(1), &[("class", "w")]),
+            ("span", Some(2), &[]),
+            ("section", Some(0), &[("class", "block")]),
+            ("div", Some(4), &[("class", "w")]),
+            ("span", Some(5), &[]),
+        ];
+        let (mut p, ids) = page(".flex { display: flex } .block { display: block } .w { display: contents }", spec);
+        assert_eq!(p.value(ids[3], "display"), "block");
+        assert_eq!(p.value(ids[6], "display"), "inline");
+        p.engine.rebuild(&p.dom);
+        p.engine.restyle(&p.dom);
+        assert_eq!(p.value(ids[3], "display"), "block");
+        assert_eq!(p.value(ids[6], "display"), "inline");
+    }
+
+    #[test]
     fn specificity_order_and_importance() {
         let (mut p, ids) = page(
             "#x { color: green } .a { color: blue } div { color: red } span { color: red !important } span { color: blue }",
