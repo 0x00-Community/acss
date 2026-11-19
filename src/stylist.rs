@@ -9,8 +9,8 @@ use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration, Registry};
 use crate::selectors::Structural;
 use crate::selectors::{
-    Change, Complex, Ctx, Deps, Nest, NthCache, Pseudo, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Scope, SelectorList, Simple, complex_css, matches_one,
-    matches_pseudo, matches_scoped, start_element,
+    Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, Pseudo, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Scope, SelectorList, Simple, complex_css,
+    matches_one, matches_pseudo, matches_scoped, start_element,
 };
 use crate::source::{AppliedSource, RuleCondition, RuleSource};
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, StyleRule, Stylesheet};
@@ -67,7 +67,93 @@ fn levels(origin: Origin) -> (u8, u8) {
     }
 }
 
+const ANCESTOR_KEYS: usize = 4;
+
+#[derive(Clone, Copy, Default)]
+struct AncestorKey(u32, u32);
+
+struct AncestorFilter([u64; 16]);
+
+impl AncestorFilter {
+    fn bits(key: AncestorKey) -> (usize, usize) {
+        let h = key.0.wrapping_mul(0x9e37_79b1) ^ key.1.wrapping_mul(0x85eb_ca6b);
+        ((h & 1023) as usize, ((h >> 10) & 1023) as usize)
+    }
+
+    fn insert(&mut self, key: AncestorKey) {
+        let (a, b) = AncestorFilter::bits(key);
+        for bit in [a, b] {
+            if let Some(word) = self.0.get_mut(bit / 64) {
+                *word |= 1 << (bit % 64);
+            }
+        }
+    }
+
+    fn may_contain(&self, key: AncestorKey) -> bool {
+        let (a, b) = AncestorFilter::bits(key);
+        [a, b].into_iter().all(|bit| self.0.get(bit / 64).is_some_and(|w| w & (1 << (bit % 64)) != 0))
+    }
+
+    fn of_ancestors(tree: &Tree, node: NodeId) -> Option<AncestorFilter> {
+        let mut filter = AncestorFilter([0; 16]);
+        let mut cursor = tree.get(node).and_then(|e| e.parent);
+        let mut depth = 0;
+        while let Some(current) = cursor {
+            depth += 1;
+            if depth > limits::ANCESTOR_FILTER_DEPTH {
+                return None;
+            }
+            let element = tree.get(current)?;
+            if let Some(id) = element.dom_id {
+                filter.insert(AncestorKey(1, id.raw()));
+            }
+            for class in &element.classes {
+                filter.insert(AncestorKey(2, class.raw()));
+            }
+            cursor = element.parent;
+        }
+        Some(filter)
+    }
+}
+
+fn unwrapped(mut complex: &Complex) -> &Complex {
+    for _ in 0..limits::SELECTOR_NESTING {
+        let [Compound(simples)] = complex.compounds.as_slice() else { break };
+        let [Simple::Is(list) | Simple::Where(list)] = simples.as_slice() else { break };
+        let [inner] = list.0.as_slice() else { break };
+        if inner.relative.is_some() {
+            break;
+        }
+        complex = inner;
+    }
+    complex
+}
+
+fn ancestor_keys(complex: &Complex) -> [AncestorKey; ANCESTOR_KEYS] {
+    let complex = unwrapped(complex);
+    let mut keys = [AncestorKey::default(); ANCESTOR_KEYS];
+    let mut n = 0;
+    for (i, compound) in complex.compounds.iter().enumerate().skip(1) {
+        if !matches!(complex.combinators.get(i - 1), Some(Combinator::Descendant | Combinator::Child)) {
+            break;
+        }
+        for simple in &compound.0 {
+            let key = match simple {
+                Simple::Id(atom, _) => AncestorKey(1, atom.raw()),
+                Simple::Class(atom, _) => AncestorKey(2, atom.raw()),
+                _ => continue,
+            };
+            if let Some(slot) = keys.get_mut(n) {
+                *slot = key;
+                n += 1;
+            }
+        }
+    }
+    keys
+}
+
 struct IndexEntry {
+    ancestors: [AncestorKey; ANCESTOR_KEYS],
     selectors: Arc<SelectorList>,
     complex: usize,
     specificity: u64,
@@ -412,6 +498,7 @@ impl Stylist {
                             }
                             let s = complex.specificity;
                             let entry = IndexEntry {
+                                ancestors: ancestor_keys(complex),
                                 selectors: selectors.clone(),
                                 complex: i,
                                 specificity: (u64::from(s.ids) << 32) | (u64::from(s.classes) << 16) | u64::from(s.types),
@@ -486,8 +573,17 @@ impl Stylist {
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         start_element(&mut ctx);
         let mut out = Vec::new();
+        let mut filter: Option<Option<AncestorFilter>> = None;
         for id in candidates {
             let Some(entry) = index.entries.get(id as usize) else { continue };
+            if entry.ancestors.iter().any(|k| k.0 != 0) {
+                let filter = filter.get_or_insert_with(|| AncestorFilter::of_ancestors(tree, node));
+                if let Some(f) = filter
+                    && entry.ancestors.iter().any(|k| k.0 != 0 && !f.may_contain(*k))
+                {
+                    continue;
+                }
+            }
             let Some(complex) = entry.selectors.0.get(entry.complex) else { continue };
             ctx.nesting = entry.nest.as_deref();
             let proximity = match &entry.scope {
@@ -604,7 +700,7 @@ impl Targets {
 
     fn add_list(&mut self, list: &SelectorList) -> bool {
         for complex in &list.0 {
-            let Some(subject) = complex.compounds.first() else { continue };
+            let Some(subject) = unwrapped(complex).compounds.first() else { continue };
             let mut keyed = false;
             for simple in &subject.0 {
                 match simple {
@@ -689,6 +785,7 @@ pub(crate) enum Subject {
 
 impl Index {
     fn bucket(&mut self, complex: &Complex, id: u32) {
+        let complex = unwrapped(complex);
         let Some(rightmost) = complex.compounds.first() else {
             self.universal.push(id);
             return;

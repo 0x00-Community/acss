@@ -7,6 +7,12 @@ use crate::limits;
 pub struct Atom(u32);
 
 impl Atom {
+    pub(crate) const fn raw(self) -> u32 {
+        self.0
+    }
+}
+
+impl Atom {
     pub const OVERFLOW: Atom = Atom(u32::MAX);
 }
 
