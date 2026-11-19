@@ -194,7 +194,7 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
 - **插值**: 特征 `Animated` (`src/values/animate.rs`) 挂在**指定值的类型**上, 输入输出是它的计算值: 值的范围 (非负、整数) 属于指定值的类型 (`Padding` 非负,
   `Margin` 不限, 计算值都是同一种长度百分比), 所以夹到范围里的事在这里做. 三种做法 `Procedure`: 插值 (进度可以在 0 到 1 之外)、`add`、`accumulate`.
   不能插值 (类型不配、`auto` 对长度这种) 返回错, 由调用方按做法当离散处理. 属性表里 `animation = "interpolate"` 的长写由 `build.rs` 生成分派
-  (`properties::animate`); 还没写插值的类型用 `discrete_for_now!` 列着 (能搜到, 不是默认实现), 现在还剩 40 个.
+  (`properties::animate`); 还没写插值的类型用 `discrete_for_now!` 列着 (能搜到, 不是默认实现), 现在还剩 33 个.
   底下一层是计算值上的 `Lerp` (`src/values/animate/mod.rs`): 数 (按范围夹)、整数 (插值后四舍五入, .5 往正无穷)、长度百分比、颜色, 和套着它们的
   `auto` / `normal` 这类外壳 (两边同一种才插, 否则不能插值). 第一批 (2026-11-19) 接上了数、长度百分比、颜色和用它们拼成的 36 种指定值类型
   (`margin`、`padding`、尺寸、`gap`、圆角、`opacity`、`font-size`、`line-height`、`z-index`、边框宽度 (插值后照计算值的规则对齐设备像素)、`zoom` (0 当 1) …).
@@ -219,6 +219,15 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   进度在 0 和 1 之间都是 `visible`, 到 0 以下 / 1 以上是起值 / 终值; 两边都不是 `visible` (`collapse` ↔ `hidden`) 照离散. `display` 和 `content-visibility`
   有一边是 `none` / `hidden` 时, 效果进行中 (0 和 1 之间) 取不是 `none` / `hidden` 的那边; 过渡要 `allow-discrete` 才开始, `display` 的过渡更进一步:
   `none` → `block` 一开始就是 `block`, `block` → `none` 到 1 才变 `none`.
+- **阴影、滤镜、虚线** (`src/values/animate/shadows.rs`): `box-shadow` / `text-shadow` 逐个阴影插 (颜色照上面, 偏移和 `spread` 不限, 模糊不小于 0),
+  短的一边补透明、长度全 0 的阴影, `inset` 和有没有 `spread` 照另一边那个; 同一位置一边 `inset` 一边不是就整个离散. `add` 是把两个列表接起来 (底下的在前),
+  `accumulate` 和插值一样逐个配对相加. `filter` / `backdrop-filter` 照 filter-effects-1: 一样位置的函数要同种, 短的一边用另一边函数的初始值
+  (`blur(0)`、`hue-rotate(0deg)`、`brightness` / `contrast` / `opacity` / `saturate` 是 1、其余是 0、`drop-shadow` 是透明的 0 阴影) 补齐; 有 `url()` 就离散;
+  插值后 `grayscale` / `invert` / `opacity` / `sepia` 夹到 0 到 1, 其余不小于 0. `add` 是接列表, `accumulate` 逐个函数相加 (初始值是 1 的那几种是 a + b − 1),
+  加出来的值不夹, 留给后面的插值夹 (WPT 的期望就是这样). `hue-rotate` 只插算成 `deg` 的. `stroke-dasharray` 两边重复到项数的最小公倍数再逐项插 (不小于 0),
+  公倍数超过 `INTERPOLATED_DASHES` 就离散; `none` 对列表离散; 照 SVG 2 不能 `add` / `accumulate`. `stroke-dashoffset` 是长度百分比; `clip` 的 `rect()` 逐边插,
+  两边对应的边要么都是 `auto` 要么都是长度; `scrollbar-color` 两个颜色各插, `auto` 对颜色离散. `add` 拼出来的阴影和滤镜列表也受解析时的 1024 个上限.
+  还没对上裁判的: 阴影的 `accumulate`、`stroke-dasharray` 的 `accumulate` 和 `scrollbar-color` 没有 WPT 用例, 照规范写的、只有单元测试.
 - 插值后的值直接写进元素现在样式的副本, 读要的属性. 依赖它的别的值 (动画 `font-size` 时的 `em`) 还没跟着重算.
 
 ## 影响范围

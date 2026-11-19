@@ -23,6 +23,7 @@ pub const LIST_SYMBOLS: usize = 1024;
 pub const COLOR_SCHEMES: usize = 1024;
 pub const CURSOR_IMAGES: usize = 1024;
 pub const DASHES: usize = 1024;
+pub const INTERPOLATED_DASHES: usize = 1024;
 pub const PENDING_SHEET_CHANGES: usize = 64;
 pub const CONFIRM_WORK: usize = 200_000;
 pub const CASCADE_CACHE: usize = 4096;

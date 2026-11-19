@@ -16,6 +16,7 @@ use super::ui::{ComputedZoom, TabSizeOf};
 use super::{Device, ToComputed};
 
 mod lists;
+mod shadows;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Procedure {
@@ -416,13 +417,9 @@ discrete_for_now!(
     BorderImageSlice,
     BorderImageWidth,
     BorderShape,
-    BoxShadow,
     ClipPath,
-    ClipRect,
     ContainIntrinsic,
     CornerShape,
-    DashArray,
-    Filter,
     FitTolerance,
     FontSizeAdjust,
     FontStyle,
@@ -441,11 +438,8 @@ discrete_for_now!(
     PathData,
     Rotate,
     Scale,
-    ScrollbarColor,
     ShapeOutside,
-    StrokeDashoffset,
     TextDecorationInset,
-    TextShadow,
     TextSizeAdjust,
     Transform,
     Translate,

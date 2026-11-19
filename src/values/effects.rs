@@ -485,7 +485,7 @@ impl AmountKind {
             .find(|k| k.name() == name)
     }
 
-    fn capped(self) -> bool {
+    pub(crate) fn capped(self) -> bool {
         matches!(self, AmountKind::Grayscale | AmountKind::Invert | AmountKind::Opacity | AmountKind::Sepia)
     }
 }

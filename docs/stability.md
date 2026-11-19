@@ -44,12 +44,14 @@
 | 一张样式表的 `@namespace` 前缀 | 1024 | 超出的 `@namespace` 不生效 |
 | `symbols()` 里的符号数 | 1024 | 这个值无效 |
 | `stroke-dasharray` 的项数 | 1024 | 这条声明当无效 |
+| `stroke-dasharray` 插值时重复到的项数 (两边项数的最小公倍数, `INTERPOLATED_DASHES`) | 1024 | 这一对不能插值, 按离散处理 |
 | 间隔装饰列表 (`column-rule-*`、`row-rule-*`、`rule` 这些) 里的值的个数, `repeat()` 里的也算 (`GAP_LIST_VALUES`) | 1024 | 这条声明当无效 |
 | 边框裁剪 (`border-*-clip`) 列表里的长度和 `fr` 的个数 (`BORDER_CLIP_VALUES`) | 1024 | 这条声明当无效 |
 | `transform` 的函数个数 | 1024 | 这条声明当无效 |
 | `linear()` 缓动函数的点数 | 1024 | 这条声明当无效 |
 | `box-shadow`、`text-shadow` 的阴影个数 | 1024 | 这条声明当无效 |
 | `filter`、`backdrop-filter` 的函数个数 | 1024 | 这条声明当无效 |
+| 动画 `add` 把阴影列表、滤镜列表接起来后的个数 | 1024 (同 `SHADOWS`、`FILTERS`) | 合不了, 照关键帧的值 |
 | `will-change` 的项数 | 1024 | 这条声明当无效 |
 | `attr()` 取到的属性值长度 | 2 MiB (同 `var()` 单个值) | 当属性不存在 (用后备或无效) |
 | `attr(… type(<语法>))` 的语法匹配 | 计入每元素的 `var()` 预算 | 预算不够时这条声明在计算值时无效 |
