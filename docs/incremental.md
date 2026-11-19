@@ -195,7 +195,7 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
 - **插值**: 特征 `Animated` (`src/values/animate.rs`) 挂在**指定值的类型**上, 输入输出是它的计算值: 值的范围 (非负、整数) 属于指定值的类型 (`Padding` 非负,
   `Margin` 不限, 计算值都是同一种长度百分比), 所以夹到范围里的事在这里做. 三种做法 `Procedure`: 插值 (进度可以在 0 到 1 之外)、`add`、`accumulate`.
   不能插值 (类型不配、`auto` 对长度这种) 返回错, 由调用方按做法当离散处理. 属性表里 `animation = "interpolate"` 的长写由 `build.rs` 生成分派
-  (`properties::animate`); 还没写插值的类型用 `discrete_for_now!` 列着 (能搜到, 不是默认实现), 现在还剩 2 个.
+  (`properties::animate`); 还没写插值的类型用 `discrete_for_now!` 列着 (能搜到, 不是默认实现), 现在还剩 1 个.
   底下一层是计算值上的 `Lerp` (`src/values/animate/mod.rs`): 数 (按范围夹)、整数 (插值后四舍五入, .5 往正无穷)、长度百分比、颜色, 和套着它们的
   `auto` / `normal` 这类外壳 (两边同一种才插, 否则不能插值). 第一批 (2026-11-19) 接上了数、长度百分比、颜色和用它们拼成的 36 种指定值类型
   (`margin`、`padding`、尺寸、`gap`、圆角、`opacity`、`font-size`、`line-height`、`z-index`、边框宽度 (插值后照计算值的规则对齐设备像素)、`zoom` (0 当 1) …).
@@ -299,6 +299,20 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   单元测试的数取自 WPT: `css/css-easing/cubic-bezier-timing-functions-output.html` (外推和竖直切线)、`step-timing-functions-output.html`
   (缓动套缓动, 输入出 0 到 1)、`step-jump-none.html`、`linear-timing-functions-output.html` (含和 `steps(5, jump-start)` 等价的那条)、
   `web-animations/timing-model/time-transformations/transformed-progress.html` (关键字的定义和 before 标志在步的边界上).
+- **变换** (2026-11-19, `src/values/animate/transforms.rs`): `translate`、`scale`、`rotate` 一边是 `none` 时换成单位值 (`0px`、`1`、`0deg`) 再插, 两边都是 `none`
+  才是 `none`. `translate` 三个分量照长度百分比的规则插; `scale` 的 `add` 是相乘, `accumulate` 是 a + b − 1. `rotate`: 两边的轴 (归一化后) 相同、或有一边角度是 0 时
+  只插角度, 用非 0 那边的轴 (都是 0 用 z 轴); 否则转成四元数做球面插值, 点积为负时先把一边取反走短的那条路 (规范的伪码没有这一步, `rotate-composition.html`
+  里浏览器的结果是这样), `add` / `accumulate` 是四元数相乘. 结果的轴归一化, 只有一个分量不是 0 时照计算值的规则写成 `x` / `y` / `z`. `offset-rotate` 两边 `auto`
+  一样才插 (`reverse` 在计算值里已经加成了 180°), `offset-distance` 是长度百分比.
+- **`transform`** 照 css-transforms-2: 两个列表补到一样长 (短的那边补对面那个函数的单位函数, `none` 是空列表), 从头逐对比, 同名或同一个原语 (translate / scale /
+  rotate3d / skew 这几族) 的照原语插 (两边都是 2D 函数时用 2D 原语); 第一对不配的, 两边剩下的各乘成一个矩阵做矩阵插值, 之后不再逐对. `perspective()` 插的是 1/d
+  (`none` 是 0, 插出来 ≤ 0 是 `none`). 矩阵插值把矩阵分解成平移、缩放、斜切、透视、四元数, 各自线性插 (四元数用上面那个球面插值) 再合回去; 分解不了 (奇异、NaN)
+  的这一对不能插值. 和规范文字不同的三处, 都照 WPT 的期望 (`transform-interpolation-005.html` 的矩阵在单元测试里逐个对过): 2D 矩阵也用 3D 的分解 (css-transforms-1
+  的 2D 分解给不出 `matrix(1, 0, 0, 7, 0, 0)` → `matrix(7, 0, 1, 1, 0, 0)` 的期望); 四元数用 Shepperd 的取法 (规范的取法在转 180° 时丢掉轴分量之间的符号,
+  `matrix(-1, 0.5, 2, 3, 4, 5)` 分解再合回不是原样); 合回时的旋转矩阵用标准式 (规范伪码里那个按它自己的列优先约定是转置, 合回来转向反了). `add` 是拼接;
+  `accumulate` 和插值一样配对, 参数相加 (缩放 a + b − 1), 矩阵部分是分解后相加、四元数相乘.
+- 变换这一组没做的: 要乘成矩阵的那部分里有带百分比的平移时 (要参考框才乘得出) 不能插值; `rotate` 和 `rotate3d()` 的轴是零向量时不能插值 (照离散);
+  WPT 里 `scale` / `rotate` 的 48 条 `progress()` 是解析还不支持. `transform` 的子测试裁判全都不判 (解析值要排版), 靠单元测试.
 
 ## 影响范围
 
