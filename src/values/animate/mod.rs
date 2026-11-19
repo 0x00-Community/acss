@@ -414,6 +414,4 @@ macro_rules! discrete_for_now {
     };
 }
 
-discrete_for_now!(
-    OverflowClipMargin,
-);
+discrete_for_now!(OverflowClipMargin,);
