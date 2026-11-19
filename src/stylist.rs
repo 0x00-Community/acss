@@ -879,10 +879,10 @@ enum TargetKey {
 
 #[derive(Default)]
 pub(crate) struct KeyCounts {
-    ids: HashMap<Atom, usize>,
-    classes: HashMap<Atom, usize>,
-    attrs: HashMap<Atom, usize>,
-    tags: HashMap<Atom, usize>,
+    ids: FastMap<Atom, usize>,
+    classes: FastMap<Atom, usize>,
+    attrs: FastMap<Atom, usize>,
+    tags: FastMap<Atom, usize>,
 }
 
 impl KeyCounts {
@@ -904,8 +904,8 @@ impl KeyCounts {
     }
 
     fn of_key(&self, key: TargetKey) -> usize {
-        let get = |map: &HashMap<Atom, usize>, k: Atom| map.get(&k).copied().unwrap_or(0);
-        let pair = |map: &HashMap<Atom, usize>, a: Atom, b: Atom| if a == b { get(map, a) } else { get(map, a).saturating_add(get(map, b)) };
+        let get = |map: &FastMap<Atom, usize>, k: Atom| map.get(&k).copied().unwrap_or(0);
+        let pair = |map: &FastMap<Atom, usize>, a: Atom, b: Atom| if a == b { get(map, a) } else { get(map, a).saturating_add(get(map, b)) };
         match key {
             TargetKey::Id(a) => get(&self.ids, a),
             TargetKey::Class(a) => get(&self.classes, a),

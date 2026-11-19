@@ -204,6 +204,7 @@ pub struct Engine {
     initial: Option<Arc<ComputedStyle>>,
     stylist: Stylist,
     nth_cache: NthCache,
+    key_counts: Option<Arc<KeyCounts>>,
     base: Option<Arc<url::Url>>,
     random_seed: u64,
 }
@@ -231,6 +232,7 @@ impl Default for Engine {
             device,
             stylist: Stylist::default(),
             nth_cache: NthCache::default(),
+            key_counts: None,
             base: None,
             random_seed: crate::values::random::document_seed(),
         }
@@ -465,7 +467,7 @@ impl Engine {
                 }
                 return;
             }
-            targets.resolve(&KeyCounts::of(&self.tree));
+            targets.resolve(&self.key_counts());
             let hit: Vec<NodeId> = self.tree.iter().filter(|e| e.in_document && targets.matches(e)).map(|e| e.id).collect();
             for node in hit {
                 self.mark(node, RESTYLE_SELF);
@@ -485,7 +487,7 @@ impl Engine {
         if pending.is_empty() || self.dirty {
             return;
         }
-        let counts = KeyCounts::of(&self.tree);
+        let counts = self.key_counts();
         for targets in &mut pending {
             targets.resolve(&counts);
         }
@@ -1125,8 +1127,14 @@ impl Engine {
         Ok(())
     }
 
+    fn key_counts(&mut self) -> Arc<KeyCounts> {
+        let tree = &self.tree;
+        self.key_counts.get_or_insert_with(|| Arc::new(KeyCounts::of(tree))).clone()
+    }
+
     pub fn set_id(&mut self, node: NodeId, id: Option<&str>) -> Result<(), Error> {
         let old = self.tree.get(node).ok_or(Error::UnknownNode)?.dom_id;
+        self.key_counts = None;
         let atom = id.filter(|s| !s.is_empty()).map(|s| self.atoms.intern(s));
         if let Some(element) = self.tree.get_mut(node) {
             element.dom_id = atom;
@@ -1140,6 +1148,7 @@ impl Engine {
 
     pub fn set_classes(&mut self, node: NodeId, class: Option<&str>) -> Result<(), Error> {
         self.tree.get(node).ok_or(Error::UnknownNode)?;
+        self.key_counts = None;
         let classes = class_atoms(&mut self.atoms, class);
         let Some(element) = self.tree.get_mut(node) else { return Ok(()) };
         let old = std::mem::replace(&mut element.classes, classes);
@@ -1154,6 +1163,7 @@ impl Engine {
     pub fn attribute_changed(&mut self, node: NodeId, namespace: &str, local: &str, _old: Option<&str>, new: Option<&str>) -> Result<(), Error> {
         let html = self.tree.get(node).ok_or(Error::UnknownNode)?.html;
         let name = (self.atoms.intern(namespace), self.intern_name(html && namespace.is_empty(), local));
+        self.key_counts = None;
         if let Some(element) = self.tree.get_mut(node) {
             match (element.attributes.binary_search(&name), new.is_some()) {
                 (Err(at), true) => element.attributes.insert(at, name),
@@ -1706,6 +1716,7 @@ impl Engine {
     }
 
     pub fn rebuild(&mut self, host: &impl Host) {
+        self.key_counts = None;
         self.dirty = true;
         let kept: HashMap<NodeId, ElementBlocks> =
             self.tree.iter().filter(|e| e.inline.is_some() || e.hints.is_some()).map(|e| (e.id, (e.inline.clone(), e.hints.clone()))).collect();
@@ -1841,6 +1852,7 @@ impl Engine {
     }
 
     fn mark_in_document(&mut self, root: NodeId, in_document: bool) {
+        self.key_counts = None;
         for node in self.tree.collect_subtree(root) {
             if let Some(element) = self.tree.get_mut(node) {
                 element.in_document = in_document;
@@ -1870,6 +1882,7 @@ impl Engine {
     }
 
     fn sweep_atoms(&mut self) {
+        self.key_counts = None;
         let mut live = HashSet::new();
         for element in self.tree.iter() {
             live.insert(element.namespace);
