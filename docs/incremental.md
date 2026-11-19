@@ -194,7 +194,7 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
 - **插值**: 特征 `Animated` (`src/values/animate.rs`) 挂在**指定值的类型**上, 输入输出是它的计算值: 值的范围 (非负、整数) 属于指定值的类型 (`Padding` 非负,
   `Margin` 不限, 计算值都是同一种长度百分比), 所以夹到范围里的事在这里做. 三种做法 `Procedure`: 插值 (进度可以在 0 到 1 之外)、`add`、`accumulate`.
   不能插值 (类型不配、`auto` 对长度这种) 返回错, 由调用方按做法当离散处理. 属性表里 `animation = "interpolate"` 的长写由 `build.rs` 生成分派
-  (`properties::animate`); 还没写插值的类型用 `discrete_for_now!` 列着 (能搜到, 不是默认实现), 现在还剩 33 个.
+  (`properties::animate`); 还没写插值的类型用 `discrete_for_now!` 列着 (能搜到, 不是默认实现), 现在还剩 14 个.
   底下一层是计算值上的 `Lerp` (`src/values/animate/mod.rs`): 数 (按范围夹)、整数 (插值后四舍五入, .5 往正无穷)、长度百分比、颜色, 和套着它们的
   `auto` / `normal` 这类外壳 (两边同一种才插, 否则不能插值). 第一批 (2026-11-19) 接上了数、长度百分比、颜色和用它们拼成的 36 种指定值类型
   (`margin`、`padding`、尺寸、`gap`、圆角、`opacity`、`font-size`、`line-height`、`z-index`、边框宽度 (插值后照计算值的规则对齐设备像素)、`zoom` (0 当 1) …).
@@ -230,6 +230,20 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   没有 WPT 用例、只有单元测试的: 阴影的 `accumulate` (css-backgrounds-3 写的是 by computed value, 补空白阴影后逐个相加; `add` 接列表是照 WPT)、
   `scrollbar-color` (css-scrollbars-1: by computed value)、`stroke-dasharray` 的 `accumulate`. `stroke-dasharray` 不能 `add` / `accumulate` 照 SVG 2 和 WPT;
   fill-stroke-3 草案写的是 repeatable list (照它是能相加的), 两边不一致, 先跟浏览器.
+- **字体和一组零散的数值类型** (`src/values/animate/fonts.rs`, 2026-11-19): `font-weight` 先插值或相加再夹到 1 到 1000 (所以 500 加 500 是 1000);
+  `font-width` 非负; `font-style` 照 css-fonts-4 把 `normal` 当 `oblique 0deg`、不带角度的 `oblique` 当 14deg, 结果夹到 ±90deg, 是 0 时写回 `normal`,
+  进度正好 0 或 1 时原样给两端 (保住 `oblique` 不带角度的写法), `italic` 和别的不能插值; `font-size-adjust` 同一种度量的数非负插值, `none`、`from-font`、
+  度量不同的不能插值; `font-variation-settings` 计算值已按标签排好去重, 两边标签集合一样就逐个标签插值和相加, 否则不能插值. `aspect-ratio` 两边 `auto` 一样、
+  比值都不退化 (没有 0 和无穷) 时在 log 里插, 结果写成 `r / 1`; 比值不能相加 (css-values-4), `add` / `accumulate` 的结果是底下的值.
+  `border-image-slice` / `-width` / `-outset` (和 `mask-border-*`) 四条边逐边插, 每边两头都是数、都是长度百分比或都是 `auto` 才行, 非负,
+  `slice` 的 `fill` 要一样. `contain-intrinsic-*` 的 `auto` 要一样、都有长度; `text-size-adjust` 百分比非负; `math-depth` 整数;
+  `initial-letter` 大小 (至少 1) 和行数 (整数, 至少 1) 插, `drop` / `raise` / 不写要一样; `initial-letter-wrap`、`baseline-shift`、`text-decoration-inset`
+  (两个值都插) 是长度百分比, 关键字两边一样才行; `hyphenate-limit-chars` 三个位置逐个插整数, `auto` 要对 `auto`, 结果非负 (和计算值一样);
+  `fit-tolerance` 非负长度百分比; `border-*-clip` 两个列表一样长、每项同是长度百分比或同是 `fr` 才逐项插, 否则不能插值 (不补齐长度, 所以不用上限).
+  还没做的: `text-decoration-inset: auto` 对长度 (WPT 要 `auto` 先变成一个和字体有关的长度, 期望里那个长度是脚本读出来的, 裁判里是 `NaN`);
+  `overflow-clip-margin` 还在 `discrete_for_now!`: 规范 (css-overflow-4: `<visual-box>` 一样时按计算值插值) 和属性表说插, Firefox 也插 (0.3 处 `36.9px`),
+  Safari 不认这个属性, 但 `overflow-no-interpolation.html` 照 Chrome 要求不插,
+  这 42 条现在过, 插了就倒退, 等定下来再说.
 - 插值后的值直接写进元素现在样式的副本, 读要的属性. 依赖它的别的值 (动画 `font-size` 时的 `em`) 还没跟着重算.
 
 ## 影响范围

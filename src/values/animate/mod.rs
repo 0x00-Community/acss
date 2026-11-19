@@ -15,6 +15,7 @@ use super::transform::ComputedPerspective;
 use super::ui::{ComputedZoom, TabSizeOf};
 use super::{Device, ToComputed};
 
+mod fonts;
 mod lists;
 mod shadows;
 
@@ -410,26 +411,9 @@ macro_rules! discrete_for_now {
 }
 
 discrete_for_now!(
-    AspectRatio,
-    BaselineShift,
-    BorderClip,
-    BorderImageOutset,
-    BorderImageSlice,
-    BorderImageWidth,
     BorderShape,
     ClipPath,
-    ContainIntrinsic,
     CornerShape,
-    FitTolerance,
-    FontSizeAdjust,
-    FontStyle,
-    FontVariationSettings,
-    FontWeight,
-    FontWidth,
-    HyphenateLimitChars,
-    InitialLetter,
-    InitialLetterWrap,
-    MathDepth,
     ObjectViewBox,
     OffsetDistance,
     OffsetPath,
@@ -439,8 +423,6 @@ discrete_for_now!(
     Rotate,
     Scale,
     ShapeOutside,
-    TextDecorationInset,
-    TextSizeAdjust,
     Transform,
     Translate,
 );
