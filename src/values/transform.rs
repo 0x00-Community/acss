@@ -118,6 +118,20 @@ pub enum ComputedFunction {
     SkewX(ComputedAngle),
     SkewY(ComputedAngle),
     Perspective(Option<f32>),
+    Mix(Box<MatrixMix>),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct MatrixMix {
+    pub from: Vec<ComputedFunction>,
+    pub to: Vec<ComputedFunction>,
+    pub how: Mixing,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Mixing {
+    Interpolate(f64),
+    Accumulate,
 }
 
 fn numbers(input: &mut Parser, count: usize) -> PResult<Vec<NumberOrCalc>> {
@@ -328,6 +342,7 @@ impl ToCss for ComputedFunction {
             ComputedFunction::SkewY(a) => comma_separated(dest, "skewY", &[a]),
             ComputedFunction::Perspective(None) => dest.push_str("perspective(none)"),
             ComputedFunction::Perspective(Some(l)) => comma_separated(dest, "perspective", &[&Px(*l)]),
+            ComputedFunction::Mix(mix) => mix.to_css(dest),
         }
     }
 }

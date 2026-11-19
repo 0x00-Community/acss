@@ -48,7 +48,7 @@
 | 间隔装饰列表 (`column-rule-*`、`row-rule-*`、`rule` 这些) 里的值的个数, `repeat()` 里的也算 (`GAP_LIST_VALUES`) | 1024 | 这条声明当无效 |
 | 边框裁剪 (`border-*-clip`) 列表里的长度和 `fr` 的个数 (`BORDER_CLIP_VALUES`) | 1024 | 这条声明当无效 |
 | `transform` 的函数个数 | 1024 | 这条声明当无效 |
-| 动画算出的 `transform` 在 `add` 拼接后的函数个数 | 1024 (同上) | 这一对值不能插值 (照离散处理) |
+| 动画算出的 `transform`: `add` 拼接后的函数个数 (同上 1024); 等参考框的矩阵混合 (`ComputedFunction::Mix`) 的嵌套层数 (`TRANSFORM_MIX_DEPTH`) 和连同嵌套的函数总数 (`TRANSFORM_MIX_FUNCTIONS`) | 1024; 16 层; 4096 | 这一对值不能插值 (照离散处理) |
 | `linear()` 缓动函数的点数 | 1024 | 这条声明当无效 |
 | `box-shadow`、`text-shadow` 的阴影个数 | 1024 | 这条声明当无效 |
 | `filter`、`backdrop-filter` 的函数个数 | 1024 | 这条声明当无效 |

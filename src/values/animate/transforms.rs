@@ -1,7 +1,10 @@
+use super::super::ToCss;
 use super::super::angle::ComputedAngle;
 use super::super::calc::ComputedLp;
 use super::super::shape::{ComputedOffsetRotate, OffsetRotateOf};
-use super::super::transform::{ComputedFunction, ComputedRotate, ComputedRotateAxis, ComputedScale, ComputedTransform, ComputedTranslate, TransformOf};
+use super::super::transform::{
+    ComputedFunction, ComputedRotate, ComputedRotateAxis, ComputedScale, ComputedTransform, ComputedTranslate, MatrixMix, Mixing, TransformOf,
+};
 use super::{AnimateContext, Animated, Animation, Bound, Lerp, NotAnimatable, Procedure, finite, number};
 use crate::limits;
 use std::borrow::Cow;
@@ -210,12 +213,6 @@ impl Animated for super::super::OffsetDistance {
     fn animate(a: &ComputedLp, b: &ComputedLp, procedure: Procedure, cx: &AnimateContext) -> Animation<ComputedLp> {
         a.lerp(b, procedure, &cx.with(Bound::All))
     }
-}
-
-#[derive(Clone, Copy)]
-enum Mixing {
-    Interpolate(f64),
-    Accumulate,
 }
 
 type Mat = [[f64; 4]; 4];
@@ -436,6 +433,7 @@ fn box_free(f: &ComputedFunction) -> bool {
     match f {
         ComputedFunction::Translate(x, y) | ComputedFunction::Translate3d(x, y, _) => fixed(x) && fixed(y),
         ComputedFunction::TranslateX(l) | ComputedFunction::TranslateY(l) => fixed(l),
+        ComputedFunction::Mix(_) => false,
         _ => true,
     }
 }
@@ -490,6 +488,7 @@ fn function_matrix(f: &ComputedFunction, frame: Frame) -> Option<Mat> {
             let inverse = d.map_or(0.0, |d| 1.0 / f64::from(d).max(1.0));
             [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, -inverse], [0.0, 0.0, 0.0, 1.0]]
         }
+        ComputedFunction::Mix(mix) => mix_matrix(mix, frame)?,
     })
 }
 
@@ -501,12 +500,40 @@ fn list_matrix(list: &[ComputedFunction], frame: Frame) -> Option<Mat> {
     list.iter().try_fold(IDENTITY, |m, f| Some(multiply(&m, &function_matrix(f, frame)?)))
 }
 
+fn mix_matrix(mix: &MatrixMix, frame: Frame) -> Option<Mat> {
+    let (a, b) = (list_matrix(&mix.from, frame)?, list_matrix(&mix.to, frame)?);
+    Some(mix_matrices(&a, &b, mix.how).unwrap_or(match mix.how {
+        Mixing::Interpolate(progress) if progress < 0.5 => a,
+        Mixing::Interpolate(_) | Mixing::Accumulate => b,
+    }))
+}
+
 fn matrix_function(m: &Mat) -> Animation<ComputedFunction> {
     if is_2d(m) {
         let [[a, b, _, _], [c, d, _, _], _, [e, f, _, _]] = *m;
         return Ok(ComputedFunction::Matrix([a, b, c, d, e, f].iter().map(|v| finite(*v)).collect::<Animation<_>>()?));
     }
     Ok(ComputedFunction::Matrix3d(m.iter().flatten().map(|v| finite(*v)).collect::<Animation<_>>()?))
+}
+
+impl ToCss for MatrixMix {
+    fn to_css(&self, dest: &mut String) {
+        match mix_matrix(self, Some((0.0, 0.0))).map(|m| matrix_function(&m)) {
+            Some(Ok(f)) => f.to_css(dest),
+            _ => dest.push_str("none"),
+        }
+    }
+}
+
+impl ComputedTransform {
+    pub fn to_matrix(&self, width: f32, height: f32) -> Option<[f32; 16]> {
+        let m = list_matrix(&self.0, Some((f64::from(width), f64::from(height))))?;
+        let mut out = [0.0; 16];
+        for (o, v) in out.iter_mut().zip(m.iter().flatten()) {
+            *o = super::super::finite(*v as f32);
+        }
+        Some(out)
+    }
 }
 
 fn mixing(procedure: Procedure) -> Animation<Mixing> {
@@ -517,8 +544,20 @@ fn mixing(procedure: Procedure) -> Animation<Mixing> {
     }
 }
 
+fn depth_and_weight(list: &[ComputedFunction]) -> (usize, usize) {
+    list.iter().fold((0, 0), |(depth, weight), f| match f {
+        ComputedFunction::Mix(mix) => {
+            let (d0, w0) = depth_and_weight(&mix.from);
+            let (d1, w1) = depth_and_weight(&mix.to);
+            (depth.max(d0.max(d1).saturating_add(1)), weight.saturating_add(w0).saturating_add(w1).saturating_add(1))
+        }
+        _ => (depth, weight.saturating_add(1)),
+    })
+}
+
 fn within_limits(list: Vec<ComputedFunction>) -> Animation<Vec<ComputedFunction>> {
-    if list.len() > limits::TRANSFORM_FUNCTIONS {
+    let (depth, weight) = depth_and_weight(&list);
+    if list.len() > limits::TRANSFORM_FUNCTIONS || depth > limits::TRANSFORM_MIX_DEPTH || weight > limits::TRANSFORM_MIX_FUNCTIONS {
         return Err(NotAnimatable);
     }
     Ok(list)
@@ -530,7 +569,10 @@ fn matrix_mix(from: &[ComputedFunction], to: &[ComputedFunction], procedure: Pro
         let (a, b) = (list_matrix(from, None).ok_or(NotAnimatable)?, list_matrix(to, None).ok_or(NotAnimatable)?);
         return matrix_function(&mix_matrices(&a, &b, how).ok_or(NotAnimatable)?);
     }
-    Err(NotAnimatable)
+    let zero = Some((0.0, 0.0));
+    let (a, b) = (list_matrix(from, zero).ok_or(NotAnimatable)?, list_matrix(to, zero).ok_or(NotAnimatable)?);
+    matrix_function(&mix_matrices(&a, &b, how).ok_or(NotAnimatable)?)?;
+    Ok(ComputedFunction::Mix(Box::new(MatrixMix { from: from.to_vec(), to: to.to_vec(), how })))
 }
 
 fn identity_of(f: &ComputedFunction) -> ComputedFunction {
@@ -557,7 +599,7 @@ fn identity_of(f: &ComputedFunction) -> ComputedFunction {
         ComputedFunction::SkewY(_) => ComputedFunction::SkewY(none()),
         ComputedFunction::Perspective(_) => ComputedFunction::Perspective(None),
         ComputedFunction::Matrix(_) => ComputedFunction::Matrix(vec![1.0, 0.0, 0.0, 1.0, 0.0, 0.0]),
-        ComputedFunction::Matrix3d(_) => ComputedFunction::Matrix3d(IDENTITY.iter().flatten().map(|v| *v as f32).collect()),
+        ComputedFunction::Matrix3d(_) | ComputedFunction::Mix(_) => ComputedFunction::Matrix3d(IDENTITY.iter().flatten().map(|v| *v as f32).collect()),
     }
 }
 
@@ -590,7 +632,7 @@ fn family(f: &ComputedFunction) -> Family {
         | ComputedFunction::Rotate3d(..) => Family::Rotate,
         ComputedFunction::Skew(..) | ComputedFunction::SkewX(_) | ComputedFunction::SkewY(_) => Family::Skew,
         ComputedFunction::Perspective(_) => Family::Perspective,
-        ComputedFunction::Matrix(_) | ComputedFunction::Matrix3d(_) => Family::Matrix,
+        ComputedFunction::Matrix(_) | ComputedFunction::Matrix3d(_) | ComputedFunction::Mix(_) => Family::Matrix,
     }
 }
 
@@ -717,6 +759,9 @@ fn pair(a: &ComputedFunction, b: &ComputedFunction, procedure: Procedure, cx: &A
                 _ => 0.0,
             };
             let r = mix(inverse(a), inverse(b), procedure);
+            if !r.is_finite() {
+                return Err(NotAnimatable);
+            }
             F::Perspective(if r > 0.0 { Some(finite(1.0 / r)?) } else { None })
         }
         Family::Matrix => matrix_mix(std::slice::from_ref(a), std::slice::from_ref(b), procedure)?,
@@ -849,9 +894,8 @@ mod tests {
     }
 
     fn assert_matrix(actual: &ComputedTransform, expected: &str) {
-        let (a, e) = (list_matrix(&actual.0, None).unwrap(), list_matrix(&parse_transform(expected).0, None).unwrap());
-        let (a, e): (Vec<f64>, Vec<f64>) = (a.iter().flatten().copied().collect(), e.iter().flatten().copied().collect());
-        let close = a.iter().zip(&e).all(|(x, y)| (x - y).abs() <= 0.01 * y.abs().max(1.0));
+        let (a, e) = (actual.to_matrix(100.0, 200.0).unwrap(), parse_transform(expected).to_matrix(100.0, 200.0).unwrap());
+        let close = a.iter().zip(e).all(|(x, y)| (x - y).abs() <= 0.01 * y.abs().max(1.0));
         assert!(close, "{} gave {a:?}, expected {expected} = {e:?}", css(actual));
     }
 
@@ -939,9 +983,13 @@ mod tests {
     }
 
     #[test]
-    fn percentages_in_the_matrix_part_do_not_interpolate_yet() {
-        assert!(sampled("translate(50%, 10px) rotate(30deg)", "scale(2) translate(10%)", Procedure::Interpolate { progress: 0.5 }).is_err());
+    fn percentages_in_the_matrix_part_wait_for_the_box() {
+        let t = at("translate(50%, 10px) rotate(30deg)", "scale(2) translate(10%)", 0.5);
+        assert!(matches!(t.0.as_slice(), [ComputedFunction::Mix(_)]), "{}", css(&t));
+        let resolved = at("translate(50px, 10px) rotate(30deg)", "scale(2) translate(10px)", 0.5);
+        assert_eq!(t.to_matrix(100.0, 200.0), resolved.to_matrix(100.0, 200.0));
         assert_eq!(css(&at("translate(50%) rotate(30deg)", "translate(10%) rotate(60deg)", 0.5)), "translate(30%) rotate(45deg)");
+        assert_eq!(css(&at("translate(50%) rotate(30deg)", "scale(2)", 0.0)), css(&at("translate(0px) rotate(30deg)", "scale(2)", 0.0)));
     }
 
     #[test]
@@ -967,5 +1015,28 @@ mod tests {
     fn growth_is_capped() {
         let long = vec!["rotate(1deg)"; 600].join(" ");
         assert!(sampled(&long, &long, Procedure::Add).is_err());
+        let device = Device::default();
+        let cx = AnimateContext::new(&device);
+        let mut value = parse_transform("translate(10%)");
+        let other = parse_transform("rotate(10deg)");
+        let mut depth = 0;
+        while let Ok(next) = crate::values::Transform::animate(&value, &other, Procedure::Interpolate { progress: 0.5 }, &cx) {
+            value = next;
+            depth += 1;
+            assert!(depth <= limits::TRANSFORM_MIX_DEPTH);
+        }
+        assert_eq!(depth, limits::TRANSFORM_MIX_DEPTH);
+    }
+
+    #[test]
+    fn progress_that_is_not_finite_does_not_interpolate() {
+        for progress in [f64::NAN, 1e300, f64::INFINITY] {
+            let procedure = Procedure::Interpolate { progress };
+            assert!(sampled("translate(50%) rotate(30deg)", "scale(2)", procedure).is_err(), "{progress}");
+            assert!(sampled("matrix(1, 0, 0, 1, 10, 0)", "matrix(2, 0, 0, 2, 0, 0)", procedure).is_err(), "{progress}");
+            assert!(sampled("rotate(10deg) translate(10%)", "rotate(20deg) translate(20%)", procedure).is_err(), "{progress}");
+        }
+        assert!(sampled("perspective(100px)", "perspective(200px)", Procedure::Interpolate { progress: f64::NAN }).is_err());
+        assert_eq!(css(&at("perspective(100px)", "perspective(200px)", 1e300)), "perspective(none)");
     }
 }
