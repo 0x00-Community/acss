@@ -1,0 +1,165 @@
+use std::collections::HashSet;
+
+use super::{Combinator, Complex, Nest, Scope, SelectorList, Simple};
+use crate::atom::Atom;
+use crate::limits;
+
+pub(crate) const ROLE_OWN: u8 = 1;
+pub(crate) const ROLE_SUBTREE: u8 = 1 << 1;
+pub(crate) const ROLE_SIBLINGS: u8 = 1 << 2;
+const ROLE_ALL: u8 = ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS;
+
+#[derive(Default, Debug)]
+struct Keys {
+    classes: HashSet<Atom>,
+    ids: HashSet<Atom>,
+    attrs: HashSet<Atom>,
+    states: u64,
+}
+
+#[derive(Default, Debug)]
+pub(crate) struct Deps {
+    own: Keys,
+    subtree: Keys,
+    siblings: Keys,
+    lang: bool,
+    later: bool,
+    next_run: u32,
+}
+
+pub(crate) enum Change<'a> {
+    Classes(&'a [Atom]),
+    Id(&'a [Atom]),
+    Attr(Atom),
+    State(u64),
+}
+
+impl Deps {
+    fn keys(&mut self, role: u8) -> impl Iterator<Item = &mut Keys> {
+        [(ROLE_OWN, &mut self.own), (ROLE_SUBTREE, &mut self.subtree), (ROLE_SIBLINGS, &mut self.siblings)]
+            .into_iter()
+            .filter(move |(r, _)| role & r != 0)
+            .map(|(_, k)| k)
+    }
+
+    pub fn add_list(&mut self, list: &SelectorList, rightmost: u8, depth: usize) {
+        self.add_list_at(list, rightmost, 0, depth);
+    }
+
+    fn add_list_at(&mut self, list: &SelectorList, rightmost: u8, distance: u32, depth: usize) {
+        if depth > usize::from(limits::SELECTOR_NESTING) {
+            self.later = true;
+            return;
+        }
+        if rightmost & ROLE_SIBLINGS != 0 && rightmost != ROLE_SIBLINGS {
+            self.later = true;
+        }
+        for complex in &list.0 {
+            self.add_complex(complex, rightmost, distance, depth);
+        }
+    }
+
+    fn add_complex(&mut self, complex: &Complex, rightmost: u8, distance: u32, depth: usize) {
+        let mut previous = (rightmost, distance);
+        for (i, compound) in complex.compounds.iter().enumerate() {
+            let (role, distance) = match i.checked_sub(1).and_then(|j| complex.combinators.get(j)) {
+                None => (rightmost, distance),
+                Some(Combinator::NextSibling) => {
+                    let run = if previous.0 == ROLE_SIBLINGS { previous.1.saturating_add(1) } else { 1 };
+                    self.next_run = self.next_run.max(run);
+                    (ROLE_SIBLINGS, run)
+                }
+                Some(Combinator::LaterSibling) => {
+                    self.later = true;
+                    (ROLE_SIBLINGS, u32::MAX)
+                }
+                Some(Combinator::Descendant | Combinator::Child) => (ROLE_SUBTREE, 0),
+            };
+            for simple in &compound.0 {
+                self.add_simple(simple, role, distance, depth);
+            }
+            previous = (role, distance);
+        }
+    }
+
+    fn add_simple(&mut self, simple: &Simple, role: u8, distance: u32, depth: usize) {
+        match simple {
+            Simple::Id(atom, _) => self.keys(role).for_each(|k| {
+                k.ids.insert(*atom);
+            }),
+            Simple::Class(atom, _) => self.keys(role).for_each(|k| {
+                k.classes.insert(*atom);
+            }),
+            Simple::Attr(attr) => self.keys(role).for_each(|k| {
+                k.attrs.insert(attr.name.lower);
+                k.attrs.insert(attr.name.original);
+            }),
+            Simple::State(_, state) => self.keys(role).for_each(|k| k.states |= state.bits()),
+            Simple::Lang(_) => self.lang = true,
+            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) | Simple::Has(list) => self.add_list_at(list, role, distance, depth + 1),
+            Simple::Nth(nth) => {
+                if let Some(list) = &nth.of {
+                    self.add_list_at(list, role, distance, depth + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn add_nest(&mut self, nest: &Nest) {
+        let mut cursor = Some(nest);
+        let mut depth = 0;
+        while let Some(n) = cursor {
+            if depth > limits::PARSE_NESTING {
+                break;
+            }
+            self.add_list(&n.list, ROLE_ALL, 0);
+            depth += 1;
+            cursor = n.parent.as_deref();
+        }
+    }
+
+    pub fn add_scope(&mut self, scope: &Scope) {
+        let mut cursor = Some(scope);
+        let mut depth = 0;
+        while let Some(s) = cursor {
+            if depth > limits::PARSE_NESTING {
+                break;
+            }
+            for list in [s.start.as_deref(), s.end.as_deref()].into_iter().flatten() {
+                self.add_list(list, ROLE_ALL, 0);
+            }
+            for nest in [s.start_nest.as_deref(), Some(&*s.root_nest)].into_iter().flatten() {
+                self.add_nest(nest);
+            }
+            depth += 1;
+            cursor = s.parent.as_deref();
+        }
+    }
+
+    pub fn sibling_reach(&self) -> Option<u32> {
+        if self.later { None } else { Some(self.next_run) }
+    }
+
+    pub fn reach(&self, change: &Change, lang_attr: Option<Atom>) -> u8 {
+        let mut role = 0;
+        for (r, keys) in [(ROLE_OWN, &self.own), (ROLE_SUBTREE, &self.subtree), (ROLE_SIBLINGS, &self.siblings)] {
+            let hit = match change {
+                Change::Classes(changed) => changed.iter().any(|c| keys.classes.contains(c)),
+                Change::Id(changed) => changed.iter().any(|c| keys.ids.contains(c)),
+                Change::Attr(name) => keys.attrs.contains(name),
+                Change::State(bits) => keys.states & bits != 0,
+            };
+            if hit {
+                role |= r;
+            }
+        }
+        if let Change::Attr(name) = change {
+            role |= ROLE_OWN;
+            if self.lang && Some(*name) == lang_attr {
+                role |= ROLE_SUBTREE;
+            }
+        }
+        role
+    }
+}

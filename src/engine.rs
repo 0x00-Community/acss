@@ -7,7 +7,7 @@ use crate::limits;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration};
 use crate::properties::{DeclarationBlock, LonghandSet, ParseMode, PropertyId};
-use crate::selectors::{Ctx, NthCache, ParseContext, Pseudo, SelectorList, matches_element, parse_list};
+use crate::selectors::{Change, Ctx, NthCache, ParseContext, Pseudo, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, SelectorList, matches_element, parse_list};
 use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
@@ -810,22 +810,28 @@ impl Engine {
     }
 
     pub fn set_id(&mut self, node: NodeId, id: Option<&str>) -> Result<(), Error> {
-        self.tree.get(node).ok_or(Error::UnknownNode)?;
+        let old = self.tree.get(node).ok_or(Error::UnknownNode)?.dom_id;
         let atom = id.filter(|s| !s.is_empty()).map(|s| self.atoms.intern(s));
         if let Some(element) = self.tree.get_mut(node) {
             element.dom_id = atom;
         }
-        self.invalidate_around(node);
+        if old != atom {
+            let changed: Vec<Atom> = old.into_iter().chain(atom).collect();
+            self.invalidate_change(node, &Change::Id(&changed));
+        }
         Ok(())
     }
 
     pub fn set_classes(&mut self, node: NodeId, class: Option<&str>) -> Result<(), Error> {
         self.tree.get(node).ok_or(Error::UnknownNode)?;
         let classes = class_atoms(&mut self.atoms, class);
-        if let Some(element) = self.tree.get_mut(node) {
-            element.classes = classes;
+        let Some(element) = self.tree.get_mut(node) else { return Ok(()) };
+        let old = std::mem::replace(&mut element.classes, classes);
+        let new = &element.classes;
+        let changed: Vec<Atom> = old.iter().filter(|c| !new.contains(c)).chain(new.iter().filter(|c| !old.contains(c))).copied().collect();
+        if !changed.is_empty() {
+            self.invalidate_change(node, &Change::Classes(&changed));
         }
-        self.invalidate_around(node);
         Ok(())
     }
 
@@ -841,21 +847,28 @@ impl Engine {
                 _ => {}
             }
         }
-        self.invalidate_around(node);
+        self.invalidate_change(node, &Change::Attr(name.1));
         Ok(())
     }
 
     pub fn set_state(&mut self, node: NodeId, state: State, on: bool) -> Result<(), Error> {
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
+        let old = element.state;
         element.state.set(state, on);
-        self.invalidate_around(node);
+        let changed = old.bits() ^ element.state.bits();
+        if changed != 0 {
+            self.invalidate_change(node, &Change::State(changed));
+        }
         Ok(())
     }
 
     pub fn replace_state(&mut self, node: NodeId, state: State) -> Result<(), Error> {
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
+        let changed = element.state.bits() ^ state.bits();
         element.state = state;
-        self.invalidate_around(node);
+        if changed != 0 {
+            self.invalidate_change(node, &Change::State(changed));
+        }
         Ok(())
     }
 
@@ -990,11 +1003,42 @@ impl Engine {
         }
         self.mark(node, RESTYLE_SUBTREE);
         if self.stylist.looks_at_siblings(&self.device) {
-            let mut sibling = self.tree.get(node).and_then(|e| e.next);
-            while let Some(s) = sibling {
-                self.mark(s, RESTYLE_SUBTREE);
-                sibling = self.tree.get(s).and_then(|e| e.next);
+            let reach = self.stylist.sibling_reach(&self.device);
+            self.mark_later_siblings(node, reach);
+        }
+    }
+
+    fn invalidate_change(&mut self, node: NodeId, change: &Change) {
+        if self.dirty || !self.tree.get(node).is_some_and(|e| e.in_document) {
+            return;
+        }
+        if self.stylist.reaches_outside_parent(&self.device) {
+            self.dirty = true;
+            return;
+        }
+        let lang = self.atoms.get("lang");
+        let role = self.stylist.reach(&self.device, change, lang);
+        if role & ROLE_SUBTREE != 0 {
+            self.mark(node, RESTYLE_SUBTREE);
+        } else if role & ROLE_OWN != 0 {
+            self.mark(node, RESTYLE_SELF);
+        }
+        if role & ROLE_SIBLINGS != 0 {
+            let reach = self.stylist.sibling_reach(&self.device);
+            self.mark_later_siblings(node, reach);
+        }
+    }
+
+    fn mark_later_siblings(&mut self, node: NodeId, reach: Option<u32>) {
+        let mut sibling = self.tree.get(node).and_then(|e| e.next);
+        let mut left = reach.unwrap_or(u32::MAX);
+        while let Some(s) = sibling {
+            if left == 0 {
+                break;
             }
+            left -= 1;
+            self.mark(s, RESTYLE_SUBTREE);
+            sibling = self.tree.get(s).and_then(|e| e.next);
         }
     }
 

@@ -8,7 +8,8 @@ use crate::properties::DeclarationBlock;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration, Registry};
 use crate::selectors::{
-    Complex, Ctx, Nest, NthCache, Pseudo, Scope, SelectorList, Simple, complex_css, matches_one, matches_pseudo, matches_scoped, start_element,
+    Change, Complex, Ctx, Deps, Nest, NthCache, Pseudo, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Scope, SelectorList, Simple, complex_css, matches_one,
+    matches_pseudo, matches_scoped, start_element,
 };
 use crate::source::{AppliedSource, RuleCondition, RuleSource};
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, StyleRule, Stylesheet};
@@ -85,6 +86,7 @@ struct Index {
     entries: Vec<IndexEntry>,
     wide: bool,
     siblings: bool,
+    deps: Deps,
     contexts: Vec<(SheetId, Option<Arc<Conditions>>)>,
     registry: Registry,
     shared: Option<Arc<Registry>>,
@@ -383,6 +385,13 @@ impl Stylist {
                             || selectors.reaches_outside_parent()
                             || rule.nest.as_deref().is_some_and(Nest::reaches_outside_parent)
                             || rule.scope.as_deref().is_some_and(Scope::reaches_outside_parent);
+                        index.deps.add_list(selectors, ROLE_OWN, 0);
+                        if let Some(nest) = rule.nest.as_deref() {
+                            index.deps.add_nest(nest);
+                        }
+                        if let Some(scope) = rule.scope.as_deref() {
+                            index.deps.add_scope(scope);
+                        }
                         index.siblings = index.siblings
                             || selectors.looks_at_siblings()
                             || rule.nest.as_deref().is_some_and(Nest::looks_at_siblings)
@@ -524,6 +533,16 @@ impl Stylist {
         }
         chain.reverse();
         Some(RuleSource { sheet: *sheet, origin: origin_of(level), important, selector: complex_css(complex), value, conditions: chain })
+    }
+
+    pub fn reach(&mut self, device: &Device, change: &Change, lang: Option<Atom>) -> u8 {
+        self.ensure_index(device);
+        self.index.as_ref().map_or(ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS, |i| i.deps.reach(change, lang))
+    }
+
+    pub fn sibling_reach(&mut self, device: &Device) -> Option<u32> {
+        self.ensure_index(device);
+        self.index.as_ref().and_then(|i| i.deps.sibling_reach())
     }
 
     pub fn looks_at_siblings(&mut self, device: &Device) -> bool {
