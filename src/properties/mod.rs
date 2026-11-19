@@ -122,6 +122,14 @@ pub enum ParseMode {
     #[default]
     Author,
     UserAgent,
+    WebkitUnitless,
+}
+
+impl ParseMode {
+    pub(crate) fn for_name(self, name: &str) -> ParseMode {
+        let unitless = ["-webkit-perspective", "-webkit-transform"].iter().any(|n| name.eq_ignore_ascii_case(n));
+        if self == ParseMode::Author && unitless { ParseMode::WebkitUnitless } else { self }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

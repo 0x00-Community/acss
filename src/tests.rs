@@ -1012,6 +1012,24 @@ fn background_shorthand_serialization() {
     }
 }
 
+#[test]
+fn webkit_aliases_take_unitless_perspective() {
+    use crate::properties::DeclarationBlock;
+    let block = DeclarationBlock::parse("-webkit-perspective: 1000; -webkit-transform: perspective(25) translate(1px)");
+    assert_eq!(block.property_value("perspective"), "1000px");
+    assert_eq!(block.property_value("transform"), "perspective(25px) translate(1px)");
+    assert!(DeclarationBlock::parse("perspective: 1000").is_empty());
+    assert!(DeclarationBlock::parse("transform: perspective(25)").is_empty());
+    assert!(DeclarationBlock::parse("-webkit-perspective: -5").is_empty());
+    let mut b = DeclarationBlock::default();
+    assert!(b.set_property("-webkit-perspective", "25", ""));
+    assert!(!b.set_property("perspective", "30", ""));
+    assert_eq!(b.property_value("-webkit-perspective"), "25px");
+    let engine = Engine::new();
+    assert!(engine.supports_declaration("-webkit-transform", "perspective(25)"));
+    assert!(!engine.supports_declaration("transform", "perspective(25)"));
+}
+
 mod cascade {
     use super::*;
     use crate::{Device, Origin, Shared};

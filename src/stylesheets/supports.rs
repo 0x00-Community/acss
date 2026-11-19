@@ -11,6 +11,7 @@ pub const SUPPORTED_AT_RULES: &[&str] = &["media", "supports", "layer", "namespa
 
 pub fn declaration_supported(name: &str, value: &str, mode: ParseMode) -> bool {
     let Some(id) = PropertyId::parse(name) else { return false };
+    let mode = mode.for_name(name);
     let mut parser = Parser::new(value);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     parser

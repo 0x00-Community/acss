@@ -1,4 +1,4 @@
-use cssparser::Parser;
+use cssparser::{Parser, Token};
 
 use super::angle::{AnglePercentage, ComputedAngle};
 use super::background::{ComputedPosition, PositionX, PositionY, parse_position};
@@ -131,7 +131,14 @@ fn numbers(input: &mut Parser, count: usize) -> PResult<Vec<NumberOrCalc>> {
     Ok(out)
 }
 
-fn function(name: &str, input: &mut Parser) -> PResult<Function> {
+fn unitless_px(input: &mut Parser) -> PResult<LengthPercentage> {
+    match *input.next()? {
+        Token::Number { value, .. } if value >= 0.0 => Ok(LengthPercentage::Length(value, crate::values::calc::Unit::Px)),
+        _ => invalid(),
+    }
+}
+
+fn function(name: &str, input: &mut Parser, webkit: bool) -> PResult<Function> {
     let second = |input: &mut Parser| input.try_parse(|i| i.expect_comma()).is_ok();
     let lower = name.to_ascii_lowercase();
     Ok(match lower.as_str() {
@@ -190,6 +197,8 @@ fn function(name: &str, input: &mut Parser) -> PResult<Function> {
         "perspective" => {
             if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
                 Function::Perspective(None)
+            } else if let Some(px) = webkit.then(|| input.try_parse(unitless_px).ok()).flatten() {
+                Function::Perspective(Some(px))
             } else {
                 Function::Perspective(Some(LengthPercentage::parse_with(input, Range::NonNegative, false)?))
             }
@@ -333,7 +342,7 @@ impl Transform {
     pub fn parse_one(input: &mut Parser) -> PResult<Self> {
         let name = input.expect_function()?.clone();
         let f = input.parse_nested_block(|i| {
-            let f = function(&name, i)?;
+            let f = function(&name, i, false)?;
             i.expect_exhausted()?;
             Ok::<_, cssparser::ParseError<()>>(f)
         })?;
@@ -350,6 +359,16 @@ impl Transform {
 
 impl Parse for Transform {
     fn parse(input: &mut Parser) -> PResult<Self> {
+        Transform::parse_functions(input, false)
+    }
+}
+
+impl Transform {
+    pub fn parse_webkit(input: &mut Parser) -> PResult<Self> {
+        Transform::parse_functions(input, true)
+    }
+
+    fn parse_functions(input: &mut Parser, webkit: bool) -> PResult<Self> {
         if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
             return Ok(TransformOf(Vec::new()));
         }
@@ -357,7 +376,7 @@ impl Parse for Transform {
         loop {
             let name = input.expect_function()?.clone();
             list.push(input.parse_nested_block(|i| {
-                let f = function(&name, i)?;
+                let f = function(&name, i, webkit)?;
                 i.expect_exhausted()?;
                 Ok::<_, cssparser::ParseError<()>>(f)
             })?);
@@ -913,6 +932,15 @@ impl Parse for Perspective {
             return Ok(Perspective::None);
         }
         Ok(Perspective::Length(LengthPercentage::parse_with(input, Range::NonNegative, false)?))
+    }
+}
+
+impl Perspective {
+    pub fn parse_webkit(input: &mut Parser) -> PResult<Self> {
+        if let Ok(px) = input.try_parse(unitless_px) {
+            return Ok(Perspective::Length(px));
+        }
+        Perspective::parse(input)
     }
 }
 

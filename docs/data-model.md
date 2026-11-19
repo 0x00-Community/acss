@@ -152,6 +152,9 @@ WPT `filter-computed.html` 剩 13 条不过, 都用了容器单位 `cqw` (还没
 
 旧名 (2026-11-18): webref 标了 `legacyAliasOf` 的 `-webkit-` 名字 (`-webkit-transform`、`-webkit-box-shadow`、`-webkit-transition`、`-webkit-flex` … 共 51 个), 目标属性在表里的都加成了别名
 (长写和简写都有); 还没加的是目标不在表里的 `-webkit-mask-box-image*` (`mask-border*`) 和 `-webkit-text-size-adjust`.
+别名一般和目标属性一样解析; 例外 (2026-11-19, `ParseMode::WebkitUnitless`): 用 `-webkit-perspective` 和 `-webkit-transform` 这两个名字写时, 透视的长度可以不带单位, 当成 px
+(`-webkit-perspective: 1000` 是 `1000px`, `perspective(25)` 是 `perspective(25px)`; WPT `webkit-perspective-valid.tentative.html` / `webkit-transform-valid.tentative.html`, Chrome 和 Firefox 都这样).
+样式表、CSSOM 的 `setProperty` 和 `CSS.supports` 三处都按名字选这个模式.
 
 关键字属性一批 (2026-11-18), 关键字照 webref 的文法: `box-decoration-break`、`break-after` / `-before` / `-inside`、`content-visibility`、`overflow-anchor`、`scroll-behavior`、`scroll-snap-stop`、
 `text-box-trim`、`field-sizing`、`resize`、`caption-side`、`empty-cells`、`text-orientation`、`hyphens`、`line-break`、`word-break`、`text-wrap-style`、`text-decoration-skip-ink`、`ruby-align`、

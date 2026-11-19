@@ -96,9 +96,11 @@ pub fn parse_property_value(id: &PropertyId, input: &mut Parser, mode: ParseMode
     input.reset(&state);
     match id {
         PropertyId::Longhand(l) => {
-            let decl = match mode {
-                ParseMode::Author => parse_longhand_value(*l, input)?,
-                ParseMode::UserAgent => parse_ua_longhand_value(*l, input)?,
+            let decl = match (mode, l) {
+                (ParseMode::WebkitUnitless, LonghandId::Perspective) => Declaration::Perspective(crate::values::Perspective::parse_webkit(input)?),
+                (ParseMode::WebkitUnitless, LonghandId::Transform) => Declaration::Transform(crate::values::Transform::parse_webkit(input)?),
+                (ParseMode::Author | ParseMode::WebkitUnitless, _) => parse_longhand_value(*l, input)?,
+                (ParseMode::UserAgent, _) => parse_ua_longhand_value(*l, input)?,
             };
             input.expect_exhausted()?;
             Ok(vec![decl])
@@ -150,6 +152,7 @@ pub(crate) fn parse_declaration(name: &str, input: &mut Parser, mode: ParseMode)
     let (text, important) = split_important(input.slice_from(start));
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
+    let mode = mode.for_name(name);
     let decls = parser.parse_entirely(|p| parse_property_value(&id, p, mode))?;
     Ok((decls, important))
 }
@@ -351,7 +354,8 @@ impl DeclarationBlock {
         if split_important(value).1 {
             return false;
         }
-        let Ok(decls) = parser.parse_entirely(|p| parse_property_value(&id, p, ParseMode::Author)) else { return false };
+        let mode = ParseMode::Author.for_name(name);
+        let Ok(decls) = parser.parse_entirely(|p| parse_property_value(&id, p, mode)) else { return false };
         let mut changed = false;
         for decl in decls {
             changed |= self.set_in_place(decl, important);
