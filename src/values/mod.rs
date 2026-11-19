@@ -18,6 +18,7 @@ pub mod gaps;
 pub mod gradient;
 pub mod grid;
 pub mod image;
+pub mod inline;
 pub mod length;
 pub mod list;
 pub mod mask;
@@ -57,6 +58,10 @@ pub use font_features::{
 pub use gaps::{InsetValue, LineColorList, LineStyleList, LineWidthList};
 pub use grid::{GridAutoFlow, GridLine, GridTemplate, GridTemplateAreas, TrackSizes};
 pub use image::{Image, Images};
+pub use inline::{
+    BlockStepSize, HangingPunctuation, HyphenateLimitChars, InitialLetter, InitialLetterAlign, InitialLetterWrap, MarginTrim, Page, ScrollMarkerGroup,
+    TextAutospace, TextBoxEdge, TextDecorationSkipSpaces,
+};
 pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};
 pub use list::ListStyleType;
 pub use mask::{Composites, MaskClips, MaskModes, MaskOrigins, MaskPositions};

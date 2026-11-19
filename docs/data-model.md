@@ -280,6 +280,21 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
 `counter()` 的样式是 `decimal` 时不写; `attr()` 走 `var()` 那套替换, 成字符串), `quotes` (`auto`、`none`、`match-parent` 或成对的字符串)、`counter-reset` (可带 `reversed(名字)`)、`counter-increment`、`counter-set`
 (没写数的补上缺省值: 递增是 1, 其余是 0; `reversed()` 没写数的不补). 没做的: `image-set()`.
 
+行内排版、文字间距和节奏一批 (2026-11-19, `src/values/inline.rs`, 文法照 webref, 规整的写法照 WPT 的解析测试):
+`text-box-edge` (`auto` 或「上沿 下沿」, 只写一个时能两边都用的就两边都用, 否则缺的那边是 `text`; 序列化取最短: 两边相同写一个, `cap` / `ex` 配 `text` 写上沿,
+`text alphabetic` 写 `alphabetic`)、`text-autospace` (`normal` / `auto` / `no-autospace` / 三个开关加 `insert` 或 `replace`, 序列化按 `ideograph-alpha ideograph-numeric punctuation insert` 的顺序)、
+`text-spacing-trim` (关键字) 和简写 `text-spacing` (`none` = `space-all no-autospace`, `auto` = 两个都 `auto`; 两部分任意顺序, `normal` 两边都收,
+序列化略去 `normal`, 只有一边是 `auto` 时写不出)、`block-step-size` (`none` 或非负长度, 和 `perspective` 同一个值类型)、`block-step-insert` / `-align` / `-round` (关键字)
+和简写 `block-step` (任意顺序, 序列化略去初始值, 全是初始值写 `none`)、`initial-letter` (`normal` 或「大小 [行数 | drop | raise]」, `drop` / `raise` 可以写在前,
+大小至少 1、行数是至少 1 的整数, 计算值里 `calc()` 的行数取整)、`initial-letter-align`、`initial-letter-wrap`、`hanging-punctuation` (按写的顺序保留, WPT 的解析测试要的就是原样)、
+`hyphenate-limit-chars` (一到三个 `auto` 或非负整数; 缺第二个是 `auto`、缺第三个同第二个, 序列化取最短)、`text-decoration-skip-spaces` (`start end` 的顺序固定)、
+`reading-flow` / `text-group-align` / `scroll-axis-lock` (关键字)、`reading-order` (整数)、`margin-trim` (`block-start block-end` 写成 `block`)、
+`scroll-marker-group` (位置和种类任意顺序, 计算值里有位置没种类时补 `links`)、`page` (`auto` 或自定的名字, 不收 `default` 和全局关键字).
+`text-box-trim` 早就有了. 没做: 简写 `text-box` (规范和 WPT 当它是 `text-box-trim` 和 `text-box-edge` 的简写, webref 8.7.9 没列它的长写, 加进来要一条 webref 例外, 等用户同意)、
+`line-clamp`、`text-fit`、`dynamic-range-limit`、`link-parameters`、`box-shadow-*` 的长写、`corner*` / `border-shape`.
+和 WPT 冲突照 webref 的 (5 条): `reading-flow` 的 `grid-lanes-*` 三个值 (tentative 测试, webref 没有)、`scroll-marker-group` 种类写在位置前面 (`links after`、`tabs before`;
+webref 的文法是 `||`, 任意顺序都收, tentative 测试要拒).
+
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
 影响什么、标记是我们的设计, 手写. 不看 stylo 的属性表 (AGENTS.md 硬规矩).

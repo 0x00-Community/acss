@@ -131,6 +131,7 @@ const FORMS: &[(&str, &str)] = &[
     ("gap-rule", "GapRule"),
     ("inset", "Inset"),
     ("pair-repeat", "PairRepeat"),
+    ("text-spacing", "TextSpacing"),
 ];
 const NOT_IN_ALL: &[&str] = &["direction", "unicode-bidi"];
 

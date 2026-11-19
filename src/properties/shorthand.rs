@@ -676,6 +676,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         Form::AnimationRange => return parse_animation_range(input),
         Form::GapRule => return super::gaps::parse_gap_rule(input, longhands),
         Form::Inset => return super::gaps::parse_inset(input, longhands),
+        Form::TextSpacing => return parse_text_spacing(input),
         Form::LineRepeat => {
             let first: Vec<LonghandId> = longhands.iter().take(3).copied().collect();
             let line = parse_line(input, &first)?;
@@ -726,6 +727,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         | Form::AnimationRange
         | Form::GapRule
         | Form::Inset
+        | Form::TextSpacing
         | Form::BorderRadius => {
             return invalid();
         }
@@ -964,6 +966,15 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
         (Form::FontSynthesis, [weight, style, small_caps, position]) => join_font_synthesis(weight, style, small_caps, position),
         (Form::LegacyBreak, [value]) => legacy_break_text(id, value).to_owned(),
         (Form::AnimationRange, [start, end]) => super::animation::join_animation_range(start, end),
+        (Form::TextSpacing, [trim, autospace]) => match (trim.as_str(), autospace.as_str()) {
+            ("space-all", "no-autospace") => "none".to_owned(),
+            ("auto", "auto") => "auto".to_owned(),
+            ("auto", _) | (_, "auto") => String::new(),
+            ("normal", "normal") => "normal".to_owned(),
+            ("normal", a) => a.to_owned(),
+            (t, "normal") => t.to_owned(),
+            (t, a) => format!("{t} {a}"),
+        },
         (Form::Font, [style, caps, weight, width, size, line_height, family]) => {
             if !matches!(caps.as_str(), "normal" | "small-caps") {
                 return String::new();
@@ -1089,4 +1100,57 @@ fn legacy_break_text(id: ShorthandId, value: &str) -> &'static str {
 fn line_text(texts: [&str; 3], initials: [&str; 3]) -> String {
     let parts: Vec<&str> = texts.iter().zip(initials).filter(|(t, initial)| *t != initial).map(|(t, _)| *t).collect();
     if parts.is_empty() { initials.first().copied().unwrap_or_default().to_owned() } else { parts.join(" ") }
+}
+
+fn parse_text_spacing(input: &mut Parser) -> PResult<Vec<Declaration>> {
+    use crate::values::TextAutospace;
+    use LonghandId as L;
+    if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+        input.expect_exhausted()?;
+        return Ok(vec![value(L::TextSpacingTrim, "space-all")?, value(L::TextAutospace, "no-autospace")?]);
+    }
+    if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
+        input.expect_exhausted()?;
+        return Ok(vec![value(L::TextSpacingTrim, "auto")?, value(L::TextAutospace, "auto")?]);
+    }
+    let trim_word = |i: &mut Parser| -> PResult<Declaration> {
+        let ident = i.expect_ident()?.to_ascii_lowercase();
+        if ident == "auto" {
+            return invalid();
+        }
+        value(L::TextSpacingTrim, &ident)
+    };
+    let parts = |input: &mut Parser, autospace_first: bool| -> PResult<(Option<Declaration>, Option<Declaration>)> {
+        let (mut trim, mut autospace) = (None, None);
+        for _ in 0..2 {
+            let take_trim = |i: &mut Parser, trim: &mut Option<Declaration>| trim.is_none() && i.try_parse(trim_word).map(|t| *trim = Some(t)).is_ok();
+            let take_autospace = |i: &mut Parser, autospace: &mut Option<Declaration>| {
+                autospace.is_none() && i.try_parse(TextAutospace::parse_no_auto).map(|a| *autospace = Some(Declaration::TextAutospace(a))).is_ok()
+            };
+            let order = if autospace_first { [true, false] } else { [false, true] };
+            let took = order.into_iter().any(|auto| if auto { take_autospace(input, &mut autospace) } else { take_trim(input, &mut trim) });
+            if !took {
+                break;
+            }
+        }
+        input.expect_exhausted()?;
+        if trim.is_none() && autospace.is_none() {
+            return invalid();
+        }
+        Ok((trim, autospace))
+    };
+    let (trim, autospace) = match input.try_parse(|i| parts(i, false)) {
+        Ok(found) => found,
+        Err(_) => parts(input, true)?,
+    };
+    Ok(vec![
+        match trim {
+            Some(t) => t,
+            None => value(L::TextSpacingTrim, "normal")?,
+        },
+        match autospace {
+            Some(a) => a,
+            None => value(L::TextAutospace, "normal")?,
+        },
+    ])
 }

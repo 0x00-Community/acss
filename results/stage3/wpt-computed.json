@@ -1,16 +1,16 @@
 {
   "by_helper": {
     "assert_inherited": [
-      94,
-      94
+      96,
+      96
     ],
     "assert_initial": [
-      299,
-      300
+      304,
+      305
     ],
     "assert_not_inherited": [
-      207,
-      207
+      210,
+      210
     ],
     "fuzzy_test_computed_color": [
       7248,
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      4895,
-      5063
+      5092,
+      5263
     ],
     "test_pseudo_computed_value": [
       68,
@@ -181,6 +181,26 @@
     "baseline-source": [
       3,
       3
+    ],
+    "block-step": [
+      34,
+      34
+    ],
+    "block-step-align": [
+      4,
+      4
+    ],
+    "block-step-insert": [
+      3,
+      3
+    ],
+    "block-step-round": [
+      3,
+      3
+    ],
+    "block-step-size": [
+      6,
+      6
     ],
     "border-block-color": [
       4,
@@ -846,9 +866,17 @@
       11,
       11
     ],
+    "hanging-punctuation": [
+      2,
+      2
+    ],
     "hyphenate-character": [
       5,
       5
+    ],
+    "hyphenate-limit-chars": [
+      11,
+      11
     ],
     "hyphens": [
       6,
@@ -861,6 +889,10 @@
     "image-rendering": [
       12,
       12
+    ],
+    "initial-letter": [
+      9,
+      9
     ],
     "interactivity": [
       4,
@@ -917,6 +949,10 @@
     "list-style-type": [
       30,
       30
+    ],
+    "margin-trim": [
+      8,
+      8
     ],
     "marker": [
       2,
@@ -1110,6 +1146,10 @@
       6,
       6
     ],
+    "page": [
+      8,
+      8
+    ],
     "paint-order": [
       18,
       18
@@ -1150,6 +1190,14 @@
       8,
       8
     ],
+    "reading-flow": [
+      7,
+      10
+    ],
+    "reading-order": [
+      4,
+      4
+    ],
     "resize": [
       8,
       8
@@ -1177,6 +1225,10 @@
     "scale": [
       40,
       40
+    ],
+    "scroll-axis-lock": [
+      8,
+      8
     ],
     "scroll-behavior": [
       4,
@@ -1225,6 +1277,10 @@
     "scroll-margin-top": [
       4,
       4
+    ],
+    "scroll-marker-group": [
+      11,
+      11
     ],
     "scroll-padding": [
       16,
@@ -1370,6 +1426,14 @@
       5,
       5
     ],
+    "text-autospace": [
+      32,
+      32
+    ],
+    "text-box-edge": [
+      29,
+      29
+    ],
     "text-box-trim": [
       6,
       6
@@ -1393,6 +1457,10 @@
     "text-decoration-skip-ink": [
       6,
       6
+    ],
+    "text-decoration-skip-spaces": [
+      5,
+      5
     ],
     "text-decoration-style": [
       12,
@@ -1445,6 +1513,14 @@
     "text-size-adjust": [
       8,
       8
+    ],
+    "text-spacing": [
+      16,
+      16
+    ],
+    "text-spacing-trim": [
+      7,
+      7
     ],
     "text-transform": [
       13,
@@ -1637,15 +1713,15 @@
     "judged": 970,
     "passed": 969
   },
-  "judged": 13055,
+  "judged": 13265,
   "not_judged": {
     "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 1611,
+    "property not in our table": 1406,
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 12837,
+  "passed": 13044,
   "recorded": 16452
 }

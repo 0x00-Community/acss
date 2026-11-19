@@ -4175,3 +4175,204 @@ group = "box"
 animation = "discrete"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-gaps-1/#propdef-rule-overlap"
+
+
+[[longhand]]
+name = "text-box-edge"
+value = "TextBoxEdge"
+initial = "auto"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-inline-3/#propdef-text-box-edge"
+
+[[longhand]]
+name = "text-autospace"
+value = "TextAutospace"
+initial = "normal"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-text-autospace"
+
+[[longhand]]
+name = "text-spacing-trim"
+keywords = ["normal", "space-all", "space-first", "trim-start", "trim-both", "trim-all", "auto"]
+initial = "normal"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-text-spacing-trim"
+
+[[longhand]]
+name = "block-step-size"
+value = "BlockStepSize"
+initial = "none"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-rhythm-1/#propdef-block-step-size"
+
+[[longhand]]
+name = "block-step-insert"
+keywords = ["margin-box", "padding-box", "content-box"]
+initial = "margin-box"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-rhythm-1/#propdef-block-step-insert"
+
+[[longhand]]
+name = "block-step-align"
+keywords = ["auto", "center", "start", "end"]
+initial = "auto"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-rhythm-1/#propdef-block-step-align"
+
+[[longhand]]
+name = "block-step-round"
+keywords = ["up", "down", "nearest"]
+initial = "up"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-rhythm-1/#propdef-block-step-round"
+
+[[longhand]]
+name = "initial-letter"
+value = "InitialLetter"
+initial = "normal"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-inline-3/#propdef-initial-letter"
+
+[[longhand]]
+name = "initial-letter-align"
+value = "InitialLetterAlign"
+initial = "alphabetic"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-inline-3/#propdef-initial-letter-align"
+
+[[longhand]]
+name = "initial-letter-wrap"
+value = "InitialLetterWrap"
+initial = "none"
+inherited = true
+group = "inherited_text"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-inline-3/#propdef-initial-letter-wrap"
+
+[[longhand]]
+name = "hanging-punctuation"
+value = "HangingPunctuation"
+initial = "none"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-hanging-punctuation"
+
+[[longhand]]
+name = "hyphenate-limit-chars"
+value = "HyphenateLimitChars"
+initial = "auto"
+inherited = true
+group = "inherited_text"
+animation = "interpolate"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-hyphenate-limit-chars"
+
+[[longhand]]
+name = "text-decoration-skip-spaces"
+value = "TextDecorationSkipSpaces"
+initial = "start end"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-skip-spaces"
+
+[[longhand]]
+name = "reading-flow"
+keywords = ["normal", "source-order", "flex-visual", "flex-flow", "grid-rows", "grid-columns", "grid-order"]
+initial = "normal"
+inherited = false
+group = "box"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/css-display-4/#propdef-reading-flow"
+
+[[longhand]]
+name = "reading-order"
+value = "Integer"
+initial = "0"
+inherited = false
+group = "box"
+animation = "interpolate"
+affects = "none"
+spec = "https://drafts.csswg.org/css-display-4/#propdef-reading-order"
+
+[[longhand]]
+name = "margin-trim"
+value = "MarginTrim"
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-box-4/#propdef-margin-trim"
+
+[[longhand]]
+name = "scroll-marker-group"
+value = "ScrollMarkerGroup"
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "rebuild"
+spec = "https://drafts.csswg.org/css-overflow-5/#propdef-scroll-marker-group"
+
+[[longhand]]
+name = "text-group-align"
+keywords = ["none", "start", "end", "left", "right", "center"]
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-text-group-align"
+
+[[longhand]]
+name = "scroll-axis-lock"
+keywords = ["auto", "none"]
+initial = "auto"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "none"
+spec = "https://drafts.csswg.org/css-overflow-5/#propdef-scroll-axis-lock"
+
+[[longhand]]
+name = "page"
+value = "Page"
+initial = "auto"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "none"
+spec = "https://drafts.csswg.org/css-page-3/#propdef-page"

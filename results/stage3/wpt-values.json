@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      4956,
-      4963
+      5197,
+      5206
     ],
     "test_shorthand_value": [
       1008,
       1070
     ],
     "test_valid_value": [
-      8310,
-      15276
+      8530,
+      15499
     ]
   },
   "by_property": {
@@ -193,6 +193,26 @@
     "block-size": [
       17,
       143
+    ],
+    "block-step": [
+      41,
+      41
+    ],
+    "block-step-align": [
+      35,
+      35
+    ],
+    "block-step-insert": [
+      15,
+      15
+    ],
+    "block-step-round": [
+      3,
+      3
+    ],
+    "block-step-size": [
+      11,
+      11
     ],
     "border": [
       27,
@@ -938,6 +958,10 @@
       127,
       127
     ],
+    "hanging-punctuation": [
+      29,
+      29
+    ],
     "height": [
       33,
       159
@@ -945,6 +969,10 @@
     "hyphenate-character": [
       12,
       12
+    ],
+    "hyphenate-limit-chars": [
+      19,
+      19
     ],
     "hyphens": [
       6,
@@ -957,6 +985,10 @@
     "image-rendering": [
       12,
       12
+    ],
+    "initial-letter": [
+      24,
+      24
     ],
     "inline-size": [
       27,
@@ -1093,6 +1125,10 @@
     "margin-top": [
       4,
       130
+    ],
+    "margin-trim": [
+      21,
+      21
     ],
     "marker": [
       12,
@@ -1334,6 +1370,10 @@
       3,
       3
     ],
+    "page": [
+      15,
+      15
+    ],
     "paint-order": [
       19,
       19
@@ -1378,6 +1418,14 @@
       10,
       10
     ],
+    "reading-flow": [
+      16,
+      19
+    ],
+    "reading-order": [
+      13,
+      13
+    ],
     "resize": [
       8,
       8
@@ -1409,6 +1457,10 @@
     "scale": [
       42,
       42
+    ],
+    "scroll-axis-lock": [
+      14,
+      14
     ],
     "scroll-behavior": [
       5,
@@ -1457,6 +1509,10 @@
     "scroll-margin-top": [
       7,
       7
+    ],
+    "scroll-marker-group": [
+      18,
+      20
     ],
     "scroll-padding": [
       39,
@@ -1602,6 +1658,14 @@
       5,
       5
     ],
+    "text-autospace": [
+      46,
+      46
+    ],
+    "text-box-edge": [
+      52,
+      52
+    ],
     "text-box-trim": [
       10,
       10
@@ -1626,6 +1690,10 @@
       16,
       16
     ],
+    "text-decoration-skip-spaces": [
+      25,
+      25
+    ],
     "text-decoration-style": [
       7,
       7
@@ -1637,6 +1705,10 @@
     "text-emphasis-position": [
       10,
       10
+    ],
+    "text-group-align": [
+      22,
+      22
     ],
     "text-indent": [
       21,
@@ -1665,6 +1737,14 @@
     "text-size-adjust": [
       11,
       11
+    ],
+    "text-spacing": [
+      26,
+      26
+    ],
+    "text-spacing-trim": [
+      16,
+      16
     ],
     "text-transform": [
       38,
@@ -1823,16 +1903,16 @@
     "anchor() (anchor positioning)": 2359,
     "anchor-size() (anchor positioning)": 4305,
     "color-layers()": 153,
-    "display: grid-lanes (tentative)": 6,
-    "other": 195,
+    "display: grid-lanes (tentative)": 9,
+    "other": 197,
     "relative color syntax": 17
   },
-  "judged": 23308,
+  "judged": 23774,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16452,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 4450
+    "property not in our table": 3984
   },
-  "passed": 16273,
+  "passed": 16734,
   "recorded": 43398
 }

@@ -203,6 +203,7 @@ pub enum Form {
     FontSynthesis,
     LegacyBreak,
     AnimationRange,
+    TextSpacing,
     FontVariant,
     Columns,
     GapRule,

@@ -669,3 +669,16 @@ name = "rule-inset-end"
 longhands = ["column-rule-inset-cap-end", "column-rule-inset-junction-end", "row-rule-inset-cap-end", "row-rule-inset-junction-end"]
 form = "same"
 spec = "https://drafts.csswg.org/css-gaps-1/#propdef-rule-inset-end"
+
+
+[[shorthand]]
+name = "text-spacing"
+longhands = ["text-spacing-trim", "text-autospace"]
+form = "text-spacing"
+spec = "https://drafts.csswg.org/css-text-4/#propdef-text-spacing"
+
+[[shorthand]]
+name = "block-step"
+longhands = ["block-step-size", "block-step-insert", "block-step-align", "block-step-round"]
+form = "any-order-short"
+spec = "https://drafts.csswg.org/css-rhythm-1/#propdef-block-step"
