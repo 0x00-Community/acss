@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      5092,
-      5263
+      5446,
+      5583
     ],
     "test_pseudo_computed_value": [
       68,
@@ -475,19 +475,63 @@
       7
     ],
     "column-rule": [
-      5,
+      15,
       15
+    ],
+    "column-rule-break": [
+      3,
+      3
     ],
     "column-rule-color": [
-      9,
+      15,
       15
     ],
+    "column-rule-inset": [
+      15,
+      15
+    ],
+    "column-rule-inset-cap": [
+      8,
+      8
+    ],
+    "column-rule-inset-cap-end": [
+      8,
+      8
+    ],
+    "column-rule-inset-cap-start": [
+      8,
+      8
+    ],
+    "column-rule-inset-end": [
+      6,
+      6
+    ],
+    "column-rule-inset-junction": [
+      8,
+      8
+    ],
+    "column-rule-inset-junction-end": [
+      8,
+      8
+    ],
+    "column-rule-inset-junction-start": [
+      8,
+      8
+    ],
+    "column-rule-inset-start": [
+      6,
+      6
+    ],
     "column-rule-style": [
-      20,
+      32,
       32
     ],
-    "column-rule-width": [
+    "column-rule-visibility-items": [
       4,
+      4
+    ],
+    "column-rule-width": [
+      10,
       10
     ],
     "column-span": [
@@ -1210,9 +1254,117 @@
       8,
       8
     ],
+    "row-rule": [
+      12,
+      12
+    ],
+    "row-rule-break": [
+      3,
+      3
+    ],
+    "row-rule-color": [
+      11,
+      11
+    ],
+    "row-rule-inset": [
+      15,
+      15
+    ],
+    "row-rule-inset-cap": [
+      8,
+      8
+    ],
+    "row-rule-inset-cap-end": [
+      8,
+      8
+    ],
+    "row-rule-inset-cap-start": [
+      8,
+      8
+    ],
+    "row-rule-inset-end": [
+      6,
+      6
+    ],
+    "row-rule-inset-junction": [
+      8,
+      8
+    ],
+    "row-rule-inset-junction-end": [
+      8,
+      8
+    ],
+    "row-rule-inset-junction-start": [
+      8,
+      8
+    ],
+    "row-rule-inset-start": [
+      6,
+      6
+    ],
+    "row-rule-style": [
+      21,
+      21
+    ],
+    "row-rule-visibility-items": [
+      4,
+      4
+    ],
+    "row-rule-width": [
+      8,
+      8
+    ],
     "ruby-align": [
       2,
       2
+    ],
+    "rule": [
+      12,
+      12
+    ],
+    "rule-break": [
+      3,
+      3
+    ],
+    "rule-color": [
+      11,
+      11
+    ],
+    "rule-inset": [
+      15,
+      15
+    ],
+    "rule-inset-cap": [
+      8,
+      8
+    ],
+    "rule-inset-end": [
+      6,
+      6
+    ],
+    "rule-inset-junction": [
+      8,
+      8
+    ],
+    "rule-inset-start": [
+      6,
+      6
+    ],
+    "rule-overlap": [
+      2,
+      2
+    ],
+    "rule-style": [
+      21,
+      21
+    ],
+    "rule-visibility-items": [
+      4,
+      4
+    ],
+    "rule-width": [
+      8,
+      8
     ],
     "rx": [
       9,
@@ -1674,8 +1826,8 @@
         2
       ],
       "css/css-gaps/parsing/gap-decorations-rule-shorthand-computed.html": [
-        1,
-        1
+        3,
+        3
       ],
       "css/css-images/parsing/gradient-interpolation-method-computed.html": [
         932,
@@ -1710,18 +1862,18 @@
         3
       ]
     },
-    "judged": 970,
-    "passed": 969
+    "judged": 972,
+    "passed": 971
   },
-  "judged": 13265,
+  "judged": 13585,
   "not_judged": {
     "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 1406,
+    "property not in our table": 1084,
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 13044,
+  "passed": 13398,
   "recorded": 16452
 }

@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      5197,
-      5206
+      5475,
+      5484
     ],
     "test_shorthand_value": [
-      1008,
-      1070
+      1658,
+      1668
     ],
     "test_valid_value": [
-      8530,
-      15499
+      8889,
+      15797
     ]
   },
   "by_property": {
@@ -523,19 +523,63 @@
       13
     ],
     "column-rule": [
-      47,
+      118,
       118
     ],
+    "column-rule-break": [
+      7,
+      7
+    ],
     "column-rule-color": [
-      11,
+      25,
       25
     ],
+    "column-rule-inset": [
+      77,
+      77
+    ],
+    "column-rule-inset-cap": [
+      33,
+      33
+    ],
+    "column-rule-inset-cap-end": [
+      6,
+      6
+    ],
+    "column-rule-inset-cap-start": [
+      6,
+      6
+    ],
+    "column-rule-inset-end": [
+      29,
+      29
+    ],
+    "column-rule-inset-junction": [
+      33,
+      33
+    ],
+    "column-rule-inset-junction-end": [
+      6,
+      6
+    ],
+    "column-rule-inset-junction-start": [
+      6,
+      6
+    ],
+    "column-rule-inset-start": [
+      29,
+      29
+    ],
     "column-rule-style": [
-      17,
+      31,
       31
     ],
+    "column-rule-visibility-items": [
+      9,
+      9
+    ],
     "column-rule-width": [
-      19,
+      33,
       33
     ],
     "column-span": [
@@ -1442,9 +1486,117 @@
       11,
       11
     ],
+    "row-rule": [
+      98,
+      98
+    ],
+    "row-rule-break": [
+      7,
+      7
+    ],
+    "row-rule-color": [
+      21,
+      21
+    ],
+    "row-rule-inset": [
+      77,
+      77
+    ],
+    "row-rule-inset-cap": [
+      33,
+      33
+    ],
+    "row-rule-inset-cap-end": [
+      6,
+      6
+    ],
+    "row-rule-inset-cap-start": [
+      6,
+      6
+    ],
+    "row-rule-inset-end": [
+      29,
+      29
+    ],
+    "row-rule-inset-junction": [
+      33,
+      33
+    ],
+    "row-rule-inset-junction-end": [
+      6,
+      6
+    ],
+    "row-rule-inset-junction-start": [
+      6,
+      6
+    ],
+    "row-rule-inset-start": [
+      29,
+      29
+    ],
+    "row-rule-style": [
+      21,
+      21
+    ],
+    "row-rule-visibility-items": [
+      9,
+      9
+    ],
+    "row-rule-width": [
+      24,
+      24
+    ],
     "ruby-align": [
       8,
       8
+    ],
+    "rule": [
+      146,
+      146
+    ],
+    "rule-break": [
+      16,
+      16
+    ],
+    "rule-color": [
+      21,
+      21
+    ],
+    "rule-inset": [
+      108,
+      108
+    ],
+    "rule-inset-cap": [
+      43,
+      43
+    ],
+    "rule-inset-end": [
+      39,
+      39
+    ],
+    "rule-inset-junction": [
+      43,
+      43
+    ],
+    "rule-inset-start": [
+      39,
+      39
+    ],
+    "rule-overlap": [
+      7,
+      7
+    ],
+    "rule-style": [
+      21,
+      21
+    ],
+    "rule-visibility-items": [
+      21,
+      21
+    ],
+    "rule-width": [
+      24,
+      24
     ],
     "rx": [
       10,
@@ -1904,15 +2056,15 @@
     "anchor-size() (anchor positioning)": 4305,
     "color-layers()": 153,
     "display: grid-lanes (tentative)": 9,
-    "other": 197,
+    "other": 84,
     "relative color syntax": 17
   },
-  "judged": 23774,
+  "judged": 24948,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16452,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 3984
+    "property not in our table": 3280
   },
-  "passed": 16734,
+  "passed": 18021,
   "recorded": 43398
 }
