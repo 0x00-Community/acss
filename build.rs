@@ -132,6 +132,8 @@ const FORMS: &[(&str, &str)] = &[
     ("inset", "Inset"),
     ("pair-repeat", "PairRepeat"),
     ("text-spacing", "TextSpacing"),
+    ("line-clamp", "LineClamp"),
+    ("webkit-line-clamp", "WebkitLineClamp"),
 ];
 const NOT_IN_ALL: &[&str] = &["direction", "unicode-bidi"];
 

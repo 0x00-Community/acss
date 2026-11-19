@@ -677,6 +677,8 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         Form::GapRule => return super::gaps::parse_gap_rule(input, longhands),
         Form::Inset => return super::gaps::parse_inset(input, longhands),
         Form::TextSpacing => return parse_text_spacing(input),
+        Form::LineClamp => return parse_line_clamp(input, false),
+        Form::WebkitLineClamp => return parse_line_clamp(input, true),
         Form::LineRepeat => {
             let first: Vec<LonghandId> = longhands.iter().take(3).copied().collect();
             let line = parse_line(input, &first)?;
@@ -728,6 +730,8 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         | Form::GapRule
         | Form::Inset
         | Form::TextSpacing
+        | Form::LineClamp
+        | Form::WebkitLineClamp
         | Form::BorderRadius => {
             return invalid();
         }
@@ -966,6 +970,8 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
         (Form::FontSynthesis, [weight, style, small_caps, position]) => join_font_synthesis(weight, style, small_caps, position),
         (Form::LegacyBreak, [value]) => legacy_break_text(id, value).to_owned(),
         (Form::AnimationRange, [start, end]) => super::animation::join_animation_range(start, end),
+        (Form::LineClamp, [max_lines, ellipsis, rest]) => join_line_clamp(max_lines, ellipsis, rest, false),
+        (Form::WebkitLineClamp, [max_lines, ellipsis, rest]) => join_line_clamp(max_lines, ellipsis, rest, true),
         (Form::TextSpacing, [trim, autospace]) => match (trim.as_str(), autospace.as_str()) {
             ("space-all", "no-autospace") => "none".to_owned(),
             ("auto", "auto") => "auto".to_owned(),
@@ -1153,4 +1159,76 @@ fn parse_text_spacing(input: &mut Parser) -> PResult<Vec<Declaration>> {
             None => value(L::TextAutospace, "normal")?,
         },
     ])
+}
+
+fn parse_line_clamp(input: &mut Parser, webkit: bool) -> PResult<Vec<Declaration>> {
+    use crate::values::misc::{MaxLinesOf, positive_integer};
+    use crate::values::{BlockEllipsis, Parse};
+    use LonghandId as L;
+    if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+        input.expect_exhausted()?;
+        return Ok(vec![value(L::MaxLines, "auto")?, value(L::BlockEllipsis, "no-ellipsis")?, value(L::Continue, "normal")?]);
+    }
+    if webkit {
+        let count = positive_integer(input)?;
+        input.expect_exhausted()?;
+        return Ok(vec![
+            Declaration::MaxLines(MaxLinesOf { count: Some(count), auto: false }),
+            value(L::BlockEllipsis, "ellipsis")?,
+            value(L::Continue, "-webkit-legacy")?,
+        ]);
+    }
+    let (mut count, mut auto, mut ellipsis) = (None, false, None);
+    for _ in 0..3 {
+        if count.is_none()
+            && let Ok(n) = input.try_parse(positive_integer)
+        {
+            count = Some(n);
+        } else if !auto && input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
+            auto = true;
+        } else if ellipsis.is_none()
+            && let Ok(e) = input.try_parse(BlockEllipsis::parse)
+        {
+            ellipsis = Some(e);
+        } else {
+            break;
+        }
+    }
+    if count.is_none() && !auto && ellipsis.is_none() {
+        return invalid();
+    }
+    let legacy = input.try_parse(|i| i.expect_ident_matching("-webkit-legacy")).is_ok();
+    input.expect_exhausted()?;
+    let auto = auto || count.is_none();
+    Ok(vec![
+        Declaration::MaxLines(MaxLinesOf { count, auto }),
+        Declaration::BlockEllipsis(ellipsis.unwrap_or(BlockEllipsis::Ellipsis)),
+        value(L::Continue, if legacy { "-webkit-legacy" } else { "collapse" })?,
+    ])
+}
+
+fn join_line_clamp(max_lines: &str, ellipsis: &str, rest: &str, webkit: bool) -> String {
+    let none = max_lines == "auto" && ellipsis == "no-ellipsis";
+    match rest {
+        "normal" if none => "none".to_owned(),
+        "-webkit-legacy" if webkit => {
+            if ellipsis == "ellipsis" && !max_lines.contains("auto") {
+                max_lines.to_owned()
+            } else {
+                String::new()
+            }
+        }
+        "collapse" | "-webkit-legacy" if !webkit => {
+            let mut out = max_lines.to_owned();
+            if ellipsis != "ellipsis" {
+                out.push(' ');
+                out.push_str(ellipsis);
+            }
+            if rest == "-webkit-legacy" {
+                out.push_str(" -webkit-legacy");
+            }
+            out
+        }
+        _ => String::new(),
+    }
 }

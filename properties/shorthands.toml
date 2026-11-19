@@ -690,3 +690,15 @@ name = "caret"
 longhands = ["caret-color", "caret-animation", "caret-shape"]
 form = "any-order-short"
 spec = "https://drafts.csswg.org/css-ui-4/#propdef-caret"
+
+[[shorthand]]
+name = "line-clamp"
+longhands = ["max-lines", "block-ellipsis", "continue"]
+form = "line-clamp"
+spec = "https://drafts.csswg.org/css-overflow-4/#propdef-line-clamp"
+
+[[shorthand]]
+name = "-webkit-line-clamp"
+longhands = ["max-lines", "block-ellipsis", "continue"]
+form = "webkit-line-clamp"
+spec = "https://drafts.csswg.org/css-overflow-4/#propdef--webkit-line-clamp"
