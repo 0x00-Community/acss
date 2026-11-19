@@ -288,6 +288,11 @@ impl Parse for Easing {
                         }
                         "steps" => {
                             let count = IntegerOrCalc::parse(i)?;
+                            if let IntegerOrCalc::Calc(c) = &count
+                                && c.numeric().is_some_and(|leaf| leaf.value.is_nan())
+                            {
+                                return invalid();
+                            }
                             let position = if i.try_parse(|i| i.expect_comma()).is_ok() { StepPosition::parse(i)? } else { StepPosition::End };
                             let least = if position == StepPosition::JumpNone { 2 } else { 1 };
                             if matches!(count, IntegerOrCalc::Value(v) if v < least) {
@@ -916,6 +921,8 @@ mod tests {
         assert_eq!(easing("step-start").as_deref(), Some("steps(1, start)"));
         assert_eq!(easing("steps(2, jump-end)").as_deref(), Some("steps(2)"));
         assert_eq!(easing("steps(1, jump-none)"), None);
+        assert_eq!(easing("steps(calc(0/0), jump-none)"), None);
+        assert_eq!(easing("steps(calc(1), jump-none)").as_deref(), Some("steps(calc(1), jump-none)"));
         assert_eq!(easing("cubic-bezier(1.1, 0, 0, 0)"), None);
         assert_eq!(easing("linear(0% 0, 100% 1)").as_deref(), Some("linear(0 0%, 1 100%)"));
         assert_eq!(easing("linear(0% 0 50%, 1)"), None);
