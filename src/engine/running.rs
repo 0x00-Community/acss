@@ -384,7 +384,7 @@ impl Engine {
                 }
             }
         }
-        let style = self.apply_transitions(host, node, around, after, &mut running.transitions);
+        let style = self.apply_transitions(host, node, around, (after, animated), &mut running.transitions);
         if !running.css.is_empty() || !running.transitions.is_empty() {
             self.running.insert(node, running);
         }
@@ -532,7 +532,7 @@ impl Engine {
         host: &impl Host,
         node: NodeId,
         around: Around,
-        after: Arc<ComputedStyle>,
+        (after, animated): (Arc<ComputedStyle>, LonghandSet),
         running: &mut Vec<Transition>,
     ) -> Arc<ComputedStyle> {
         let now = self.now;
@@ -579,7 +579,7 @@ impl Engine {
             let cx = cx.allowing_keywords(super::animate::allows_keywords(&t.to));
             blend(&t.from, &t.to, std::iter::once(t.id), (eased, driver), &cx, (&mut out, &mut set));
         }
-        let animated = Animated { set, groups: &out.groups, over_important: set };
+        let animated = Animated { set: set.union(&animated), groups: &out.groups, over_important: set };
         self.compute_with(host, node, around, None, None, Some(AnimationLayer::Computed(animated))).unwrap_or(after)
     }
 

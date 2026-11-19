@@ -389,7 +389,8 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   同一属性写了几次以最后一次为准; 参数按下标循环取): 已有过渡的终值和新的一样就留着; 时长加延迟不大于 0、前后值一样、或者插不了值又没有 `allow-discrete`
   (`visibility` 有一边可见算能插) 的不开始; 新目标等于正在跑的那个的「反向调整后的起值」时照规范缩短 (缩短系数、时长乘系数、负延迟乘系数). 列表里没了的属性取消.
   没有「改之前的样式」(第一次有样式) 时取消所有过渡. 每个元素最多 `TRANSITIONS_PER_ELEMENT` (1024) 个. 采样: 起点之前给起值 (缓动带 before flag),
-  到了时长就结束 (值就是改之后的样式). 过渡值用同一个 `blend`, 放进层叠时盖 `!important` (`cascade::Animated` 的 `over_important` 集合).
+  到了时长就结束 (值就是改之后的样式). 过渡值用同一个 `blend`, 放进层叠时盖 `!important` (`cascade::Animated` 的 `over_important` 集合);
+  这次层叠要连 CSS 动画出了值的那些属性一起放 (动画层在 `!important` 之下), 不然重新层叠会把动画值丢掉 (测试 `a_running_transition_keeps_the_css_animation_values`).
   基础样式是 `display: none` 的元素不跑 CSS 动画, 但过渡照算: `display` 带 `allow-discrete` 的过渡跑完之前元素还显示 (测试 `running_transitions`).
 - **事件** (`take_events()` 取走, `AnimationEvent { node, kind, name, elapsed }`, `name` 是共享的 `Arc<str>` (同一个动画的事件不各拷一份名字), `elapsed` 是秒): 每个动画 / 过渡记住上次采样时的阶段 (和迭代),
   这次的阶段变了就照 css-animations-1 / css-transitions-1 的表出事件: 动画 之前 → 进行中 `animationstart`, 跳过进行中直接到之后 start + end,

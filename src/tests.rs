@@ -3252,6 +3252,18 @@ mod running_transitions {
     }
 
     #[test]
+    fn a_running_transition_keeps_the_css_animation_values() {
+        let (mut p, div) = page(
+            "@keyframes grow { from { width: 0px } to { width: 100px } } div { opacity: 0; animation: grow 10s linear; transition: opacity 10s linear } div.on { opacity: 1 }",
+        );
+        assert_eq!(at(&mut p, div, 2000.0, "width"), "20px");
+        class(&mut p, div, "on");
+        assert_eq!(p.value(div, "opacity"), "0");
+        assert_eq!(at(&mut p, div, 5000.0, "opacity"), "0.3");
+        assert_eq!(p.value(div, "width"), "50px");
+    }
+
+    #[test]
     fn negative_delay_and_cancelling_by_property() {
         let (mut p, div) = page("div { width: 0px; transition: width 10s linear -5s } div.on { width: 100px } div.off { width: 100px; transition: none }");
         class(&mut p, div, "on");
