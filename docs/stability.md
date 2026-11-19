@@ -165,7 +165,7 @@
 依赖表的「别的要求」: 一律不满足 (种子 1)、改了的 class 不当满足 (种子 2)、把多个选择器的 `:is()` 当一段摊平 (种子 4, 加了 `:is(:is(.b, .c):hover *)` 之后才抓到).
 父上的结构标记: 第一段的兄弟步不记 (种子 4)、左边的段的兄弟步不记 (种子 1)、`*-of-type` 不记 (种子 5)、首末类不记 (种子 1)、首末变了的孩子不标 (种子 1)、
 下标类的角色一律当「自己」和「有下标标记就不看首末标记」 (加了 `:is(:nth-child(2n) *)`、`:is(:first-child *)` 之后种子 1 抓到; 后者是 rebase 后冒烟版找出的真错,
-修在 `4378a89` 里). 冒烟版的输入分布一变 (`main` 加了带动画的输入), 以前抓得到的变异会变得抓不到, 所以改这几处都要重跑这一组.
+修在「fix(engine): restyle siblings on insert/remove only where matching looked」里). 冒烟版的输入分布一变 (`main` 加了带动画的输入), 以前抓得到的变异会变得抓不到, 所以改这几处都要重跑这一组.
 
 `incremental` 自己先验过能抓到漏重算: 故意让 `set_state` 不标脏, 它在 3 秒内报出差异 (元素的 `font-size` 19.2px 对从头算的 16px). 冒烟版默认 60 串不带动画的
 (`incremental_equals_from_scratch`) 加 60 串带动画的 (`incremental_with_animations_equals_the_full_restyle_reference`), 调试构建约 12 秒 (两个测试并行).
