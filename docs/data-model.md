@@ -263,6 +263,12 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
 (`calc(sibling-index())` 写回成 `sibling-index()`). 解析时留着, 计算值时按元素在兄弟里的位置换成数: `Context::siblings` 是个用到才算的回调, 走选择器那份 nth 缓存
 (一个父元素的兄弟一次走完, 两个方向的序号都记下), 所以没用到的元素不花钱. 用到的样式记 `Uses::SIBLINGS`, 阶段 4 做增量时兄弟增删要让这些元素重算.
 顺带改了 `calc()` 的化简: 乘积里夹着化不掉的项时, 两边的数和带单位的叶子照样合并 (`sibling-index() * 2rad * pi` → `360deg * sibling-index()`).
+`progress()` (2026-11-19, css-values-5): `progress(no-clamp? 值, 起点, 终点)` 是 calc 的 `Func::Progress { clamp }`, 三个参数的类型要一致, 而且是数、单个维度
+(长度、角度…) 或百分比 (`10px * 10px` 这种平方不行), 结果是数. 三个参数化简成同一个单位的叶子时算掉: (值 − 起点) / (终点 − 起点), 默认夹到 0 到 1;
+起点等于终点时默认是 0, `no-clamp` 时按值等于 / 小于 / 大于起点给 0 / −∞ / +∞. 单位不同 (`em` 对 `px`) 时留着 (`progress(10em, 0px, 10em)` 照写),
+到计算值时 `em` 变成 `px` 再算. 三个都是百分比时在长度百分比里也直接算: 比值和百分比的基准无关 (基准是 0 时浏览器也给比值, WPT
+`progress-serialize.html` 的 `calc(1px * progress(abs(10%), (10% - 10%), 100% / 10))` 要 `1px`). 规范说结果「和参数的一致类型保持一致」(带百分比提示),
+这里和 `sign()` 一样直接给数, 现有的用法看不出差别. 单元测试的例子取自 `progress-serialize.html` 和 `progress-invalid.html`.
 相对颜色 (2026-11-19, css-color-5, `values/color/relative.rs`): `rgb()`、`hsl()`、`hwb()`、`lab()`、`lch()`、`oklab()`、`oklch()`、`color()` 都能写 `from <颜色>`. 分量里能用通道名
 (`r g b`、`h s l`、`h w b`、`l a b`、`l c h`、`x y z`, 都有 `alpha`), 在 `calc()` 里也能用 (calc 的节点 `Channel`, 只在颜色分量里认, 类型是数). 通道的值按函数自己的数的范围:
 `rgb` 是 0–255, `hsl` 的 s / l 是 0–100. 起点颜色先换到目标空间; 起点缺的分量 (`none`, 或换空间时变成无力的色相) 单独写通道名时还是 `none`, 在 `calc()` 里当 0.

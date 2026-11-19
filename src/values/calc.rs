@@ -390,6 +390,7 @@ pub enum Func {
     Exp,
     Abs,
     Sign,
+    Progress { clamp: bool },
     SiblingIndex,
     SiblingCount,
 }
@@ -417,6 +418,7 @@ impl Func {
             Func::Exp => "exp",
             Func::Abs => "abs",
             Func::Sign => "sign",
+            Func::Progress { .. } => "progress",
             Func::SiblingIndex => "sibling-index",
             Func::SiblingCount => "sibling-count",
         }
@@ -445,6 +447,7 @@ impl Func {
             "exp" => Func::Exp,
             "abs" => Func::Abs,
             "sign" => Func::Sign,
+            "progress" => Func::Progress { clamp: true },
             "sibling-index" => Func::SiblingIndex,
             "sibling-count" => Func::SiblingCount,
             _ => return None,
@@ -571,6 +574,11 @@ fn parse_function_body(input: &mut Parser, name: &str, state: &mut ParseState) -
                 func = Func::Round(s);
             }
         }
+        if let Func::Progress { .. } = func
+            && input.try_parse(|i| i.expect_ident_matching("no-clamp")).is_ok()
+        {
+            func = Func::Progress { clamp: false };
+        }
         loop {
             let arg =
                 if func == Func::Clamp && input.try_parse(|i| i.expect_ident_matching("none")).is_ok() { Node::NoneArg } else { parse_sum(input, state)? };
@@ -585,6 +593,7 @@ fn parse_function_body(input: &mut Parser, name: &str, state: &mut ParseState) -
             Func::Clamp => (3, 3),
             Func::Round(_) | Func::Log => (1, 2),
             Func::Mod | Func::Rem | Func::Atan2 | Func::Pow => (2, 2),
+            Func::Progress { .. } => (3, 3),
             _ => (1, 1),
         };
         if args.len() < min || args.len() > max {
@@ -745,6 +754,11 @@ fn type_of(node: &Node, state: &ParseState) -> Option<CssType> {
                     consistent(args)?;
                     Some(CssType::default())
                 }
+                Func::Progress { .. } => {
+                    let t = consistent(args)?;
+                    let single = BASES.iter().chain(std::iter::once(&Base::Percent)).any(|b| t.only(*b));
+                    if t.is_number() || single { Some(CssType::default()) } else { None }
+                }
                 Func::Sin | Func::Cos | Func::Tan => {
                     let t = consistent(args)?;
                     if t.is_number() || (t.only(Base::Angle) && t.hint.is_none()) { Some(CssType::default()) } else { None }
@@ -849,11 +863,27 @@ fn round(strategy: RoundingStrategy, a: f32, b: f32) -> f32 {
     }
 }
 
+fn progress(value: f32, start: f32, end: f32, clamp: bool) -> f32 {
+    let (value, start, end) = (f64::from(value), f64::from(start), f64::from(end));
+    let ratio = if start != end {
+        (value - start) / (end - start)
+    } else if clamp || value == start {
+        0.0
+    } else if value < start {
+        f64::NEG_INFINITY
+    } else if value > start {
+        f64::INFINITY
+    } else {
+        f64::NAN
+    };
+    (if clamp && !ratio.is_nan() { ratio.clamp(0.0, 1.0) } else { ratio }) as f32
+}
+
 fn evaluate(func: Func, args: &[Node], percent_comparable: bool) -> Option<Leaf> {
     let present: Vec<&Node> = args.iter().filter(|a| **a != Node::NoneArg).collect();
     let owned: Vec<Node> = present.iter().map(|n| (*n).clone()).collect();
     let (values, unit) = same_unit_leaves(&owned)?;
-    if unit == Unit::Percent && !percent_comparable && !(matches!(func, Func::Min | Func::Max) && values.len() == 1) {
+    if unit == Unit::Percent && !percent_comparable && !(matches!(func, Func::Min | Func::Max) && values.len() == 1) && !matches!(func, Func::Progress { .. }) {
         return None;
     }
     let first = *values.first()?;
@@ -920,6 +950,7 @@ fn evaluate(func: Func, args: &[Node], percent_comparable: bool) -> Option<Leaf>
         },
         Func::Exp => number(first.exp()),
         Func::Abs => leaf(first.abs()),
+        Func::Progress { clamp } => number(progress(first, second?, values.get(2).copied()?, clamp)),
         Func::Sign => number(if first.is_nan() {
             f32::NAN
         } else if first == 0.0 {
@@ -1134,6 +1165,9 @@ fn write_node(node: &Node, dest: &mut String, root: bool) {
         Node::Func(func, args) => {
             dest.push_str(func.name());
             dest.push('(');
+            if let Func::Progress { clamp: false } = func {
+                dest.push_str("no-clamp ");
+            }
             if let Func::Round(s) = func {
                 match s {
                     RoundingStrategy::Nearest => {}
@@ -1410,6 +1444,42 @@ mod tests {
             ("round(1.5)", Accept::Number, Some("calc(2)")),
             ("calc(1px * 1px)", lp, None),
             ("sin(90deg)", Accept::Number, Some("calc(1)")),
+        ];
+        for (text, accept, want) in cases {
+            assert_eq!(parse(text, *accept).as_deref(), *want, "{text}");
+        }
+    }
+
+    #[test]
+    fn progress_function() {
+        let (n, np, lp, length) = (Accept::Number, Accept::NumberOrPercentage, Accept::LengthPercentage, Accept::Length);
+        let cases: &[(&str, Accept, Option<&str>)] = &[
+            ("progress(100px, 0px, 100px)", n, Some("calc(1)")),
+            ("progress(10em, 0px, 10em)", n, Some("progress(10em, 0px, 10em)")),
+            ("progress(100px, (10px - 10px), 100px)", n, Some("calc(1)")),
+            ("progress(1%, (10% - 10%), 100%)", np, Some("calc(0.01)")),
+            ("calc(0.5 * progress(200px, 0px, 100px))", n, Some("calc(0.5)")),
+            ("calc(0.5 * progress(-100px, 0px, 100px))", n, Some("calc(0)")),
+            ("progress(2rad, 1rad, 1rad)", n, Some("calc(0)")),
+            ("calc(50px * progress(100px, 0px, 100px))", lp, Some("calc(50px)")),
+            ("progress(no-clamp 10em, 0px, 10rem)", n, Some("progress(no-clamp 10em, 0px, 10rem)")),
+            ("calc(0.5 * progress(no-clamp 200px, 0px, 100px))", n, Some("calc(1)")),
+            ("calc(0.5 * progress(no-clamp -100px, 0px, 100px))", n, Some("calc(-0.5)")),
+            ("progress(no-clamp 2rad, 1rad, 1rad)", n, Some("calc(infinity)")),
+            ("progress(no-clamp 1rad, 1rad, 1rad)", n, Some("calc(0)")),
+            ("progress(no-clamp 0rad, 1rad, 1rad)", n, Some("calc(-infinity)")),
+            ("calc(progress(50%, 0px, 100px) * 10px)", lp, Some("calc(10px * progress(50%, 0px, 100px))")),
+            ("calc(1px * progress(10%, (10% - 10%), 100% / 10))", lp, Some("calc(1px)")),
+            ("progress(1)", n, None),
+            ("progress(50%, 0)", np, None),
+            ("progress(no-clamp, 1, 0, 1)", n, None),
+            ("progress(1 no-clamp, 0, 1)", n, None),
+            ("progress(1, 0, 1 no-clamp)", n, None),
+            ("progress(5, 0deg, 8deg)", n, None),
+            ("progress(5%, 0px, 10px)", np, None),
+            ("calc(1px * progress(10deg, 0, 10))", length, None),
+            ("progress(10px * 10px, 10px * 10px, 10px * 10px)", n, None),
+            ("progress(10px, 10px * 10px, 10px * 10px)", n, None),
         ];
         for (text, accept, want) in cases {
             assert_eq!(parse(text, *accept).as_deref(), *want, "{text}");
