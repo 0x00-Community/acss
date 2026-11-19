@@ -3219,6 +3219,26 @@ mod running_transitions {
     }
 
     #[test]
+    fn a_transitioning_element_still_follows_what_its_values_use() {
+        let mut p = Page::new();
+        p.sheet("p { height: calc(sibling-count() * 2px); transition: height 10s linear }");
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[]), ("span", Some(0), &[]), ("span", Some(0), &[])]);
+        p.engine.set_time(0.0);
+        assert_eq!(p.value(ids[1], "height"), "6px");
+        let extra = p.element("span");
+        p.append(ids[0], extra);
+        assert_eq!(p.value(ids[1], "height"), "6px");
+        p.engine.set_time(5000.0);
+        assert_eq!(p.value(ids[1], "height"), "7px");
+        p.detach(extra);
+        assert_eq!(p.value(ids[1], "height"), "7px");
+        p.engine.set_time(7500.0);
+        assert_eq!(p.value(ids[1], "height"), "6.5px");
+        p.engine.set_time(10000.0);
+        assert_eq!(p.value(ids[1], "height"), "6px");
+    }
+
+    #[test]
     fn a_change_starts_a_transition_that_runs_to_the_end() {
         let (mut p, div) = page("div { opacity: 0; transition: opacity 10s linear } div.on { opacity: 1 }");
         assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");

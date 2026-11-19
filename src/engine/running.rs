@@ -10,12 +10,12 @@ use crate::properties::{LonghandId, LonghandSet, PropertyId};
 use crate::style::ComputedStyle;
 use crate::stylesheets::keyframes::KeyframesRule;
 use crate::tree::{NodeId, RESTYLE_SELF};
-use crate::values::ToComputed;
 use crate::values::animate::AnimateContext;
 use crate::values::animation::{
     AnimationName, Composition, ComputedEasing, ComputedIterationCount, Direction, FillMode, PlayState, TransitionBehavior, TransitionProperties,
     TransitionProperty,
 };
+use crate::values::{ToComputed, Uses};
 
 #[derive(Default)]
 pub(crate) struct Running {
@@ -151,6 +151,7 @@ struct Stack<'a> {
     out: &'a mut ComputedStyle,
     set: &'a mut LonghandSet,
     budget: usize,
+    uses: Uses,
 }
 
 impl Stack<'_> {
@@ -212,6 +213,16 @@ fn animation_events(previous: Option<Seen>, now: &Observed) -> Vec<(EventKind, f
 struct Position {
     progress: f64,
     before: bool,
+}
+
+fn with_uses(style: Arc<ComputedStyle>, uses: Uses) -> Arc<ComputedStyle> {
+    if style.uses.contains(uses) {
+        return style;
+    }
+    let mut style = style;
+    let merged = style.uses.union(uses);
+    Arc::make_mut(&mut style).uses = merged;
+    style
 }
 
 fn cycle<T: Clone>(list: &[T], index: usize) -> Option<T> {
@@ -402,7 +413,9 @@ impl Engine {
                 }
             }
         }
+        let uses = after.uses;
         let (style, transitioned) = self.apply_transitions(host, node, around, (after, animated), &mut running.transitions);
+        let style = with_uses(style, uses);
         self.record_derived(node, animated.union(&transitioned).union(&inherited));
         if !running.css.is_empty() || !running.transitions.is_empty() {
             self.running.insert(node, running);
@@ -472,7 +485,7 @@ impl Engine {
         let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(&base));
         let mut out = (*base).clone();
         let mut set = LonghandSet::default();
-        let mut stack = Stack { out: &mut out, set: &mut set, budget: limits::ANIMATION_WORK };
+        let mut stack = Stack { out: &mut out, set: &mut set, budget: limits::ANIMATION_WORK, uses: Uses::default() };
         for (animation, t) in running.iter_mut().zip(&timings) {
             let local = animation.paused_at.unwrap_or(now) - animation.start;
             let observed = position(t, local);
@@ -490,12 +503,13 @@ impl Engine {
                 break;
             }
         }
+        let uses = stack.uses.union(base.uses);
         if set.is_empty() {
             return (base, set);
         }
         let animated = Animated { set, groups: &out.groups, over_important: LonghandSet::default() };
         let style = self.compute_with(host, node, around, None, None, Some(AnimationLayer::Computed(animated))).unwrap_or(base);
-        (style, set)
+        (with_uses(style, uses), set)
     }
 
     fn update_transitions(
@@ -699,6 +713,7 @@ impl Engine {
             };
             let from_style = style_of(self, from);
             let to_style = style_of(self, to);
+            stack.uses = stack.uses.union(from_style.uses).union(to_style.uses);
             let how = |i: Option<usize>| i.and_then(|i| frames.get(i)).and_then(|f| f.composition).unwrap_or(t.composition);
             let from_style = composite_with(base, from_style, from.is_none(), how(from), &ids, cx);
             let to_style = composite_with(base, to_style, to.is_none(), how(to), &ids, cx);
