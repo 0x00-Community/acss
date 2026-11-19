@@ -13,7 +13,7 @@
       1815
     ],
     "test_valid_value": [
-      9340,
+      9378,
       16331
     ]
   },
@@ -199,7 +199,7 @@
       14
     ],
     "block-size": [
-      17,
+      18,
       144
     ],
     "block-step": [
@@ -859,7 +859,7 @@
       98
     ],
     "flex-basis": [
-      16,
+      22,
       22
     ],
     "flex-direction": [
@@ -1095,7 +1095,7 @@
       29
     ],
     "height": [
-      68,
+      71,
       201
     ],
     "hyphenate-character": [
@@ -1131,7 +1131,7 @@
       24
     ],
     "inline-size": [
-      27,
+      28,
       154
     ],
     "inset": [
@@ -1323,15 +1323,15 @@
       1
     ],
     "max-block-size": [
-      17,
+      18,
       144
     ],
     "max-height": [
-      37,
+      39,
       165
     ],
     "max-inline-size": [
-      17,
+      18,
       144
     ],
     "max-lines": [
@@ -1343,19 +1343,19 @@
       39
     ],
     "max-width": [
-      37,
+      39,
       170
     ],
     "min-block-size": [
-      17,
+      18,
       144
     ],
     "min-height": [
-      24,
+      26,
       152
     ],
     "min-inline-size": [
-      17,
+      18,
       144
     ],
     "min-size": [
@@ -1363,7 +1363,7 @@
       39
     ],
     "min-width": [
-      24,
+      26,
       152
     ],
     "mix-blend-mode": [
@@ -2179,7 +2179,7 @@
       7
     ],
     "width": [
-      203,
+      218,
       408
     ],
     "will-change": [
@@ -2228,7 +2228,7 @@
     "anchor-size() (anchor positioning)": 4305,
     "color-layers()": 153,
     "display: grid-lanes (tentative)": 9,
-    "other": 157,
+    "other": 119,
     "relative color syntax": 18
   },
   "judged": 26806,
@@ -2237,6 +2237,6 @@
     "files with a script error (calls before it still count)": 1,
     "property not in our table": 2548
   },
-  "passed": 19805,
+  "passed": 19843,
   "recorded": 44457
 }
