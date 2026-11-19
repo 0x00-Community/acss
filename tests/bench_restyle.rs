@@ -5,7 +5,7 @@ mod common;
 
 use std::time::Instant;
 
-use acss::{Engine, Host, Origin, Shared, SheetId, State};
+use acss::{Engine, Host, Origin, Pseudo, Shared, SheetId, State};
 use common::html::{Dom, id, parse_html};
 
 struct Stat {
@@ -90,6 +90,32 @@ fn detach(dom: &mut Dom, child: usize) {
     dom.engine.remove(id(child)).unwrap();
 }
 
+type Sheets = Vec<(usize, SheetId, String)>;
+
+fn load_page(text: &str, ua: &Shared, shortcuts: bool) -> (Dom, Vec<usize>, Sheets) {
+    let mut engine = Engine::with_shared(ua);
+    engine.set_shortcuts(shortcuts);
+    let mut dom = Dom::load_with(parse_html(text), engine);
+    let root = dom.document_element().map(common::html::index).unwrap();
+    dom.html_states(root);
+    let all = elements(&dom, root);
+    let mut sheets = Vec::new();
+    for &i in &all {
+        if dom.nodes[i].local == "style" {
+            let css: String = dom.nodes[i].children.iter().map(|c| dom.nodes[*c].text.clone()).collect();
+            let media = dom.attr_value(i, "", "media").unwrap_or("").to_owned();
+            if let Some(s) = dom.engine.add_sheet(&css, Origin::Author, &media, None) {
+                sheets.push((i, s, css));
+            }
+        }
+        if let Some(style) = dom.attr_value(i, "", "style").map(str::to_owned) {
+            dom.engine.set_inline_style(id(i), Some(&style)).unwrap();
+        }
+    }
+    settle(&mut dom);
+    (dom, all, sheets)
+}
+
 #[test]
 #[ignore = "benchmark"]
 fn restyle_bench() {
@@ -103,24 +129,7 @@ fn restyle_bench() {
     for path in std::env::var("BENCH_PAGES").unwrap_or_default().split_whitespace() {
         let page = std::path::Path::new(path).file_stem().unwrap().to_string_lossy().to_string();
         let text = std::fs::read_to_string(path).unwrap();
-        let mut dom = Dom::load_with(parse_html(&text), Engine::with_shared(&ua));
-        let root = dom.document_element().map(common::html::index).unwrap();
-        dom.html_states(root);
-        let all = elements(&dom, root);
-        let mut sheets: Vec<(usize, SheetId, String)> = Vec::new();
-        for &i in &all {
-            if dom.nodes[i].local == "style" {
-                let css: String = dom.nodes[i].children.iter().map(|c| dom.nodes[*c].text.clone()).collect();
-                let media = dom.attr_value(i, "", "media").unwrap_or("").to_owned();
-                if let Some(s) = dom.engine.add_sheet(&css, Origin::Author, &media, None) {
-                    sheets.push((i, s, css));
-                }
-            }
-            if let Some(style) = dom.attr_value(i, "", "style").map(str::to_owned) {
-                dom.engine.set_inline_style(id(i), Some(&style)).unwrap();
-            }
-        }
-        settle(&mut dom);
+        let (mut dom, all, sheets) = load_page(&text, &ua, true);
         let mut counts = std::collections::BTreeMap::<String, usize>::new();
         for &i in &all {
             *counts.entry(dom.nodes[i].local.clone()).or_default() += 1;
@@ -415,5 +424,121 @@ fn animation_ops(dom: &mut Dom, page: &str, all: &[usize], runs: usize, warm: us
         assert_ne!(seen[0], seen[1], "the transition did not run on {page}");
         report(page, "transition-start", start);
         report(page, "transition-frame", each);
+    }
+}
+
+fn both(a: &mut Dom, b: &mut Dom, change: impl Fn(&mut Dom)) {
+    change(a);
+    change(b);
+    settle(a);
+    settle(b);
+}
+
+fn same_styles(fast: &Dom, full: &Dom, nodes: &[usize], what: &str) {
+    for &i in nodes {
+        for pseudo in [None, Some(Pseudo::Before), Some(Pseudo::After), Some(Pseudo::Selection)] {
+            let style = |d: &Dom| match pseudo {
+                None => d.engine.style(id(i)),
+                Some(p) => d.engine.pseudo_style(id(i), p),
+            };
+            let (x, y) = (style(fast), style(full));
+            let same = match (&x, &y) {
+                (Some(x), Some(y)) => x.groups == y.groups && x.custom == y.custom && x.custom_own == y.custom_own,
+                (None, None) => true,
+                _ => false,
+            };
+            let groups = match (&x, &y) {
+                (Some(x), Some(y)) => x.groups.changed_groups(&y.groups),
+                _ => vec!["(style present on one side only)"],
+            };
+            assert!(same, "{what}: element {i} <{}> {pseudo:?} differs from the full restyle in {groups:?}", fast.nodes[i].local);
+        }
+    }
+}
+
+#[test]
+#[ignore = "benchmark"]
+fn animation_frames_match_full_restyles() {
+    let (Ok(ua_path), Ok(pages)) = (std::env::var("UA_SHEET"), std::env::var("BENCH_PAGES")) else {
+        eprintln!("set UA_SHEET (blitz's default.css) and BENCH_PAGES (space-separated HTML files)");
+        return;
+    };
+    let ua = Shared::new(&std::fs::read_to_string(ua_path).unwrap());
+    for path in pages.split_whitespace() {
+        let text = std::fs::read_to_string(path).unwrap();
+        let (mut a, all, sheets) = load_page(&text, &ua, true);
+        let (mut b, _, _) = load_page(&text, &ua, false);
+        let (_, sheet, css) = sheets.last().cloned().unwrap();
+        let mut now = 1000.0;
+        both(&mut a, &mut b, |d| d.engine.set_time(now));
+        let body = all.iter().copied().find(|i| a.nodes[*i].local == "body").unwrap();
+        let mut below = Vec::new();
+        a.descendants(body, &mut below);
+        let in_body: Vec<usize> = below.into_iter().filter(|i| a.is_element(*i) && shown(&a, *i)).collect();
+        let chosen: Vec<usize> = (0..500.min(in_body.len())).map(|k| in_body[k * in_body.len() / 500.min(in_body.len())]).collect();
+        let mut nodes = all.clone();
+        let mut checked = 0usize;
+        let mut tick = |a: &mut Dom, b: &mut Dom, nodes: &[usize], what: &str, now: &mut f64| {
+            *now += FRAME_MS;
+            let t = *now;
+            both(a, b, |d| d.engine.set_time(t));
+            same_styles(a, b, nodes, what);
+            checked += nodes.len();
+        };
+        let animated = format!("{css}\n{KEYFRAMES}\n{ANIMATED}");
+        both(&mut a, &mut b, |d| {
+            d.engine.set_sheet_text(sheet, &animated);
+        });
+        for &i in &chosen {
+            let class = format!("{} acss-bench-anim", a.attr_value(i, "", "class").unwrap_or(""));
+            both(&mut a, &mut b, |d| d.set_attr(i, "", "class", class.trim()));
+        }
+        for _ in 0..50 {
+            let leaf = a.create(acss::HTML_NAMESPACE, "div");
+            let other = b.create(acss::HTML_NAMESPACE, "div");
+            assert_eq!(leaf, other);
+            both(&mut a, &mut b, |d| {
+                d.set_attr(leaf, "", "class", "acss-bench-anim");
+                d.append(body, leaf);
+            });
+            nodes.push(leaf);
+        }
+        for f in 0..20 {
+            tick(&mut a, &mut b, &nodes, &format!("animation frame {f}"), &mut now);
+        }
+        if let Some(&first) = chosen.first()
+            && let Some(parent) = a.nodes[first].parent
+        {
+            both(&mut a, &mut b, |d| d.engine.set_inline_style(id(parent), Some("color: rgb(1, 2, 3); opacity: 0.5")).unwrap());
+            tick(&mut a, &mut b, &nodes, "after an inline style on an animated element's parent", &mut now);
+            both(&mut a, &mut b, |d| d.engine.set_inline_style(id(parent), None).unwrap());
+            tick(&mut a, &mut b, &nodes, "after removing it", &mut now);
+        }
+        for &i in chosen.iter().step_by(2) {
+            let class = a.attr_value(i, "", "class").unwrap_or("").replace("acss-bench-anim", "");
+            both(&mut a, &mut b, |d| d.set_attr(i, "", "class", class.trim()));
+        }
+        for f in 0..5 {
+            tick(&mut a, &mut b, &nodes, &format!("frame {f} after stopping half"), &mut now);
+        }
+        let transition = format!("{animated}\n{TRANSITION}\n{TRANSITION_TO}");
+        both(&mut a, &mut b, |d| {
+            d.engine.set_sheet_text(sheet, &transition);
+        });
+        let body_class = a.attr_value(body, "", "class").unwrap_or("").to_owned();
+        let on = format!("{body_class} acss-bench-t");
+        both(&mut a, &mut b, |d| d.set_attr(body, "", "class", on.trim()));
+        same_styles(&a, &b, &nodes, "transition start");
+        for f in 0..10 {
+            tick(&mut a, &mut b, &nodes, &format!("transition frame {f}"), &mut now);
+        }
+        both(&mut a, &mut b, |d| d.set_attr(body, "", "class", &body_class));
+        same_styles(&a, &b, &nodes, "transition reversed");
+        for f in 0..5 {
+            tick(&mut a, &mut b, &nodes, &format!("reversed frame {f}"), &mut now);
+        }
+        now += 11_000.0;
+        tick(&mut a, &mut b, &nodes, "after the transitions ended", &mut now);
+        println!("VERIFY {path}: {checked} element styles (and their pseudo-elements) equal to the full restyle");
     }
 }
