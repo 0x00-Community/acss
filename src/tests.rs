@@ -3239,6 +3239,22 @@ mod running_transitions {
     }
 
     #[test]
+    fn values_that_follow_a_transitioning_font_size_start_no_transition_later() {
+        for forced in [false, true] {
+            let (mut p, div) =
+                page("div { font-size: 16px; transition: font-size 1s linear, width 4s linear } div.on { font-size: 32px; width: calc(1px + 1em) }");
+            class(&mut p, div, "on");
+            assert_eq!(p.value(div, "width"), "17px", "forced {forced}");
+            if forced {
+                p.engine.set_shortcuts(true);
+                assert_eq!(p.value(div, "width"), "17px", "forced {forced}");
+            }
+            assert_eq!(at(&mut p, div, 500.0, "width"), "25px", "forced {forced}");
+            assert_eq!(at(&mut p, div, 1000.0, "width"), "33px", "forced {forced}");
+        }
+    }
+
+    #[test]
     fn a_change_starts_a_transition_that_runs_to_the_end() {
         let (mut p, div) = page("div { opacity: 0; transition: opacity 10s linear } div.on { opacity: 1 }");
         assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");

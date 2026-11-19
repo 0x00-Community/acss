@@ -21,6 +21,7 @@ use crate::values::{ToComputed, Uses};
 pub(crate) struct Running {
     css: Vec<CssAnimation>,
     transitions: Vec<Transition>,
+    after: Option<Arc<ComputedStyle>>,
 }
 
 struct Transition {
@@ -393,6 +394,10 @@ impl Engine {
             self.record_derived(node, inherited);
             return base;
         }
+        let previous_after = match &running {
+            Some(r) => r.after.clone(),
+            None => before.clone(),
+        };
         let mut running = running.unwrap_or_default();
         let (after, animated) = if undisplayed {
             for gone in std::mem::take(&mut running.css) {
@@ -405,7 +410,7 @@ impl Engine {
         match &before {
             Some(before) => {
                 let excluded = animated.union(&inherited);
-                self.update_transitions(node, before, &after, &excluded, &mut running.transitions);
+                self.update_transitions(node, (before, previous_after.as_ref()), &after, &excluded, &mut running.transitions);
             }
             None => {
                 for t in std::mem::take(&mut running.transitions) {
@@ -414,6 +419,7 @@ impl Engine {
             }
         }
         let uses = after.uses;
+        running.after = Some(after.clone());
         let (style, transitioned) = self.apply_transitions(host, node, around, (after, animated), &mut running.transitions);
         let style = with_uses(style, uses);
         self.record_derived(node, animated.union(&transitioned).union(&inherited));
@@ -515,7 +521,7 @@ impl Engine {
     fn update_transitions(
         &mut self,
         node: NodeId,
-        before: &Arc<ComputedStyle>,
+        (before, previous_after): (&Arc<ComputedStyle>, Option<&Arc<ComputedStyle>>),
         after: &Arc<ComputedStyle>,
         animated: &LonghandSet,
         running: &mut Vec<Transition>,
@@ -534,6 +540,9 @@ impl Engine {
             if let Some(i) = existing
                 && running.get(i).is_some_and(|t| crate::properties::same(&t.to.groups, &after.groups, w.id))
             {
+                continue;
+            }
+            if existing.is_none() && previous_after.is_some_and(|p| crate::properties::same(&p.groups, &after.groups, w.id)) {
                 continue;
             }
             let previous = existing.map(|i| running.remove(i));
