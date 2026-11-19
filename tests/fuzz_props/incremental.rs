@@ -631,8 +631,8 @@ fn first_difference(a: &str, b: &str, label: &str) -> String {
 fn check(doc: &Doc, engines: &mut Engines, b: &mut Bytes, log: &[String]) {
     match engines.reference.as_mut() {
         Some(reference) => {
-            assert_eq!(engines.main.needs_tick(), reference.needs_tick(), "needs_tick differs from the reference\nsteps:\n{}", log.join("\n"));
             compare(doc, &mut engines.main, reference, "reference", b, log);
+            assert_eq!(engines.main.needs_tick(), reference.needs_tick(), "needs_tick differs from the reference\nsteps:\n{}", log.join("\n"));
         }
         None => {
             let mut fresh = Engine::new();
