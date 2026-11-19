@@ -11,7 +11,7 @@ use crate::selectors::{
     Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, Pseudo, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Scope, SelectorList, Simple, complex_css,
     matches_one, matches_pseudo, matches_scoped, start_element,
 };
-use crate::selectors::{HasDeps, Structural};
+use crate::selectors::{DepSubject, HasDeps, Structural};
 use crate::source::{AppliedSource, RuleCondition, RuleSource};
 use crate::stylesheets::keyframes::KeyframesRule;
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, StyleRule, Stylesheet};
@@ -741,9 +741,9 @@ impl Stylist {
         Some(RuleSource { sheet: *sheet, origin: origin_of(level), important, selector: complex_css(complex), value, conditions: chain })
     }
 
-    pub fn reach(&mut self, device: &Device, change: &Change, lang: Option<Atom>) -> u8 {
+    pub fn reach(&mut self, device: &Device, change: &Change, lang: Option<Atom>, subject: &DepSubject) -> u8 {
         self.ensure_index(device);
-        self.index.as_ref().map_or(ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS, |i| i.deps.reach(change, lang))
+        self.index.as_ref().map_or(ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS, |i| i.deps.reach(change, lang, subject))
     }
 
     pub fn structure(&mut self, device: &Device) -> (bool, bool) {

@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use super::{Combinator, Complex, Nest, Scope, SelectorList, Simple, Structural};
+use super::{Combinator, Complex, Compound, Nest, Scope, SelectorList, Simple, Structural};
 use crate::atom::Atom;
 use crate::limits;
 
@@ -15,6 +15,99 @@ struct Keys {
     ids: HashSet<Atom>,
     attrs: HashSet<Atom>,
     states: u64,
+}
+
+#[derive(Clone, Default, Debug, PartialEq, Eq, Hash)]
+struct Need {
+    classes: Vec<Atom>,
+    ids: Vec<Atom>,
+    states: u64,
+    locals: Vec<Atom>,
+}
+
+impl Need {
+    fn of(compound: &Compound) -> Need {
+        let mut need = Need::default();
+        need.add(compound, 0);
+        need
+    }
+
+    fn add(&mut self, compound: &Compound, depth: usize) {
+        let need = self;
+        for simple in &compound.0 {
+            match simple {
+                Simple::Is(list) | Simple::Where(list) if depth < usize::from(limits::SELECTOR_NESTING) => {
+                    if let [only] = list.0.as_slice()
+                        && let [inner] = only.compounds.as_slice()
+                        && only.relative.is_none()
+                    {
+                        need.add(inner, depth + 1);
+                    }
+                }
+                Simple::Class(atom, _) => need.classes.push(*atom),
+                Simple::Id(atom, _) => need.ids.push(*atom),
+                Simple::State(_, state) => need.states |= state.bits(),
+                Simple::Type(_, name) => {
+                    need.locals.push(name.lower);
+                    need.locals.push(name.original);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn met(&self, e: &Subject, change: &Change) -> bool {
+        let (classes, ids, states) = match change {
+            Change::Classes(c) => (*c, &[][..], 0),
+            Change::Id(i) => (&[][..], *i, 0),
+            Change::State(bits) => (&[][..], &[][..], *bits),
+            Change::Attr(_) => (&[][..], &[][..], 0),
+        };
+        self.classes.iter().all(|c| classes.contains(c) || e.classes.contains(c))
+            && self.ids.iter().all(|i| ids.contains(i) || e.id == Some(*i))
+            && (self.states & !states) & !e.state == 0
+            && (self.locals.is_empty() || self.locals.contains(&e.local))
+    }
+}
+
+pub(crate) struct Subject<'a> {
+    pub classes: &'a [Atom],
+    pub id: Option<Atom>,
+    pub state: u64,
+    pub local: Atom,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Key {
+    Class(Atom),
+    Id(Atom),
+    Attr(Atom),
+    State(u64),
+}
+
+#[derive(Default, Debug)]
+struct Precise(HashMap<Key, HashSet<Need>>);
+
+impl Precise {
+    fn add(&mut self, key: Key, need: &Need) {
+        let needs = self.0.entry(key).or_default();
+        if !needs.contains(need) {
+            needs.insert(need.clone());
+        }
+    }
+
+    fn hit(&self, key: Key, e: &Subject, change: &Change) -> bool {
+        self.0.get(&key).is_some_and(|needs| needs.iter().any(|n| n.met(e, change)))
+    }
+
+    fn reached(&self, e: &Subject, change: &Change) -> bool {
+        match change {
+            Change::Classes(changed) => changed.iter().any(|c| self.hit(Key::Class(*c), e, change)),
+            Change::Id(changed) => changed.iter().any(|i| self.hit(Key::Id(*i), e, change)),
+            Change::Attr(name) => self.hit(Key::Attr(*name), e, change),
+            Change::State(bits) => (0..64).filter(|b| bits & (1u64 << b) != 0).any(|b| self.hit(Key::State(1u64 << b), e, change)),
+        }
+    }
 }
 
 #[derive(Default, Debug)]
@@ -118,8 +211,8 @@ pub(crate) fn has_key(list: &SelectorList) -> usize {
 #[derive(Default, Debug)]
 pub(crate) struct Deps {
     own: Keys,
-    subtree: Keys,
-    siblings: Keys,
+    subtree: Precise,
+    siblings: Precise,
     lang_roles: u8,
     later: bool,
     next_run: u32,
@@ -142,11 +235,27 @@ pub(crate) enum Change<'a> {
 }
 
 impl Deps {
-    fn keys(&mut self, role: u8) -> impl Iterator<Item = &mut Keys> {
-        [(ROLE_OWN, &mut self.own), (ROLE_SUBTREE, &mut self.subtree), (ROLE_SIBLINGS, &mut self.siblings)]
-            .into_iter()
-            .filter(move |(r, _)| role & r != 0)
-            .map(|(_, k)| k)
+    fn key(&mut self, role: u8, key: Key, need: &Need) {
+        if role & ROLE_OWN != 0 {
+            match key {
+                Key::Class(a) => {
+                    self.own.classes.insert(a);
+                }
+                Key::Id(a) => {
+                    self.own.ids.insert(a);
+                }
+                Key::Attr(a) => {
+                    self.own.attrs.insert(a);
+                }
+                Key::State(bits) => self.own.states |= bits,
+            }
+        }
+        if role & ROLE_SUBTREE != 0 {
+            self.subtree.add(key, need);
+        }
+        if role & ROLE_SIBLINGS != 0 {
+            self.siblings.add(key, need);
+        }
     }
 
     pub fn add_list(&mut self, list: &SelectorList, rightmost: u8, depth: usize) {
@@ -183,26 +292,28 @@ impl Deps {
                 }
                 Some(Combinator::Descendant | Combinator::Child) => (ROLE_SUBTREE, 0),
             };
+            let need = if role & !ROLE_OWN != 0 { Need::of(compound) } else { Need::default() };
             for simple in &compound.0 {
-                self.add_simple(simple, role, distance, depth);
+                self.add_simple(simple, role, distance, depth, &need);
             }
             previous = (role, distance);
         }
     }
 
-    fn add_simple(&mut self, simple: &Simple, role: u8, distance: u32, depth: usize) {
+    fn add_simple(&mut self, simple: &Simple, role: u8, distance: u32, depth: usize, need: &Need) {
         match simple {
-            Simple::Id(atom, _) => self.keys(role).for_each(|k| {
-                k.ids.insert(*atom);
-            }),
-            Simple::Class(atom, _) => self.keys(role).for_each(|k| {
-                k.classes.insert(*atom);
-            }),
-            Simple::Attr(attr) => self.keys(role).for_each(|k| {
-                k.attrs.insert(attr.name.lower);
-                k.attrs.insert(attr.name.original);
-            }),
-            Simple::State(_, state) => self.keys(role).for_each(|k| k.states |= state.bits()),
+            Simple::Id(atom, _) => self.key(role, Key::Id(*atom), need),
+            Simple::Class(atom, _) => self.key(role, Key::Class(*atom), need),
+            Simple::Attr(attr) => {
+                self.key(role, Key::Attr(attr.name.lower), need);
+                self.key(role, Key::Attr(attr.name.original), need);
+            }
+            Simple::State(_, state) => {
+                let bits = state.bits();
+                for b in (0..64).filter(|b| bits & (1u64 << b) != 0) {
+                    self.key(role, Key::State(1u64 << b), need);
+                }
+            }
             Simple::Lang(_) => self.lang_roles |= role,
             Simple::Structural(Structural::Empty) => self.empty = true,
             Simple::Structural(
@@ -338,18 +449,20 @@ impl Deps {
         if self.later { None } else { Some(self.next_run) }
     }
 
-    pub fn reach(&self, change: &Change, lang_attr: Option<Atom>) -> u8 {
-        let mut role = 0;
-        for (r, keys) in [(ROLE_OWN, &self.own), (ROLE_SUBTREE, &self.subtree), (ROLE_SIBLINGS, &self.siblings)] {
-            let hit = match change {
-                Change::Classes(changed) => changed.iter().any(|c| keys.classes.contains(c)),
-                Change::Id(changed) => changed.iter().any(|c| keys.ids.contains(c)),
-                Change::Attr(name) => keys.attrs.contains(name),
-                Change::State(bits) => keys.states & bits != 0,
-            };
-            if hit {
-                role |= r;
-            }
+    pub fn reach(&self, change: &Change, lang_attr: Option<Atom>, subject: &Subject) -> u8 {
+        let keys = &self.own;
+        let own = match change {
+            Change::Classes(changed) => changed.iter().any(|c| keys.classes.contains(c)),
+            Change::Id(changed) => changed.iter().any(|c| keys.ids.contains(c)),
+            Change::Attr(name) => keys.attrs.contains(name),
+            Change::State(bits) => keys.states & bits != 0,
+        };
+        let mut role = if own { ROLE_OWN } else { 0 };
+        if self.subtree.reached(subject, change) {
+            role |= ROLE_SUBTREE;
+        }
+        if self.siblings.reached(subject, change) {
+            role |= ROLE_SIBLINGS;
         }
         if let Change::Attr(name) = change {
             role |= ROLE_OWN;

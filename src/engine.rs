@@ -1412,7 +1412,9 @@ impl Engine {
             return;
         }
         let lang = self.atoms.get("lang");
-        let role = self.stylist.reach(&self.device, change, lang);
+        let Some(e) = self.tree.get(node) else { return };
+        let subject = crate::selectors::DepSubject { classes: &e.classes, id: e.dom_id, state: e.state.bits(), local: e.local };
+        let role = self.stylist.reach(&self.device, change, lang, &subject);
         if role & ROLE_SUBTREE != 0 {
             self.mark(node, RESTYLE_SUBTREE);
         } else if role & ROLE_OWN != 0 {

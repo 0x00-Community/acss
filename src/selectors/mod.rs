@@ -3,7 +3,7 @@ mod parse;
 mod serialize;
 
 mod deps;
-pub(crate) use deps::{Change, Deps, HasDeps, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE};
+pub(crate) use deps::{Change, Deps, HasDeps, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Subject as DepSubject};
 pub(crate) use matching::{Ctx, NthCache, matches_element, matches_one, matches_pseudo, matches_scoped, sibling_position, start_element};
 pub(crate) use parse::{ParseContext, parse_list, parse_nested_list, parse_scope_end, parse_scope_start, supports_selector};
 
