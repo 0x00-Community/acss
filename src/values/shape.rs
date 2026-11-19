@@ -654,7 +654,7 @@ fn computed_radius(radius: &RadiusOf<LengthPercentage>, cx: &Context) -> RadiusO
 }
 
 impl BasicShape {
-    pub fn compute(&self, cx: &Context, absolute_paths: bool) -> ComputedBasicShape {
+    pub fn compute(&self, cx: &Context) -> ComputedBasicShape {
         let all = |l: &LengthPercentage| l.compute(cx, Range::All);
         let zero = || ComputedLp::Percent(0.0);
         match self {
@@ -680,7 +680,7 @@ impl BasicShape {
                 round.as_ref().map(|r| r.compute(cx, Range::NonNegative)).filter(|r| *r != ComputedLp::Px(0.0)),
                 points.iter().map(|(x, y)| (all(x), all(y))).collect(),
             ),
-            ShapeOf::Path(fill, commands) => ShapeOf::Path(*fill, if absolute_paths { absolute(commands) } else { commands.clone() }),
+            ShapeOf::Path(fill, commands) => ShapeOf::Path(*fill, commands.clone()),
             ShapeOf::Shape(fill, from, commands) => ShapeOf::Shape(*fill, from.to_computed(cx), commands.iter().map(|c| computed_command(c, cx)).collect()),
         }
     }
@@ -804,7 +804,7 @@ impl ToComputed for ClipPath {
         match self {
             ClipPathOf::None => ClipPathOf::None,
             ClipPathOf::Url(url) => ClipPathOf::Url(resolve_url(cx, url)),
-            ClipPathOf::Shape(shape, reference) => ClipPathOf::Shape(shape.as_ref().map(|s| Box::new(s.compute(cx, false))), *reference),
+            ClipPathOf::Shape(shape, reference) => ClipPathOf::Shape(shape.as_ref().map(|s| Box::new(s.compute(cx))), *reference),
         }
     }
 }
@@ -834,12 +834,28 @@ impl Parse for ShapeOutside {
     }
 }
 
-impl<S: ToCss, I: ToCss> ToCss for ShapeOutsideOf<S, I> {
+impl ToCss for ShapeOutside {
     fn to_css(&self, dest: &mut String) {
         match self {
             ShapeOutsideOf::None => dest.push_str("none"),
             ShapeOutsideOf::Image(image) => image.to_css(dest),
             ShapeOutsideOf::Shape(shape, reference) => write_boxed(dest, shape, reference),
+        }
+    }
+}
+
+impl ToCss for ComputedShapeOutside {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            ShapeOutsideOf::None => dest.push_str("none"),
+            ShapeOutsideOf::Image(image) => image.to_css(dest),
+            ShapeOutsideOf::Shape(shape, reference) => {
+                let absolute_shape = shape.as_ref().map(|s| match &**s {
+                    ShapeOf::Path(fill, commands) => Box::new(ShapeOf::Path(*fill, absolute(commands))),
+                    other => Box::new(other.clone()),
+                });
+                write_boxed(dest, &absolute_shape, reference)
+            }
         }
     }
 }
@@ -850,7 +866,7 @@ impl ToComputed for ShapeOutside {
         match self {
             ShapeOutsideOf::None => ShapeOutsideOf::None,
             ShapeOutsideOf::Image(image) => ShapeOutsideOf::Image(image.to_computed(cx)),
-            ShapeOutsideOf::Shape(shape, reference) => ShapeOutsideOf::Shape(shape.as_ref().map(|s| Box::new(s.compute(cx, true))), *reference),
+            ShapeOutsideOf::Shape(shape, reference) => ShapeOutsideOf::Shape(shape.as_ref().map(|s| Box::new(s.compute(cx))), *reference),
         }
     }
 }
@@ -1014,7 +1030,7 @@ impl ToComputed for OffsetPath {
             ClipPathOf::Shape(shape, reference) => ClipPathOf::Shape(
                 shape.as_ref().map(|s| {
                     Box::new(match &**s {
-                        OffsetShapeOf::Basic(basic) => OffsetShapeOf::Basic(basic.compute(cx, false)),
+                        OffsetShapeOf::Basic(basic) => OffsetShapeOf::Basic(basic.compute(cx)),
                         OffsetShapeOf::Ray { angle, size, contain, at } => {
                             OffsetShapeOf::Ray { angle: angle.compute(cx), size: *size, contain: *contain, at: at.as_ref().map(|p| p.to_computed(cx)) }
                         }
@@ -1311,7 +1327,7 @@ impl ToComputed for BorderShape {
         };
         let count = self.0.len();
         let mut shapes: Vec<(Box<ComputedBasicShape>, GeometryBox)> =
-            self.0.iter().enumerate().map(|(i, (shape, reference))| (Box::new(shape.compute(cx, false)), reference.unwrap_or(implied(i, count)))).collect();
+            self.0.iter().enumerate().map(|(i, (shape, reference))| (Box::new(shape.compute(cx)), reference.unwrap_or(implied(i, count)))).collect();
         if let [a, b] = shapes.as_slice()
             && a == b
         {
@@ -1373,7 +1389,7 @@ impl<S: ToCss> ToCss for ObjectViewBoxOf<S> {
 impl ToComputed for ObjectViewBox {
     type Computed = ComputedObjectViewBox;
     fn to_computed(&self, cx: &Context) -> ComputedObjectViewBox {
-        ObjectViewBoxOf(self.0.as_ref().map(|s| Box::new(s.compute(cx, false))))
+        ObjectViewBoxOf(self.0.as_ref().map(|s| Box::new(s.compute(cx))))
     }
 }
 

@@ -291,7 +291,7 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
 `closest-side` 的半径、`nonzero`、`round 0px`、`ccw`、`small`、`rotate 0deg`、和形状连着写的默认框 (`clip-path` 是 `border-box`, `shape-outside` 是 `margin-box`) 都省掉;
 `shape()` 的控制点 `from` 后面是默认锚点的省掉 (`to` 命令默认 `origin`, `by` 命令默认 `start`). 位置用 `<position>` 的写法 (三个值的不收).
 计算值: `xywh()` 和 `rect()` 换成 `inset()` (`rect()` 的 `auto` 是 0%), 关键字位置换成百分比, `hline to left` 这类换成 `0%` / `50%` / `100%`.
-`path()` 的路径 `clip-path` 照原样留相对命令, `shape-outside` 换成绝对命令: 两边的 WPT 期望不一样 (`clip-path-computed.html` 和 `shape-outside-computed.html`), 各照各的.
+`path()` 的路径计算值都照原样留相对命令 (插值时 `path()` 对 `shape()` 要分 `by` / `to`); `shape-outside` 序列化计算值时换成绝对命令: 两边的 WPT 期望不一样 (`clip-path-computed.html` 和 `shape-outside-computed.html`), 各照各的.
 `ellipse()` 收一个半径 (`ellipse(3%)`、`ellipse(closest-side)`): WPT 的 `clip-path-valid.html` 要求收, `css-shapes/shape-functions/ellipse-function-invalid.html` 要求不收, 两个文件冲突, 照前者和规范现在的文法 (后者 4 条不过).
 还不过的: `sibling-index()` (2 条)、`image()` (1 条). `offset-path` 和别的 `offset-*` 还没做 (会用这里的基本形状).
 
