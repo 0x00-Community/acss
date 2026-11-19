@@ -3690,6 +3690,48 @@ mod style_sharing {
         assert_eq!(p.value(ids[6], "color"), "rgb(255, 0, 0)");
     }
 
+    fn after_marker(sheet: &str) {
+        let mut p = Page::new();
+        p.sheet(sheet);
+        let ids = p.tree(&[("div", None, &[]), ("span", Some(0), &[]), ("span", Some(0), &[]), ("i", Some(0), &[("class", "a")]), ("span", Some(0), &[])]);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)", "{sheet}");
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 255)", "{sheet}");
+        assert_eq!(p.value(ids[4], "color"), "rgb(255, 0, 0)", "{sheet}");
+    }
+
+    #[test]
+    fn siblings_after_a_marker_do_not_share() {
+        after_marker(".a + span { color: rgb(255, 0, 0) } span { color: rgb(0, 0, 255) }");
+        after_marker(".a ~ span { color: rgb(255, 0, 0) } span { color: rgb(0, 0, 255) }");
+        after_marker(".a { + span { color: rgb(255, 0, 0) } } span { color: rgb(0, 0, 255) }");
+        after_marker(".a { ~ span { color: rgb(255, 0, 0) } } span { color: rgb(0, 0, 255) }");
+    }
+
+    #[test]
+    fn cousins_under_a_parent_after_a_marker_do_not_share() {
+        for sheet in [
+            ".a + p > span { color: rgb(255, 0, 0) } span { color: rgb(0, 0, 255) }",
+            ".a { + p > span { color: rgb(255, 0, 0) } } span { color: rgb(0, 0, 255) }",
+            ".a { ~ p span { color: rgb(255, 0, 0) } } span { color: rgb(0, 0, 255) }",
+        ] {
+            let mut p = Page::new();
+            p.sheet(sheet);
+            let ids = p.tree(&[
+                ("div", None, &[]),
+                ("p", Some(0), &[]),
+                ("p", Some(0), &[]),
+                ("i", Some(0), &[("class", "a")]),
+                ("p", Some(0), &[]),
+                ("span", Some(1), &[]),
+                ("span", Some(2), &[]),
+                ("span", Some(4), &[]),
+            ]);
+            assert_eq!(p.value(ids[5], "color"), "rgb(0, 0, 255)", "{sheet}");
+            assert_eq!(p.value(ids[6], "color"), "rgb(0, 0, 255)", "{sheet}");
+            assert_eq!(p.value(ids[7], "color"), "rgb(255, 0, 0)", "{sheet}");
+        }
+    }
+
     #[test]
     fn cousins_share_only_when_their_ancestors_match() {
         let mut p = Page::new();
