@@ -2,13 +2,15 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import vm from 'node:vm'
 
-const [wpt, out] = process.argv.slice(2)
-if (!wpt || !out) {
-  console.error('usage: bun scripts/judge/wpt-values.ts <wpt checkout> <out.json>')
+const [wpt, out, mode] = process.argv.slice(2)
+if (!wpt || !out || (mode !== undefined && mode !== 'interpolation')) {
+  console.error('usage: bun scripts/judge/wpt-values.ts <wpt checkout> <out.json> [interpolation]')
   process.exit(2)
 }
+// `interpolation` records the calls of css/support/interpolation-testcommon.js instead (stage 5's judge, tests/wpt_interpolation.rs)
+const INTERPOLATION = mode === 'interpolation'
 
-const HELPERS = [
+const VALUE_HELPERS = [
   'test_valid_value',
   'test_invalid_value',
   'test_computed_value',
@@ -23,7 +25,13 @@ const HELPERS = [
   'testComputedValueGreaterOrLowerThan',
   'testTransformValuesCloseTo',
 ]
-const REPLACED = /\/css\/support\/(parsing|computed|inheritance|shorthand|color)-testcommon\.js$/
+const INTERPOLATION_HELPERS = ['test_interpolation', 'test_no_interpolation', 'test_not_animatable', 'test_composition']
+const HELPERS = INTERPOLATION ? INTERPOLATION_HELPERS : VALUE_HELPERS
+const REPLACED = INTERPOLATION
+  ? /\/css\/support\/(parsing|computed|inheritance|shorthand|color|interpolation)-testcommon\.js$/
+  : /\/css\/support\/(parsing|computed|inheritance|shorthand|color)-testcommon\.js$/
+// interpolation-testcommon.js's neutralKeyframe: a keyframe without a value, recorded as { neutral: true }
+const NEUTRAL = Object.freeze({})
 const HARNESS = /\/resources\/(testharness|testharnessreport|testdriver|testdriver-vendor|testdriver-actions)\.js$/
 
 type Call = { helper: string; args: unknown[]; custom?: boolean; epsilon?: number }
@@ -134,6 +142,7 @@ function stub(path: string[] = []): any {
 
 function plain(value: unknown, depth = 0): unknown {
   if (depth > 8) return null
+  if (value === NEUTRAL) return { neutral: true }
   if (value === null || value === undefined) return value ?? null
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value
   if (Array.isArray(value)) return value.map((v) => plain(v, depth + 1))
@@ -221,6 +230,9 @@ function run(file: string): FileResult {
     Element: stub(),
     Node: stub(),
     DOMException: stub(),
+    neutralKeyframe: NEUTRAL,
+    roundNumbers: (v: unknown) => String(v),
+    normalizeValue: (v: unknown) => String(v),
   }
   for (const m of html.matchAll(/\bid\s*=\s*["']?([A-Za-z_$][\w$]*)/g)) {
     const id = m[1]!
@@ -245,7 +257,7 @@ function run(file: string): FileResult {
       if (HARNESS.test(s.src) || REPLACED.test(s.src)) continue
       const path = resolveSrc(file, s.src)
       if (!path) continue
-      // relative srcs (../../../support/parsing-testcommon.js) are matched after resolving them
+      // relative srcs (../../support/parsing-testcommon.js) are matched after resolving them
       if (REPLACED.test(path)) continue
       try {
         code = readFileSync(path, 'utf8')
