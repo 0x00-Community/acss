@@ -19,8 +19,8 @@ impl Engine {
         let from = self.keyframe_style(host, node, &sample.property, &sample.from, &base)?;
         let to = self.keyframe_style(host, node, &sample.property, &sample.to, &base)?;
         let cx = AnimateContext::new(&self.device);
-        let from = composite(&base, from, sample.from_composite, &longhands, &cx);
-        let to = composite(&base, to, sample.to_composite, &longhands, &cx);
+        let from = composite(&base, from, &sample.from, sample.from_composite, &longhands, &cx);
+        let to = composite(&base, to, &sample.to, sample.to_composite, &longhands, &cx);
         let transition = matches!(sample.driver, Driver::CssTransition { .. });
         let allow_discrete = matches!(sample.driver, Driver::CssTransition { allow_discrete: true, .. });
         let mut out = (*base).clone();
@@ -63,11 +63,18 @@ impl Engine {
     }
 }
 
-fn composite(base: &ComputedStyle, keyframe: Arc<ComputedStyle>, how: Composite, longhands: &[LonghandId], cx: &AnimateContext) -> Arc<ComputedStyle> {
-    let procedure = match how {
-        Composite::Replace => return keyframe,
-        Composite::Add => Procedure::Add,
-        Composite::Accumulate => Procedure::Accumulate { count: 1 },
+fn composite(
+    base: &ComputedStyle,
+    keyframe: Arc<ComputedStyle>,
+    given: &Keyframe,
+    how: Composite,
+    longhands: &[LonghandId],
+    cx: &AnimateContext,
+) -> Arc<ComputedStyle> {
+    let procedure = match (given, how) {
+        (Keyframe::Neutral, _) | (_, Composite::Replace) => return keyframe,
+        (_, Composite::Add) => Procedure::Add,
+        (_, Composite::Accumulate) => Procedure::Accumulate { count: 1 },
     };
     let mut out = (*keyframe).clone();
     for logical in longhands {
