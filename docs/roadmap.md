@@ -18,7 +18,16 @@
 
 ## 现在
 
-阶段 3 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). acss 0.0.2 2026-11-19 发到 cargo 源 ac (用户同意), blitz 依赖 0.0.2, libacde 的子模块指到 blitz `c9f00ba9a` (`b22dc49`);
+2026-11-19 晚 (acss `main` `9bfea8b`, 发版到 0.0.5): 阶段 3 的工作做完, 剩下的小项列在本节末尾; 阶段 4 做完了, 验收还差两项; 阶段 5 开始, 裁判先建好了.
+
+- **阶段 4 (增量)**: 五片都在 `main` (标记 + 值截断、依赖表、样式表按规则主语、插删节点、`:has()`), 说明在 [incremental.md](incremental.md)「现在的做法」.
+  裁判 `restyle_incremental` (冒烟版每次 `cargo test`, cargo-fuzz 版在 `.234` 长跑) 拿一个关掉所有捷径的引擎从头算来比, 约 59% 的重算走标记.
+  性能 (整页重算, Mac, [cascade.md](cascade.md)「现在做到的」): Wikipedia 74 → 14.5 ms (stylo 11.9)、Stripe 41 → 18.6 (stylo 28.1)、Tailwind 53 → 16.7 (stylo 10.1)、MDN 1.2 (stylo 0.63).
+  加一张 5000 条规则的表 (`.234`): 157–519 → 10–18 ms. 没做: `@container` (挪到以后, 等宿主给容器尺寸).
+  验收还差: 影子模式整轮 (`shadow-css13`, `.234` 上在跑; `shadow-css12` 因为显卡被虚拟机占了作废); 插规则 / 改 class / 插节点的基准和 stylo 在同一台机器上重比 (上面「数字」里 stylo 的是旧的一次).
+- **阶段 5 (动画)**: 裁判见下文末尾; 下一步: 插值函数 → `@keyframes` → 引擎时钟 → 过渡 → 事件.
+
+以下是阶段 3 的记录 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). acss 0.0.2 2026-11-19 发到 cargo 源 ac (用户同意), blitz 依赖 0.0.2, libacde 的子模块指到 blitz `c9f00ba9a` (`b22dc49`);
 之后的 acss 和 blitz 提交也都推了 (blitz `main` 到 `50080ef14`, libacde `dee1686` 的子模块指到它; acss 0.0.2 之后的修正要等下一次发版 blitz 才用得上). 做到了:
 
 - 选择器 (`src/selectors/`, 含 `@namespace` 和带前缀的选择器), 两个从 WPT 抽出来的裁判.
