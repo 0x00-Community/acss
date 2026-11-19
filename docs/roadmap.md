@@ -55,7 +55,7 @@
 修好 113 个、新出 13 个 (还没逐个看). 认成 `stylo-media-query` 的只有 16 个值 (`(color)`、`not (monochrome)`、`(color-gamut: …)` 这类, stylo 没有或不认的媒体特性, 也还没逐个核对).
 比的值的总数 (25.6 亿对 31.5 亿) 不一样, 不能直接比说不清的值的个数.
 
-还没做 (阶段 3 算完之前): 要加 webref 例外所以没做的: `mask` 简写重置 `mask-border-*`、带圆角半径的 `corner` / `corner-top-left` 简写 (都不在 webref 8.7.9 里);
+还没做 (阶段 3 算完之前): 要加 webref 例外所以没做的: `mask` 简写重置 `mask-border-*`、`white-space` 设 `white-space-trim`、`text-box` 简写 (都不在 webref 8.7.9 里); `box-shadow` 拆成长写、`link-parameters`、`shape-inside` (原因见 [data-model.md](data-model.md)「第二批补的属性」);
 `image()` 的其他写法 (WPT 不测, 浏览器没做)、
 嵌套规则和 `@scope` 的 CSSOM. 锚点定位、动画和过渡的值、`@container` 和容器单位在后面的阶段.
 

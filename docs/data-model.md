@@ -233,6 +233,25 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
 `url()` 的请求修饰 (css-values-5, 2026-11-19): 带引号的 `url("…" cross-origin(anonymous | use-credentials) integrity("…") referrer-policy(…))`, 每种至多一个, 序列化按这个顺序;
 地址和修饰一起存在 `image::Url` 里, 所有收网址的属性 (图片、`clip-path`、`filter`、SVG 的填充和标记、注册属性的 `<url>`) 都一样. 不带引号的 `url(…)` 不能带修饰.
 线宽的 `hairline` (css-borders-4, 一个设备像素, 计算值是 `1 / dppx` px) 和 `object-fit` 的 `[contain | cover] || scale-down` (`contain scale-down` 写成 `scale-down`) 2026-11-19 加了.
+第二批补的属性 (2026-11-19, 都照 webref 8.7.9 的文法, 写法照 WPT 的解析测试; `values/misc.rs`、`properties/decoration.rs`、`values/shape.rs`):
+- 关键字和小值: `ruby-position` (`alternate` 单独写等于 `alternate over`, 序列化成 `alternate`)、`ruby-merge`、`ruby-overhang`、`caret-animation`、`caret-shape` 和简写 `caret`
+  (`any-order-short`)、`text-align-all` (含字符串)、`hyphenate-limit-lines`、`word-space-transform` (按文法顺序写 `space auto-phrase`)、`text-combine-upright`
+  (计算值里 `digits` 补上默认的 2)、`scroll-initial-target`、`scroll-target-group`、`frame-sizing`、`view-transition-group`、SVG 的 `path-length`.
+  `continue` 是 Rust 关键字, build.rs 给字段和读值的方法加 `r#`.
+- 行数截断: 长写 `max-lines` (`<integer> || auto`, 序列化整数在前)、`block-ellipsis`、`continue`, 简写 `line-clamp` 和 `-webkit-line-clamp` (写法 `line-clamp` /
+  `webkit-line-clamp`): `none` 是 `auto` / `no-ellipsis` / `normal`; 别的值里没写整数也没写 `auto` 时补 `auto`, 没写省略号补 `ellipsis`, `continue` 是 `collapse`,
+  结尾有 `-webkit-legacy` 时是它. 序列化按文法顺序, 省略号是 `ellipsis` 时不写; 长写的组合简写表达不了时是空串.
+- 圆角的边简写 `border-{top,right,bottom,left,block-start,block-end,inline-start,inline-end}-radius` (写法 `side-radius`: 一到两个值, 可带 `/`, 序列化时
+  每个方向相同的两个值写一个, 两个方向一样时不写 `/`) 和角的简写 `corner`、`corner-<角>` (八个)、`corner-<边>` (八个) (写法 `corner`: 形状部分 `||` 半径部分,
+  各自交给对应的 `corner-*-shape` 和 `border-*-radius` 解析; 序列化时形状是 `round` 不写、半径是 0 不写, 两个都是初始值写半径 `0px`).
+- 尺寸简写 `size`、`min-size`、`max-size` (css-sizing-4, 写法 `pair`). 声明块同时有 `width` 和 `height` 时 `cssText` 会写成 `size: …` (CSSOM 的规则, 还不支持它的浏览器写两个长写).
+- `dynamic-range-limit` (计算值把嵌套的 `dynamic-range-limit-mix()` 展平成 `standard` / `constrained` / `no-limit` 三个归一化的权重, 只剩一个时写关键字)、`text-fit`
+  (百分比不设上限, 计算值省掉默认的 `consistent`)、`image-resolution` (`snap` 只能在头或尾)、`fit-tolerance`、`border-*-clip` 四个 (逻辑组 `border-clip`, 长度和 `fr` 的列表, 上限
+  `BORDER_CLIP_VALUES`) 和简写 `border-clip`、`border-shape` (一个形状时隐含的框是 `half-border-box`, 两个时是 `border-box`、`padding-box`; 计算值合并两个相同的,
+  序列化省掉隐含的框)、`object-view-box` (`inset()` / `rect()` / `xywh()`).
+- 没做: `box-shadow` 拆成五个长写 (webref 有, 但 WPT 的简写测试要分清「没写模糊」和「写了 0」, 拆开后长写存的是 0, 现在过的这些会不过; 影子模式也就比不到 `box-shadow` 了)、
+  `link-parameters` (值里的 `var()` 要在计算值时替换)、`shape-inside` (WPT 的写法和 webref 的文法对不上)、`overlay` (只有 UA 能设, 作者写的 `auto` 算成 `none`).
+  WPT 和 webref 不一致、照 webref 的: `ruby-overhang: none`、`border-clip` 的 `normal` (webref 是 `none`)、单个角的简写里带 `/` 的半径.
 遮罩边框 (2026-11-19, css-masking-1): `mask-border-source` / `-slice` (初始 `0`) / `-width` (初始 `auto`) / `-outset` / `-repeat` 用 `border-image-*` 的值类型,
 加 `mask-border-mode` (`luminance` / `alpha`); 简写 `mask-border` 和 `border-image` 同一个写法, 多一个任意位置的 mode. 规范说 `mask` 简写也重置 `mask-border-*`
 (WPT `mask-shorthand-subproperties-reset.html`), webref 的 `mask` 长写表里没有, 要加例外, 没做.
