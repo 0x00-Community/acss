@@ -728,6 +728,7 @@ fn judge_unit(page: &mut Page, call: &Call, unit: &Unit, self_check: bool, repor
     if let Some(base) = &unit.base {
         page.set(target, &s.property, base);
     }
+    let actual = sample(page, target, s, &unit.read);
     let checked = if self_check && call.helper == "test_interpolation" { endpoints(page, target, s, &unit.read) } else { None };
     if let Some(value) = checked {
         let ok = normalize(&value) == normalize(&expected);
@@ -738,7 +739,6 @@ fn judge_unit(page: &mut Page, call: &Call, unit: &Unit, self_check: bool, repor
             report.self_check_failures.push(format!("{}: endpoint {value:?}, expected {expected:?}", unit.name(&call.helper)));
         }
     }
-    let actual = sample(page, target, s, &unit.read);
     page.restore();
     let Some(actual) = actual else { return Err((NOT_IMPLEMENTED, s.text())) };
     if normalize(&actual) == normalize(&expected) { Ok(()) } else { Err((MISMATCH, format!("{} gave {actual:?}, expected {expected:?}", s.text()))) }
@@ -844,7 +844,8 @@ fn print_report(report: &Report, self_check: bool) {
     if self_check {
         let t = &report.self_check;
         println!("self-check, endpoints read back from the engine (not a verdict): {}/{}", t.passed, t.passed + t.failed);
-        for line in report.self_check_failures.iter().take(40) {
+        let shown: usize = std::env::var("WPT_INTERPOLATION_SELF_CHECK_SHOW").ok().and_then(|v| v.parse().ok()).unwrap_or(40);
+        for line in report.self_check_failures.iter().take(shown) {
             println!("SELF-CHECK MISMATCH {line}");
         }
     }
