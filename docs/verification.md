@@ -161,7 +161,7 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
   写出来的字符串归一后一样的算过, 否则不判、单独计数 (「transforms differ and their matrices depend on the box size」);
   其余的 (`width` / `height` 和逻辑尺寸、`margin-*`、`padding-*`、`top` 这些、`transform-origin`、`perspective-origin`、`grid-template-*`) 解析值是用的值:
   两边都只是 px 数 (`layout_free`) 时计算值不一样就是用的值不一样, 算失败; 尺寸属性上的 `calc-size()` 也算「只是 px」, 如果它的用的值和基准、百分比基准都无关
-  (`used_text`: 没有数学函数时计算式对基准尺寸 s 和百分比基准 b 是仿射的 c₀ + c₁·s + c₂·b, 用 `CalcSize::resolve` 在三点上求出系数, 第四点验证仿射;
+  (`used_text`: 计算式和基准里有数学函数 (`round()`、`mod()` 这些) 的一律要排版; 没有数学函数时计算式对基准尺寸 s 和百分比基准 b 是仿射的 c₀ + c₁·s + c₂·b, 用 `CalcSize::resolve` 在三点上求出系数, 第四点验证仿射;
   c₁、c₂ 都是 0 时用的值是 max(0, c₀), 三个都不大于 0 时恒为 0 (尺寸夹到不小于 0), 别的要排版); 有一边带百分比、关键字 (`auto`、`max-content`)、`fr`、`calc-size()`、`repeat()` 时,
   WPT 的期望常写成排好后的 px (`width: 10px → 100%` 在 0.3 处期望 `37px`, 父元素宽 100px), 不排版定不了, 这一条不判、单独计数
   (「computed values differ where only the laid-out used values could be compared」). 过不过也就不影响「判过的不会变成不判」: 判过的那些两边计算值一样, 留着就还是判过.

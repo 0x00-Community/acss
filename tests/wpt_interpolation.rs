@@ -9,6 +9,8 @@ use std::sync::Arc;
 
 use acss::ComputedStyle;
 use acss::properties::{LonghandId, PropertyId};
+use acss::values::calc::Node;
+use acss::values::calc_size::{Basis, CalcSize};
 use acss::values::length::SizeOf;
 use acss::values::transform::{ComputedFunction, ComputedTransform};
 use acss::{HTML_NAMESPACE, NodeId, Origin, Shared};
@@ -592,6 +594,9 @@ fn used_text(style: Option<&ComputedStyle>, read: &str, text: &str) -> Option<St
         _ => return None,
     };
     let SizeOf::CalcSize(calc) = size else { return None };
+    if has_function(calc) {
+        return None;
+    }
     let at = |basis: f32, percent: f32| calc.resolve(&|_| Some(basis), Some(percent)).map(f64::from);
     let constant = at(0.0, 0.0)?;
     let per_size = at(1.0, 0.0)? - constant;
@@ -607,6 +612,23 @@ fn used_text(style: Option<&ComputedStyle>, read: &str, text: &str) -> Option<St
         _ => return None,
     };
     Some(format!("{used}px"))
+}
+
+fn has_function(calc: &CalcSize) -> bool {
+    fn node(n: &Node) -> bool {
+        match n {
+            Node::Func(..) => true,
+            Node::Sum(items) | Node::Product(items) => items.iter().any(node),
+            Node::Negate(inner) | Node::Invert(inner) => node(inner),
+            Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
+        }
+    }
+    node(&calc.calculation)
+        || match &calc.basis {
+            Basis::Sum(sum) | Basis::FitContentFn(sum) => node(sum),
+            Basis::Nested(inner) => has_function(inner),
+            Basis::Keyword(_) | Basis::Any => false,
+        }
 }
 
 fn layout_free(value: &str) -> bool {
