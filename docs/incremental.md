@@ -407,7 +407,13 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   没有「改之前的样式」(第一次有样式) 时取消所有过渡. 每个元素最多 `TRANSITIONS_PER_ELEMENT` (1024) 个. 采样: 起点之前给起值 (缓动带 before flag),
   到了时长就结束 (值就是改之后的样式). 过渡值用同一个 `blend`, 放进层叠时盖 `!important` (`cascade::Animated` 的 `over_important` 集合);
   这次层叠要连 CSS 动画出了值的那些属性一起放 (动画层在 `!important` 之下), 不然重新层叠会把动画值丢掉 (测试 `a_running_transition_keeps_the_css_animation_values`).
-  基础样式是 `display: none` 的元素不跑 CSS 动画, 但过渡照算: `display` 带 `allow-discrete` 的过渡跑完之前元素还显示 (测试 `running_transitions`).
+  基础样式是 `display: none` 的元素不跑 CSS 动画. 「不在渲染」照 css-transitions-2 (HTML 的 being rendered, 这里按 `display: none` 算: 自己最后的样式是 `none`,
+  或者祖先是 `none` 所以没有样式): 上次不在渲染的元素没有「改之前的样式」, 不开始过渡 (刚显示出来的不过渡, 要过渡得等 `@starting-style`); 这次改之后的样式是
+  `display: none`、又没有还没跑完的 `display` 过渡撑着的, 不开始过渡, 正在跑的都取消 (出 `transitioncancel`, 这次才建的不出 `transitionrun`);
+  `display` 带 `allow-discrete` 的过渡跑完之前元素还显示, 别的过渡 (淡出的 `opacity`) 照跑, 跑完那次元素不在渲染. 祖先变成 `none` 时孩子没了样式,
+  状态在重算结束时丢掉, 也出 `transitioncancel`. `display: contents` 算在渲染 (它自己没有盒, HTML 的字面定义算「把渲染交给孩子」, 但它的值照样继承给孩子, 所以照常过渡;
+  浏览器在这点上怎么做还没核对). 测试 `elements_that_are_not_rendered_do_not_transition` (WPT `non-rendered-element-001.html` 的四条)、
+  `a_display_transition_keeps_the_fade_out_running`、`hidden_ancestors_and_display_contents`、`display_none_waits_for_the_end_of_an_allow_discrete_transition`.
 - **事件** (`take_events()` 取走, `AnimationEvent { node, kind, name, elapsed }`, `name` 是共享的 `Arc<str>` (同一个动画的事件不各拷一份名字), `elapsed` 是秒): 每个动画 / 过渡记住上次采样时的阶段 (和迭代),
   这次的阶段变了就照 css-animations-1 / css-transitions-1 的表出事件: 动画 之前 → 进行中 `animationstart`, 跳过进行中直接到之后 start + end,
   进行中迭代变了 `animationiteration` (一次采样最多一个), 进行中 → 之后 `animationend`, 反着走的也照表; 名字没了、元素 `display: none`、离开文档时,

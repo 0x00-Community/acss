@@ -3255,6 +3255,28 @@ mod running_transitions {
     }
 
     #[test]
+    fn elements_that_are_not_rendered_do_not_transition() {
+        let (mut p, div) = page(
+            "div { color: rgb(255, 0, 0); transition: color 10s linear } div.green { color: rgb(0, 128, 0) } div.gone { display: none } div.gone.green { display: none }",
+        );
+        class(&mut p, div, "gone");
+        assert_eq!(at(&mut p, div, 0.0, "color"), "rgb(255, 0, 0)");
+        class(&mut p, div, "gone green");
+        p.engine.restyle(&p.dom);
+        assert!(p.engine.take_events().is_empty(), "no transition on an element that is not rendered");
+        class(&mut p, div, "green");
+        assert_eq!(at(&mut p, div, 100.0, "color"), "rgb(0, 128, 0)", "no transition for a newly rendered element");
+        class(&mut p, div, "");
+        assert_eq!(at(&mut p, div, 200.0, "color"), "rgb(0, 128, 0)");
+        p.engine.take_events();
+        class(&mut p, div, "gone green");
+        p.engine.set_time(300.0);
+        p.engine.restyle(&p.dom);
+        let kinds: Vec<_> = p.engine.take_events().into_iter().map(|e| e.kind).collect();
+        assert_eq!(kinds, vec![crate::EventKind::TransitionCancel], "a running transition is cancelled when the element stops being rendered");
+    }
+
+    #[test]
     fn a_change_starts_a_transition_that_runs_to_the_end() {
         let (mut p, div) = page("div { opacity: 0; transition: opacity 10s linear } div.on { opacity: 1 }");
         assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
@@ -3346,6 +3368,47 @@ mod running_transitions {
         assert_eq!(at(&mut p, div, 0.0, "display"), "block");
         assert_eq!(at(&mut p, div, 9000.0, "display"), "block");
         assert_eq!(at(&mut p, div, 10000.0, "display"), "none");
+    }
+
+    #[test]
+    fn a_display_transition_keeps_the_fade_out_running() {
+        let (mut p, div) = page("div { opacity: 1; transition: opacity 10s linear, display 10s allow-discrete } div.gone { opacity: 0; display: none }");
+        p.engine.take_events();
+        class(&mut p, div, "gone");
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "1");
+        assert_eq!(at(&mut p, div, 5000.0, "opacity"), "0.5");
+        assert_eq!(p.value(div, "display"), "block");
+        let kinds: Vec<_> = p.engine.take_events().into_iter().map(|e| e.kind).collect();
+        assert!(!kinds.contains(&crate::EventKind::TransitionCancel), "{kinds:?}");
+        assert_eq!(at(&mut p, div, 10000.0, "display"), "none");
+        let (mut p, div) = page("div { opacity: 1; transition: opacity 10s linear } div.gone { opacity: 0; display: none }");
+        p.engine.take_events();
+        class(&mut p, div, "gone");
+        p.engine.set_time(1000.0);
+        p.engine.restyle(&p.dom);
+        assert!(p.engine.take_events().is_empty(), "no transition without a display transition keeping the element rendered");
+    }
+
+    #[test]
+    fn hidden_ancestors_and_display_contents() {
+        let mut p = Page::new();
+        p.sheet("div.gone { display: none } p { color: rgb(255, 0, 0); transition: color 10s linear } p.green { color: rgb(0, 128, 0) } section { display: contents; color: rgb(255, 0, 0); transition: color 10s linear } section.green { color: rgb(0, 128, 0) }");
+        let ids = p.tree(&[("body", None, &[]), ("div", Some(0), &[]), ("p", Some(1), &[]), ("section", Some(0), &[])]);
+        p.engine.set_time(0.0);
+        p.engine.restyle(&p.dom);
+        p.set_attr(ids[2], "class", Some("green"));
+        p.set_attr(ids[3], "class", Some("green"));
+        assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[3], "color"), "rgb(255, 0, 0)", "display: contents elements transition like rendered ones");
+        p.engine.take_events();
+        p.set_attr(ids[1], "class", Some("gone"));
+        p.engine.set_time(1000.0);
+        p.engine.restyle(&p.dom);
+        let kinds: Vec<_> = p.engine.take_events().into_iter().filter(|e| e.node == ids[2]).map(|e| e.kind).collect();
+        assert_eq!(kinds, vec![crate::EventKind::TransitionCancel], "a display: none ancestor cancels the transition");
+        p.set_attr(ids[2], "class", Some(""));
+        p.set_attr(ids[1], "class", Some(""));
+        assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)", "no transition for a newly rendered descendant");
     }
 
     #[test]

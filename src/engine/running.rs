@@ -385,7 +385,7 @@ impl Engine {
 
     pub(super) fn animate_style(&mut self, host: &impl Host, node: NodeId, around: Around, base: Arc<ComputedStyle>) -> Arc<ComputedStyle> {
         let inherited = self.inherited_derived(node, &base);
-        let before = self.tree.get(node).and_then(|e| e.style.clone()).or_else(|| self.before_change.remove(&node));
+        let before = self.tree.get(node).and_then(|e| e.style.clone()).or_else(|| self.before_change.remove(&node)).filter(|s| !s.is_display_none());
         let running = self.running.remove(&node);
         let undisplayed = base.is_display_none();
         let names = !undisplayed && base.groups.animation_name().0.iter().any(|n| matches!(n, AnimationName::Name(_)));
@@ -416,6 +416,13 @@ impl Engine {
                 for t in std::mem::take(&mut running.transitions) {
                     self.cancel_transition(node, &t);
                 }
+            }
+        }
+        let now = self.now;
+        let kept_rendered = running.transitions.iter().any(|t| t.id == LonghandId::Display && now - t.start < t.duration);
+        if after.is_display_none() && !kept_rendered {
+            for t in std::mem::take(&mut running.transitions) {
+                self.cancel_transition(node, &t);
             }
         }
         let uses = after.uses;
