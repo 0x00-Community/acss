@@ -215,6 +215,7 @@ Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete
 `calc-size()` 和 `interpolate-size: allow-keywords` 之后: 判 53566 条, 过 53118 (99.2%); 解析类 19805 → 19843. 判的条数少了 1150: `calc-size-{width,height}-interpolation.html`
 里原来因为 `CSS.supports` 假而算失败的子测试, 现在解析得了, 但期望是排版后的像素, 归进「要排版才知道」的不判里. 「不判」的总数因此涨了,
 用户 2026-11-19 同意 (「acss 只管样式, 不管排版, 那就不打分」).
+`progress()`、`random()` 之后: 插值过 53222 / 53566 (99.4%), 解析类 19843 → 19914 (`random-serialize`).
 排版后的值改成上面那样判之后 (同一个提交上): 判 41154 → 52216 条, 过 39114 → 47854, 没有回退; 新判的 11062 条过 8740. 还不判的: `transform` 2424、
 要排版才能比的 452 (`transform-origin` / `perspective-origin` 的百分比对 px 172、`interpolate-size` 的 182、`width` / `height` 的百分比和关键字 98).
 新判失败的 2322 条全在尺寸属性上: `calc-size()` 不认 (`CSS.supports` 假) 1500、`interpolate-size: allow-keywords` 和 `calc-size()` 的插值没做 710 (acss 缺的功能);

@@ -13,7 +13,7 @@
       1815
     ],
     "test_valid_value": [
-      9378,
+      9449,
       16331
     ]
   },
@@ -551,7 +551,7 @@
       4
     ],
     "color": [
-      3589,
+      3592,
       3762
     ],
     "color-interpolation": [
@@ -927,7 +927,7 @@
       94
     ],
     "font-size": [
-      19,
+      21,
       21
     ],
     "font-size-adjust": [
@@ -1095,7 +1095,7 @@
       29
     ],
     "height": [
-      71,
+      75,
       201
     ],
     "hyphenate-character": [
@@ -1319,7 +1319,7 @@
       5
     ],
     "math-depth": [
-      0,
+      1,
       1
     ],
     "max-block-size": [
@@ -1603,7 +1603,7 @@
       427
     ],
     "rotate": [
-      38,
+      40,
       40
     ],
     "row-gap": [
@@ -1743,7 +1743,7 @@
       10
     ],
     "scale": [
-      54,
+      56,
       56
     ],
     "scroll-axis-lock": [
@@ -2111,7 +2111,7 @@
       2
     ],
     "transition-delay": [
-      62,
+      64,
       64
     ],
     "transition-duration": [
@@ -2179,7 +2179,7 @@
       7
     ],
     "width": [
-      218,
+      271,
       408
     ],
     "will-change": [
@@ -2215,7 +2215,7 @@
       8
     ],
     "z-index": [
-      30,
+      32,
       32
     ],
     "zoom": [
@@ -2228,8 +2228,8 @@
     "anchor-size() (anchor positioning)": 4305,
     "color-layers()": 153,
     "display: grid-lanes (tentative)": 9,
-    "other": 119,
-    "relative color syntax": 18
+    "other": 49,
+    "relative color syntax": 17
   },
   "judged": 26806,
   "not_judged": {
@@ -2237,6 +2237,6 @@
     "files with a script error (calls before it still count)": 1,
     "property not in our table": 2548
   },
-  "passed": 19843,
+  "passed": 19914,
   "recorded": 44457
 }
