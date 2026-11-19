@@ -3535,3 +3535,23 @@ mod animation_shorthand_round_trip {
         }
     }
 }
+
+mod has_invalidation {
+    use super::*;
+
+    #[test]
+    fn anchors_confirmed_by_a_new_rule_are_remembered() {
+        let mut p = Page::new();
+        p.sheet("div { color: rgb(0, 0, 255) }");
+        let ids = p.tree(&[("div", None, &[("class", "d")]), ("section", Some(0), &[]), ("span", Some(1), &[])]);
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 0, 255)");
+        p.sheet(".d:has(.b) { color: rgb(255, 0, 0) } .d:has(.b) > section { color: rgb(0, 128, 0) }");
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 0, 255)");
+        p.set_attr(ids[2], "class", Some("b"));
+        assert_eq!(p.value(ids[0], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        p.set_attr(ids[2], "class", None);
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
+    }
+}

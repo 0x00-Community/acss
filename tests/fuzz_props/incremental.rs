@@ -63,6 +63,8 @@ const SELECTORS: &[&str] = &[
     ":is(.c ~ .d > *)",
     ":is(.b, .c):hover",
     ":is(:is(.b, .c):hover *)",
+    ":is(:nth-child(2n) *)",
+    ":is(:first-child *)",
     ":where(.a, #y):checked",
     ":root",
     ":lang(en)",
