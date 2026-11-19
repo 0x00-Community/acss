@@ -5,7 +5,7 @@ mod common;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
-use acss::properties::PropertyId;
+use acss::properties::{LonghandId, PropertyId};
 use acss::{HTML_NAMESPACE, NodeId, Shared};
 use common::html::{Dom, id, load_wpt_page};
 use serde::Deserialize;
@@ -513,12 +513,33 @@ fn dashed(name: &str) -> String {
     })
 }
 
-fn layout_resolved(property: &str) -> bool {
-    match PropertyId::parse(property) {
-        Some(PropertyId::Longhand(l)) => l.layout_resolved(),
-        Some(PropertyId::Shorthand(s)) => s.longhands().iter().any(|l| l.layout_resolved()),
-        _ => false,
-    }
+const RESOLVED_AS_MATRIX: &[&str] = &["transform"];
+const RESOLVED_AS_COMPUTED: &[&str] =
+    &["min-width", "min-height", "max-width", "max-height", "min-inline-size", "min-block-size", "max-inline-size", "max-block-size"];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Resolved {
+    Computed,
+    Used,
+    Matrix,
+}
+
+fn resolved(property: &str) -> Resolved {
+    let of = |l: &LonghandId| match l.name() {
+        name if !l.layout_resolved() || RESOLVED_AS_COMPUTED.contains(&name) => Resolved::Computed,
+        name if RESOLVED_AS_MATRIX.contains(&name) => Resolved::Matrix,
+        _ => Resolved::Used,
+    };
+    let longhands = match PropertyId::parse(property) {
+        Some(PropertyId::Longhand(l)) => vec![of(&l)],
+        Some(PropertyId::Shorthand(s)) => s.longhands().iter().map(of).collect(),
+        _ => vec![],
+    };
+    [Resolved::Matrix, Resolved::Used].into_iter().find(|r| longhands.contains(r)).unwrap_or(Resolved::Computed)
+}
+
+fn layout_free(value: &str) -> bool {
+    value.split(|c: char| c.is_whitespace() || c == ',').filter(|t| !t.is_empty()).all(|t| t.strip_suffix("px").unwrap_or(t).parse::<f64>().is_ok())
 }
 
 struct Targets {
@@ -709,6 +730,8 @@ struct Report {
 const NOT_IMPLEMENTED: &str = "acss gave no value";
 const UNSUPPORTED: &str = "CSS.supports is false for from / to / underlying";
 const MISMATCH: &str = "sampled value differs from the expected one";
+const MATRIX: &str = "resolved value is a matrix of the laid-out box (not judged)";
+const LAYOUT_DECIDES: &str = "computed values differ where only the laid-out used values could be compared (not judged)";
 
 impl Report {
     fn verdict(&mut self, file: &str, at: &str, helper: &str, unit: &Unit, outcome: Result<(), (&'static str, String)>) {
@@ -767,7 +790,13 @@ fn judge_unit(page: &mut Page, call: &Call, unit: &Unit, self_check: bool, repor
     }
     page.restore();
     let Some(actual) = actual else { return Err((NOT_IMPLEMENTED, s.text())) };
-    if normalize(&actual) == normalize(&expected) { Ok(()) } else { Err((MISMATCH, format!("{} gave {actual:?}, expected {expected:?}", s.text()))) }
+    if normalize(&actual) == normalize(&expected) {
+        return Ok(());
+    }
+    if resolved(&unit.read) == Resolved::Used && !(layout_free(&actual) && layout_free(&expected)) {
+        return Err((LAYOUT_DECIDES, String::new()));
+    }
+    Err((MISMATCH, format!("{} gave {actual:?}, expected {expected:?}", s.text())))
 }
 
 fn not_judged(call: &Call, after_write: bool) -> Option<&'static str> {
@@ -832,11 +861,15 @@ fn wpt_interpolation() {
                     report.bucket(&at, "expected property not in our table", 1);
                     continue;
                 }
-                if layout_resolved(&unit.read) {
-                    report.bucket(&at, "resolved value needs layout (not judged)", 1);
+                if resolved(&unit.read) == Resolved::Matrix {
+                    report.bucket(&at, MATRIX, 1);
                     continue;
                 }
                 let outcome = judge_unit(page, call, unit, self_check, &mut report);
+                if let Err((LAYOUT_DECIDES, _)) = outcome {
+                    report.bucket(&at, LAYOUT_DECIDES, 1);
+                    continue;
+                }
                 report.verdict(&f.file, &at, &call.helper, unit, outcome);
             }
         }
@@ -984,4 +1017,21 @@ fn expansion_follows_interpolation_testcommon() {
     assert_eq!(units.iter().map(|u| u.method).collect::<Vec<_>>(), COMPOSITION_METHODS);
     assert_eq!((units[0].sample.from_composite, units[0].sample.to_composite), (Composite::Add, Composite::Replace));
     assert_eq!(units[0].base.as_deref(), Some("0.1"));
+}
+
+#[test]
+fn layout_resolved_reads_are_judged_where_sound() {
+    assert_eq!(resolved("transform"), Resolved::Matrix);
+    assert_eq!(resolved("width"), Resolved::Used);
+    assert_eq!(resolved("margin"), Resolved::Used);
+    assert_eq!(resolved("grid-template-columns"), Resolved::Used);
+    assert_eq!(resolved("min-width"), Resolved::Computed);
+    assert_eq!(resolved("max-block-size"), Resolved::Computed);
+    assert_eq!(resolved("opacity"), Resolved::Computed);
+    assert!(layout_free("10px 0 -2.5px"));
+    assert!(layout_free("1px, 2px"));
+    assert!(!layout_free("50%"));
+    assert!(!layout_free("calc(50% + 2px)"));
+    assert!(!layout_free("auto"));
+    assert!(!layout_free("1fr"));
 }

@@ -147,8 +147,16 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
   网址只留最后一段), 单元测试 `normalize_matches_wpt` 里数和记号的期望是拿原版 JS (bun) 跑出来的, 网址那一条是照 `sanitizeUrls` 手推的 (它要浏览器的 `<a>` 解析网址).
 - 判: `CSS.supports` 对起止值和 `underlying` 都要真 (假的算失败, 不算不判), 然后问 acss 的 `Engine::sample_animation` (下面) 要实际值; 它给不出 (2026-11-19 自定义属性接上之后没有了)
   算失败 (原因「acss gave no value」). 2026-11-19 起这个裁判也在 `scripts/judge/gate.sh` 里, 逐条子测试和基线比 (`target/judge/interpolation-calls.base`), 摘要在 `results/stage5/`.
-- 不判、单独计数 (以子测试计): 表里没有的属性、`getComputedStyle` 给排版后的值的属性 (同 `wpt_computed`)、自定义比较函数、期望里有运行时从页面读出的值、
+- 不判、单独计数 (以子测试计): 表里没有的属性、`transform` (见下一条)、自定义比较函数、期望里有运行时从页面读出的值、
   调用之前脚本改过页面 (这里不重放). 有脚本错误的文件另报个数.
+- 属性表里 `resolved = "layout"` 的属性 (2026-11-19 起判, 之前整个不判): 浏览器里两边都是同一个结构里的目标上 `getComputedStyle` 读出的解析值,
+  解析值由计算值和盒子决定, 两个目标的盒子一样, 所以**计算值一样, 浏览器里解析值也一样**, 判过是可靠的. 计算值不一样时分三种 (`resolved()`):
+  `min-*` / `max-*` (8 个) 在 CSSOM「Resolved Values」里不是特例, 浏览器读出的就是计算值, 照常判; `transform` 的解析值是排进盒子后的矩阵, 等价的函数列表
+  (`rotate(45deg)` 对 `matrix(…)`, 带百分比的平移) 只有化成矩阵才能比, 整个不判 (「resolved value is a matrix」), 等 acss 能把计算值化成矩阵再判;
+  其余的 (`width` / `height` 和逻辑尺寸、`margin-*`、`padding-*`、`top` 这些、`transform-origin`、`perspective-origin`、`grid-template-*`) 解析值是用的值:
+  两边都只是 px 数 (`layout_free`) 时计算值不一样就是用的值不一样, 算失败; 有一边带百分比、关键字 (`auto`、`max-content`)、`fr`、`calc-size()`、`repeat()` 时,
+  WPT 的期望常写成排好后的 px (`width: 10px → 100%` 在 0.3 处期望 `37px`, 父元素宽 100px), 不排版定不了, 这一条不判、单独计数
+  (「computed values differ where only the laid-out used values could be compared」). 过不过也就不影响「判过的不会变成不判」: 判过的那些两边计算值一样, 留着就还是判过.
 - 自检 `WPT_INTERPOLATION_SELF_CHECK=1`: 只对 `test_interpolation` 的进度 0 和 1, 把起值 / 终值直接设成内联样式读回来, 和期望比; 只打一行数和不一样的例子,
   不进判的总数 (`WPT_INTERPOLATION_SELF_CHECK_SHOW=<条数>` 打出更多的例子). 用来证明期望那一侧和比较是通的 (桩全失败时看不出裁判坏没坏). 采样在自检之前做,
   自检不影响判的结果. 2026-11-19: 6268 / 7199 一样; 不一样的 931 条按属性分组, 每组抽看了例子, 都是插值的结果本来就和起止值的写法不同:
@@ -180,6 +188,11 @@ Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete
 接上 `sample_animation`、还没有任何插值 (所有类型都还是 `discrete_for_now!`) 时 (2026-11-19): 过 22627 / 41154. 按做法: `test_no_interpolation` 14770 / 14784、
 `test_not_animatable` 214 / 217 (证明离散翻转、过渡不开始、不能动画这些规矩和整条路是通的)、`test_interpolation` 6521 / 21971 (只有起止点和离散的过)、`test_composition` 1122 / 4182.
 从这一版起进 `gate.sh`. 第一批插值 (数、长度百分比、颜色和 36 种用它们的类型) 之后: 28507 / 41154, 没有回退. 加上 `visibility` / `display` 的特别规矩、列表和位置组、阴影和滤镜组、`mask-position` / `mask-size` 改回列表之后: 33072 / 41154; 字体和其他组、形状组之后: 39075 / 41154; 网格轨道 (这个裁判不判 `grid-template-*`, 数不变) 和自定义属性之后: 39114 / 41154.
+排版后的值改成上面那样判之后 (同一个提交上): 判 41154 → 52216 条, 过 39114 → 47854, 没有回退; 新判的 11062 条过 8740. 还不判的: `transform` 2424、
+要排版才能比的 452 (`transform-origin` / `perspective-origin` 的百分比对 px 172、`interpolate-size` 的 182、`width` / `height` 的百分比和关键字 98).
+新判失败的 2322 条全在尺寸属性上: `calc-size()` 不认 (`CSS.supports` 假) 1500、`interpolate-size: allow-keywords` 和 `calc-size()` 的插值没做 710 (acss 缺的功能);
+裁判的问题两组: 过渡的终值是中性关键帧时, 裁判把起值设成内联的基础样式, 中性关键帧就成了起值 (浏览器里是去掉内联后的样式) 88 (`min-*` / `max-*` 从关键字到中性);
+`width` 从 `1em` 到 `10vw` 的 24 条录下来的期望是 `NaNpx` (期望由 `window.innerWidth` 算, 录的时候没有).
 
 **WPT 和浏览器对不上时** 先查三家浏览器在钉住的那个 WPT 提交上这条子测试的结果: `https://wpt.fyi/api/runs?sha=a17acfbc8a&products=chrome,firefox,safari` 给每家的 `results_url`,
 把结尾的 `-summary_v2.json.gz` 换成 `/<测试路径>` 就是那个测试逐条子测试的 JSON (状态和失败信息). 三家都不过的期望是测试自己的问题: 我们照浏览器做, 这几条在裁判里留作失败,
