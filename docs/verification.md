@@ -238,25 +238,33 @@ Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete
 `transition-properties-not-animatable.html`、解析类. 这些要在真的运行时里跑、由 acss 答 `getComputedStyle` 和动画事件 (影子模式加一个开关, 排版和绘制仍用 stylo),
 要 acss 0.0.6 和 blitz 跟着升. 插值裁判 (上面) 只是其中按插值判的那部分.
 
-**阶段 5 在运行时里的结果** (`.110` `~/acde-test/acss-lib2`: libacde `962fe46` 加 `d8daafd`、blitz `b8e140056`、acdev `8861115b`, 同一份源码编两份,
-`plain` 是 stylo 答, `answer` 是 `ACSS_ANSWER=1` 由 acss 答 `getComputedStyle` 和动画事件; 结果在 `~/acde-test/acss-lib2-wpt/results/`):
+**阶段 5 在运行时里的结果** (`.110` `~/acde-test/acss-lib2`: libacde `962fe46` 加 `d8daafd`、blitz `b8e140056` 加 `e132c06df`、acdev `8861115b`, 同一份源码编两份,
+`plain` 是 stylo 答, `answer` 是 `ACSS_ANSWER=1` 由 acss 答 `getComputedStyle` 和动画事件; acss 换成仓库源码 (`vendor/acss`) 后要删掉它在 `target-acss` 里的
+`build/acss-*`、`.fingerprint/acss-*`、`deps/libacss-*` 再编: 注册源来的包 cargo 不按文件变化重编, 不删就还是旧的 (`rebuild-acss.sh` 现在会删);
+结果在 `~/acde-test/acss-lib2-wpt/results/`):
 
 | 2026-11-20 | `css-animations` | `css-transitions` |
 | --- | --- | --- |
 | stylo (`plain-task`) | 580 | 1908 |
-| acss (`answer-task`) | 602 | 1927 |
+| acss `ebc469f` (`answer-attr`) | 602 | 1910 |
 
-WPT 这半条过了 (每帧样式时间那半条还没比). 之前 (`plain-anim` / `answer-anim`, 没有 `d8daafd`) 是 580 / 1889 和 602 / 1841: acss 少的 53 条 `vertical-align`
-和 5 条 `text-shadow` 都是读到 `19.01px` 这种, 原因不在 acss: libacde 每次 `getComputedStyle` 冲刷都拿墙上时间重算, 同一个任务里先起的动画到读的时候已经多走了
-几十毫秒, acss 答的时候冲刷更慢, 多走得更多. `d8daafd` 让一个任务里动画时钟不走 (HTML 的文档时间线只在「更新渲染」时前进), 两边都涨了.
-acss 还比 stylo 少的 42 条 (`answer-task` 对 `plain-task`), 大头不是引擎的毛病: 影子模式交给 acss 的样式表和行内样式是 stylo 序列化出来的 (见
-[host-interface.md](host-interface.md)「影子模式」), 数字只留 6 位有效数字 (`cubic-bezier(0, 1.8333333333333333, …)` 成了 `1.83333`, 1.5 处算成 1.4999975,
-`z-index` 得 8 不是 9、颜色 247 不是 248, 共 8 条), stylo 不认的属性整条丢掉 (`text-decoration-inset-auto.html` 21 条, 推测, 没逐条核对). 这些到阶段 6 acss 直接读原文就没了.
-其余: `non-rendered-element-001.html` 4 条 (`c2da198` 修了, 还没在运行时里重跑)、`events-006.html` 伪元素上的过渡事件 2 条、`display-none-dont-cancel`、
-`revert-rule-keyframes`、`keyframes-unrelated-custom-property` 各 1 条.
-`properties-value-inherit-001.html` 在 acss 答时 302 → 287 (重跑 3 遍都是 287, stylo 3 遍都是 288): 少的 15 条是 `.container` 上等 `transitionend` 的,
-stylo 本来就不过. 推测原来过是碰巧: 测试靠 `document.getAnimations()` 把 CSS 过渡拨到结尾, libacde 的 `getAnimations()` 只有脚本建的动画, 不含 CSS 动画和过渡,
-所以事件到没到全看墙上时间; 没逐条核对. 正经修法是 libacde 的 `getAnimations()` 带上 CSS 动画和过渡 (阶段 6 之后由 acss 给).
+WPT 这半条过了 (每帧样式时间那半条见 [incremental.md](incremental.md)「数字」). 一路上的数:
+
+- `plain-anim` / `answer-anim` (没有 `d8daafd`): 580 / 1889 和 602 / 1841. acss 少的 53 条 `vertical-align` 和 5 条 `text-shadow` 都是读到 `19.01px` 这种,
+  原因不在 acss: libacde 每次 `getComputedStyle` 冲刷都拿墙上时间重算, 同一个任务里先起的动画到读的时候已经多走了几十毫秒, acss 答的时候冲刷更慢, 多走得更多.
+  `d8daafd` 让一个任务里动画时钟不走 (HTML 的文档时间线只在「更新渲染」时前进), 两边都涨了.
+- `answer-task` 的 1927 里有 31 条是碰巧: `properties-value-inherit-003.html` 等 `transitionend` 的那些, 两个引擎各重跑 3 遍都只过 31 条, 这一轮过了 62.
+  `properties-value-inherit-001.html` 同样: acss 答时原来 302, 之后稳定 287 (stylo 288), 少的 15 条 stylo 本来就不过. 推测原因: 测试靠 `document.getAnimations()`
+  把 CSS 过渡拨到结尾, libacde 的 `getAnimations()` 只有脚本建的动画, 不含 CSS 动画和过渡, 所以事件到没到全看墙上时间; 没逐条核对. 正经修法是 libacde 的
+  `getAnimations()` 带上 CSS 动画和过渡 (阶段 6 之后由 acss 给).
+- 去掉碰巧的, acss `e1b056e` 是 602 / 1900 (`answer-perf2`). 差的 8 条是 `z-index` 和 `text-shadow` 在 1.5 处 (`z-index` 得 8 不是 9、颜色 247 不是 248):
+  测试的缓动 `cubic-bezier(0, 1.8333333333333333, 1, …)` 只剩 6 位有效数字, 1.5 算成 1.4999975. 丢在两处: acss 的 `animation` / `transition` 简写把每一列写回文字再按长写解析
+  (`ebc469f` 改成直接用解析出来的值), 影子模式把行内样式按 stylo 的序列化交给 acss (blitz `e132c06df` 改成交 `style` 属性的原文, 只有经 `set_style_property` 改过的才用序列化).
+
+acss 还比 stylo 少的 30 条 (`answer-attr` 对 `plain-task`): `text-decoration-inset-auto.html` 21 条 (测试的 `@keyframes` 在 `<style>` 里, 影子模式交给 acss 的样式表仍是 stylo 序列化的,
+stylo 不认这个属性就整条丢了; 推测, 没逐条核对; 阶段 6 acss 直接读原文就没了)、`events-006.html` 伪元素上的过渡事件 2 条 (伪元素的动画在做)、
+`display-none-dont-cancel`、`revert-rule-keyframes`、`keyframes-unrelated-custom-property`、`animation-iteration-event-001` 和 `properties-value-*` 里的
+`text-decoration-inset` 各 1 条. 多过的 54 条: `display-interpolation.html` 34、`display-none-dont-cancel` 4、`cancel-events-on-remove` 3、`column-width-001` 3 等.
 
 **WPT 和浏览器对不上时** 先查三家浏览器在钉住的那个 WPT 提交上这条子测试的结果: `https://wpt.fyi/api/runs?sha=a17acfbc8a&products=chrome,firefox,safari` 给每家的 `results_url`,
 把结尾的 `-summary_v2.json.gz` 换成 `/<测试路径>` 就是那个测试逐条子测试的 JSON (状态和失败信息). 三家都不过的期望是测试自己的问题: 我们照浏览器做, 这几条在裁判里留作失败,
