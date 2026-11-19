@@ -3651,3 +3651,25 @@ mod has_invalidation {
         assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
     }
 }
+
+mod style_sharing {
+    use super::*;
+
+    #[test]
+    fn siblings_differing_only_in_attribute_values_do_not_share() {
+        let mut p = Page::new();
+        p.sheet("[data-k=\"1\"] { color: rgb(255, 0, 0) } span { color: rgb(0, 0, 255) }");
+        let ids = p.tree(&[("div", None, &[]), ("span", Some(0), &[("class", "a"), ("data-k", "2")]), ("span", Some(0), &[("class", "a"), ("data-k", "1")])]);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)");
+    }
+
+    #[test]
+    fn cousins_share_only_when_their_ancestors_match() {
+        let mut p = Page::new();
+        p.sheet(".on span { color: rgb(255, 0, 0) } span { color: rgb(0, 0, 255) }");
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[]), ("p", Some(0), &[("class", "on")]), ("span", Some(1), &[]), ("span", Some(2), &[])]);
+        assert_eq!(p.value(ids[3], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[4], "color"), "rgb(255, 0, 0)");
+    }
+}

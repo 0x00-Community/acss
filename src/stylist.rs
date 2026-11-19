@@ -251,6 +251,54 @@ struct IndexEntry {
     nest: Option<Arc<Nest>>,
     scope: Option<Arc<Scope>>,
     owner: Option<NodeId>,
+    revalidate: bool,
+}
+
+#[derive(PartialEq)]
+struct Signature {
+    local: Atom,
+    namespace: Atom,
+    id: Option<Atom>,
+    classes: Vec<Atom>,
+    attributes: Vec<(Atom, Atom)>,
+    state: u64,
+}
+
+impl Signature {
+    fn of(e: &crate::tree::Element) -> Signature {
+        Signature { local: e.local, namespace: e.namespace, id: e.dom_id, classes: e.classes.clone(), attributes: e.attributes.clone(), state: e.state.bits() }
+    }
+}
+
+struct Sharable {
+    node: NodeId,
+    signature: Signature,
+    revalidation: Vec<(u32, Option<u32>)>,
+    applied: Vec<Applied>,
+}
+
+#[derive(Default)]
+struct Sharing {
+    by_parent: FastMap<usize, Vec<Sharable>>,
+    len: usize,
+}
+
+fn same_ancestry(tree: &Tree, a: NodeId, b: NodeId) -> bool {
+    let (mut a, mut b) = (tree.get(a).and_then(|e| e.parent), tree.get(b).and_then(|e| e.parent));
+    for _ in 0..limits::SHARING_ANCESTRY {
+        match (a, b) {
+            (Some(x), Some(y)) if x == y => return true,
+            (Some(x), Some(y)) => {
+                let (Some(ex), Some(ey)) = (tree.get(x), tree.get(y)) else { return false };
+                if Signature::of(ex) != Signature::of(ey) {
+                    return false;
+                }
+                (a, b) = (ex.parent, ey.parent);
+            }
+            _ => return false,
+        }
+    }
+    false
 }
 
 #[derive(Default)]
@@ -365,6 +413,7 @@ pub(crate) struct Stylist {
     pub shortcuts: bool,
     pub has_anchors: Vec<(NodeId, u8, usize)>,
     pub child_flags: Vec<(NodeId, u8)>,
+    sharing: Option<Sharing>,
 }
 
 impl Default for Stylist {
@@ -379,6 +428,7 @@ impl Default for Stylist {
             shortcuts: true,
             has_anchors: Vec::new(),
             child_flags: Vec::new(),
+            sharing: None,
         }
     }
 }
@@ -676,6 +726,9 @@ impl Stylist {
                                 nest: rule.nest.clone(),
                                 scope: rule.scope.clone(),
                                 owner,
+                                revalidate: selectors.depends_on_surroundings()
+                                    || rule.scope.is_some()
+                                    || rule.nest.as_deref().is_some_and(Nest::depends_on_surroundings),
                             };
                             let id = index.entries.len() as u32;
                             index.entries.push(entry);
@@ -705,56 +758,59 @@ impl Stylist {
 
     pub fn collect<H: Host>(&mut self, device: &Device, tree: &Tree, atoms: &Atoms, host: &H, nth: &mut NthCache, subject: Subject) -> Vec<Applied> {
         self.ensure_index(device);
-        let Some(index) = &self.index else { return Vec::new() };
+        let Stylist { index, filters, sharing, shortcuts, has_anchors, child_flags, .. } = self;
+        let shortcuts = *shortcuts;
+        let Some(index) = index.as_ref() else { return Vec::new() };
         let (node, pseudo) = match subject {
             Subject::Element(node) => (node, None),
             Subject::Pseudo(node, pseudo) => (node, Some(pseudo)),
         };
         let Some(e) = tree.get(node) else { return Vec::new() };
+        let mut ctx = Ctx::new(tree, atoms, host, None, nth);
+        ctx.recording = true;
+        start_element(&mut ctx);
+        let mut filters = Filters { filter: None, memo: filters, shortcuts };
+        let parent = e
+            .parent
+            .and_then(|p| tree.get(p))
+            .and_then(|p| p.style.as_ref())
+            .map(|style| Arc::as_ptr(style) as usize)
+            .filter(|_| pseudo.is_none() && sharing.is_some() && tree.document_element != Some(node));
+        let signature = parent.map(|_| Signature::of(e));
+        if let (Some(parent), Some(signature), Some(sharing)) = (parent, &signature, sharing.as_ref())
+            && let Some(list) = sharing.by_parent.get(&parent)
+        {
+            for candidate in list.iter().filter(|c| c.signature == *signature && same_ancestry(tree, c.node, node)) {
+                let same = candidate.revalidation.iter().all(|(id, expected)| {
+                    index.entries.get(*id as usize).and_then(|entry| match_entry(entry, &mut ctx, &mut filters, tree, node, None)) == *expected
+                });
+                if same && !ctx.exhausted {
+                    has_anchors.append(&mut ctx.anchors);
+                    child_flags.append(&mut ctx.child_flags);
+                    return candidate.applied.clone();
+                }
+            }
+        }
         let buckets = match pseudo {
             Some(pseudo) => index.pseudo.get(pseudo.index()),
             None => Some(&index.elements),
         };
-        let candidates = if self.shortcuts {
+        let candidates = if shortcuts {
             buckets.map(|b| b.candidates(e)).unwrap_or_default()
         } else {
             (0..index.entries.len() as u32)
                 .filter(|id| index.entries.get(*id as usize).and_then(|entry| entry.selectors.0.get(entry.complex)).is_some_and(|c| c.pseudo == pseudo))
                 .collect()
         };
-        let mut ctx = Ctx::new(tree, atoms, host, None, nth);
-        ctx.recording = true;
-        start_element(&mut ctx);
         let mut out = Vec::new();
-        let mut filter: Option<Option<AncestorFilter>> = None;
+        let mut revalidation = Vec::new();
         for id in candidates {
             let Some(entry) = index.entries.get(id as usize) else { continue };
-            if self.shortcuts && entry.ancestors.iter().any(|k| k.0 != 0) {
-                let filter = filter.get_or_insert_with(|| AncestorFilter::remembered(&mut self.filters, tree, node));
-                if let Some(f) = filter
-                    && entry.ancestors.iter().any(|k| k.0 != 0 && !f.may_contain(*k))
-                {
-                    continue;
-                }
+            let matched = match_entry(entry, &mut ctx, &mut filters, tree, node, pseudo);
+            if entry.revalidate {
+                revalidation.push((id, matched));
             }
-            let Some(complex) = entry.selectors.0.get(entry.complex) else { continue };
-            ctx.nesting = entry.nest.as_deref();
-            let proximity = match &entry.scope {
-                Some(scope) => match matches_scoped(&mut ctx, scope, entry.owner, complex, node, pseudo) {
-                    Some(distance) => u32::MAX - distance,
-                    None => continue,
-                },
-                None => {
-                    let matched = match pseudo {
-                        Some(pseudo) => matches_pseudo(&mut ctx, complex, node, pseudo),
-                        None => matches_one(&mut ctx, complex, node),
-                    };
-                    if !matched {
-                        continue;
-                    }
-                    0
-                }
-            };
+            let Some(proximity) = matched else { continue };
             out.push(Applied {
                 priority: Priority { level: entry.normal, layer: entry.layer, specificity: entry.specificity, proximity, order: entry.order },
                 important: false,
@@ -774,9 +830,21 @@ impl Stylist {
         }
         if ctx.exhausted {
             log::warn!("acss: selector matching ran out of steps on an element; some rules were treated as not matching");
+        } else if let (Some(parent), Some(signature), Some(sharing)) = (parent, signature, sharing.as_mut()) {
+            if sharing.len >= limits::SHARING_CACHE {
+                sharing.by_parent.clear();
+                sharing.len = 0;
+            }
+            let list = sharing.by_parent.entry(parent).or_default();
+            if list.len() >= limits::SHARING_PER_PARENT {
+                list.remove(0);
+            } else {
+                sharing.len += 1;
+            }
+            list.push(Sharable { node, signature, revalidation, applied: out.clone() });
         }
-        self.has_anchors.append(&mut ctx.anchors);
-        self.child_flags.append(&mut ctx.child_flags);
+        has_anchors.append(&mut ctx.anchors);
+        child_flags.append(&mut ctx.child_flags);
         out
     }
 
@@ -845,15 +913,55 @@ impl Stylist {
 
     pub fn begin_pass(&mut self) {
         self.filters = Some(FastMap::default());
+        self.sharing = self.shortcuts.then(Sharing::default);
     }
 
     pub fn end_pass(&mut self) {
         self.filters = None;
+        self.sharing = None;
     }
 
     pub fn has_pseudo_rules(&mut self, device: &Device, pseudo: Pseudo) -> bool {
         self.ensure_index(device);
         self.index.as_ref().and_then(|i| i.pseudo.get(pseudo.index())).is_some_and(|b| b.len > 0)
+    }
+}
+
+struct Filters<'m> {
+    filter: Option<Option<AncestorFilter>>,
+    memo: &'m mut Option<FastMap<NodeId, Option<AncestorFilter>>>,
+    shortcuts: bool,
+}
+
+fn match_entry<'a, H: Host>(
+    entry: &'a IndexEntry,
+    ctx: &mut Ctx<'a, H>,
+    filters: &mut Filters,
+    tree: &Tree,
+    node: NodeId,
+    pseudo: Option<Pseudo>,
+) -> Option<u32> {
+    let Filters { filter, memo, shortcuts } = filters;
+    let shortcuts = *shortcuts;
+    if shortcuts && entry.ancestors.iter().any(|k| k.0 != 0) {
+        let filter = filter.get_or_insert_with(|| AncestorFilter::remembered(memo, tree, node));
+        if let Some(f) = filter
+            && entry.ancestors.iter().any(|k| k.0 != 0 && !f.may_contain(*k))
+        {
+            return None;
+        }
+    }
+    let complex = entry.selectors.0.get(entry.complex)?;
+    ctx.nesting = entry.nest.as_deref();
+    match &entry.scope {
+        Some(scope) => matches_scoped(ctx, scope, entry.owner, complex, node, pseudo).map(|distance| u32::MAX - distance),
+        None => {
+            let matched = match pseudo {
+                Some(pseudo) => matches_pseudo(ctx, complex, node, pseudo),
+                None => matches_one(ctx, complex, node),
+            };
+            matched.then_some(0)
+        }
     }
 }
 

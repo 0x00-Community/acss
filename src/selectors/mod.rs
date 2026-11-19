@@ -51,6 +51,34 @@ impl SelectorList {
 }
 
 impl SelectorList {
+    pub(crate) fn depends_on_surroundings(&self) -> bool {
+        self.contains_has()
+            || self.looks_at_siblings()
+            || self.0.iter().flat_map(|c| c.compounds.iter()).flat_map(|c| c.0.iter()).any(|s| match s {
+                Simple::Structural(Structural::Root | Structural::Scope | Structural::Nesting) => false,
+                Simple::Structural(_) | Simple::Nth(_) | Simple::Attr(_) | Simple::Lang(_) => true,
+                Simple::Is(list) | Simple::Where(list) | Simple::Not(list) | Simple::Has(list) => list.depends_on_surroundings(),
+                _ => false,
+            })
+    }
+}
+
+impl Nest {
+    pub(crate) fn depends_on_surroundings(&self) -> bool {
+        let mut cursor = Some(self);
+        let mut depth = 0;
+        while let Some(nest) = cursor {
+            if nest.list.depends_on_surroundings() || depth > crate::limits::PARSE_NESTING {
+                return true;
+            }
+            depth += 1;
+            cursor = nest.parent.as_deref();
+        }
+        false
+    }
+}
+
+impl SelectorList {
     pub(crate) fn reaches_outside_parent(&self) -> bool {
         self.0.iter().flat_map(|c| c.compounds.iter()).flat_map(|c| c.0.iter()).any(|s| match s {
             Simple::Nth(nth) => nth.of.is_some(),

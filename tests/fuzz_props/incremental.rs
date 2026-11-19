@@ -748,6 +748,10 @@ pub fn incremental(data: &[u8]) {
         doc.attach(&mut engines, child, parent, &mut b);
         let classes: Vec<&str> = CLASSES.iter().copied().filter(|_| b.below(3) == 0).collect();
         doc.set_attr(&mut engines, child, "class", Some(classes.join(" ")));
+        if b.below(3) == 0 {
+            let value = b.pick(&["1", "2"]).to_owned();
+            doc.set_attr(&mut engines, child, "data-k", Some(value));
+        }
     }
     for _ in 0..2 {
         let text = Doc::sheet_text(&mut b);
