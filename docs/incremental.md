@@ -79,6 +79,10 @@
   - **没有工作的改动的固定开销**: MDN 上 `display: none` 里的改 class 0.043 ms (不重算元素), stylo 0.0002; MDN 的 `:hover` 重算 1 个 (stylo 0 个).
   - Tailwind 删子树还标 151 个 (stylo 1 个): 父上有兄弟组合符的标记, 从删的位置往后的兄弟按「子树」全标.
   - 没加 `insert_rule` / `delete_rule`: blitz-dom 的 CSSOM 现在走 stylo, 影子模式整张同步给 acss, 还没有调用方; acss 的顶层规则列表和 CSSOM 的下标也不一一对应 (`@namespace`、丢掉的规则).
+- **之后的性能改动** (2026-11-20, `.243` 负载 1.5–4.7, 同样的测法, 改前 = `17fa032`): 匹配时不再每次给属性名分配小写串和回溯栈、整数键的表换成快的哈希;
+  文档里各键的计数缓存到 DOM 变了才重数. 整页重算 合成页 4.11 → 3.08 (stylo 2.31)、Wikipedia 28.2 → 26.7 (21.2)、MDN 2.35 → 2.08 (1.23)、Tailwind 28.0 → 27.6 (20.9);
+  插不命中的规则 (`add_sheet`) 合成页 0.326 → 0.173 (0.059)、Wikipedia 0.795 → 0.226 (1.35)、MDN 0.180 → 0.063 (0.160); 插命中约 600 个的规则 合成页 2.54 → 2.07 (0.93),
+  别的页没变. 另外 `display: none` 里的元素不再标记 (MDN 那项 0.043 → 0.0008 ms, Mac 上测的, 不在这一轮里). 剩下的主要是同样多的元素每个还慢 1.3–1.7 倍 (插命中多的规则 2–3 倍).
   stylo 在 `display: none` 里的改动和不影响任何规则的 `:hover` 上几乎不做事 (0.0002–0.0007 ms). 原始输出不在仓库里 (`.243` 的 `~/acde-test/cmp1119/`, 本机 `_local/acss-cmp-1119/`).
 - **跑法** (代码在仓库里): acss 一侧是忽略的测试 `tests/bench_restyle.rs`, stylo 一侧是 blitz 的补丁 `scripts/bench/blitz-restyle-bench.patch` (对 blitz `70f353da2`,
   加 `packages/blitz-dom/src/cmp_bench.rs`; 补丁里给 fontique 开了 `fontconfig-dlopen`, 因为 `.243` 没有 pkg-config). 合成页用 `python3 scripts/bench/synthetic.py > synthetic.html` 生成,
