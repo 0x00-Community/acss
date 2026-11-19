@@ -3659,17 +3659,52 @@ mod style_sharing {
     fn siblings_differing_only_in_attribute_values_do_not_share() {
         let mut p = Page::new();
         p.sheet("[data-k=\"1\"] { color: rgb(255, 0, 0) } span { color: rgb(0, 0, 255) }");
-        let ids = p.tree(&[("div", None, &[]), ("span", Some(0), &[("class", "a"), ("data-k", "2")]), ("span", Some(0), &[("class", "a"), ("data-k", "1")])]);
+        let span = |k: &'static str| -> Spec<'static> {
+            match k {
+                "1" => ("span", Some(0), &[("class", "a"), ("data-k", "1")]),
+                _ => ("span", Some(0), &[("class", "a"), ("data-k", "2")]),
+            }
+        };
+        let ids = p.tree(&[("div", None, &[]), span("2"), span("2"), span("1"), span("2")]);
         assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
-        assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[3], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[4], "color"), "rgb(0, 0, 255)");
+    }
+
+    #[test]
+    fn cousins_under_parents_with_different_attribute_values_do_not_share() {
+        let mut p = Page::new();
+        p.sheet("p[data-k=\"1\"] span { color: rgb(255, 0, 0) } span { color: rgb(0, 0, 255) }");
+        let ids = p.tree(&[
+            ("div", None, &[]),
+            ("p", Some(0), &[("data-k", "2")]),
+            ("p", Some(0), &[("data-k", "2")]),
+            ("p", Some(0), &[("data-k", "1")]),
+            ("span", Some(1), &[]),
+            ("span", Some(2), &[]),
+            ("span", Some(3), &[]),
+        ]);
+        assert_eq!(p.value(ids[4], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[5], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[6], "color"), "rgb(255, 0, 0)");
     }
 
     #[test]
     fn cousins_share_only_when_their_ancestors_match() {
         let mut p = Page::new();
         p.sheet(".on span { color: rgb(255, 0, 0) } span { color: rgb(0, 0, 255) }");
-        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[]), ("p", Some(0), &[("class", "on")]), ("span", Some(1), &[]), ("span", Some(2), &[])]);
-        assert_eq!(p.value(ids[3], "color"), "rgb(0, 0, 255)");
-        assert_eq!(p.value(ids[4], "color"), "rgb(255, 0, 0)");
+        let ids = p.tree(&[
+            ("div", None, &[]),
+            ("p", Some(0), &[]),
+            ("p", Some(0), &[]),
+            ("p", Some(0), &[("class", "on")]),
+            ("span", Some(1), &[]),
+            ("span", Some(2), &[]),
+            ("span", Some(3), &[]),
+        ]);
+        assert_eq!(p.value(ids[4], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[5], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[6], "color"), "rgb(255, 0, 0)");
     }
 }

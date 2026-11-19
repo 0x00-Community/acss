@@ -50,16 +50,32 @@ impl SelectorList {
     }
 }
 
+impl Compound {
+    fn depends_on_surroundings(&self) -> bool {
+        self.0.iter().any(|s| match s {
+            Simple::Structural(Structural::Root | Structural::Scope | Structural::Nesting) => false,
+            Simple::Structural(_) | Simple::Nth(_) | Simple::Attr(_) | Simple::Lang(_) | Simple::Has(_) => true,
+            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => list.depends_on_surroundings(),
+            _ => false,
+        })
+    }
+}
+
+impl Complex {
+    pub(crate) fn subject_depends_on_surroundings(&self) -> bool {
+        self.compounds.first().is_some_and(Compound::depends_on_surroundings)
+            || matches!(self.combinators.first(), Some(Combinator::NextSibling | Combinator::LaterSibling))
+    }
+
+    pub(crate) fn ancestors_depend_on_surroundings(&self) -> bool {
+        self.compounds.iter().skip(1).any(Compound::depends_on_surroundings)
+            || self.combinators.iter().skip(1).any(|c| matches!(c, Combinator::NextSibling | Combinator::LaterSibling))
+    }
+}
+
 impl SelectorList {
     pub(crate) fn depends_on_surroundings(&self) -> bool {
-        self.contains_has()
-            || self.looks_at_siblings()
-            || self.0.iter().flat_map(|c| c.compounds.iter()).flat_map(|c| c.0.iter()).any(|s| match s {
-                Simple::Structural(Structural::Root | Structural::Scope | Structural::Nesting) => false,
-                Simple::Structural(_) | Simple::Nth(_) | Simple::Attr(_) | Simple::Lang(_) => true,
-                Simple::Is(list) | Simple::Where(list) | Simple::Not(list) | Simple::Has(list) => list.depends_on_surroundings(),
-                _ => false,
-            })
+        self.0.iter().any(|c| c.subject_depends_on_surroundings() || c.ancestors_depend_on_surroundings() || c.relative.is_some())
     }
 }
 

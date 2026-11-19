@@ -251,35 +251,36 @@ struct IndexEntry {
     nest: Option<Arc<Nest>>,
     scope: Option<Arc<Scope>>,
     owner: Option<NodeId>,
-    revalidate: bool,
+    revalidate: u8,
 }
 
-#[derive(PartialEq)]
-struct Signature {
-    local: Atom,
-    namespace: Atom,
-    id: Option<Atom>,
-    classes: Vec<Atom>,
-    attributes: Vec<(Atom, Atom)>,
-    state: u64,
+const REVALIDATE_ALWAYS: u8 = 1;
+const REVALIDATE_FOR_COUSINS: u8 = 1 << 1;
+
+fn signature(e: &crate::tree::Element) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = crate::hash::FastHasher::default();
+    (e.local, e.namespace, e.dom_id, e.state.bits()).hash(&mut h);
+    e.classes.hash(&mut h);
+    e.attributes.hash(&mut h);
+    h.finish()
 }
 
-impl Signature {
-    fn of(e: &crate::tree::Element) -> Signature {
-        Signature { local: e.local, namespace: e.namespace, id: e.dom_id, classes: e.classes.clone(), attributes: e.attributes.clone(), state: e.state.bits() }
-    }
+fn look_alike(a: &crate::tree::Element, b: &crate::tree::Element) -> bool {
+    a.local == b.local && a.namespace == b.namespace && a.dom_id == b.dom_id && a.state == b.state && a.classes == b.classes && a.attributes == b.attributes
 }
 
 struct Sharable {
     node: NodeId,
-    signature: Signature,
-    revalidation: Vec<(u32, Option<u32>)>,
+    signature: u64,
+    revalidation: Vec<(u32, Option<u32>, u8)>,
     applied: Vec<Applied>,
 }
 
 #[derive(Default)]
 struct Sharing {
     by_parent: FastMap<usize, Vec<Sharable>>,
+    seen: FastMap<(usize, u64), ()>,
     len: usize,
 }
 
@@ -290,7 +291,7 @@ fn same_ancestry(tree: &Tree, a: NodeId, b: NodeId) -> bool {
             (Some(x), Some(y)) if x == y => return true,
             (Some(x), Some(y)) => {
                 let (Some(ex), Some(ey)) = (tree.get(x), tree.get(y)) else { return false };
-                if Signature::of(ex) != Signature::of(ey) {
+                if !look_alike(ex, ey) {
                     return false;
                 }
                 (a, b) = (ex.parent, ey.parent);
@@ -726,9 +727,16 @@ impl Stylist {
                                 nest: rule.nest.clone(),
                                 scope: rule.scope.clone(),
                                 owner,
-                                revalidate: selectors.depends_on_surroundings()
+                                revalidate: if complex.subject_depends_on_surroundings()
                                     || rule.scope.is_some()
-                                    || rule.nest.as_deref().is_some_and(Nest::depends_on_surroundings),
+                                    || rule.nest.as_deref().is_some_and(Nest::depends_on_surroundings)
+                                {
+                                    REVALIDATE_ALWAYS
+                                } else if complex.ancestors_depend_on_surroundings() {
+                                    REVALIDATE_FOR_COUSINS
+                                } else {
+                                    0
+                                },
                             };
                             let id = index.entries.len() as u32;
                             index.entries.push(entry);
@@ -775,13 +783,17 @@ impl Stylist {
             .and_then(|p| tree.get(p))
             .and_then(|p| p.style.as_ref())
             .map(|style| Arc::as_ptr(style) as usize)
-            .filter(|_| pseudo.is_none() && sharing.is_some() && tree.document_element != Some(node));
-        let signature = parent.map(|_| Signature::of(e));
+            .filter(|_| pseudo.is_none() && e.dom_id.is_none() && sharing.is_some() && tree.document_element != Some(node));
+        let signature = parent.map(|_| signature(e));
         if let (Some(parent), Some(signature), Some(sharing)) = (parent, &signature, sharing.as_ref())
             && let Some(list) = sharing.by_parent.get(&parent)
         {
-            for candidate in list.iter().filter(|c| c.signature == *signature && same_ancestry(tree, c.node, node)) {
-                let same = candidate.revalidation.iter().all(|(id, expected)| {
+            for candidate in list
+                .iter()
+                .filter(|c| c.signature == *signature && tree.get(c.node).is_some_and(|other| look_alike(other, e)) && same_ancestry(tree, c.node, node))
+            {
+                let cousin = tree.get(candidate.node).and_then(|c| c.parent) != e.parent;
+                let same = candidate.revalidation.iter().filter(|(_, _, why)| cousin || why & REVALIDATE_ALWAYS != 0).all(|(id, expected, _)| {
                     index.entries.get(*id as usize).and_then(|entry| match_entry(entry, &mut ctx, &mut filters, tree, node, None)) == *expected
                 });
                 if same && !ctx.exhausted {
@@ -791,6 +803,15 @@ impl Stylist {
                 }
             }
         }
+        let keep = match (parent, signature, sharing.as_mut()) {
+            (Some(parent), Some(signature), Some(sharing)) => {
+                if sharing.seen.len() >= limits::SHARING_CACHE {
+                    sharing.seen.clear();
+                }
+                sharing.seen.insert((parent, signature), ()).is_some().then_some((parent, signature))
+            }
+            _ => None,
+        };
         let buckets = match pseudo {
             Some(pseudo) => index.pseudo.get(pseudo.index()),
             None => Some(&index.elements),
@@ -807,8 +828,8 @@ impl Stylist {
         for id in candidates {
             let Some(entry) = index.entries.get(id as usize) else { continue };
             let matched = match_entry(entry, &mut ctx, &mut filters, tree, node, pseudo);
-            if entry.revalidate {
-                revalidation.push((id, matched));
+            if entry.revalidate != 0 && keep.is_some() {
+                revalidation.push((id, matched, entry.revalidate));
             }
             let Some(proximity) = matched else { continue };
             out.push(Applied {
@@ -830,9 +851,10 @@ impl Stylist {
         }
         if ctx.exhausted {
             log::warn!("acss: selector matching ran out of steps on an element; some rules were treated as not matching");
-        } else if let (Some(parent), Some(signature), Some(sharing)) = (parent, signature, sharing.as_mut()) {
+        } else if let (Some((parent, signature)), Some(sharing)) = (keep, sharing.as_mut()) {
             if sharing.len >= limits::SHARING_CACHE {
                 sharing.by_parent.clear();
+                sharing.seen.clear();
                 sharing.len = 0;
             }
             let list = sharing.by_parent.entry(parent).or_default();
@@ -933,6 +955,7 @@ struct Filters<'m> {
     shortcuts: bool,
 }
 
+#[inline(always)]
 fn match_entry<'a, H: Host>(
     entry: &'a IndexEntry,
     ctx: &mut Ctx<'a, H>,
