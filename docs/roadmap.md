@@ -31,7 +31,7 @@
   伪元素的样式 (`::before` / `::after` / `::selection` 预先算, 其余六种按需算)、计算值、整页重算 (见 [cascade.md](cascade.md)).
 - 裁判 (数字在 `results/stage3/`, 每一批提交前过 `scripts/judge/gate.sh`, 逐个调用比, 没有回退才提交): WPT 解析类调用 16273 / 23308 过、计算值类 12837 / 13055 过, 另有 970 次的期望值是测试现场
   从引擎自己读出来再拼的 (单列, 969 过); 2026-11-19 凌晨是 14301 / 22757 和 10796 / 12873, 白天 16025 / 23111 和 12695 / 12951. 没过的解析类里 6664 次是锚点定位 (`anchor()`、`anchor-size()`, 在后面的阶段), 其余主要是
-  `color-layers()` (试验中)、css-gaps 的列表写法. `@property` 语法 242 / 242. 模糊测试三个目标 (冒烟版每次 `cargo test` 跑, cargo-fuzz 版在 `.234` 上长跑).
+  `color-layers()` (试验中). `@property` 语法 242 / 242. 模糊测试三个目标 (冒烟版每次 `cargo test` 跑, cargo-fuzz 版在 `.234` 上长跑).
 - 影子模式 (blitz `main`, [host-interface.md](host-interface.md)「影子模式」): 每次重算都比元素和 `::before` / `::after` / `::selection`; 总数行还报「没比到的」(stylo 的值不是初始值而 acss 表里没有的属性) 和被丢掉的规则数.
   - 页面集 A (10 页加探针页, `pages28`, acss `b0ce297`、blitz `5ac62da15`): 13 个文档、847 个元素、22.6 万个值, 比了 71 个伪元素; 不同的 2302 个全在下表的类里, **说不清的 0, 没比到的属性 0**
     (`pages23` 时是 1482 个元素, 后来 blitz 跳过样式没变的元素, 同一页数得少了).
@@ -56,7 +56,7 @@
 比的值的总数 (25.6 亿对 31.5 亿) 不一样, 不能直接比说不清的值的个数.
 
 还没做 (阶段 3 算完之前): 要加 webref 例外所以没做的: `mask` 简写重置 `mask-border-*`、带圆角半径的 `corner` / `corner-top-left` 简写 (都不在 webref 8.7.9 里);
-css-gaps 的列表写法、`image()` 的其他写法和 `cross-fade()`、
+`image()` 的其他写法和 `cross-fade()`、
 嵌套规则和 `@scope` 的 CSSOM. 锚点定位、动画和过渡的值、`@container` 和容器单位在后面的阶段.
 
 阶段 1 的数字都在 `results/stage1/` 和记分板上. 还欠的 (`results/stage1/scoreboard.json` 的 `pending`): 用户挑的页面集、acde-dopame 桌面进页面集.

@@ -165,7 +165,7 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 `text-size-adjust` (别名 `-webkit-text-size-adjust`)、`text-emphasis-style` / `-color` / `-position` (简写 `text-emphasis`)、`-webkit-text-fill-color`、`-webkit-text-stroke-width` / `-color` (简写 `-webkit-text-stroke`).
 简写多了两种写法: `any-order` (几个长写任意顺序各至多一次, 没写的取初始值; 序列化第一个长写总写, 别的不是初始值才写) 和 `columns` (宽和栏数任意顺序, `auto` 归没写的那个, 后面可以跟 `/ 高`).
 线型简写 (`border-top`、`outline`、`column-rule`) 三个都是初始值时写 `medium` (原来写 `none`; WPT 的 `outline-valid.html` 两个都收, `column-rule-valid.html` 只收 `medium`).
-只做了值, 没做的效果: `zoom` 不缩放别的长度的计算值. WPT 剩的: `column-rule-*` 的列表写法 (css-gaps 的 gap decorations, `repeat()` 和逗号列表, 约 100 条)、`text-emphasis-position` 的初始值
+只做了值, 没做的效果: `zoom` 不缩放别的长度的计算值. WPT 剩的: `text-emphasis-position` 的初始值
 (WPT 要 `auto`, webref 是 `over right`, 照 webref, 1 条)、竖排时 `text-emphasis-style: filled` 的形状 (要 `sesame`, 计算时还拿不到书写方向, 2 条)、`sibling-index()` 和容器单位的几条.
 
 字体的尾巴 (2026-11-19, `values/font_features.rs`): `font-feature-settings`、`font-variation-settings` (计算值按标签排序, 同一个标签留最后一个)、`font-variant-ligatures`、`font-variant-east-asian`、
@@ -202,6 +202,20 @@ WPT 剩的: `object-position` 的 `x-start` 这类逻辑关键字 (tentative 测
 名单里的名字在上述函数里被 `var()` / `inherit()` 引用时同样无效. 不这样的话页面能用 `image-set(attr(...))` 把元素属性里的数据拼进请求地址发出去.
 
 `text-justify` (`distribute` 算成 `inter-character`)、`text-decoration-inset`、`view-transition-name`、`view-transition-class` (2026-11-19): 只有值. 整轮 `css/` 对照里 stylo 有而表里没有的属性剩下: `offset-path`、四个 `corner-*-shape`、锚点定位的两个 (`position-area`、`position-try-fallbacks`)、`math-depth`、`animation-range-start` / `-end`、blitz 自己的 `flex-line-count`、`-moz-min-font-size-ratio`、`-webkit-text-security`.
+
+间隔装饰 (2026-11-19, css-gaps-1, `values/gaps.rs` 和 `properties/gaps.rs`): `column-rule-width` / `-style` / `-color` 改成列表, 加了 `row-rule-*` 三个.
+列表是逗号分隔的项, 一项是一个值或 `repeat(<次数> | auto, <值>#)`; `repeat()` 不展开, 次数可以是 `calc()` (计算值取整、至少 1), 整个列表至多一个 `repeat(auto, …)`,
+值的个数 (含 `repeat()` 里的) 上限 1024 ([stability.md](stability.md)「上限」). 只有一个值时写法和以前完全一样 (影子模式拿它和 stylo 的单值比).
+宽度的计算值照 css-gaps 是「绝对长度的列表, 按边框宽度取整」, 样式是 `none` / `hidden` 时也不变 0 (和 `border-*-width` 不一样; WPT `column-rule-width-computed.html` 也这么要).
+简写 `column-rule` / `row-rule` (写法 `gap-rule`): `<gap-rule>` 是宽度、样式、颜色任意顺序至少一个, 整个值是它的列表 (同样可以 `repeat()`), 拆成三个结构相同的长写列表,
+没写的部分取初始值. 序列化反过来: 三个长写的结构 (项数、每项是不是 `repeat()`、次数、`repeat()` 里的个数) 对得上才写得出, 每条规则省掉等于初始值的部分 (都省掉时写 `medium`),
+对不上是空串 (WPT `gap-decorations-rule-shorthand-from-longhands.tentative.html`). 计算值同样处理, 宽度和颜色已是计算值、不等于初始值的写法, 所以只省 `none` 的样式.
+`rule` 设列和行两组, 两组一样才写得出; `rule-width` / `-style` / `-color` / `-break` / `-visibility-items` 是同值写法 (`same`).
+`column-rule-break` / `row-rule-break` (`none` / `normal` / `intersection`)、`*-rule-visibility-items` (`all` / `around` / `between` / `normal`)、`rule-overlap`
+(`row-over-column` / `column-over-row`) 是关键字. 端头和交汇处的内缩: 八个长写 `{column,row}-rule-inset-{cap,junction}-{start,end}`, 值是 `<length-percentage>` (可以是负的) 或 `overlap-join`,
+计算值保留百分比. 简写 `*-rule-inset` (写法 `inset`): `端头 [/ 交汇]?`, 两组各 1 到 2 个值, 没写交汇时和端头一样; 四个都一样时写一个值, 不然总是写全 `a b / c d`;
+`*-rule-inset-cap` / `-junction` 是 `pair`, `*-rule-inset-start` / `-end` 是 `same`; `rule-inset` 和 `rule-inset-cap` / `-junction` (写法 `pair-repeat`, 列和行用同一对) 设两组.
+WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属性 webref 都有, 和 webref 比没有新的例外. 只做了值, 宿主不画间隔装饰.
 
 逻辑圆角 (2026-11-19): `border-start-start-radius`、`border-start-end-radius`、`border-end-start-radius`、`border-end-end-radius`. 逻辑映射原来只按边, 加了按角 (块方向的边和行方向的边各映射一次, 合成一个角). 页面集的调试日志里看到 Mantine 在用, 之前整条声明被丢掉. webref 例外因此少了 4 条 (四个物理圆角的逻辑组), 现在 5 条.
 角的形状 (2026-11-19, css-borders-4, `values/decoration.rs` 的 `CornerShape`): 八个长写 `corner-{top-left,…}-shape` 和逻辑的 `corner-{start-start,…}-shape` (逻辑组 `corner-shape`),
