@@ -330,8 +330,10 @@ fn expand(call: &Call) -> Result<Vec<Unit>, &'static str> {
             }
             _ => explicit(options.get(method.name()).or(call.args.get(1)))?,
         };
-        let base = if method.is_transition() {
+        let base = if method.is_transition() && to != Keyframe::Neutral {
             from.value().map(str::to_owned)
+        } else if method.is_transition() {
+            None
         } else if apply_underlying {
             underlying.clone()
         } else {

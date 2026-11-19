@@ -157,6 +157,11 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
   两边都只是 px 数 (`layout_free`) 时计算值不一样就是用的值不一样, 算失败; 有一边带百分比、关键字 (`auto`、`max-content`)、`fr`、`calc-size()`、`repeat()` 时,
   WPT 的期望常写成排好后的 px (`width: 10px → 100%` 在 0.3 处期望 `37px`, 父元素宽 100px), 不排版定不了, 这一条不判、单独计数
   (「computed values differ where only the laid-out used values could be compared」). 过不过也就不影响「判过的不会变成不判」: 判过的那些两边计算值一样, 留着就还是判过.
+- 过渡的终值是中性关键帧时 (2026-11-19 改): `interpolation-testcommon.js` 先把起值设成内联、读一次 (变化前的样式), 再 `setProperty(属性, '')`
+  把内联清掉, 变化后的样式是没有内联值的样式. 裁判原来照样把起值设成内联的基础样式, acss 的中性关键帧取基础样式, 终值就成了起值 (浏览器里不会).
+  现在这种过渡不设内联, 起值作为关键帧给 acss: 关键帧的值在动画层 (作者普通声明之上、`!important` 之下), 在层叠里赢的地方和内联的起值一样,
+  所以起值是浏览器里的变化前样式, 中性的终值是浏览器里的变化后样式. 不是放松: 两头都还是照 WPT 的步骤算, 期望不变. 修好 144 条
+  (`min-*` / `max-*` 从关键字到中性 136、`corner-top-left-shape` 从 `round` 到中性 8).
 - 自检 `WPT_INTERPOLATION_SELF_CHECK=1`: 只对 `test_interpolation` 的进度 0 和 1, 把起值 / 终值直接设成内联样式读回来, 和期望比; 只打一行数和不一样的例子,
   不进判的总数 (`WPT_INTERPOLATION_SELF_CHECK_SHOW=<条数>` 打出更多的例子). 用来证明期望那一侧和比较是通的 (桩全失败时看不出裁判坏没坏). 采样在自检之前做,
   自检不影响判的结果. 2026-11-19: 6268 / 7199 一样; 不一样的 931 条按属性分组, 每组抽看了例子, 都是插值的结果本来就和起止值的写法不同:
@@ -182,7 +187,7 @@ Keyframe = Neutral | Value(字符串)        Composite = Replace | Add | Accumul
 Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete: bool }
 ```
 
-在 `node` 现在的基础样式上 (裁判已照 WPT 设好: 过渡设起值, 不能动画和合成的设 `underlying`) 采样这一个效果在 `progress` 处的值, 返回 `read` (长写或简写) 的计算值,
+在 `node` 现在的基础样式上 (裁判已照 WPT 设好: 过渡设起值 (终值是中性关键帧时不设, 见下), 不能动画和合成的设 `underlying`) 采样这一个效果在 `progress` 处的值, 返回 `read` (长写或简写) 的计算值,
 不留状态. 做法的规矩 (0.5 处翻、过渡对不能插值的不开始、动画不碰不能动画的属性、`add` / `accumulate`) 都归 acss 管, 裁判不替它把「离散」翻成起值或终值,
 否则判的是裁判自己. 起止值用字符串, 因为关键帧要对着基础样式算 (`em`、`var()`、`inherit`), 属性常是简写, 期望还可能是别的属性. 真正的动画 (时钟、`@keyframes`、
 过渡的开始和取消、事件, 见 [incremental.md](incremental.md)「动画和过渡」) 由同一套插值做, 另由 `css/css-animations`、`css/css-transitions` 的整轮 WPT 判.
