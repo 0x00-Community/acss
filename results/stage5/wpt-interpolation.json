@@ -1,7 +1,7 @@
 {
   "by_directory": {
     "css/CSS2": [
-      1100,
+      1122,
       1122
     ],
     "css/compositing": [
@@ -13,7 +13,7 @@
       686
     ],
     "css/css-animations": [
-      288,
+      300,
       348
     ],
     "css/css-backgrounds": [
@@ -41,7 +41,7 @@
       64
     ],
     "css/css-contain": [
-      122,
+      130,
       130
     ],
     "css/css-content": [
@@ -49,7 +49,7 @@
       42
     ],
     "css/css-display": [
-      60,
+      67,
       67
     ],
     "css/css-flexbox": [
@@ -179,7 +179,7 @@
       4182
     ],
     "test_interpolation": [
-      11599,
+      11645,
       21971
     ],
     "test_no_interpolation": [
@@ -187,17 +187,17 @@
       14784
     ],
     "test_not_animatable": [
-      214,
+      217,
       217
     ]
   },
   "by_method": {
     "CSS Animations": [
-      6673,
+      6681,
       10098
     ],
     "CSS Transitions": [
-      5094,
+      5113,
       8007
     ],
     "CSS Transitions with transition-behavior:allow-discrete": [
@@ -209,11 +209,11 @@
       2499
     ],
     "CSS Transitions with transition: all": [
-      5084,
+      5098,
       7965
     ],
     "Web Animations": [
-      6664,
+      6672,
       10086
     ]
   },
@@ -519,7 +519,7 @@
       42
     ],
     "content-visibility": [
-      122,
+      130,
       130
     ],
     "corner-bottom-left-shape": [
@@ -563,7 +563,7 @@
       30
     ],
     "display": [
-      186,
+      205,
       205
     ],
     "dominant-baseline": [
@@ -1063,7 +1063,7 @@
       222
     ],
     "visibility": [
-      112,
+      134,
       134
     ],
     "widows": [
@@ -1094,7 +1094,7 @@
   "failed_by_reason": {
     "CSS.supports is false for from / to / underlying": 116,
     "acss gave no value": 51,
-    "sampled value differs from the expected one": 12480
+    "sampled value differs from the expected one": 12431
   },
   "files": {
     "files with a script error (calls before it still count)": 3
@@ -1107,7 +1107,7 @@
     "resolved value needs layout (not judged)": 13938,
     "script changed the page before the call (not replayed)": 570
   },
-  "passed": 28507,
+  "passed": 28556,
   "recorded_calls": 2432,
   "recorded_subtests": 57646
 }

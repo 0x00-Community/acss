@@ -32,6 +32,10 @@ impl Engine {
                 }
                 continue;
             }
+            if let Some(pick) = special(id, &from, &to, sample.progress, transition, allow_discrete) {
+                crate::properties::copy(&mut out.groups, id, &if pick { &to } else { &from }.groups);
+                continue;
+            }
             let progress = Procedure::Interpolate { progress: sample.progress };
             if crate::properties::animate(&mut out.groups, id, &from.groups, &to.groups, progress, &cx) {
                 continue;
@@ -71,4 +75,31 @@ fn composite(base: &ComputedStyle, keyframe: Arc<ComputedStyle>, how: Composite,
         crate::properties::animate(&mut out.groups, id, &base.groups, &keyframe.groups, procedure, cx);
     }
     Arc::new(out)
+}
+
+fn special(id: LonghandId, from: &ComputedStyle, to: &ComputedStyle, progress: f64, transition: bool, allow_discrete: bool) -> Option<bool> {
+    let (shown, absent) = match id {
+        LonghandId::Visibility => (Some("visible"), None),
+        LonghandId::Display => (None, Some("none")),
+        LonghandId::ContentVisibility => (None, Some("hidden")),
+        _ => return None,
+    };
+    let (a, b) = (from.longhand_css(id), to.longhand_css(id));
+    if a == b {
+        return None;
+    }
+    let to_side = match (shown, absent) {
+        (Some(shown), _) if a == shown || b == shown => b == shown,
+        (_, Some(absent)) if a == absent || b == absent => {
+            if transition && !allow_discrete {
+                return None;
+            }
+            if transition && id == LonghandId::Display {
+                return Some(a == absent || progress >= 1.0);
+            }
+            a == absent
+        }
+        _ => return None,
+    };
+    if progress <= 0.0 || progress >= 1.0 { Some(progress >= 1.0) } else { Some(to_side) }
 }

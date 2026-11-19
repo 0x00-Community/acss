@@ -206,6 +206,10 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
 - **做法的规矩** (按物理长写一个个来): 表里不能动画的 (`none`): CSS 动画和 Web Animations 不碰, 留元素现在的值; 过渡不开始, 直接是终值.
   插值失败的 (离散): 动画在进度 0.5 处从起值翻到终值; 过渡只有 `allow-discrete` 时这样翻, 否则不开始、直接是终值. `add` / `accumulate`: 先把关键帧的值和元素现在的值
   按那种做法合起来, 再插值; 合不了的照原值.
+- **三个关键字属性的特别规矩** (照 WPT 的期望, 和 css-display-4 / css-contain-2 的说法一致): `visibility` 有一边是 `visible` 时算能插值 (过渡也开始),
+  进度在 0 和 1 之间都是 `visible`, 到 0 以下 / 1 以上是起值 / 终值; 两边都不是 `visible` (`collapse` ↔ `hidden`) 照离散. `display` 和 `content-visibility`
+  有一边是 `none` / `hidden` 时, 效果进行中 (0 和 1 之间) 取不是 `none` / `hidden` 的那边; 过渡要 `allow-discrete` 才开始, `display` 的过渡更进一步:
+  `none` → `block` 一开始就是 `block`, `block` → `none` 到 1 才变 `none`.
 - 插值后的值直接写进元素现在样式的副本, 读要的属性. 依赖它的别的值 (动画 `font-size` 时的 `em`) 还没跟着重算.
 
 ## 影响范围
