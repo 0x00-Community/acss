@@ -133,7 +133,9 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
 
 **阶段 5 的裁判** `tests/wpt_interpolation.rs` (2026-11-19): `css/` 下所有调 `interpolation-testcommon.js` 的 `test_interpolation`、`test_no_interpolation`、
 `test_not_animatable`、`test_composition` 的文件. 录调用用同一个脚本加 `interpolation` 参数: `bun scripts/judge/wpt-values.ts <WPT 检出> target/judge/wpt-interpolation.json interpolation`
-(`neutralKeyframe` 录成 `{"neutral": true}`; 被替换的 `*-testcommon.js` 按解析后的路径认, 写成相对路径 `../../../support/…` 的也算). 再
+(录的环境里 `innerWidth` / `innerHeight` 是 800 × 600, 和裁判用的 `Device::default()` 一样, 也是 wptrunner 的视口; 2026-11-19 之前没有,
+`width-interpolation.html` 由 `innerWidth` 算的 6 个期望录成了 `NaNpx`, 重录后是 `0.00px`、`16.00px`、`35.20px`、`54.40px`、`80.00px`、`112.00px`,
+别的期望和 `wpt-values.json` 一个字节都没变; `neutralKeyframe` 录成 `{"neutral": true}`; 被替换的 `*-testcommon.js` 按解析后的路径认, 写成相对路径 `../../../support/…` 的也算). 再
 `WPT_INTERPOLATION=target/judge/wpt-interpolation.json WPT_DIR=<WPT 检出> UA_SHEET=<同上> cargo test --release --test wpt_interpolation -- --ignored --nocapture`
 (`WPT_INTERPOLATION_SUMMARY=<文件>` 写摘要, `WPT_INTERPOLATION_CALLS=<文件>` 一行一条子测试, 子测试名照 WPT 的写法).
 

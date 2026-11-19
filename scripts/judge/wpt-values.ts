@@ -213,6 +213,9 @@ function run(file: string): FileResult {
     navigator: stub(['navigator']),
     location: stub(['location']),
     performance: stub(['performance']),
+    // the judges' viewport: acss's Device::default() (800 x 600, as in wptrunner); width-interpolation.html computes 10vw from it
+    innerWidth: 800,
+    innerHeight: 600,
     requestAnimationFrame: () => 0,
     setTimeout: () => 0,
     clearTimeout: () => {},
