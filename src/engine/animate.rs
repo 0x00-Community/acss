@@ -12,6 +12,10 @@ use crate::values::animation::Composition;
 
 impl Engine {
     pub fn sample_animation(&mut self, host: &impl Host, node: NodeId, sample: &Sample, read: &str) -> Option<String> {
+        self.sample_animation_style(host, node, sample)?.value(read)
+    }
+
+    pub fn sample_animation_style(&mut self, host: &impl Host, node: NodeId, sample: &Sample) -> Option<Arc<ComputedStyle>> {
         self.restyle(host);
         let base = self.tree.get(node)?.style.clone()?;
         let (longhands, custom): (Vec<LonghandId>, _) = match PropertyId::parse(&sample.property)? {
@@ -23,7 +27,7 @@ impl Engine {
         let to = self.keyframe_style(host, node, &sample.property, &sample.to, &base)?;
         let cx = AnimateContext::new(&self.device);
         if let Some(name) = custom {
-            return sample_custom(&base, &from, &to, &name, sample, &cx).value(read);
+            return Some(Arc::new(sample_custom(&base, &from, &to, &name, sample, &cx)));
         }
         let ids: Vec<LonghandId> = longhands.iter().map(|l| base.axes.to_physical(*l)).collect();
         let from = composite_with(&base, from, sample.from == Keyframe::Neutral, keyword(sample.from_composite), &ids, &cx);
@@ -34,8 +38,7 @@ impl Engine {
         blend(&from, &to, ids.iter().copied(), (sample.progress, sample.driver), &cx, (&mut out, &mut set));
         let animated = Animated { set, groups: &out.groups, over_important: transition };
         let around = self.around(node)?;
-        let style = self.compute_with(host, node, around.borrow(), None, None, Some(AnimationLayer::Computed(animated)))?;
-        style.value(read)
+        self.compute_with(host, node, around.borrow(), None, None, Some(AnimationLayer::Computed(animated)))
     }
 
     fn keyframe_style(&mut self, host: &impl Host, node: NodeId, property: &str, keyframe: &Keyframe, base: &Arc<ComputedStyle>) -> Option<Arc<ComputedStyle>> {

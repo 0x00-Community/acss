@@ -147,12 +147,16 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
   网址只留最后一段), 单元测试 `normalize_matches_wpt` 里数和记号的期望是拿原版 JS (bun) 跑出来的, 网址那一条是照 `sanitizeUrls` 手推的 (它要浏览器的 `<a>` 解析网址).
 - 判: `CSS.supports` 对起止值和 `underlying` 都要真 (假的算失败, 不算不判), 然后问 acss 的 `Engine::sample_animation` (下面) 要实际值; 它给不出 (2026-11-19 自定义属性接上之后没有了)
   算失败 (原因「acss gave no value」). 2026-11-19 起这个裁判也在 `scripts/judge/gate.sh` 里, 逐条子测试和基线比 (`target/judge/interpolation-calls.base`), 摘要在 `results/stage5/`.
-- 不判、单独计数 (以子测试计): 表里没有的属性、`transform` (见下一条)、自定义比较函数、期望里有运行时从页面读出的值、
+- 不判、单独计数 (以子测试计): 表里没有的属性、矩阵要看盒子大小的 `transform` (见下一条)、自定义比较函数、期望里有运行时从页面读出的值、
   调用之前脚本改过页面 (这里不重放). 有脚本错误的文件另报个数.
 - 属性表里 `resolved = "layout"` 的属性 (2026-11-19 起判, 之前整个不判): 浏览器里两边都是同一个结构里的目标上 `getComputedStyle` 读出的解析值,
   解析值由计算值和盒子决定, 两个目标的盒子一样, 所以**计算值一样, 浏览器里解析值也一样**, 判过是可靠的. 计算值不一样时分三种 (`resolved()`):
-  `min-*` / `max-*` (8 个) 在 CSSOM「Resolved Values」里不是特例, 浏览器读出的就是计算值, 照常判; `transform` 的解析值是排进盒子后的矩阵, 等价的函数列表
-  (`rotate(45deg)` 对 `matrix(…)`, 带百分比的平移) 只有化成矩阵才能比, 整个不判 (「resolved value is a matrix」), 等 acss 能把计算值化成矩阵再判;
+  `min-*` / `max-*` (8 个) 在 CSSOM「Resolved Values」里不是特例, 浏览器读出的就是计算值, 照常判; `transform` 的解析值是排进盒子后的矩阵 (2026-11-19 起按矩阵判, 之前整个不判):
+  两边的计算值 (`ComputedTransform`, 实际值从 `Engine::sample_animation_style` 拿, 不经过字符串: 矩阵插值的中间值写成字符串时百分比按 0×0 的盒子算了)
+  一样就算过; 否则两边各用 `to_matrix(宽, 高)` 化成矩阵, 换三个盒子大小 (0×0、100×0、0×100) 矩阵都不变的才和盒子无关 (没有百分比),
+  照浏览器 `getComputedStyle` 的写法写成 `matrix(…)` (二维的) 或 `matrix3d(…)`、`none`, 两边过 `normalizeValue` 比字符串, 和 WPT 默认的比较
+  (`assert_equals(normalizeValue(actual), normalizeValue(expected))`, 数保留两位) 是同一个; 有一边和盒子有关时, 两边都没有矩阵插值的中间值、
+  写出来的字符串归一后一样的算过, 否则不判、单独计数 (「transforms differ and their matrices depend on the box size」);
   其余的 (`width` / `height` 和逻辑尺寸、`margin-*`、`padding-*`、`top` 这些、`transform-origin`、`perspective-origin`、`grid-template-*`) 解析值是用的值:
   两边都只是 px 数 (`layout_free`) 时计算值不一样就是用的值不一样, 算失败; 有一边带百分比、关键字 (`auto`、`max-content`)、`fr`、`calc-size()`、`repeat()` 时,
   WPT 的期望常写成排好后的 px (`width: 10px → 100%` 在 0.3 处期望 `37px`, 父元素宽 100px), 不排版定不了, 这一条不判、单独计数
@@ -182,6 +186,7 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
 
 ```
 Engine::sample_animation(&mut self, host: &impl Host, node: NodeId, sample: &Sample, read: &str) -> Option<String>
+Engine::sample_animation_style(&mut self, host: &impl Host, node: NodeId, sample: &Sample) -> Option<Arc<ComputedStyle>>   (同一次采样的整个样式)
 Sample { property, from: Keyframe, from_composite: Composite, to: Keyframe, to_composite: Composite, driver: Driver, progress: f64 }
 Keyframe = Neutral | Value(字符串)        Composite = Replace | Add | Accumulate
 Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete: bool }
@@ -204,6 +209,12 @@ Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete
 新判失败的 2322 条全在尺寸属性上: `calc-size()` 不认 (`CSS.supports` 假) 1500、`interpolate-size: allow-keywords` 和 `calc-size()` 的插值没做 710 (acss 缺的功能);
 裁判的问题两组: 过渡的终值是中性关键帧时, 裁判把起值设成内联的基础样式, 中性关键帧就成了起值 (浏览器里是去掉内联后的样式) 88 (`min-*` / `max-*` 从关键字到中性);
 `width` 从 `1em` 到 `10vw` 的 24 条录下来的期望是 `NaNpx` (期望由 `window.innerWidth` 算, 录的时候没有).
+接着 (2026-11-19, 同一批三个提交): 过渡到中性关键帧照 WPT 重放、`transform` 按矩阵判、录调用的环境给了视口 (见上): 判 52216 → 54716 条,
+过 49438 → 52066, 没有回退. 过渡那一条修好 144 条 (失败变过); `transform` 新判 2420 条, 过 2410, 和盒子有关不判的 4 条
+(`transform-interpolation-003.html`); `1em` → `10vw` 的 24 条重录后都过. 新判失败的 40 条: `transform` 10 条三家浏览器都过, 是 acss 的毛病
+(`rotateX(360deg)` → `rotateZ(90deg)` 在 0.5 处轴算成 `(-1.7e-16, 0, 1)`, 矩阵就成了三维的 `matrix3d`; `skewX(0deg) rotate(0deg)` → `skewY(0deg) rotate(360deg)`
+把 `skewX` / `skewY` 当成同一种逐个插值, 浏览器是整个化成矩阵插值得到单位矩阵; `skewX(45deg)` 上 `accumulate` 的 `skewY(45deg)` 同样该按矩阵累加);
+尺寸属性 30 条是 `interpolate-size` 没做 (从 `max-content` / `fit-content` 底下合成、到中性的过渡不开始), 之前因为一边是关键字不判, 现在两边都是 px 就判了.
 
 **WPT 和浏览器对不上时** 先查三家浏览器在钉住的那个 WPT 提交上这条子测试的结果: `https://wpt.fyi/api/runs?sha=a17acfbc8a&products=chrome,firefox,safari` 给每家的 `results_url`,
 把结尾的 `-summary_v2.json.gz` 换成 `/<测试路径>` 就是那个测试逐条子测试的 JSON (状态和失败信息). 三家都不过的期望是测试自己的问题: 我们照浏览器做, 这几条在裁判里留作失败,

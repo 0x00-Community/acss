@@ -5,7 +5,11 @@ mod common;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
+use std::sync::Arc;
+
+use acss::ComputedStyle;
 use acss::properties::{LonghandId, PropertyId};
+use acss::values::transform::{ComputedFunction, ComputedTransform};
 use acss::{HTML_NAMESPACE, NodeId, Origin, Shared};
 use common::html::{Dom, id, load_wpt_page};
 use serde::Deserialize;
@@ -540,6 +544,36 @@ fn resolved(property: &str) -> Resolved {
     [Resolved::Matrix, Resolved::Used].into_iter().find(|r| longhands.contains(r)).unwrap_or(Resolved::Computed)
 }
 
+fn has_mix(t: &ComputedTransform) -> bool {
+    t.0.iter().any(|f| matches!(f, ComputedFunction::Mix(_)))
+}
+
+fn resolved_matrix(t: &ComputedTransform) -> Option<String> {
+    if t.0.is_empty() {
+        return Some("none".to_owned());
+    }
+    let m = t.to_matrix(0.0, 0.0)?;
+    if [(100.0, 0.0), (0.0, 100.0)].iter().any(|&(w, h)| t.to_matrix(w, h) != Some(m)) {
+        return None;
+    }
+    let flat = [2, 3, 6, 7, 8, 9, 11, 14].iter().all(|&i| m[i] == 0.0) && m[10] == 1.0 && m[15] == 1.0;
+    let list = |at: &[usize]| at.iter().map(|&i| m[i].to_string()).collect::<Vec<_>>().join(", ");
+    Some(if flat { format!("matrix({})", list(&[0, 1, 4, 5, 12, 13])) } else { format!("matrix3d({})", list(&(0..16).collect::<Vec<_>>())) })
+}
+
+fn transform_verdict(s: &Sample, actual: (&ComputedStyle, &str), expected: (&ComputedStyle, &str)) -> Result<(), (&'static str, String)> {
+    let (a, e) = (actual.0.groups.transform(), expected.0.groups.transform());
+    if a == e {
+        return Ok(());
+    }
+    match (resolved_matrix(a), resolved_matrix(e)) {
+        (Some(x), Some(y)) if normalize(&x) == normalize(&y) => Ok(()),
+        (Some(x), Some(y)) => Err((MISMATCH, format!("{} gave {:?} = {x}, expected {:?} = {y}", s.text(), actual.1, expected.1))),
+        _ if !has_mix(a) && !has_mix(e) && normalize(actual.1) == normalize(expected.1) => Ok(()),
+        _ => Err((NEEDS_BOX, String::new())),
+    }
+}
+
 fn layout_free(value: &str) -> bool {
     value.split(|c: char| c.is_whitespace() || c == ',').filter(|t| !t.is_empty()).all(|t| t.strip_suffix("px").unwrap_or(t).parse::<f64>().is_ok())
 }
@@ -617,6 +651,19 @@ impl Page {
         self.expected_cache.insert(key, value.clone());
         value
     }
+
+    fn expected_style(&mut self, read: &str, expect: &Keyframe) -> Option<Arc<ComputedStyle>> {
+        let node = self.targets.expected;
+        if let Keyframe::Value(v) = expect {
+            self.set(node, read, v);
+        }
+        let mut engine = std::mem::take(&mut self.dom.engine);
+        engine.restyle(&self.dom);
+        let style = engine.style(node).or_else(|| engine.style_of_undisplayed(&self.dom, node));
+        self.dom.engine = engine;
+        self.restore();
+        style
+    }
 }
 
 fn target_container(dom: &mut Dom, parent: usize, template: Option<usize>, class: &str) -> (NodeId, Option<String>) {
@@ -676,7 +723,7 @@ fn create_easing(y: f64) -> String {
 
 static NEXT_ANIMATION: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-fn css_animation(page: &mut Page, target: NodeId, sample: &Sample, read: &str) -> Option<String> {
+fn css_animation(page: &mut Page, target: NodeId, sample: &Sample) -> Option<Arc<ComputedStyle>> {
     let property = dashed(&sample.property);
     let frame = |selector: &str, keyframe: &Keyframe, composite: Composite, composed: bool| match keyframe {
         Keyframe::Neutral => String::new(),
@@ -695,14 +742,17 @@ fn css_animation(page: &mut Page, target: NodeId, sample: &Sample, read: &str) -
     page.set(target, "animation-duration", "100s");
     page.set(target, "animation-delay", "-50s");
     page.set(target, "animation-timing-function", &create_easing(sample.progress));
-    let value = page.computed(target, read);
+    let mut engine = std::mem::take(&mut page.dom.engine);
+    engine.restyle(&page.dom);
+    let style = engine.style(target);
+    page.dom.engine = engine;
     page.dom.engine.remove_sheet(sheet);
-    Some(value)
+    style
 }
 
-fn sample(page: &mut Page, target: NodeId, sample: &Sample, read: &str) -> Option<String> {
+fn sample(page: &mut Page, target: NodeId, sample: &Sample) -> Option<Arc<ComputedStyle>> {
     if sample.driver == Driver::CssAnimation && !sample.property.starts_with("--") {
-        return css_animation(page, target, sample, read);
+        return css_animation(page, target, sample);
     }
     let keyframe = |k: &Keyframe| match k {
         Keyframe::Neutral => acss::Keyframe::Neutral,
@@ -728,9 +778,9 @@ fn sample(page: &mut Page, target: NodeId, sample: &Sample, read: &str) -> Optio
         progress: sample.progress,
     };
     let mut engine = std::mem::take(&mut page.dom.engine);
-    let value = engine.sample_animation(&page.dom, target, &request, &dashed(read));
+    let style = engine.sample_animation_style(&page.dom, target, &request);
     page.dom.engine = engine;
-    value
+    style
 }
 
 fn endpoints(page: &mut Page, target: NodeId, sample: &Sample, read: &str) -> Option<String> {
@@ -774,7 +824,7 @@ struct Report {
 const NOT_IMPLEMENTED: &str = "acss gave no value";
 const UNSUPPORTED: &str = "CSS.supports is false for from / to / underlying";
 const MISMATCH: &str = "sampled value differs from the expected one";
-const MATRIX: &str = "resolved value is a matrix of the laid-out box (not judged)";
+const NEEDS_BOX: &str = "transforms differ and their matrices depend on the box size (not judged)";
 const LAYOUT_DECIDES: &str = "computed values differ where only the laid-out used values could be compared (not judged)";
 
 impl Report {
@@ -821,7 +871,8 @@ fn judge_unit(page: &mut Page, call: &Call, unit: &Unit, self_check: bool, repor
     if let Some(base) = &unit.base {
         page.set(target, &s.property, base);
     }
-    let actual = sample(page, target, s, &unit.read);
+    let actual_style = sample(page, target, s);
+    let actual = actual_style.as_ref().and_then(|style| style.value(&dashed(&unit.read)));
     let checked = if self_check && call.helper == "test_interpolation" { endpoints(page, target, s, &unit.read) } else { None };
     if let Some(value) = checked {
         let ok = normalize(&value) == normalize(&expected);
@@ -834,6 +885,11 @@ fn judge_unit(page: &mut Page, call: &Call, unit: &Unit, self_check: bool, repor
     }
     page.restore();
     let Some(actual) = actual else { return Err((NOT_IMPLEMENTED, s.text())) };
+    if resolved(&unit.read) == Resolved::Matrix {
+        let Some(expected_style) = page.expected_style(&unit.read, &unit.expect) else { return Err((NOT_IMPLEMENTED, s.text())) };
+        let Some(actual_style) = actual_style else { return Err((NOT_IMPLEMENTED, s.text())) };
+        return transform_verdict(s, (&actual_style, &actual), (&expected_style, &expected));
+    }
     if normalize(&actual) == normalize(&expected) {
         return Ok(());
     }
@@ -905,13 +961,9 @@ fn wpt_interpolation() {
                     report.bucket(&at, "expected property not in our table", 1);
                     continue;
                 }
-                if resolved(&unit.read) == Resolved::Matrix {
-                    report.bucket(&at, MATRIX, 1);
-                    continue;
-                }
                 let outcome = judge_unit(page, call, unit, self_check, &mut report);
-                if let Err((LAYOUT_DECIDES, _)) = outcome {
-                    report.bucket(&at, LAYOUT_DECIDES, 1);
+                if let Err((bucket @ (LAYOUT_DECIDES | NEEDS_BOX), _)) = outcome {
+                    report.bucket(&at, bucket, 1);
                     continue;
                 }
                 report.verdict(&f.file, &at, &call.helper, unit, outcome);
