@@ -15,6 +15,8 @@ use super::transform::ComputedPerspective;
 use super::ui::{ComputedZoom, TabSizeOf};
 use super::{Device, ToComputed};
 
+mod lists;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Procedure {
     Interpolate { progress: f64 },
@@ -414,7 +416,6 @@ discrete_for_now!(
     BorderImageSlice,
     BorderImageWidth,
     BorderShape,
-    BorderSpacing,
     BoxShadow,
     ClipPath,
     ClipRect,
@@ -431,30 +432,21 @@ discrete_for_now!(
     HyphenateLimitChars,
     InitialLetter,
     InitialLetterWrap,
-    LineColorList,
-    LineWidthList,
     MathDepth,
     ObjectViewBox,
-    OffsetAnchor,
     OffsetDistance,
     OffsetPath,
-    OffsetPosition,
     OffsetRotate,
     OverflowClipMargin,
     PathData,
-    PositionPair,
-    PositionsX,
-    PositionsY,
     Rotate,
     Scale,
     ScrollbarColor,
     ShapeOutside,
-    Sizes,
     StrokeDashoffset,
     TextDecorationInset,
     TextShadow,
     TextSizeAdjust,
     Transform,
-    TransformOrigin,
     Translate,
 );

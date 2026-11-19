@@ -194,7 +194,7 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
 - **插值**: 特征 `Animated` (`src/values/animate.rs`) 挂在**指定值的类型**上, 输入输出是它的计算值: 值的范围 (非负、整数) 属于指定值的类型 (`Padding` 非负,
   `Margin` 不限, 计算值都是同一种长度百分比), 所以夹到范围里的事在这里做. 三种做法 `Procedure`: 插值 (进度可以在 0 到 1 之外)、`add`、`accumulate`.
   不能插值 (类型不配、`auto` 对长度这种) 返回错, 由调用方按做法当离散处理. 属性表里 `animation = "interpolate"` 的长写由 `build.rs` 生成分派
-  (`properties::animate`); 还没写插值的类型用 `discrete_for_now!` 列着 (能搜到, 不是默认实现), 现在还剩 50 个.
+  (`properties::animate`); 还没写插值的类型用 `discrete_for_now!` 列着 (能搜到, 不是默认实现), 现在还剩 40 个.
   底下一层是计算值上的 `Lerp` (`src/values/animate/mod.rs`): 数 (按范围夹)、整数 (插值后四舍五入, .5 往正无穷)、长度百分比、颜色, 和套着它们的
   `auto` / `normal` 这类外壳 (两边同一种才插, 否则不能插值). 第一批 (2026-11-19) 接上了数、长度百分比、颜色和用它们拼成的 36 种指定值类型
   (`margin`、`padding`、尺寸、`gap`、圆角、`opacity`、`font-size`、`line-height`、`z-index`、边框宽度 (插值后照计算值的规则对齐设备像素)、`zoom` (0 当 1) …).
@@ -203,6 +203,15 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
 - **颜色**: 两边都是旧写法 (`rgb()`、`hsl()`、`hwb()`、名字、十六进制) 时在 sRGB 里插、结果还是 `rgb()`, 否则在 Oklab 里插、结果是 `oklab()` (亮度夹到 0 到 1).
   预乘透明度插值, 先把透明度夹到 0 到 1 再除回去 (所以透明 → 绿 在 1.5 处是 `rgb(0, 192, 0)`), 透明度为 0 时三个分量也是 0. 有一边是 `currentcolor` 这种
   到用的时候才知道的颜色时, 计算值是 `ComputedColor::Interpolated` (两头和进度), 解析成用的值时再插; `add` / `accumulate` 是分量相加.
+- **列表和位置** (`src/values/animate/lists.rs`): 背景按层的列表 (`background-size`、`background-position-x/-y`, 简写 `background-position` 按两个长写各插各的)
+  是可重复列表: 两边项数不同时先各自循环补到最小公倍数项 (css-values-4), 再逐项插; `add` / `accumulate` 也这样配对. 每项: `background-size` 两边同是 `cover`
+  或 `contain` 才行, 两个长度时逐个分量插 (`auto` 只配 `auto`); 位置的计算值是长度百分比 (右、下已换成 `calc(100% - …)`), 直接插, 逻辑的 `x-start` 这类
+  两边同边才插. `object-position`、`perspective-origin`、`offset-position`、`offset-anchor` (`normal`、`auto` 只配自己)、`transform-origin` (x、y 和 z)、
+  `border-spacing` 逐分量插. 间隔装饰的 `column-rule-width/-color`、`row-rule-width/-color` 照 css-gaps-1「Interpolation of list values」:
+  整数次的 `repeat()` 先展开 (结果也是展开的); 没有 `repeat(auto, …)` 时整个当可重复列表; 两边都有时, 它前面和后面展开后的项数要各自相等, 逐项插,
+  `repeat(auto, …)` 里面的当可重复列表; 只有一边有时不能插值. 宽度插值后照边框宽度的规则对齐设备像素. 展开和补齐后的项数有上限 (`ANIMATED_LIST_ITEMS`,
+  [stability.md](stability.md)「上限」), 超了这一对当离散. `mask-position` (`MaskPositions`) 和 `mask-size` 的插值写好了, 但属性表里它们是
+  `animation = "discrete"` (规范和 webref 是可重复列表), 表没改前不插.
 - **做法的规矩** (按物理长写一个个来): 表里不能动画的 (`none`): CSS 动画和 Web Animations 不碰, 留元素现在的值; 过渡不开始, 直接是终值.
   插值失败的 (离散): 动画在进度 0.5 处从起值翻到终值; 过渡只有 `allow-discrete` 时这样翻, 否则不开始、直接是终值. `add` / `accumulate`: 先把关键帧的值和元素现在的值
   按那种做法合起来, 再插值; 合不了的照原值. 中性关键帧本身就是元素现在的值, 不管它标的是哪种做法都不再和现在的值合.
