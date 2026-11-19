@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      5663,
-      5774
+      5722,
+      5812
     ],
     "test_pseudo_computed_value": [
       69,
@@ -1702,6 +1702,10 @@
       32,
       32
     ],
+    "text-box": [
+      37,
+      38
+    ],
     "text-box-edge": [
       29,
       29
@@ -1887,7 +1891,7 @@
       5
     ],
     "white-space": [
-      29,
+      51,
       51
     ],
     "white-space-collapse": [
@@ -1997,15 +2001,15 @@
     "judged": 972,
     "passed": 971
   },
-  "judged": 13801,
+  "judged": 13839,
   "not_judged": {
     "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 880,
+    "property not in our table": 842,
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 13640,
+  "passed": 13699,
   "recorded": 16452
 }
