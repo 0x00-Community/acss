@@ -162,40 +162,65 @@ impl AncestorFilter {
     }
 }
 
-fn unwrapped(mut complex: &Complex) -> &Complex {
-    for _ in 0..limits::SELECTOR_NESTING {
-        let [Compound(simples)] = complex.compounds.as_slice() else { break };
-        let [Simple::Is(list) | Simple::Where(list)] = simples.as_slice() else { break };
-        let [inner] = list.0.as_slice() else { break };
-        if inner.relative.is_some() {
-            break;
-        }
-        complex = inner;
+fn single_inner(simple: &Simple) -> Option<&Complex> {
+    match simple {
+        Simple::Is(list) | Simple::Where(list) => match list.0.as_slice() {
+            [inner] if inner.relative.is_none() => Some(inner),
+            _ => None,
+        },
+        _ => None,
     }
-    complex
+}
+
+fn has_key(compound: &Compound) -> bool {
+    compound.0.iter().any(|s| matches!(s, Simple::Id(..) | Simple::Class(..) | Simple::Attr(_) | Simple::Type(..)))
+}
+
+fn keyed_compound(compound: &Compound) -> &Compound {
+    let mut current = compound;
+    for _ in 0..limits::SELECTOR_NESTING {
+        if has_key(current) {
+            return current;
+        }
+        let Some(inner) = current.0.iter().find_map(|s| single_inner(s).and_then(|c| c.compounds.first())) else { break };
+        current = inner;
+    }
+    if has_key(current) { current } else { compound }
 }
 
 fn ancestor_keys(complex: &Complex) -> [AncestorKey; ANCESTOR_KEYS] {
-    let complex = unwrapped(complex);
     let mut keys = [AncestorKey::default(); ANCESTOR_KEYS];
     let mut n = 0;
-    for (i, compound) in complex.compounds.iter().enumerate().skip(1) {
-        if !matches!(complex.combinators.get(i - 1), Some(Combinator::Descendant | Combinator::Child)) {
+    add_ancestor_keys(complex, false, &mut keys, &mut n, 0);
+    keys
+}
+
+fn add_ancestor_keys(complex: &Complex, rightmost_is_ancestor: bool, keys: &mut [AncestorKey; ANCESTOR_KEYS], n: &mut usize, depth: u8) {
+    if depth > limits::SELECTOR_NESTING || *n >= ANCESTOR_KEYS {
+        return;
+    }
+    for (i, compound) in complex.compounds.iter().enumerate() {
+        if i >= 1 && !matches!(complex.combinators.get(i - 1), Some(Combinator::Descendant | Combinator::Child)) {
             break;
         }
+        let ancestor = i >= 1 || rightmost_is_ancestor;
         for simple in &compound.0 {
             let key = match simple {
-                Simple::Id(atom, _) => AncestorKey(1, atom.raw()),
-                Simple::Class(atom, _) => AncestorKey(2, atom.raw()),
-                _ => continue,
+                Simple::Id(atom, _) if ancestor => Some(AncestorKey(1, atom.raw())),
+                Simple::Class(atom, _) if ancestor => Some(AncestorKey(2, atom.raw())),
+                _ => None,
             };
-            if let Some(slot) = keys.get_mut(n) {
+            if let Some(key) = key
+                && let Some(slot) = keys.get_mut(*n)
+            {
                 *slot = key;
-                n += 1;
+                *n += 1;
+            }
+            if let Some(inner) = single_inner(simple) {
+                add_ancestor_keys(inner, ancestor, keys, n, depth + 1);
             }
         }
     }
-    keys
 }
 
 struct IndexEntry {
@@ -747,7 +772,7 @@ impl Targets {
 
     fn add_list(&mut self, list: &SelectorList) -> bool {
         for complex in &list.0 {
-            let Some(subject) = unwrapped(complex).compounds.first() else { continue };
+            let Some(subject) = complex.compounds.first().map(keyed_compound) else { continue };
             let mut keyed = false;
             for simple in &subject.0 {
                 match simple {
@@ -855,8 +880,7 @@ impl Buckets {
 
     fn add(&mut self, complex: &Complex, id: u32) {
         self.len += 1;
-        let complex = unwrapped(complex);
-        let Some(rightmost) = complex.compounds.first() else {
+        let Some(rightmost) = complex.compounds.first().map(keyed_compound) else {
             self.universal.push(id);
             return;
         };
