@@ -19,7 +19,7 @@ impl ComputedEasing {
             ComputedEasing::EaseIn => cubic_bezier(EASE_IN, input),
             ComputedEasing::EaseOut => cubic_bezier(EASE_OUT, input),
             ComputedEasing::EaseInOut => cubic_bezier(EASE_IN_OUT, input),
-            ComputedEasing::CubicBezier(x1, y1, x2, y2) => cubic_bezier((f64::from(*x1), f64::from(*y1), f64::from(*x2), f64::from(*y2)), input),
+            ComputedEasing::CubicBezier(x1, y1, x2, y2) => cubic_bezier((*x1, *y1, *x2, *y2), input),
             ComputedEasing::Steps(count, position) => steps(*count, *position, input, before_flag),
             ComputedEasing::LinearFunction(points) => linear(points, input, before_flag),
         };
@@ -175,7 +175,7 @@ mod tests {
         assert!((actual - expected).abs() <= tolerance, "{actual} != {expected} (±{tolerance})");
     }
 
-    fn bezier(x1: f32, y1: f32, x2: f32, y2: f32) -> ComputedEasing {
+    fn bezier(x1: f64, y1: f64, x2: f64, y2: f64) -> ComputedEasing {
         ComputedEasing::CubicBezier(x1, y1, x2, y2)
     }
 
@@ -222,7 +222,7 @@ mod tests {
         near(bezier(0.5, 1.0, 0.5, 0.0).apply(0.5, false), 0.5, 1e-9);
         for x in [0.05, 0.3, 0.6, 0.95] {
             near(bezier(0.5, 1.0, 0.5, 0.0).apply(x, false), reference_bezier(0.5, 1.0, 0.5, 0.0, x), 1e-9);
-            near(bezier(0.1, 5.0, 0.23, 0.0).apply(x, false), reference_bezier(f64::from(0.1f32), 5.0, f64::from(0.23f32), 0.0, x), 1e-9);
+            near(bezier(0.1, 5.0, 0.23, 0.0).apply(x, false), reference_bezier(0.1, 5.0, 0.23, 0.0, x), 1e-9);
         }
     }
 

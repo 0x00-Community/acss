@@ -217,9 +217,22 @@ pub enum Easing {
     EaseIn,
     EaseOut,
     EaseInOut,
-    CubicBezier(NumberOrCalc, NumberOrCalc, NumberOrCalc, NumberOrCalc),
+    CubicBezier(BezierNumber, BezierNumber, BezierNumber, BezierNumber),
     Steps(IntegerOrCalc, StepPosition),
     LinearFunction(Vec<LinearStop>),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct BezierNumber {
+    pub value: NumberOrCalc,
+    pub exact: Option<f64>,
+}
+
+impl BezierNumber {
+    fn compute(&self, cx: &Context) -> f64 {
+        let v = self.exact.unwrap_or_else(|| f64::from(self.value.compute(cx)));
+        if v.is_finite() { v } else { 0.0 }
+    }
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -229,7 +242,7 @@ pub enum ComputedEasing {
     EaseIn,
     EaseOut,
     EaseInOut,
-    CubicBezier(f32, f32, f32, f32),
+    CubicBezier(f64, f64, f64, f64),
     Steps(i32, StepPosition),
     LinearFunction(Vec<(f32, f64)>),
 }
@@ -273,7 +286,15 @@ impl Parse for Easing {
                 input.parse_nested_block(|i| {
                     let easing = match name.as_str() {
                         "cubic-bezier" => {
-                            let number = |i: &mut Parser| NumberOrCalc::parse_with(i, Accept::Number);
+                            let number = |i: &mut Parser| -> PResult<BezierNumber> {
+                                let start = i.position();
+                                let value = NumberOrCalc::parse_with(i, Accept::Number)?;
+                                let exact = match value {
+                                    NumberOrCalc::Value(_) => i.slice_from(start).trim().parse::<f64>().ok().filter(|v| v.is_finite()),
+                                    NumberOrCalc::Calc(_) => None,
+                                };
+                                Ok(BezierNumber { value, exact })
+                            };
                             let x1 = number(i)?;
                             i.expect_comma()?;
                             let y1 = number(i)?;
@@ -281,7 +302,7 @@ impl Parse for Easing {
                             let x2 = number(i)?;
                             i.expect_comma()?;
                             let y2 = number(i)?;
-                            if !unit_range(&x1) || !unit_range(&x2) {
+                            if !unit_range(&x1.value) || !unit_range(&x2.value) {
                                 return invalid();
                             }
                             Easing::CubicBezier(x1, y1, x2, y2)
@@ -356,7 +377,7 @@ impl ToCss for Easing {
                     if i > 0 {
                         dest.push_str(", ");
                     }
-                    n.to_css(dest);
+                    n.value.to_css(dest);
                 }
                 dest.push(')');
             }
@@ -449,8 +470,8 @@ impl ToComputed for Easing {
             Easing::EaseOut => ComputedEasing::EaseOut,
             Easing::EaseInOut => ComputedEasing::EaseInOut,
             Easing::CubicBezier(x1, y1, x2, y2) => {
-                let unit = |n: &NumberOrCalc| finite(n.compute(cx)).clamp(0.0, 1.0);
-                ComputedEasing::CubicBezier(unit(x1), finite(y1.compute(cx)), unit(x2), finite(y2.compute(cx)))
+                let unit = |n: &BezierNumber| n.compute(cx).clamp(0.0, 1.0);
+                ComputedEasing::CubicBezier(unit(x1), y1.compute(cx), unit(x2), y2.compute(cx))
             }
             Easing::Steps(count, position) => {
                 let least = if *position == StepPosition::JumpNone { 2 } else { 1 };
@@ -475,7 +496,7 @@ impl ToCss for ComputedEasing {
                     if i > 0 {
                         dest.push_str(", ");
                     }
-                    write_number(dest, *n);
+                    write_number(dest, *n as f32);
                 }
                 dest.push(')');
             }
