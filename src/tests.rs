@@ -3394,6 +3394,32 @@ mod animation_events {
     }
 
     #[test]
+    fn forcing_a_full_restyle_is_not_a_style_change() {
+        for forced in [false, true] {
+            let mut p = Page::new();
+            p.sheet("@keyframes fade { from { color: rgb(0, 0, 0) } to { color: rgb(0, 0, 200) } } div { animation: fade 10s linear } p { transition: color 1s linear }");
+            let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[])]);
+            p.engine.set_time(0.0);
+            p.engine.restyle(&p.dom);
+            p.engine.take_events();
+            for frame in 1..=20 {
+                let ms = f64::from(frame) * 100.0;
+                p.engine.set_time(ms);
+                if forced {
+                    p.engine.set_shortcuts(frame % 2 == 0);
+                }
+                let blue = (ms / 10000.0 * 200.0).round();
+                assert_eq!(p.value(ids[1], "color"), format!("rgb(0, 0, {blue})"), "forced {forced}, frame {frame}");
+                if forced {
+                    p.engine.set_shortcuts(true);
+                    assert_eq!(p.value(ids[1], "color"), format!("rgb(0, 0, {blue})"), "forced again, frame {frame}");
+                }
+                assert!(p.engine.take_events().is_empty(), "forced {forced}, frame {frame}");
+            }
+        }
+    }
+
+    #[test]
     fn css_transitions_report_run_start_end_and_cancel() {
         let (mut p, div) = page("div { opacity: 0; transition: opacity 10s 2s } div.on { opacity: 1 } div.stop { opacity: 1; transition: none }");
         p.set_attr(div, "class", Some("on"));

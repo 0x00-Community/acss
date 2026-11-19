@@ -189,6 +189,7 @@ pub struct Engine {
     events_dropped: bool,
     styles_changed: bool,
     ticks_only: bool,
+    forced: bool,
     atoms: Atoms,
     tree: Tree,
     selectors: SelectorCache,
@@ -217,6 +218,7 @@ impl Default for Engine {
             events_dropped: false,
             styles_changed: false,
             ticks_only: false,
+            forced: false,
             atoms: Atoms::default(),
             tree: Tree::default(),
             selectors: SelectorCache::default(),
@@ -1212,7 +1214,7 @@ impl Engine {
 
     pub fn set_shortcuts(&mut self, on: bool) {
         self.stylist.shortcuts = on;
-        self.dirty = true;
+        self.forced = true;
     }
 
     pub fn set_random_seed(&mut self, seed: u64) {
@@ -1226,9 +1228,10 @@ impl Engine {
         self.maintain(host);
         self.ticks_only = !self.dirty && !self.styles_changed;
         self.styles_changed = false;
-        if self.dirty {
+        if self.dirty || self.forced {
             self.recompute(host);
             self.dirty = false;
+            self.forced = false;
             self.pending = false;
         } else if self.pending {
             self.pending = false;
