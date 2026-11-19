@@ -7,7 +7,10 @@ use crate::limits;
 use crate::properties::DeclarationBlock;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration, Registry};
-use crate::selectors::{Complex, Ctx, Nest, NthCache, Pseudo, Scope, SelectorList, Simple, matches_one, matches_pseudo, matches_scoped, start_element};
+use crate::selectors::{
+    Complex, Ctx, Nest, NthCache, Pseudo, Scope, SelectorList, Simple, complex_css, matches_one, matches_pseudo, matches_scoped, start_element,
+};
+use crate::source::{AppliedSource, RuleCondition, RuleSource};
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, StyleRule, Stylesheet};
 use crate::tree::{NodeId, Tree};
 use crate::values::Device;
@@ -80,6 +83,7 @@ struct IndexEntry {
 #[derive(Default)]
 struct Index {
     entries: Vec<IndexEntry>,
+    contexts: Vec<(SheetId, Arc<[RuleCondition]>)>,
     registry: Registry,
     shared: Option<Arc<Registry>>,
     ids: HashMap<Atom, Vec<u32>>,
@@ -105,6 +109,7 @@ pub(crate) struct Applied {
     pub important: bool,
     pub block: Arc<DeclarationBlock>,
     pub base: Option<Arc<url::Url>>,
+    pub source: AppliedSource,
 }
 
 #[derive(Default)]
@@ -181,7 +186,7 @@ impl Default for Stylist {
     }
 }
 
-type Emit<'e> = dyn FnMut(&StyleRule, u32) + 'e;
+type Emit<'e> = dyn FnMut(&StyleRule, u32, &Arc<[RuleCondition]>) + 'e;
 
 struct Walk<'a> {
     device: &'a Device,
@@ -189,6 +194,8 @@ struct Walk<'a> {
     registering: bool,
     layer_of_node: Vec<u32>,
     properties: Vec<(Name, Arc<Registration>, usize)>,
+    conditions: Vec<RuleCondition>,
+    context: Option<Arc<[RuleCondition]>>,
 }
 
 impl Stylist {
@@ -338,9 +345,17 @@ impl Stylist {
         let mut skipped_imports = 0;
         for origin in [Origin::UserAgent, Origin::User, Origin::Author] {
             let active: Vec<&Sheet> = self.sheets.iter().filter(|s| s.origin == origin && !s.disabled && s.media.matches(device)).collect();
-            let mut walk = Walk { device, layers: LayerTree::new(), registering: true, layer_of_node: Vec::new(), properties: Vec::new() };
+            let mut walk = Walk {
+                device,
+                layers: LayerTree::new(),
+                registering: true,
+                layer_of_node: Vec::new(),
+                properties: Vec::new(),
+                conditions: Vec::new(),
+                context: None,
+            };
             for sheet in &active {
-                walk.rules(&sheet.sheet.rules, 0, &mut |_, _| {}, &mut skipped_imports);
+                walk.rules(&sheet.sheet.rules, 0, &mut |_, _, _| {}, &mut skipped_imports);
             }
             walk.layer_of_node = walk.layers.ranks();
             let mut properties = std::mem::take(&mut walk.properties);
@@ -354,10 +369,11 @@ impl Stylist {
             for sheet in &active {
                 let base = sheet.base.clone();
                 let owner = sheet.owner;
+                let sheet_id = sheet.id;
                 walk.rules(
                     &sheet.sheet.rules,
                     0,
-                    &mut |rule: &StyleRule, layer: u32| {
+                    &mut |rule: &StyleRule, layer: u32, conditions: &Arc<[RuleCondition]>| {
                         if index.entries.len() >= limits::RULES {
                             return;
                         }
@@ -386,6 +402,7 @@ impl Stylist {
                             };
                             let id = index.entries.len() as u32;
                             index.entries.push(entry);
+                            index.contexts.push((sheet_id, conditions.clone()));
                             match complex.pseudo {
                                 Some(pseudo) => {
                                     if let Some(list) = index.pseudo.get_mut(pseudo.index()) {
@@ -469,6 +486,7 @@ impl Stylist {
                 important: false,
                 block: entry.block.clone(),
                 base: entry.base.clone(),
+                source: AppliedSource::rule(id),
             });
             if entry.block.has_important() {
                 out.push(Applied {
@@ -476,6 +494,7 @@ impl Stylist {
                     important: true,
                     block: entry.block.clone(),
                     base: entry.base.clone(),
+                    source: AppliedSource::rule(id),
                 });
             }
         }
@@ -483,6 +502,15 @@ impl Stylist {
             log::warn!("acss: selector matching ran out of steps on an element; some rules were treated as not matching");
         }
         out
+    }
+
+    pub fn rule_source(&self, id: u32, important: bool, value: String) -> Option<RuleSource> {
+        let index = self.index.as_ref()?;
+        let entry = index.entries.get(id as usize)?;
+        let (sheet, conditions) = index.contexts.get(id as usize)?;
+        let complex = entry.selectors.0.get(entry.complex)?;
+        let level = if important { entry.important } else { entry.normal };
+        Some(RuleSource { sheet: *sheet, origin: origin_of(level), important, selector: complex_css(complex), value, conditions: conditions.to_vec() })
     }
 
     pub fn has_pseudo_rules(&mut self, device: &Device, pseudo: Pseudo) -> bool {
@@ -537,33 +565,58 @@ impl Index {
 }
 
 impl Walk<'_> {
+    fn context(&mut self) -> Arc<[RuleCondition]> {
+        match &self.context {
+            Some(context) => context.clone(),
+            None => {
+                let context: Arc<[RuleCondition]> = Arc::from(self.conditions.as_slice());
+                self.context = Some(context.clone());
+                context
+            }
+        }
+    }
+
+    fn within(&mut self, condition: RuleCondition, rules: &[Rule], layer: usize, emit: &mut Emit, skipped_imports: &mut usize) {
+        if self.registering {
+            self.rules(rules, layer, emit, skipped_imports);
+            return;
+        }
+        self.conditions.push(condition);
+        self.context = None;
+        self.rules(rules, layer, emit, skipped_imports);
+        self.conditions.pop();
+        self.context = None;
+    }
+
     fn rules(&mut self, rules: &[Rule], layer: usize, emit: &mut Emit, skipped_imports: &mut usize) {
         for rule in rules {
             match rule {
                 Rule::Style(s) => {
                     if !self.registering {
                         let rank = self.layer_of_node.get(layer).copied().unwrap_or(0);
-                        emit(s, rank);
+                        let context = self.context();
+                        emit(s, rank, &context);
                     }
                     self.rules(&s.nested, layer, emit, skipped_imports);
                 }
                 Rule::Media { media, rules } => {
                     if media.matches(self.device) {
-                        self.rules(rules, layer, emit, skipped_imports);
+                        self.within(RuleCondition::Media(media.to_css()), rules, layer, emit, skipped_imports);
                     }
                 }
-                Rule::Supports { enabled, rules, .. } => {
+                Rule::Supports { enabled, text, rules } => {
                     if *enabled {
-                        self.rules(rules, layer, emit, skipped_imports);
+                        self.within(RuleCondition::Supports(text.to_string()), rules, layer, emit, skipped_imports);
                     }
                 }
-                Rule::Scope { rules } => self.rules(rules, layer, emit, skipped_imports),
+                Rule::Scope { rules } => self.within(RuleCondition::Scope, rules, layer, emit, skipped_imports),
                 Rule::LayerBlock { name, rules } => {
                     let node = match name {
                         Some(n) => self.layers.path(layer, n),
                         None => self.layers.anonymous(layer),
                     };
-                    self.rules(rules, node, emit, skipped_imports);
+                    let condition = RuleCondition::Layer(name.as_ref().map(|n| n.join(".")));
+                    self.within(condition, rules, node, emit, skipped_imports);
                 }
                 Rule::LayerStatement(names) => {
                     for n in names {

@@ -9,6 +9,7 @@ use crate::properties::keywords::{Float, Position};
 use crate::properties::registry::Registry;
 use crate::properties::substitute::{Scope, Substitution, Taint, resolve_customs};
 use crate::properties::{CssWide, Declaration, DeclarationBlock, Groups, LonghandId, LonghandSet, PropertyId, Unparsed, WritingAxes, apply, copy};
+use crate::source::{AppliedSource, Trace, Won};
 use crate::style::{ComputedStyle, CustomMap};
 use crate::stylesheets::Origin;
 use crate::stylist::{
@@ -35,6 +36,7 @@ pub(crate) struct Inputs<'a> {
     pub pseudo: Option<crate::selectors::Pseudo>,
     pub metrics: crate::values::font::MetricsQuery<'a>,
     pub siblings: Option<&'a dyn Fn() -> (u32, u32)>,
+    pub trace: Option<&'a Trace>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -113,24 +115,27 @@ struct Item<'a> {
     decl: &'a Declaration,
     priority: Priority,
     base: Option<&'a url::Url>,
+    from: u32,
 }
 
 struct Sequence<'a> {
     items: Vec<Item<'a>>,
+    applied: &'a [Applied],
 }
 
 impl<'a> Sequence<'a> {
     fn new(applied: &'a [Applied], document: Option<&'a url::Url>) -> Sequence<'a> {
         let mut items = Vec::new();
-        for a in applied {
+        for (from, a) in applied.iter().enumerate() {
+            let from = u32::try_from(from).unwrap_or(u32::MAX);
             let base = a.base.as_deref().or(document);
             for entry in a.block.entries().iter().rev() {
                 if entry.important == a.important {
-                    items.push(Item { decl: &entry.decl, priority: a.priority, base });
+                    items.push(Item { decl: &entry.decl, priority: a.priority, base, from });
                 }
             }
         }
-        Sequence { items }
+        Sequence { items, applied }
     }
 }
 
@@ -310,7 +315,16 @@ impl Applier<'_> {
             match pick {
                 Pick::Decided(item) => {
                     cx.base.set(item.base);
-                    let Some(wide) = self.apply(groups, target, item.decl, cx) else { return true };
+                    let Some(wide) = self.apply(groups, target, item.decl, cx) else {
+                        if let Some(trace) = self.inputs.trace
+                            && let Some(applied) = seq.applied.get(item.from as usize)
+                        {
+                            let mut value = String::new();
+                            item.decl.value_css(&mut value);
+                            trace.record(target, Won { source: applied.source, important: applied.important, value });
+                        }
+                        return true;
+                    };
                     if reverts == limits::VAR_REVERTS || self.revert_steps < seq.items.len() {
                         self.wide(groups, target, CssWide::Unset);
                         return true;
@@ -482,6 +496,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             important: false,
             block: h.clone(),
             base: None,
+            source: AppliedSource::HINTS,
         });
     }
     if let Some(i) = inputs.inline {
@@ -490,6 +505,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             important: false,
             block: i.clone(),
             base: None,
+            source: AppliedSource::INLINE,
         });
         if i.has_important() {
             inputs.applied.push(Applied {
@@ -497,6 +513,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
                 important: true,
                 block: i.clone(),
                 base: None,
+                source: AppliedSource::INLINE,
             });
         }
     }

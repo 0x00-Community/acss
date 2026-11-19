@@ -425,6 +425,12 @@ impl SelectorList {
     }
 }
 
+pub(crate) fn complex_css(complex: &Complex) -> String {
+    let mut out = String::new();
+    serialize::complex(complex, &mut out);
+    out
+}
+
 impl NsMatch {
     pub(crate) fn atom(&self) -> Option<Atom> {
         match self {

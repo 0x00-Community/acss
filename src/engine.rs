@@ -6,8 +6,9 @@ use crate::cascade::{Inputs, cascade};
 use crate::limits;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration};
-use crate::properties::{DeclarationBlock, ParseMode};
+use crate::properties::{DeclarationBlock, LonghandSet, ParseMode, PropertyId};
 use crate::selectors::{Ctx, NthCache, ParseContext, Pseudo, SelectorList, matches_element, parse_list};
+use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
 use crate::stylist::{SheetId, Stylist, Subject};
@@ -253,6 +254,13 @@ enum Eagerness {
     OnDemand,
 }
 
+#[derive(Clone, Copy)]
+struct Around<'a> {
+    parent: Option<&'a ComputedStyle>,
+    root: Option<&'a ComputedStyle>,
+    parent_display: Option<Display>,
+}
+
 impl Engine {
     pub fn new() -> Self {
         Self::default()
@@ -452,22 +460,15 @@ impl Engine {
         let mut parent = base;
         let mut parent_display = parent.as_ref().map(|p| *p.groups.display());
         while let Some(current) = chain.pop() {
-            let style = Arc::new(self.compute(host, current, parent.as_deref(), root.as_deref(), parent_display, None)?);
+            let style = Arc::new(self.compute(host, current, Around { parent: parent.as_deref(), root: root.as_deref(), parent_display }, None, None)?);
             parent_display = Some(effective_display(*style.groups.display(), parent_display));
             parent = Some(style);
         }
         parent
     }
 
-    fn compute(
-        &mut self,
-        host: &impl Host,
-        node: NodeId,
-        parent: Option<&ComputedStyle>,
-        root: Option<&ComputedStyle>,
-        parent_display: Option<Display>,
-        pseudo: Option<(Pseudo, Eagerness)>,
-    ) -> Option<ComputedStyle> {
+    fn compute(&mut self, host: &impl Host, node: NodeId, around: Around, pseudo: Option<(Pseudo, Eagerness)>, trace: Option<&Trace>) -> Option<ComputedStyle> {
+        let Around { parent, root, parent_display } = around;
         let eager = matches!(pseudo, Some((_, Eagerness::Stored)));
         let pseudo = pseudo.map(|(p, _)| p);
         if self.initial.is_none() {
@@ -516,6 +517,7 @@ impl Engine {
             pseudo,
             metrics: &metrics,
             siblings: Some(&siblings),
+            trace,
         }))
     }
 
@@ -530,7 +532,9 @@ impl Engine {
             if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
                 continue;
             }
-            let Some(computed) = self.compute(host, node, Some(style), root, parent_display, Some((pseudo, Eagerness::Stored))) else { continue };
+            let Some(computed) = self.compute(host, node, Around { parent: Some(style), root, parent_display }, Some((pseudo, Eagerness::Stored)), None) else {
+                continue;
+            };
             if let Some(slot) = out.get_or_insert_with(Default::default).get_mut(pseudo.index()) {
                 *slot = Some(Arc::new(computed));
             }
@@ -556,7 +560,46 @@ impl Engine {
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
         let display = *style.groups.display();
         let parent_display = if display == Display::Contents { self.parent_display(parent) } else { Some(display) };
-        self.compute(host, node, Some(&style), root.as_deref(), parent_display, Some((pseudo, Eagerness::OnDemand))).map(Arc::new)
+        self.compute(host, node, Around { parent: Some(&style), root: root.as_deref(), parent_display }, Some((pseudo, Eagerness::OnDemand)), None)
+            .map(Arc::new)
+    }
+
+    pub fn value_source(&mut self, host: &impl Host, node: NodeId, pseudo: Option<Pseudo>, name: &str) -> Option<ValueSource> {
+        let Some(PropertyId::Longhand(id)) = PropertyId::parse(name) else { return None };
+        let element = self.tree.get(node)?;
+        let parent_node = element.parent;
+        let (style, parent, parent_display) = match pseudo {
+            Some(p) => {
+                let element_style = self.style_of_undisplayed(host, node)?;
+                let style = self.pseudo_style_of(host, node, p)?;
+                let display = *element_style.groups.display();
+                let parent_display = if display == Display::Contents { self.parent_display(parent_node) } else { Some(display) };
+                (style, Some(element_style), parent_display)
+            }
+            None => {
+                let style = self.style_of_undisplayed(host, node)?;
+                let parent = match parent_node {
+                    Some(p) => self.style_of_undisplayed(host, p),
+                    None => None,
+                };
+                (style, parent, self.parent_display(parent_node))
+            }
+        };
+        let id = style.axes.to_physical(id);
+        let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
+        let trace = Trace::new(id);
+        self.nth_cache.clear();
+        let eagerness = pseudo.map(|p| (p, Eagerness::OnDemand));
+        self.compute(host, node, Around { parent: parent.as_deref(), root: root.as_deref(), parent_display }, eagerness, Some(&trace))?;
+        Some(match trace.take() {
+            Some(Won { source, important, value }) => match source.kind() {
+                SourceKind::Rule(rule) => ValueSource::Rule(self.stylist.rule_source(rule, important, value)?),
+                SourceKind::Hints => ValueSource::Hints,
+                SourceKind::Inline => ValueSource::Inline { important },
+            },
+            None if parent.is_some() && LonghandSet::INHERITED.contains(id) => ValueSource::Inherited,
+            None => ValueSource::Initial,
+        })
     }
 
     pub fn pseudo_computed_value(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo, name: &str) -> Option<String> {
@@ -576,7 +619,10 @@ impl Engine {
             let parent = self.tree.get(node).and_then(|e| e.parent);
             let parent_style = parent.and_then(|p| self.tree.get(p)).and_then(|e| e.style.clone());
             let parent_display = self.parent_display(parent);
-            let Some(style) = self.compute(host, node, parent_style.as_deref(), root_style.as_deref(), parent_display, None) else { return };
+            let Some(style) = self.compute(host, node, Around { parent: parent_style.as_deref(), root: root_style.as_deref(), parent_display }, None, None)
+            else {
+                return;
+            };
             let style = Arc::new(style);
             if Some(node) == self.tree.document_element {
                 root_style = Some(style.clone());

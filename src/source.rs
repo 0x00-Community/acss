@@ -1,0 +1,89 @@
+use std::cell::RefCell;
+
+use crate::properties::LonghandId;
+use crate::stylesheets::Origin;
+use crate::stylist::SheetId;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ValueSource {
+    Initial,
+    Inherited,
+    Hints,
+    Inline { important: bool },
+    Rule(RuleSource),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleSource {
+    pub sheet: SheetId,
+    pub origin: Origin,
+    pub important: bool,
+    pub selector: String,
+    pub value: String,
+    pub conditions: Vec<RuleCondition>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RuleCondition {
+    Media(String),
+    Supports(String),
+    Layer(Option<String>),
+    Scope,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct AppliedSource(u32);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum SourceKind {
+    Rule(u32),
+    Hints,
+    Inline,
+}
+
+impl AppliedSource {
+    pub const HINTS: AppliedSource = AppliedSource(u32::MAX);
+    pub const INLINE: AppliedSource = AppliedSource(u32::MAX - 1);
+
+    pub fn rule(id: u32) -> AppliedSource {
+        AppliedSource(id.min(u32::MAX - 2))
+    }
+
+    pub fn kind(self) -> SourceKind {
+        match self {
+            AppliedSource::HINTS => SourceKind::Hints,
+            AppliedSource::INLINE => SourceKind::Inline,
+            AppliedSource(id) => SourceKind::Rule(id),
+        }
+    }
+}
+
+pub(crate) struct Won {
+    pub source: AppliedSource,
+    pub important: bool,
+    pub value: String,
+}
+
+pub(crate) struct Trace {
+    pub want: LonghandId,
+    pub won: RefCell<Option<Won>>,
+}
+
+impl Trace {
+    pub fn new(want: LonghandId) -> Trace {
+        Trace { want, won: RefCell::new(None) }
+    }
+
+    pub fn record(&self, target: LonghandId, won: Won) {
+        if target != self.want {
+            return;
+        }
+        if let Ok(mut slot) = self.won.try_borrow_mut() {
+            *slot = Some(won);
+        }
+    }
+
+    pub fn take(&self) -> Option<Won> {
+        self.won.try_borrow_mut().ok().and_then(|mut slot| slot.take())
+    }
+}

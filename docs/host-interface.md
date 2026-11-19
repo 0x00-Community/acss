@@ -135,6 +135,7 @@ blitz-dom 的 `resolve_containers`, 最多 3 轮) 是容器尺寸一变就重算
 | --- | --- |
 | `computed_value(node, 伪元素, 属性名) -> Option<String>`、`computed_values(node, 伪元素)` (一次全部)、`custom_property(node, 名字)` | `getComputedStyle`. 给的是计算值的序列化; 要排版结果的那些 (`width`、`height`、margin、padding、inset、`transform` 的矩阵…) 仍由宿主拿排版结果盖掉 |
 | `matched_rules(node, 伪元素)` | DevTools 的 `getMatchedStylesForNode` (现在返回空): 每条命中规则的表、位置、选择器文字、特异性、来源. 命中列表里本来就有 |
+| `value_source(&host, node, 伪元素, 长写名) -> Option<ValueSource>` (0.0.3 起) | 影子模式给差异分类, 以后也给 DevTools: 这个长写的值是谁给的. `Rule` 带表的 id、来源 (UA / 用户 / 作者)、是不是 `!important`、选择器文字 (单个复合选择器, 嵌套规则里是带 `&` 的原文)、声明的值 (指定值的序列化, 带 `var()` 的就是 `var(…)` 原文) 和外面套着的条件 (由外到内: `Media(查询文字)`、`Supports(条件原文)`、`Layer(名字, 匿名层是 None)`、`Scope`); 别的是 `Inline { important }`、`Hints`、`Inherited` (没有声明, 属性可继承, 有父元素)、`Initial`. 逻辑属性按元素的书写方向换成物理属性再查; 简写、自定义属性和不认识的名字给 `None`. 是在真正的层叠里记下最后胜出的那条 (经过 `revert` / `revert-layer` / `revert-rule` 往下找之后的那条), 不是另算一遍; 要的时候对这一个元素重新层叠一次, 平时的重算不记, 也不变慢 (2026-11-19, Mac release, 3754 个元素的页整页重算 40 次取最小: 改前 20.8 ms 左右, 改后 20.5 ms 左右, 在噪声里). 不管的: 层叠之后的修正 (`display` 的块化、`overflow` 的配对、`text-align: match-parent` 等) 改了值时仍报原来那条声明; 值经 `var()` 来时只报用 `var()` 的那条, 不追自定义属性是谁给的 |
 | `supports(条件)`、`supports_declaration(名字, 值)` | `CSS.supports`、`@supports` |
 | `media_matches(文字)` | `matchMedia` |
 | `parse_color(文字) -> sRGB`、`parse_transform(文字) -> 矩阵` | canvas、DOMMatrix |

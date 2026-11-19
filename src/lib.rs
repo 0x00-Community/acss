@@ -4,6 +4,7 @@ mod engine;
 mod limits;
 pub mod properties;
 mod selectors;
+mod source;
 pub mod style;
 mod stylesheets;
 mod stylist;
@@ -13,6 +14,7 @@ pub mod values;
 
 pub use engine::{Audit, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Host, InvalidSelector, Mismatch, Shared, SheetStats};
 pub use selectors::Pseudo;
+pub use source::{RuleCondition, RuleSource, ValueSource};
 pub use style::ComputedStyle;
 pub use stylesheets::Origin;
 pub use stylist::SheetId;

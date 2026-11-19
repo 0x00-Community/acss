@@ -20,7 +20,7 @@ fn combinator(c: Combinator, out: &mut String) {
     });
 }
 
-fn complex(c: &Complex, out: &mut String) {
+pub(crate) fn complex(c: &Complex, out: &mut String) {
     match c.relative {
         Some(Combinator::Child) => out.push_str("> "),
         Some(Combinator::NextSibling) => out.push_str("+ "),

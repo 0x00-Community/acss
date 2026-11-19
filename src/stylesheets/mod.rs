@@ -40,7 +40,7 @@ pub(crate) struct StyleRule {
 pub(crate) enum Rule {
     Style(StyleRule),
     Media { media: MediaList, rules: Vec<Rule> },
-    Supports { enabled: bool, rules: Vec<Rule> },
+    Supports { enabled: bool, text: Box<str>, rules: Vec<Rule> },
     LayerBlock { name: Option<LayerName>, rules: Vec<Rule> },
     Scope { rules: Vec<Rule> },
     LayerStatement(Vec<LayerName>),
@@ -79,7 +79,7 @@ const IGNORED_AT_RULES: &[&str] = &[
 
 enum Prelude {
     Media(MediaList),
-    Supports(bool),
+    Supports(bool, Box<str>),
     Layer(Vec<LayerName>),
     Import(String),
     Namespace(Option<String>, String),
@@ -338,8 +338,9 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
             "supports" => {
                 let atoms = &mut *self.atoms;
                 let namespaces = &*self.namespaces;
+                let start = input.position();
                 let enabled = supports::condition(input, 0, &mut |text| supports_selector(atoms, Some(namespaces), text), self.mode)?;
-                Ok(Prelude::Supports(enabled))
+                Ok(Prelude::Supports(enabled, Box::from(input.slice_from(start).trim())))
             }
             "layer" => {
                 if input.is_exhausted() {
@@ -447,9 +448,9 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 let rules = self.rules_in(input);
                 self.emit(Rule::Media { media, rules });
             }
-            Prelude::Supports(enabled) => {
+            Prelude::Supports(enabled, text) => {
                 let rules = self.rules_in(input);
-                self.emit(Rule::Supports { enabled, rules });
+                self.emit(Rule::Supports { enabled, text, rules });
             }
             Prelude::Layer(mut names) if names.len() <= 1 => {
                 let rules = self.rules_in(input);

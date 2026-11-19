@@ -994,6 +994,53 @@ mod cascade {
     }
 
     #[test]
+    fn value_source_names_the_winning_declaration() {
+        use crate::{RuleCondition, ValueSource};
+        let spec: &[Spec] = &[("div", None, &[("id", "x"), ("class", "a")]), ("span", Some(0), &[("class", "b")])];
+        let (mut p, ids) = page(
+            "@media screen { @layer base { .a { color: green } } } @supports (display: flex) { .a { margin-top: 1px } }
+             .a { padding-top: 2px !important } #x { padding-top: 3px }
+             @layer lo { .a { border-top-color: blue } } @layer hi { .a { border-top-color: revert-layer } }
+             .a { margin-inline-start: 4px; --c: red; outline-color: var(--c) }
+             .a { @media all { .b { margin-bottom: 5px } } }
+             .a::before { content: 'x'; color: teal }",
+            spec,
+        );
+        p.engine.restyle(&p.dom);
+        let rule = |p: &mut Page, node: NodeId, pseudo: Option<crate::Pseudo>, name: &str| match p.engine.value_source(&p.dom, node, pseudo, name) {
+            Some(ValueSource::Rule(r)) => r,
+            other => panic!("{name}: {other:?}"),
+        };
+        let color = rule(&mut p, ids[0], None, "color");
+        assert_eq!((color.selector.as_str(), color.value.as_str(), color.important), (".a", "green", false));
+        assert_eq!(color.origin, Origin::Author);
+        assert_eq!(color.conditions, [RuleCondition::Media("screen".into()), RuleCondition::Layer(Some("base".into()))]);
+        assert_eq!(rule(&mut p, ids[0], None, "margin-top").conditions, [RuleCondition::Supports("(display: flex)".into())]);
+        let padding = rule(&mut p, ids[0], None, "padding-top");
+        assert_eq!((padding.selector.as_str(), padding.value.as_str(), padding.important), (".a", "2px", true));
+        let border = rule(&mut p, ids[0], None, "border-top-color");
+        assert_eq!((border.value.as_str(), border.conditions.as_slice()), ("blue", &[RuleCondition::Layer(Some("lo".into()))][..]));
+        assert_eq!(rule(&mut p, ids[0], None, "margin-left").value, "4px");
+        assert_eq!(rule(&mut p, ids[0], None, "margin-inline-start").value, "4px");
+        assert_eq!(rule(&mut p, ids[0], None, "outline-color").value, "var(--c)");
+        assert_eq!(rule(&mut p, ids[1], None, "margin-bottom").conditions, [RuleCondition::Media("all".into())]);
+        let before = rule(&mut p, ids[0], Some(crate::Pseudo::Before), "color");
+        assert_eq!((before.selector.as_str(), before.value.as_str()), (".a::before", "teal"));
+        assert_eq!(p.engine.value_source(&p.dom, ids[1], None, "color"), Some(ValueSource::Inherited));
+        assert_eq!(p.engine.value_source(&p.dom, ids[1], None, "padding-top"), Some(ValueSource::Initial));
+        assert_eq!(p.engine.value_source(&p.dom, ids[0], None, "background-color"), Some(ValueSource::Initial));
+        assert_eq!(p.engine.value_source(&p.dom, ids[0], None, "margin"), None);
+        assert_eq!(p.engine.value_source(&p.dom, ids[0], None, "no-such-property"), None);
+        p.engine.set_inline_style(ids[0], Some("color: red; padding-top: 9px !important")).unwrap();
+        p.engine.set_hints(ids[1], Some("width: 10px")).unwrap();
+        p.engine.restyle(&p.dom);
+        assert_eq!(p.engine.value_source(&p.dom, ids[0], None, "color"), Some(ValueSource::Inline { important: false }));
+        assert_eq!(p.engine.value_source(&p.dom, ids[0], None, "padding-top"), Some(ValueSource::Inline { important: true }));
+        assert_eq!(p.engine.value_source(&p.dom, ids[1], None, "width"), Some(ValueSource::Hints));
+        assert_eq!(p.value(ids[0], "color"), "rgb(255, 0, 0)");
+    }
+
+    #[test]
     fn specificity_order_and_importance() {
         let (mut p, ids) = page(
             "#x { color: green } .a { color: blue } div { color: red } span { color: red !important } span { color: blue }",
