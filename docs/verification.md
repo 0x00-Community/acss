@@ -160,7 +160,9 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
   (`assert_equals(normalizeValue(actual), normalizeValue(expected))`, 数保留两位) 是同一个; 有一边和盒子有关时, 两边都没有矩阵插值的中间值、
   写出来的字符串归一后一样的算过, 否则不判、单独计数 (「transforms differ and their matrices depend on the box size」);
   其余的 (`width` / `height` 和逻辑尺寸、`margin-*`、`padding-*`、`top` 这些、`transform-origin`、`perspective-origin`、`grid-template-*`) 解析值是用的值:
-  两边都只是 px 数 (`layout_free`) 时计算值不一样就是用的值不一样, 算失败; 有一边带百分比、关键字 (`auto`、`max-content`)、`fr`、`calc-size()`、`repeat()` 时,
+  两边都只是 px 数 (`layout_free`) 时计算值不一样就是用的值不一样, 算失败; 尺寸属性上的 `calc-size()` 也算「只是 px」, 如果它的用的值和基准、百分比基准都无关
+  (`used_text`: 没有数学函数时计算式对基准尺寸 s 和百分比基准 b 是仿射的 c₀ + c₁·s + c₂·b, 用 `CalcSize::resolve` 在三点上求出系数, 第四点验证仿射;
+  c₁、c₂ 都是 0 时用的值是 max(0, c₀), 三个都不大于 0 时恒为 0 (尺寸夹到不小于 0), 别的要排版); 有一边带百分比、关键字 (`auto`、`max-content`)、`fr`、`calc-size()`、`repeat()` 时,
   WPT 的期望常写成排好后的 px (`width: 10px → 100%` 在 0.3 处期望 `37px`, 父元素宽 100px), 不排版定不了, 这一条不判、单独计数
   (「computed values differ where only the laid-out used values could be compared」). 过不过也就不影响「判过的不会变成不判」: 判过的那些两边计算值一样, 留着就还是判过.
 - 过渡的终值是中性关键帧时 (2026-11-19 改): `interpolation-testcommon.js` 先把起值设成内联、读一次 (变化前的样式), 再 `setProperty(属性, '')`
@@ -220,6 +222,10 @@ Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete
 (`rotateX(360deg)` → `rotateZ(90deg)` 在 0.5 处轴算成 `(-1.7e-16, 0, 1)`, 矩阵就成了三维的 `matrix3d`; `skewX(0deg) rotate(0deg)` → `skewY(0deg) rotate(360deg)`
 把 `skewX` / `skewY` 当成同一种逐个插值, 浏览器是整个化成矩阵插值得到单位矩阵; `skewX(45deg)` 上 `accumulate` 的 `skewY(45deg)` 同样该按矩阵累加);
 尺寸属性 30 条是 `interpolate-size` 没做 (从 `max-content` / `fit-content` 底下合成、到中性的过渡不开始), 之前因为一边是关键字不判, 现在两边都是 px 就判了.
+`calc-size()` 和 `interpolate-size` 做了之后 (2026-11-19): 判 54716 → 53566 条, 过 52066 → 53108, 失败 2650 → 458, 没有回退. 尺寸属性 (`width`、`height`、
+`min-*`、`max-*` 和逻辑的那些) 的失败全清了 (之前 2174 条); 少判的 1150 条是原来「`CSS.supports` 假」算失败的 `calc-size-*-interpolation.html`, 现在认了,
+期望是排好后的 px (`calc-size(auto, size * 2)` 期望 `400px`), 和 `calc-size(auto, …)` 比要排版, 进「要排版才能比」(这一类 372 → 1522 条). `wpt_values` 19805 → 19843
+(`calc-size-parsing.html` 94 条全过).
 
 **阶段 5 验收要过的线** (2026-11-19 从阶段 1 的 stylo 整轮 `stylo-css` 里数的, `.234` 上 `~/acde-test/acss-base/wpt-state/results/stylo-css/results.jsonl`):
 `css/css-animations` stylo 过 580 / 1422 条子测试 (testharness 117 个文件 OK, 参考测试 16 过 12 不过), `css/css-transitions` 过 1882 / 3439 (testharness 119 个 OK).

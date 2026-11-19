@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use acss::ComputedStyle;
 use acss::properties::{LonghandId, PropertyId};
+use acss::values::length::SizeOf;
 use acss::values::transform::{ComputedFunction, ComputedTransform};
 use acss::{HTML_NAMESPACE, NodeId, Origin, Shared};
 use common::html::{Dom, id, load_wpt_page};
@@ -574,6 +575,40 @@ fn transform_verdict(s: &Sample, actual: (&ComputedStyle, &str), expected: (&Com
     }
 }
 
+fn used_text(style: Option<&ComputedStyle>, read: &str, text: &str) -> Option<String> {
+    if layout_free(text) {
+        return Some(text.to_owned());
+    }
+    let style = style?;
+    let Some(PropertyId::Longhand(id)) = PropertyId::parse(read) else { return None };
+    let groups = &style.groups;
+    let size = match style.axes.to_physical(id) {
+        LonghandId::Width => groups.width(),
+        LonghandId::Height => groups.height(),
+        LonghandId::MinWidth => groups.min_width(),
+        LonghandId::MinHeight => groups.min_height(),
+        LonghandId::MaxWidth => groups.max_width(),
+        LonghandId::MaxHeight => groups.max_height(),
+        _ => return None,
+    };
+    let SizeOf::CalcSize(calc) = size else { return None };
+    let at = |basis: f32, percent: f32| calc.resolve(&|_| Some(basis), Some(percent)).map(f64::from);
+    let constant = at(0.0, 0.0)?;
+    let per_size = at(1.0, 0.0)? - constant;
+    let per_percent = at(0.0, 1.0)? - constant;
+    let affine = constant + 1000.0 * per_size + 1000.0 * per_percent;
+    if (at(1000.0, 1000.0)? - affine).abs() > 1e-3 {
+        return None;
+    }
+    let flat = |v: f64| v.abs() <= 1e-6;
+    let used = match (flat(per_size), flat(per_percent)) {
+        (true, true) => constant.max(0.0),
+        _ if per_size <= 0.0 && per_percent <= 0.0 && constant <= 0.0 => 0.0,
+        _ => return None,
+    };
+    Some(format!("{used}px"))
+}
+
 fn layout_free(value: &str) -> bool {
     value.split(|c: char| c.is_whitespace() || c == ',').filter(|t| !t.is_empty()).all(|t| t.strip_suffix("px").unwrap_or(t).parse::<f64>().is_ok())
 }
@@ -921,8 +956,15 @@ fn judge_unit(page: &mut Page, call: &Call, unit: &Unit, self_check: bool, repor
     if normalize(&actual) == normalize(&expected) {
         return Ok(());
     }
-    if resolved(&unit.read) == Resolved::Used && !(layout_free(&actual) && layout_free(&expected)) {
-        return Err((LAYOUT_DECIDES, String::new()));
+    if resolved(&unit.read) == Resolved::Used {
+        let expected_style = page.expected_style(&unit.read, &unit.expect);
+        let (Some(a), Some(e)) = (used_text(actual_style.as_deref(), &unit.read, &actual), used_text(expected_style.as_deref(), &unit.read, &expected)) else {
+            return Err((LAYOUT_DECIDES, String::new()));
+        };
+        if normalize(&a) == normalize(&e) {
+            return Ok(());
+        }
+        return Err((MISMATCH, format!("{} gave {actual:?} = {a}, expected {expected:?} = {e}", s.text())));
     }
     Err((MISMATCH, format!("{} gave {actual:?}, expected {expected:?}", s.text())))
 }
