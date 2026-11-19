@@ -1374,6 +1374,7 @@ impl Engine {
     fn mark_affected_anchors(&mut self, anchors: &[NodeId], cause: &HasCause) {
         let lang = self.atoms.get("lang");
         let mut subtree_hits: HashMap<usize, bool> = HashMap::new();
+        let mut budget = limits::HAS_INVALIDATION_WORK;
         let mut marks = Vec::new();
         for &anchor in anchors {
             let Some(lists) = self.tree.get(anchor).map(|e| e.has_anchor.as_slice()) else { continue };
@@ -1390,7 +1391,10 @@ impl Engine {
                         HasCause::Nodes(root) => {
                             deps.structural()
                                 || *subtree_hits.entry(key).or_insert_with(|| {
-                                    self.tree.subtree(*root).any(|n| self.tree.get(n).is_some_and(|e| deps.may_match(&e.classes, e.dom_id, e.state.bits())))
+                                    self.tree.subtree(*root).any(|n| {
+                                        budget = budget.saturating_sub(1);
+                                        budget == 0 || self.tree.get(n).is_some_and(|e| deps.may_match(&e.classes, e.dom_id, e.state.bits()))
+                                    })
                                 })
                         }
                     },
