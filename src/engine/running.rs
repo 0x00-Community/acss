@@ -23,6 +23,7 @@ pub(crate) struct Running {
     transitions: Vec<Transition>,
     after: Option<Arc<ComputedStyle>>,
     base: Option<Arc<ComputedStyle>>,
+    important: Option<LonghandSet>,
 }
 
 struct Transition {
@@ -414,6 +415,7 @@ impl Engine {
         };
         let mut running = running.unwrap_or_default();
         if !ticking {
+            running.important = None;
             for a in &mut running.css {
                 a.keyframe_styles.clear();
             }
@@ -425,7 +427,7 @@ impl Engine {
             }
             (base, LonghandSet::default())
         } else {
-            self.run_css_animations(host, (node, around), base, &mut running)
+            self.run_css_animations(host, (node, around, ticking), base, &mut running)
         };
         match &before {
             Some(before) => {
@@ -480,7 +482,7 @@ impl Engine {
     fn run_css_animations(
         &mut self,
         host: &impl Host,
-        (node, around): (NodeId, Around),
+        (node, around, ticking): (NodeId, Around, bool),
         base: Arc<ComputedStyle>,
         state: &mut Running,
     ) -> (Arc<ComputedStyle>, LonghandSet) {
@@ -550,8 +552,18 @@ impl Engine {
         if set.is_empty() {
             return (base, set);
         }
+        let direct = ticking && LonghandSet::DIRECT.contains_all(&set) && state.important.is_some_and(|important| !important.intersects(&set));
+        if direct {
+            return (with_uses(Arc::new(out), uses), set);
+        }
         let animated = Animated { set, groups: &out.groups, over_important: LonghandSet::default() };
-        let style = self.compute_with(host, node, around, None, None, Some(AnimationLayer::Computed(animated))).unwrap_or(base);
+        let style = match self.compute_animated(host, node, around, animated) {
+            Some((style, important)) => {
+                state.important = Some(important);
+                style
+            }
+            None => base,
+        };
         (with_uses(style, uses), set)
     }
 
@@ -686,7 +698,12 @@ impl Engine {
             let cx = cx.allowing_keywords(super::animate::allows_keywords(&t.to));
             blend(&t.from, &t.to, std::iter::once(t.id), (eased, driver), &cx, (&mut out, &mut set));
         }
-        let layered = Animated { set: set.union(&animated), groups: &out.groups, over_important: set };
+        let all = set.union(&animated);
+        if self.stylist.shortcuts && LonghandSet::DIRECT.contains_all(&all) {
+            let uses = after.uses;
+            return (with_uses(Arc::new(out), uses), set);
+        }
+        let layered = Animated { set: all, groups: &out.groups, over_important: set };
         let style = self.compute_with(host, node, around, None, None, Some(AnimationLayer::Computed(layered))).unwrap_or(after);
         (style, set)
     }

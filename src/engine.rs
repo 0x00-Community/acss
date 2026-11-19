@@ -726,6 +726,24 @@ impl Engine {
         trace: Option<&Trace>,
         layer: Option<AnimationLayer>,
     ) -> Option<Arc<ComputedStyle>> {
+        self.compute_inner(host, node, around, (pseudo, trace), layer, None)
+    }
+
+    fn compute_animated(&mut self, host: &impl Host, node: NodeId, around: Around, animated: Animated) -> Option<(Arc<ComputedStyle>, LonghandSet)> {
+        let mut important = LonghandSet::default();
+        let style = self.compute_inner(host, node, around, (None, None), Some(AnimationLayer::Computed(animated)), Some(&mut important))?;
+        Some((style, important))
+    }
+
+    fn compute_inner(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        around: Around,
+        (pseudo, trace): (Option<(Pseudo, Eagerness)>, Option<&Trace>),
+        layer: Option<AnimationLayer>,
+        important: Option<&mut LonghandSet>,
+    ) -> Option<Arc<ComputedStyle>> {
         let (animation, animated) = match layer {
             Some(AnimationLayer::Declarations(block)) => (Some(block), None),
             Some(AnimationLayer::Computed(values)) => (None, Some(values)),
@@ -798,6 +816,16 @@ impl Engine {
                 Err(_) => (1, 1),
             }
         };
+        let declared_important = important.is_some().then(|| {
+            let mut set = LonghandSet::default();
+            let blocks = applied.iter().filter(|a| a.important).map(|a| &*a.block).chain(inline.as_deref().filter(|i| i.has_important()));
+            for block in blocks {
+                for id in block.entries().iter().filter(|e| e.important).filter_map(|e| e.decl.longhand()) {
+                    set.insert(id);
+                }
+            }
+            set
+        });
         let style = Arc::new(cascade(Inputs {
             applied,
             inline: inline.as_ref(),
@@ -828,6 +856,11 @@ impl Engine {
                 self.cache.map.clear();
             }
             self.cache.map.insert(key, CacheEntry { _parent: parent.cloned(), _root: root.cloned(), style: style.clone() });
+        }
+        if let (Some(out), Some(declared)) = (important, declared_important) {
+            for id in declared.iter() {
+                out.insert(style.axes.to_physical(id));
+            }
         }
         Some(style)
     }

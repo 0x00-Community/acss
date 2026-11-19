@@ -26,6 +26,8 @@ struct Longhand {
     #[serde(default)]
     early: bool,
     #[serde(default)]
+    direct: bool,
+    #[serde(default)]
     resolved: Option<String>,
     logical: Option<Side>,
     physical: Option<Side>,
@@ -199,6 +201,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         if l.keywords.is_none() && (!l.ua_keywords.is_empty() || !l.ua_aliases.is_empty()) {
             return Err(format!("{}: UA-only keywords need a keyword property", l.name).into());
         }
+        if l.direct && (l.early || l.logical.is_some() || l.animation != "interpolate") {
+            return Err(format!("{}: only physical, interpolated properties that are not computed early can be direct", l.name).into());
+        }
         if l.logical.is_some() == l.group.is_some() {
             return Err(format!("{}: a logical property has no group; every other property has one", l.name).into());
         }
@@ -315,6 +320,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     writeln!(s, "pub const LONGHAND_WORDS: usize = {words};\n")?;
     writeln!(s, "impl LonghandSet {{")?;
     writeln!(s, "    pub const EARLY: LonghandSet = {};", set_of(&|p| p.l.early))?;
+    writeln!(s, "    pub const DIRECT: LonghandSet = {};", set_of(&|p| p.l.direct))?;
     writeln!(s, "    pub const INHERITED: LonghandSet = {};", set_of(&|p| p.l.inherited))?;
     writeln!(s, "    pub const LOGICAL: LonghandSet = {};", set_of(&|p| p.l.logical.is_some()))?;
     writeln!(s, "    pub const ALL: LonghandSet = {};", set_of(&|_| true))?;

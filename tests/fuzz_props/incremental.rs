@@ -161,6 +161,10 @@ const ANIMATION_DECLARATIONS: &[&str] = &[
     "transition-timing-function: steps(4)",
     "animation: k1 3s linear infinite; transition: all 2s linear",
     "animation: k0 2s infinite alternate both; transition: opacity 3s, color 3s, width 3s",
+    "opacity: 0.3 !important",
+    "width: 12px !important",
+    "margin-inline-start: 2px !important",
+    "background-color: red !important",
 ];
 const KEYFRAME_SELECTORS: &[&str] = &["from", "to", "0%", "50%", "100%", "25%, 75%", "from, to", "40%"];
 const KEYFRAME_DECLARATIONS: &[&str] = &[

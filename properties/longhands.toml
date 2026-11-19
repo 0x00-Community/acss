@@ -203,6 +203,7 @@ inherited = false
 group = "effects"
 animation = "interpolate"
 affects = "stacking"
+direct = true
 spec = "https://drafts.csswg.org/css-color-4/#propdef-opacity"
 
 [[longhand]]
@@ -213,6 +214,7 @@ inherited = false
 group = "background"
 animation = "interpolate"
 affects = "repaint"
+direct = true
 spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-color"
 
 [[longhand]]
@@ -233,6 +235,7 @@ inherited = false
 group = "background"
 animation = "interpolate"
 affects = "repaint"
+direct = true
 spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-position-x"
 
 [[longhand]]
@@ -243,6 +246,7 @@ inherited = false
 group = "background"
 animation = "interpolate"
 affects = "repaint"
+direct = true
 spec = "https://drafts.csswg.org/css-backgrounds-4/#propdef-background-position-y"
 
 [[longhand]]
@@ -316,6 +320,7 @@ inherited = false
 group = "size"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "size", side = "horizontal" }
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-width"
@@ -328,6 +333,7 @@ inherited = false
 group = "margin"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "margin", side = "top" }
 spec = "https://drafts.csswg.org/css-box-4/#propdef-margin-top"
@@ -340,6 +346,7 @@ inherited = false
 group = "margin"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "margin", side = "right" }
 spec = "https://drafts.csswg.org/css-box-4/#propdef-margin-right"
@@ -352,6 +359,7 @@ inherited = false
 group = "margin"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "margin", side = "bottom" }
 spec = "https://drafts.csswg.org/css-box-4/#propdef-margin-bottom"
@@ -364,6 +372,7 @@ inherited = false
 group = "margin"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "margin", side = "left" }
 spec = "https://drafts.csswg.org/css-box-4/#propdef-margin-left"
@@ -420,6 +429,7 @@ inherited = false
 group = "padding"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "padding", side = "top" }
 spec = "https://drafts.csswg.org/css-box-4/#propdef-padding-top"
@@ -432,6 +442,7 @@ inherited = false
 group = "padding"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "padding", side = "right" }
 spec = "https://drafts.csswg.org/css-box-4/#propdef-padding-right"
@@ -444,6 +455,7 @@ inherited = false
 group = "padding"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "padding", side = "bottom" }
 spec = "https://drafts.csswg.org/css-box-4/#propdef-padding-bottom"
@@ -456,6 +468,7 @@ inherited = false
 group = "padding"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "padding", side = "left" }
 spec = "https://drafts.csswg.org/css-box-4/#propdef-padding-left"
@@ -512,6 +525,7 @@ inherited = false
 group = "size"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "size", side = "vertical" }
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-height"
@@ -546,6 +560,7 @@ inherited = false
 group = "size"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "min-size", side = "horizontal" }
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-min-width"
@@ -558,6 +573,7 @@ inherited = false
 group = "size"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "min-size", side = "vertical" }
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-min-height"
@@ -592,6 +608,7 @@ inherited = false
 group = "size"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "max-size", side = "horizontal" }
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-max-width"
@@ -604,6 +621,7 @@ inherited = false
 group = "size"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "max-size", side = "vertical" }
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-max-height"
@@ -638,6 +656,7 @@ inherited = false
 group = "inset"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "inset", side = "top" }
 spec = "https://drafts.csswg.org/css-position-3/#propdef-top"
@@ -650,6 +669,7 @@ inherited = false
 group = "inset"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "inset", side = "right" }
 spec = "https://drafts.csswg.org/css-position-3/#propdef-right"
@@ -662,6 +682,7 @@ inherited = false
 group = "inset"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "inset", side = "bottom" }
 spec = "https://drafts.csswg.org/css-position-3/#propdef-bottom"
@@ -674,6 +695,7 @@ inherited = false
 group = "inset"
 animation = "interpolate"
 affects = "layout"
+direct = true
 resolved = "layout"
 physical = { group = "inset", side = "left" }
 spec = "https://drafts.csswg.org/css-position-3/#propdef-left"
@@ -1125,6 +1147,7 @@ inherited = false
 group = "border"
 animation = "interpolate"
 affects = "repaint"
+direct = true
 physical = { group = "border-color", side = "top" }
 spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-color"
 
@@ -1136,6 +1159,7 @@ inherited = false
 group = "border"
 animation = "interpolate"
 affects = "repaint"
+direct = true
 physical = { group = "border-color", side = "right" }
 spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-right-color"
 
@@ -1147,6 +1171,7 @@ inherited = false
 group = "border"
 animation = "interpolate"
 affects = "repaint"
+direct = true
 physical = { group = "border-color", side = "bottom" }
 spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom-color"
 
@@ -1158,6 +1183,7 @@ inherited = false
 group = "border"
 animation = "interpolate"
 affects = "repaint"
+direct = true
 physical = { group = "border-color", side = "left" }
 spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-left-color"
 
@@ -1525,6 +1551,7 @@ inherited = false
 group = "border"
 animation = "interpolate"
 affects = "repaint"
+direct = true
 spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-left-radius"
 
 [[longhand]]
@@ -1537,6 +1564,7 @@ inherited = false
 group = "border"
 animation = "interpolate"
 affects = "repaint"
+direct = true
 spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-right-radius"
 
 [[longhand]]
@@ -1549,6 +1577,7 @@ inherited = false
 group = "border"
 animation = "interpolate"
 affects = "repaint"
+direct = true
 spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom-right-radius"
 
 [[longhand]]
@@ -1561,6 +1590,7 @@ inherited = false
 group = "border"
 animation = "interpolate"
 affects = "repaint"
+direct = true
 spec = "https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom-left-radius"
 
 [[longhand]]
@@ -1744,6 +1774,7 @@ inherited = true
 group = "inherited_svg"
 animation = "interpolate"
 affects = "repaint"
+direct = true
 spec = "https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-dashoffset"
 
 [[longhand]]
@@ -2065,6 +2096,7 @@ inherited = false
 group = "transform"
 animation = "interpolate"
 affects = "stacking"
+direct = true
 resolved = "layout"
 spec = "https://drafts.csswg.org/css-transforms-1/#propdef-transform"
 
@@ -2077,6 +2109,7 @@ inherited = false
 group = "transform"
 animation = "interpolate"
 affects = "overflow"
+direct = true
 resolved = "layout"
 spec = "https://drafts.csswg.org/css-transforms-1/#propdef-transform-origin"
 
@@ -2109,6 +2142,7 @@ inherited = false
 group = "transform"
 animation = "interpolate"
 affects = "stacking"
+direct = true
 spec = "https://drafts.csswg.org/css-transforms-2/#propdef-translate"
 
 [[longhand]]
@@ -2119,6 +2153,7 @@ inherited = false
 group = "transform"
 animation = "interpolate"
 affects = "stacking"
+direct = true
 spec = "https://drafts.csswg.org/css-transforms-2/#propdef-rotate"
 
 [[longhand]]
@@ -2129,6 +2164,7 @@ inherited = false
 group = "transform"
 animation = "interpolate"
 affects = "stacking"
+direct = true
 spec = "https://drafts.csswg.org/css-transforms-2/#propdef-scale"
 
 [[longhand]]
@@ -2356,6 +2392,7 @@ inherited = false
 group = "effects"
 animation = "interpolate"
 affects = "overflow"
+direct = true
 spec = "https://drafts.csswg.org/css-borders-4/#propdef-box-shadow"
 
 [[longhand]]
@@ -2666,6 +2703,7 @@ inherited = false
 group = "effects"
 animation = "interpolate"
 affects = "stacking"
+direct = true
 spec = "https://drafts.csswg.org/filter-effects-1/#propdef-filter"
 
 [[longhand]]
@@ -2676,6 +2714,7 @@ inherited = false
 group = "effects"
 animation = "interpolate"
 affects = "stacking"
+direct = true
 spec = "https://drafts.csswg.org/filter-effects-2/#propdef-backdrop-filter"
 
 [[longhand]]
@@ -2686,6 +2725,7 @@ inherited = false
 group = "effects"
 animation = "interpolate"
 affects = "stacking"
+direct = true
 spec = "https://drafts.csswg.org/css-masking-1/#propdef-clip-path"
 
 [[longhand]]
@@ -3834,6 +3874,7 @@ inherited = false
 group = "transform"
 animation = "interpolate"
 affects = "stacking"
+direct = true
 spec = "https://drafts.csswg.org/motion-1/#propdef-offset-distance"
 
 [[longhand]]
@@ -3844,6 +3885,7 @@ inherited = false
 group = "transform"
 animation = "interpolate"
 affects = "stacking"
+direct = true
 spec = "https://drafts.csswg.org/motion-1/#propdef-offset-rotate"
 
 [[longhand]]
