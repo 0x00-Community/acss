@@ -1,6 +1,6 @@
 diff -ruN a/packages/blitz-dom/Cargo.toml b/packages/blitz-dom/Cargo.toml
 --- a/packages/blitz-dom/Cargo.toml	2026-11-19 16:46:36
-+++ b/packages/blitz-dom/Cargo.toml	2026-11-19 19:56:11
++++ b/packages/blitz-dom/Cargo.toml	2026-11-20 00:56:33
 @@ -113,3 +113,5 @@
  
  [dev-dependencies]
@@ -9,11 +9,11 @@ diff -ruN a/packages/blitz-dom/Cargo.toml b/packages/blitz-dom/Cargo.toml
 +fontique = { version = "0.12", default-features = false, features = ["fontconfig-dlopen"] }
 diff -ruN a/packages/blitz-dom/src/cmp_bench.rs b/packages/blitz-dom/src/cmp_bench.rs
 --- a/packages/blitz-dom/src/cmp_bench.rs	1970-01-01 07:30:00
-+++ b/packages/blitz-dom/src/cmp_bench.rs	2026-11-19 19:52:53
-@@ -0,0 +1,375 @@
++++ b/packages/blitz-dom/src/cmp_bench.rs	2026-11-20 01:00:05
+@@ -0,0 +1,564 @@
 +//! acrender: acss vs Stylo, same operations on the same pages (acss docs/incremental.md 「数字」).
 +//! Times the change call plus `resolve_stylist`, and `resolve_stylist` alone. Run with
-+//! `BENCH_PAGES="a.html b.html" BENCH_RUNS=101 cargo test --release -p blitz-dom cmp_bench -- --ignored --nocapture`.
++//! `BENCH_PAGES="a.html b.html" BENCH_RUNS=101 [BENCH_OPS="anim transition"] cargo test --release -p blitz-dom cmp_bench -- --ignored --nocapture`.
 +
 +use std::time::Instant;
 +
@@ -84,15 +84,19 @@ diff -ruN a/packages/blitz-dom/src/cmp_bench.rs b/packages/blitz-dom/src/cmp_ben
 +}
 +
 +fn timed(doc: &mut BaseDocument, all: &[NodeId], stat: &mut Stat, change: impl FnOnce(&mut BaseDocument)) {
++    timed_at(doc, all, stat, 0.0, change)
++}
++
++fn timed_at(doc: &mut BaseDocument, all: &[NodeId], stat: &mut Stat, now: f64, change: impl FnOnce(&mut BaseDocument)) {
 +    let before = style_ptrs(doc, all);
 +    let t0 = Instant::now();
 +    change(doc);
 +    let t1 = Instant::now();
-+    doc.resolve_stylist(0.0);
++    doc.resolve_stylist(now);
 +    let t2 = Instant::now();
 +    let after = style_ptrs(doc, all);
 +    stat.work.push(before.iter().zip(&after).filter(|(a, b)| a != b).count() as u64);
-+    doc.resolve(0.0);
++    doc.resolve(now);
 +    stat.change.push((t2 - t0).as_secs_f64() * 1000.0);
 +    stat.style.push((t2 - t1).as_secs_f64() * 1000.0);
 +}
@@ -157,9 +161,11 @@ diff -ruN a/packages/blitz-dom/src/cmp_bench.rs b/packages/blitz-dom/src/cmp_ben
 +        );
 +
 +        let warm = 5;
++        let ops = std::env::var("BENCH_OPS").unwrap_or_default();
++        let wants = |op: &str| ops.is_empty() || ops.split_whitespace().any(|o| o == op);
 +        let mut on = Stat::new();
 +        let mut off = Stat::new();
-+        for k in 0..runs + warm {
++        for k in 0..(runs + warm) * usize::from(wants("class")) {
 +            let (a, b) = if k < warm { (&mut Stat::new(), &mut Stat::new()) } else { (&mut on, &mut off) };
 +            timed(&mut doc, &all, a, |d| d.mutate().set_attribute(target, class_name(), ""));
 +            let c = class.clone();
@@ -168,9 +174,11 @@ diff -ruN a/packages/blitz-dom/src/cmp_bench.rs b/packages/blitz-dom/src/cmp_ben
 +                assert_eq!(class_of(&doc, target).unwrap_or_default(), class);
 +            }
 +        }
-+        report(&page, "class-remove", on);
++        if wants("class") {
++            report(&page, "class-remove", on);
 +        report(&page, "class-restore", off);
-+        if let Some(h) = hidden {
++        }
++        if let Some(h) = hidden.filter(|_| wants("hidden")) {
 +            let h_class = class_of(&doc, h).unwrap_or_default();
 +            println!("META stylo {page} hidden={}:{}", all.iter().position(|i| *i == h).unwrap(), local(&doc, h));
 +            let mut on = Stat::new();
@@ -187,15 +195,17 @@ diff -ruN a/packages/blitz-dom/src/cmp_bench.rs b/packages/blitz-dom/src/cmp_ben
 +
 +        let mut on = Stat::new();
 +        let mut off = Stat::new();
-+        for k in 0..runs + warm {
++        for k in 0..(runs + warm) * usize::from(wants("hover")) {
 +            let (a, b) = if k < warm { (&mut Stat::new(), &mut Stat::new()) } else { (&mut on, &mut off) };
 +            timed(&mut doc, &all, a, |d| d.snapshot_node_and(target, ElementState::HOVER, |n| n.hover()));
 +            timed(&mut doc, &all, b, |d| d.snapshot_node_and(target, ElementState::HOVER, |n| n.unhover()));
 +        }
-+        report(&page, "hover-on", on);
++        if wants("hover") {
++            report(&page, "hover-on", on);
 +        report(&page, "hover-off", off);
++        }
 +
-+        for (op, matching) in [("rule-nothing", false), ("rule-600", true)] {
++        for (op, matching) in [("rule-nothing", false), ("rule-600", true)].into_iter().filter(|(op, _)| wants(op)) {
 +            let mut ins = Stat::new();
 +            let mut probe_value = String::new();
 +            for k in 0..runs + warm {
@@ -233,23 +243,202 @@ diff -ruN a/packages/blitz-dom/src/cmp_bench.rs b/packages/blitz-dom/src/cmp_ben
 +        };
 +        let mut ins = Stat::new();
 +        let mut rem = Stat::new();
-+        for k in 0..runs + warm {
++        for k in 0..(runs + warm) * usize::from(wants("subtree")) {
 +            let (a, b) = if k < warm { (&mut Stat::new(), &mut Stat::new()) } else { (&mut ins, &mut rem) };
 +            timed(&mut doc, &all, a, |d| d.mutate().insert_nodes_before(target, &[sub]));
 +            timed(&mut doc, &all, b, |d| d.mutate().remove_node(sub));
 +        }
-+        report(&page, "subtree100-insert", ins);
++        if wants("subtree") {
++            report(&page, "subtree100-insert", ins);
 +        report(&page, "subtree100-remove", rem);
++        }
 +
 +        let root = doc.root_element().id;
 +        let mut full = Stat::new();
-+        for k in 0..runs + warm {
++        for k in 0..(runs + warm) * usize::from(wants("full")) {
 +            let stat = if k < warm { &mut Stat::new() } else { &mut full };
 +            doc.nodes[root].set_restyle_hint(RestyleHint::restyle_subtree());
 +            timed(&mut doc, &all, stat, |_| {});
 +        }
-+        report(&page, "full", full);
++        if wants("full") {
++            report(&page, "full", full);
++        }
++
++        if ["tick", "anim", "transition"].iter().any(|op| wants(op)) {
++            animation_ops(&mut doc, &page, &all, runs, warm, last_style, &wants);
++        }
 +    }
++}
++
++const FRAME_MS: f64 = 1000.0 / 60.0;
++const KEYFRAMES: &str = "@keyframes acss-bench-spin { from { transform: rotate(0deg); opacity: 1 } to { transform: rotate(360deg); opacity: 0.5 } }";
++const ANIMATED: &str = ".acss-bench-anim { animation: acss-bench-spin 1s linear infinite }";
++const TRANSITION: &str = "body * { transition: background-color 10s linear, opacity 10s linear }";
++const TRANSITION_TO: &str = "body.acss-bench-t * { background-color: rgb(40, 40, 40); opacity: 0.2 }";
++const TRANSITION_CYCLE: usize = 20;
++
++struct Clock {
++    ms: f64,
++}
++
++impl Clock {
++    fn seconds(&self) -> f64 {
++        self.ms / 1000.0
++    }
++}
++
++fn settle_at(doc: &mut BaseDocument, clock: &mut Clock, ms: f64) {
++    clock.ms += ms;
++    doc.resolve_stylist(clock.seconds());
++    doc.resolve(clock.seconds());
++}
++
++fn frame(doc: &mut BaseDocument, all: &[NodeId], clock: &mut Clock, stat: &mut Stat) {
++    clock.ms += FRAME_MS;
++    let now = clock.seconds();
++    timed_at(doc, all, stat, now, |_| {});
++}
++
++fn opacity(doc: &BaseDocument, id: NodeId) -> String {
++    doc.nodes[id].primary_styles().map(|s| format!("{}", s.get_effects().opacity)).unwrap_or_default()
++}
++
++fn frames(doc: &mut BaseDocument, all: &[NodeId], clock: &mut Clock, page: &str, op: &str, runs: usize, warm: usize, probe: Option<NodeId>) {
++    let mut stat = Stat::new();
++    let mut seen = Vec::new();
++    for k in 0..runs + warm {
++        let s = if k < warm { &mut Stat::new() } else { &mut stat };
++        frame(doc, all, clock, s);
++        if let Some(p) = probe {
++            if matches!(k + 1, 1 | 2 | 30) {
++                seen.push(format!("f{}={}", k + 1, opacity(doc, p)));
++            }
++        }
++    }
++    if probe.is_some() {
++        println!("PROBE stylo {page} {op} opacity {} sets={}", seen.join(" "), doc.animations.sets.read().len());
++        assert!(seen.windows(2).all(|w| w[0].split('=').nth(1) != w[1].split('=').nth(1)), "{op}: the probe did not animate on {page}");
++    }
++    report(page, op, stat);
++}
++
++fn descendants(doc: &BaseDocument, id: NodeId, out: &mut Vec<NodeId>) {
++    for &c in &doc.nodes[id].children {
++        if doc.nodes[c].is_element() {
++            out.push(c);
++            descendants(doc, c, out);
++        }
++    }
++}
++
++fn shown(doc: &BaseDocument, id: NodeId) -> bool {
++    doc.nodes[id].primary_styles().is_some_and(|s| !s.get_box().display.is_none())
++}
++
++fn add_class(doc: &mut BaseDocument, id: NodeId, class: &str) {
++    let now = doc.nodes[id].attr(local_name!("class")).unwrap_or("").to_owned();
++    doc.mutate().set_attribute(id, class_name(), format!("{now} {class}").trim());
++}
++
++fn animation_ops(doc: &mut BaseDocument, page: &str, all: &[NodeId], runs: usize, warm: usize, last_style: NodeId, wants: &dyn Fn(&str) -> bool) {
++    let mut clock = Clock { ms: 1000.0 };
++    settle_at(doc, &mut clock, 0.0);
++    if wants("tick") {
++        frames(doc, all, &mut clock, page, "tick-idle", runs, warm, None);
++    }
++    let local = |doc: &BaseDocument, id: NodeId| doc.nodes[id].element_data().unwrap().name.local.to_string();
++    let body = all.iter().copied().find(|id| local(doc, *id) == "body").unwrap();
++    let in_body: Vec<NodeId> = {
++        let mut below = Vec::new();
++        descendants(doc, body, &mut below);
++        below.into_iter().filter(|id| shown(doc, *id)).collect()
++    };
++    for rule in [KEYFRAMES, ANIMATED] {
++        let at = doc.stylesheet_rule_count(last_style, &[]).unwrap();
++        doc.stylesheet_insert_rule(last_style, &[], rule, at).unwrap();
++    }
++    settle_at(doc, &mut clock, FRAME_MS);
++    for n in [50usize, 500].into_iter().filter(|_| wants("anim")) {
++        let (boxed, leaves) = {
++            let mut m = doc.mutate();
++            let div = m.create_element(qual_name!("div", html), vec![attr("class", "acss-bench-box")]);
++            let mut leaves = Vec::new();
++            for _ in 0..n {
++                leaves.push(m.create_element(qual_name!("div", html), vec![attr("class", "acss-bench-anim")]));
++            }
++            m.append_children(div, &leaves);
++            m.append_children(body, &[div]);
++            (div, leaves)
++        };
++        let with_leaves = elements(doc);
++        settle_at(doc, &mut clock, FRAME_MS);
++        frames(doc, &with_leaves, &mut clock, page, &format!("anim-leaf-{n}"), runs, warm, leaves.first().copied());
++        doc.mutate().remove_node(boxed);
++        settle_at(doc, &mut clock, FRAME_MS);
++
++        let count = n.min(in_body.len());
++        let chosen: Vec<NodeId> = (0..count).map(|k| in_body[k * in_body.len() / count]).collect();
++        let positions: Vec<usize> = chosen.iter().map(|i| all.iter().position(|a| a == i).unwrap()).collect();
++        let below: usize = chosen
++            .iter()
++            .map(|i| {
++                let mut d = Vec::new();
++                descendants(doc, *i, &mut d);
++                d.iter().filter(|j| doc.nodes[**j].primary_styles().is_some()).count()
++            })
++            .sum();
++        println!(
++            "META stylo {page} anim-page-{n} chosen={} first={:?} sum={} styled_below={below}",
++            chosen.len(),
++            positions.iter().take(5).collect::<Vec<_>>(),
++            positions.iter().sum::<usize>()
++        );
++        let classes: Vec<String> = chosen.iter().map(|i| doc.nodes[*i].attr(local_name!("class")).unwrap_or("").to_owned()).collect();
++        for i in &chosen {
++            add_class(doc, *i, "acss-bench-anim");
++        }
++        settle_at(doc, &mut clock, FRAME_MS);
++        frames(doc, all, &mut clock, page, &format!("anim-page-{n}"), runs, warm, chosen.first().copied());
++        for (i, c) in chosen.iter().zip(&classes) {
++            doc.mutate().set_attribute(*i, class_name(), c);
++        }
++        settle_at(doc, &mut clock, FRAME_MS);
++    }
++
++    if !wants("transition") {
++        return;
++    }
++    for rule in [TRANSITION, TRANSITION_TO] {
++        let at = doc.stylesheet_rule_count(last_style, &[]).unwrap();
++        doc.stylesheet_insert_rule(last_style, &[], rule, at).unwrap();
++    }
++    settle_at(doc, &mut clock, FRAME_MS);
++    let probe = in_body.iter().copied().find(|id| doc.nodes[*id].attr(local_name!("style")).is_none()).unwrap_or(in_body[0]);
++    let body_class = doc.nodes[body].attr(local_name!("class")).unwrap_or("").to_owned();
++    let mut start = Stat::new();
++    let mut each = Stat::new();
++    let mut seen = Vec::new();
++    let cycles = 1 + runs.div_ceil(TRANSITION_CYCLE);
++    for cycle in 0..cycles {
++        let (s, f) = if cycle == 0 { (&mut Stat::new(), &mut Stat::new()) } else { (&mut start, &mut each) };
++        clock.ms += FRAME_MS;
++        let now = clock.seconds();
++        timed_at(doc, all, s, now, |d| add_class(d, body, "acss-bench-t"));
++        for k in 0..TRANSITION_CYCLE {
++            frame(doc, all, &mut clock, f);
++            if cycle == 1 && matches!(k + 1, 1 | 2) {
++                seen.push(opacity(doc, probe));
++            }
++        }
++        assert!(doc.has_css_animations(), "the transition ended inside the timed frames on {page}");
++        doc.mutate().set_attribute(body, class_name(), &body_class);
++        settle_at(doc, &mut clock, FRAME_MS);
++        settle_at(doc, &mut clock, 11_000.0);
++    }
++    println!("PROBE stylo {page} transition-frame opacity f1={} f2={} sets={}", seen[0], seen[1], doc.animations.sets.read().len());
++    assert_ne!(seen[0], seen[1], "the transition did not run on {page}");
++    report(page, "transition-start", start);
++    report(page, "transition-frame", each);
 +}
 +
 +mod html {
@@ -388,7 +577,7 @@ diff -ruN a/packages/blitz-dom/src/cmp_bench.rs b/packages/blitz-dom/src/cmp_ben
 +
 diff -ruN a/packages/blitz-dom/src/lib.rs b/packages/blitz-dom/src/lib.rs
 --- a/packages/blitz-dom/src/lib.rs	2026-11-19 16:46:36
-+++ b/packages/blitz-dom/src/lib.rs	2026-11-19 19:50:25
++++ b/packages/blitz-dom/src/lib.rs	2026-11-20 00:56:33
 @@ -68,6 +68,8 @@
  mod stylo_device;
  #[cfg(test)]

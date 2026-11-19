@@ -262,5 +262,158 @@ fn restyle_bench() {
         if wants("full") {
             report(&page, "full", full);
         }
+
+        if ["tick", "anim", "transition"].iter().any(|op| wants(op)) {
+            animation_ops(&mut dom, &page, &all, runs, warm, &wants, (last_sheet, &last_text));
+        }
+    }
+}
+
+const FRAME_MS: f64 = 1000.0 / 60.0;
+const KEYFRAMES: &str = "@keyframes acss-bench-spin { from { transform: rotate(0deg); opacity: 1 } to { transform: rotate(360deg); opacity: 0.5 } }";
+const ANIMATED: &str = ".acss-bench-anim { animation: acss-bench-spin 1s linear infinite }";
+const TRANSITION: &str = "body * { transition: background-color 10s linear, opacity 10s linear }";
+const TRANSITION_TO: &str = "body.acss-bench-t * { background-color: rgb(40, 40, 40); opacity: 0.2 }";
+const TRANSITION_CYCLE: usize = 20;
+
+struct Clock {
+    now: f64,
+}
+
+impl Clock {
+    fn advance(&mut self, dom: &mut Dom, ms: f64) {
+        self.now += ms;
+        dom.engine.set_time(self.now);
+    }
+}
+
+fn frame(dom: &mut Dom, clock: &mut Clock, stat: &mut Stat) {
+    timed(dom, stat, |d| clock.advance(d, FRAME_MS));
+}
+
+fn opacity(dom: &Dom, i: usize) -> String {
+    dom.engine.style(id(i)).and_then(|s| s.value("opacity")).unwrap_or_default()
+}
+
+fn frames(dom: &mut Dom, clock: &mut Clock, page: &str, op: &str, runs: usize, warm: usize, probe: Option<usize>) {
+    let mut stat = Stat::new();
+    let mut seen = Vec::new();
+    for k in 0..runs + warm {
+        let s = if k < warm { &mut Stat::new() } else { &mut stat };
+        frame(dom, clock, s);
+        if let Some(p) = probe
+            && matches!(k + 1, 1 | 2 | 30)
+        {
+            seen.push(format!("f{}={}", k + 1, opacity(dom, p)));
+        }
+    }
+    if let Some(p) = probe {
+        println!("PROBE acss {page} {op} opacity {}", seen.join(" "));
+        assert!(seen.windows(2).all(|w| w[0].split('=').nth(1) != w[1].split('=').nth(1)), "{op}: the probe did not animate on {page} ({p})");
+    }
+    report(page, op, stat);
+}
+
+fn shown(dom: &Dom, i: usize) -> bool {
+    dom.engine.style(id(i)).is_some_and(|s| s.value("display").is_some_and(|d| d != "none"))
+}
+
+fn animation_ops(dom: &mut Dom, page: &str, all: &[usize], runs: usize, warm: usize, wants: &dyn Fn(&str) -> bool, (sheet, text): (SheetId, &str)) {
+    let mut clock = Clock { now: 1000.0 };
+    dom.engine.set_time(clock.now);
+    settle(dom);
+    if wants("tick") {
+        frames(dom, &mut clock, page, "tick-idle", runs, warm, None);
+    }
+    let body = all.iter().copied().find(|i| dom.nodes[*i].local == "body").unwrap();
+    let in_body: Vec<usize> = {
+        let mut below = Vec::new();
+        dom.descendants(body, &mut below);
+        below.into_iter().filter(|i| dom.is_element(*i) && shown(dom, *i)).collect()
+    };
+    dom.engine.set_sheet_text(sheet, &format!("{text}\n{KEYFRAMES}\n{ANIMATED}"));
+    clock.advance(dom, FRAME_MS);
+    settle(dom);
+    for n in [50usize, 500].into_iter().filter(|_| wants("anim")) {
+        let boxed = dom.create(acss::HTML_NAMESPACE, "div");
+        dom.set_attr(boxed, "", "class", "acss-bench-box");
+        let mut leaves = Vec::new();
+        for _ in 0..n {
+            let leaf = dom.create(acss::HTML_NAMESPACE, "div");
+            dom.set_attr(leaf, "", "class", "acss-bench-anim");
+            dom.append(boxed, leaf);
+            leaves.push(leaf);
+        }
+        dom.append(body, boxed);
+        clock.advance(dom, FRAME_MS);
+        settle(dom);
+        frames(dom, &mut clock, page, &format!("anim-leaf-{n}"), runs, warm, leaves.first().copied());
+        detach(dom, boxed);
+        clock.advance(dom, FRAME_MS);
+        settle(dom);
+
+        let chosen: Vec<usize> = (0..n.min(in_body.len())).map(|k| in_body[k * in_body.len() / n.min(in_body.len())]).collect();
+        let positions: Vec<usize> = chosen.iter().map(|i| all.iter().position(|a| a == i).unwrap()).collect();
+        let below: usize = chosen
+            .iter()
+            .map(|i| {
+                let mut d = Vec::new();
+                dom.descendants(*i, &mut d);
+                d.iter().filter(|j| dom.is_element(**j) && dom.engine.style(id(**j)).is_some()).count()
+            })
+            .sum();
+        println!(
+            "META acss {page} anim-page-{n} chosen={} first={:?} sum={} styled_below={below}",
+            chosen.len(),
+            positions.iter().take(5).collect::<Vec<_>>(),
+            positions.iter().sum::<usize>()
+        );
+        let classes: Vec<String> = chosen.iter().map(|i| dom.attr_value(*i, "", "class").unwrap_or("").to_owned()).collect();
+        for (i, c) in chosen.iter().zip(&classes) {
+            dom.set_attr(*i, "", "class", format!("{c} acss-bench-anim").trim());
+        }
+        clock.advance(dom, FRAME_MS);
+        settle(dom);
+        frames(dom, &mut clock, page, &format!("anim-page-{n}"), runs, warm, chosen.first().copied());
+        for (i, c) in chosen.iter().zip(&classes) {
+            dom.set_attr(*i, "", "class", c);
+        }
+        clock.advance(dom, FRAME_MS);
+        settle(dom);
+    }
+    if wants("transition") {
+        dom.engine.set_sheet_text(sheet, &format!("{text}\n{KEYFRAMES}\n{ANIMATED}\n{TRANSITION}\n{TRANSITION_TO}"));
+        clock.advance(dom, FRAME_MS);
+        settle(dom);
+        let probe = in_body.iter().copied().find(|i| dom.attr_value(*i, "", "style").is_none()).unwrap_or(in_body[0]);
+        let body_class = dom.attr_value(body, "", "class").unwrap_or("").to_owned();
+        let mut start = Stat::new();
+        let mut each = Stat::new();
+        let mut seen = Vec::new();
+        let cycles = 1 + runs.div_ceil(TRANSITION_CYCLE);
+        for cycle in 0..cycles {
+            let (s, f) = if cycle == 0 { (&mut Stat::new(), &mut Stat::new()) } else { (&mut start, &mut each) };
+            let on = format!("{body_class} acss-bench-t");
+            timed(dom, s, |d| {
+                clock.advance(d, FRAME_MS);
+                d.set_attr(body, "", "class", on.trim());
+            });
+            for k in 0..TRANSITION_CYCLE {
+                frame(dom, &mut clock, f);
+                if cycle == 1 && matches!(k + 1, 1 | 2) {
+                    seen.push(opacity(dom, probe));
+                }
+            }
+            assert!(dom.engine.needs_tick(), "the transition ended inside the timed frames on {page}");
+            dom.set_attr(body, "", "class", &body_class);
+            clock.advance(dom, FRAME_MS);
+            settle(dom);
+            clock.advance(dom, 11_000.0);
+            settle(dom);
+        }
+        println!("PROBE acss {page} transition-frame opacity f1={} f2={}", seen[0], seen[1]);
+        assert_ne!(seen[0], seen[1], "the transition did not run on {page}");
+        report(page, "transition-start", start);
+        report(page, "transition-frame", each);
     }
 }

@@ -14,7 +14,9 @@ def med(k, i=0):
 pages = ['synthetic', 'wikipedia', 'stripe', 'tailwind', 'mdn']
 ops = [('class-remove','class-remove'),('class-restore','class-restore'),('hidden-class-remove','hidden-class-remove'),('hover-on','hover-on'),('hover-off','hover-off'),
  ('rule-nothing-add_sheet','rule-nothing-insertRule'),('rule-nothing-append_sheet_text','rule-nothing-insertRule'),('rule-600-add_sheet','rule-600-insertRule'),('rule-600-append_sheet_text','rule-600-insertRule'),
- ('subtree100-insert','subtree100-insert'),('subtree100-remove','subtree100-remove'),('full','full')]
+ ('subtree100-insert','subtree100-insert'),('subtree100-remove','subtree100-remove'),('full','full'),
+ ('tick-idle','tick-idle'),('anim-leaf-50','anim-leaf-50'),('anim-leaf-500','anim-leaf-500'),('anim-page-50','anim-page-50'),('anim-page-500','anim-page-500'),
+ ('transition-start','transition-start'),('transition-frame','transition-frame')]
 def f(v): return ('%.3f' % v) if v < 10 else ('%.1f' % v)
 for page in pages:
     print('##', page)
