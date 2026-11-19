@@ -57,7 +57,7 @@
 再一轮 (`shadow-css10`, 同一版 acss, blitz `bde6b4a43` 加了三类原因: 在跑的动画 `stylo-animating`、`zoom` 下 stylo 多除一次 `stylo-zoom`、系统色表 `system-colour-table`):
 说不清的值 1,011,663 → 86,201, 有说不清的值的测试 1064 → 315 (名字不带动画的 252). 认成在跑的动画的 92 万个值.
 
-还没做 (阶段 3 算完之前): 要加 webref 例外所以没做的: `mask` 简写重置 `mask-border-*`、`white-space` 设 `white-space-trim`、`text-box` 简写 (都不在 webref 8.7.9 里); `box-shadow` 拆成长写、`link-parameters`、`shape-inside` (原因见 [data-model.md](data-model.md)「第二批补的属性」);
+还没做 (阶段 3 算完之前): 要加 webref 例外所以没做的: `mask` 简写重置 `mask-border-*`、`text-box` 简写 (都不在 webref 8.7.9 里); `box-shadow` 拆成长写、`link-parameters`、`shape-inside` (原因见 [data-model.md](data-model.md)「第二批补的属性」);
 `image()` 的其他写法 (WPT 不测, 浏览器没做)、
 嵌套规则和 `@scope` 的 CSSOM. 锚点定位、动画和过渡的值、`@container` 和容器单位在后面的阶段.
 

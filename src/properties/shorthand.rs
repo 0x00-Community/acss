@@ -585,10 +585,12 @@ fn parse_white_space(input: &mut Parser) -> PResult<Vec<Declaration>> {
             None => invalid(),
         }
     }) {
-        return Ok(vec![value(L::WhiteSpaceCollapse, collapse)?, value(L::TextWrapMode, wrap)?]);
+        return Ok(vec![value(L::WhiteSpaceCollapse, collapse)?, value(L::TextWrapMode, wrap)?, value(L::WhiteSpaceTrim, "none")?]);
     }
     let (mut collapse, mut wrap) = (None, None);
-    for _ in 0..2 {
+    let mut trim: Vec<&'static str> = Vec::new();
+    let mut trim_none = false;
+    for _ in 0..5 {
         if collapse.is_none()
             && let Ok(d) = input.try_parse(|i| parse_longhand_value(L::WhiteSpaceCollapse, i))
         {
@@ -601,12 +603,22 @@ fn parse_white_space(input: &mut Parser) -> PResult<Vec<Declaration>> {
             wrap = Some(d);
             continue;
         }
-        break;
+        let word = input.try_parse(|i| {
+            let word = i.expect_ident()?.to_ascii_lowercase();
+            ["discard-before", "discard-after", "discard-inner", "none"].into_iter().find(|k| *k == word).map_or_else(invalid, Ok)
+        });
+        match word {
+            Ok("none") if trim.is_empty() && !trim_none => trim_none = true,
+            Ok(w) if w != "none" && !trim_none && !trim.contains(&w) => trim.push(w),
+            Ok(_) => return invalid(),
+            Err(_) => break,
+        }
     }
     input.expect_exhausted()?;
-    if collapse.is_none() && wrap.is_none() {
+    if collapse.is_none() && wrap.is_none() && trim.is_empty() && !trim_none {
         return invalid();
     }
+    let trim = if trim.is_empty() { "none".to_owned() } else { trim.join(" ") };
     Ok(vec![
         match collapse {
             Some(d) => d,
@@ -616,6 +628,7 @@ fn parse_white_space(input: &mut Parser) -> PResult<Vec<Declaration>> {
             Some(d) => d,
             None => value(L::TextWrapMode, "wrap")?,
         },
+        value(L::WhiteSpaceTrim, &trim)?,
     ])
 }
 
@@ -878,10 +891,14 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
             let parts: Vec<&str> = [(direction.as_str(), "row"), (wrap.as_str(), "nowrap")].iter().filter(|(t, i)| t != i).map(|(t, _)| *t).collect();
             if parts.is_empty() { "row".to_owned() } else { parts.join(" ") }
         }
-        (Form::WhiteSpace, [collapse, wrap]) => match WHITE_SPACE.iter().find(|(_, c, w)| c == collapse && w == wrap) {
-            Some((k, _, _)) => (*k).to_owned(),
-            None => {
-                let parts: Vec<&str> = [(collapse.as_str(), "collapse"), (wrap.as_str(), "wrap")].iter().filter(|(t, i)| t != i).map(|(t, _)| *t).collect();
+        (Form::WhiteSpace, [collapse, wrap, trim]) => match WHITE_SPACE.iter().find(|(_, c, w)| c == collapse && w == wrap) {
+            Some((k, _, _)) if trim == "none" => (*k).to_owned(),
+            _ => {
+                let parts: Vec<&str> = [(collapse.as_str(), "collapse"), (wrap.as_str(), "wrap"), (trim.as_str(), "none")]
+                    .iter()
+                    .filter(|(t, i)| t != i)
+                    .map(|(t, _)| *t)
+                    .collect();
                 parts.join(" ")
             }
         },

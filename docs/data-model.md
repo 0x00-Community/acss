@@ -93,8 +93,10 @@ MathML 的 `math-style`、`math-depth` 也是先算的 (排在 `font-size` 前):
 能放在 `normal` 前, `flex-start` / `flex-end` 算成 `flow-start` / `flow-end`; `justify-items: legacy` 的计算值看父元素 (父元素是 `legacy 某方向` 就用它, 不然是 `normal`). `anchor-center` 只给 `align-self` / `justify-self` (webref 和 WPT `*-items-invalid.html` 都这样, 2026-11-19 前 `*-items` 也收了).
 第七批是文字: `text-align` (`match-parent` 照父元素的 `text-align` 和方向算成 `left` / `right`; 这里当长写, 和 Chrome 一样, 没拆 `text-align-all`)、`text-align-last`、
 `text-indent` (含 `hanging`、`each-line`)、`text-transform`、`letter-spacing` (0 算成 `normal`)、`word-spacing` (`normal` 算成 `0px`)、`pointer-events` (只有 `auto` / `none`,
-SVG 的那些值还没有)、`text-overflow`, 简写 `white-space`; `white-space-trim` (`none` 或 `discard-before || discard-after || discard-inner`, 2026-11-19) 只有长写:
-webref 的 `white-space` 长写表里没有它, 让 `white-space` 也设它要加例外 (WPT `white-space-shorthand.html` 的 22 条因此不过). 第八批是背景 (页面集里差异最多的一类): `background-image` (`none`、`url()` (网址按原文, 还没按样式表的地址解析) 和渐变:
+SVG 的那些值还没有)、`text-overflow`, 简写 `white-space`; `white-space-trim` (`none` 或 `discard-before || discard-after || discard-inner`, 2026-11-19).
+`white-space` 照 css-text-4 也设 `white-space-trim` (2026-11-19, webref 的长写表里没有它, 用户同意加的例外): 单个的 `normal` / `pre` / `pre-wrap` / `pre-line` / `nowrap` / `break-spaces`
+仍按原来的映射, `white-space-trim` 回到 `none`; 多值写法里三部分任意顺序, `discard-*` 一个个读 (不能重复, `none` 只能单独出现), 没写的部分回初始值; 预定义的单个关键字不能和 `discard-*` 合用.
+序列化: `white-space-trim` 是 `none` 时照旧 (能用单个关键字就用), 否则写不是初始值的 collapse、wrap 再写 trim (`preserve nowrap discard-inner`、`discard-before`). 第八批是背景 (页面集里差异最多的一类): `background-image` (`none`、`url()` (网址按原文, 还没按样式表的地址解析) 和渐变:
 `linear-` / `radial-` / `conic-gradient` 及 `repeating-` 版, 含 `in <颜色空间> [<色相方法> hue]`; 序列化时省掉默认的部分: `to bottom`、`farthest-corner`、
 `ellipse`、计算值里的 `at 50% 50%` 和 `from 0deg`, 插值方法等于这组色标的默认值 (全是旧式写法的颜色时是 `srgb`, 不然是 `oklab`) 时也省掉.
 还没有: `image-set()`、`image()`、`cross-fade()`、图片位置上的 `light-dark()`、`-webkit-` 旧式渐变)、`background-position-x` / `-y` (关键字算成百分比, `right 10px` 算成 `calc(100% - 10px)`,

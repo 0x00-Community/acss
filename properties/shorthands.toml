@@ -236,7 +236,7 @@ spec = "https://drafts.csswg.org/css-align-3/#propdef-place-self"
 
 [[shorthand]]
 name = "white-space"
-longhands = ["white-space-collapse", "text-wrap-mode"]
+longhands = ["white-space-collapse", "text-wrap-mode", "white-space-trim"]
 form = "white-space"
 spec = "https://drafts.csswg.org/css-text-4/#propdef-white-space"
 

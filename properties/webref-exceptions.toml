@@ -50,3 +50,8 @@ reason = "same as page-break-before"
 property = "page-break-inside"
 field = "longhands"
 reason = "same as page-break-before (page-break-inside: auto | avoid maps to break-inside)"
+
+[[exception]]
+property = "white-space"
+field = "longhands"
+reason = "css-text-4 defines white-space as normal | pre | pre-wrap | pre-line | <'white-space-collapse'> || <'text-wrap-mode'> || <'white-space-trim'>, so it sets white-space-trim too, and WPT css-text/parsing/white-space-shorthand.html and white-space-shorthand-longhands.html check that; webref's longhand list stops at text-wrap-mode. The user agreed to this exception on 2026-11-19"
