@@ -227,7 +227,9 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   加出来的值不夹, 留给后面的插值夹 (WPT 的期望就是这样). `hue-rotate` 只插算成 `deg` 的. `stroke-dasharray` 两边重复到项数的最小公倍数再逐项插 (不小于 0),
   公倍数超过 `INTERPOLATED_DASHES` 就离散; `none` 对列表离散; 照 SVG 2 不能 `add` / `accumulate`. `stroke-dashoffset` 是长度百分比; `clip` 的 `rect()` 逐边插,
   两边对应的边要么都是 `auto` 要么都是长度; `scrollbar-color` 两个颜色各插, `auto` 对颜色离散. `add` 拼出来的阴影和滤镜列表也受解析时的 1024 个上限.
-  还没对上裁判的: 阴影的 `accumulate`、`stroke-dasharray` 的 `accumulate` 和 `scrollbar-color` 没有 WPT 用例, 照规范写的、只有单元测试.
+  没有 WPT 用例、只有单元测试的: 阴影的 `accumulate` (css-backgrounds-3 写的是 by computed value, 补空白阴影后逐个相加; `add` 接列表是照 WPT)、
+  `scrollbar-color` (css-scrollbars-1: by computed value)、`stroke-dasharray` 的 `accumulate`. `stroke-dasharray` 不能 `add` / `accumulate` 照 SVG 2 和 WPT;
+  fill-stroke-3 草案写的是 repeatable list (照它是能相加的), 两边不一致, 先跟浏览器.
 - 插值后的值直接写进元素现在样式的副本, 读要的属性. 依赖它的别的值 (动画 `font-size` 时的 `em`) 还没跟着重算.
 
 ## 影响范围
