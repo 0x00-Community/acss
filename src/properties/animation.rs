@@ -6,11 +6,17 @@ use crate::limits;
 use crate::values::animation::{
     AnimationDuration, AnimationName, Delay, Direction, Duration, Easing, FillMode, IterationCount, PlayState, TransitionBehavior, TransitionProperty,
 };
-use crate::values::background::split_top_level;
+use crate::values::background::{List, split_top_level};
 use crate::values::{PResult, Parse, ToCss, invalid};
 
 fn css<T: ToCss>(item: &Option<T>, default: &str) -> String {
     item.as_ref().map_or_else(|| default.to_owned(), ToCss::css)
+}
+
+fn typed<S, T: Parse + Clone>(list: &[S], get: impl Fn(&S) -> &Option<T>, default: &str) -> PResult<List<T>> {
+    let mut p = Parser::new(default);
+    let fallback = p.parse_entirely(T::parse)?;
+    Ok(List(list.iter().map(|s| get(s).clone().unwrap_or_else(|| fallback.clone())).collect()))
 }
 
 fn items<T>(input: &mut Parser, mut one: impl FnMut(&mut Parser) -> PResult<T>) -> PResult<Vec<T>> {
@@ -90,10 +96,10 @@ pub fn parse_transition(input: &mut Parser) -> PResult<Vec<Declaration>> {
     });
     Ok(vec![
         value(L::TransitionProperty, &property)?,
-        value(L::TransitionDuration, &column(&list, |t| css(&t.duration, "0s")))?,
-        value(L::TransitionTimingFunction, &column(&list, |t| css(&t.easing, "ease")))?,
-        value(L::TransitionDelay, &column(&list, |t| css(&t.delay, "0s")))?,
-        value(L::TransitionBehavior, &column(&list, |t| css(&t.behavior, "normal")))?,
+        Declaration::TransitionDuration(typed(&list, |t| &t.duration, "0s")?),
+        Declaration::TransitionTimingFunction(typed(&list, |t| &t.easing, "ease")?),
+        Declaration::TransitionDelay(typed(&list, |t| &t.delay, "0s")?),
+        Declaration::TransitionBehavior(typed(&list, |t| &t.behavior, "normal")?),
     ])
 }
 
@@ -215,13 +221,13 @@ pub fn parse_animation(input: &mut Parser) -> PResult<Vec<Declaration>> {
     let list = items(input, single_animation)?;
     Ok(vec![
         value(L::AnimationName, &column(&list, |a| css(&a.name, "none")))?,
-        value(L::AnimationDuration, &column(&list, |a| css(&a.duration, "auto")))?,
-        value(L::AnimationTimingFunction, &column(&list, |a| css(&a.easing, "ease")))?,
-        value(L::AnimationDelay, &column(&list, |a| css(&a.delay, "0s")))?,
-        value(L::AnimationIterationCount, &column(&list, |a| css(&a.count, "1")))?,
-        value(L::AnimationDirection, &column(&list, |a| css(&a.direction, "normal")))?,
-        value(L::AnimationFillMode, &column(&list, |a| css(&a.fill, "none")))?,
-        value(L::AnimationPlayState, &column(&list, |a| css(&a.play, "running")))?,
+        Declaration::AnimationDuration(typed(&list, |a| &a.duration, "auto")?),
+        Declaration::AnimationTimingFunction(typed(&list, |a| &a.easing, "ease")?),
+        Declaration::AnimationDelay(typed(&list, |a| &a.delay, "0s")?),
+        Declaration::AnimationIterationCount(typed(&list, |a| &a.count, "1")?),
+        Declaration::AnimationDirection(typed(&list, |a| &a.direction, "normal")?),
+        Declaration::AnimationFillMode(typed(&list, |a| &a.fill, "none")?),
+        Declaration::AnimationPlayState(typed(&list, |a| &a.play, "running")?),
         value(L::AnimationTimeline, "auto")?,
     ])
 }

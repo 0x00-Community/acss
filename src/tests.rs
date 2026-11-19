@@ -3277,6 +3277,23 @@ mod running_transitions {
     }
 
     #[test]
+    fn shorthands_keep_the_easing_as_written() {
+        let bezier = "cubic-bezier(0, 1.8333333333333333, 1, 1.8333333333333333)";
+        for css in [
+            format!(
+                "@keyframes z {{ to {{ opacity: 0.5 }} }} div {{ opacity: 0; animation-name: z; animation-duration: 100s; animation-delay: -50s; animation-timing-function: {bezier} }}"
+            ),
+            format!("@keyframes z {{ to {{ opacity: 0.5 }} }} div {{ opacity: 0; animation: z 100s -50s {bezier} }}"),
+            format!("div {{ opacity: 0; transition: opacity 100s -50s {bezier} }} div.on {{ opacity: 0.5 }}"),
+        ] {
+            let (mut p, div) = page(&css);
+            at(&mut p, div, 0.0, "opacity");
+            class(&mut p, div, "on");
+            assert_eq!(at(&mut p, div, 0.0, "opacity"), "0.75", "{css}");
+        }
+    }
+
+    #[test]
     fn a_change_starts_a_transition_that_runs_to_the_end() {
         let (mut p, div) = page("div { opacity: 0; transition: opacity 10s linear } div.on { opacity: 1 }");
         assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
