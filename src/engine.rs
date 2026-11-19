@@ -316,7 +316,7 @@ struct CacheEntry {
 #[derive(Default)]
 struct CascadeCache {
     on: bool,
-    map: HashMap<CacheKey, CacheEntry>,
+    map: crate::hash::FastMap<CacheKey, CacheEntry>,
     parsed: std::cell::RefCell<crate::cascade::ParseCache>,
 }
 

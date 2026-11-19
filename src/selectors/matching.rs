@@ -1,7 +1,5 @@
 use super::deps::{ROLE_ALL, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, has_key};
-use super::{
-    AttrOp, CASE_INSENSITIVE_ATTRIBUTES, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth, NthKind, Pseudo, Scope, SelectorList, Simple, Structural,
-};
+use super::{AttrOp, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth, NthKind, Pseudo, Scope, SelectorList, Simple, Structural};
 use crate::atom::Atoms;
 use crate::engine::Host;
 use crate::limits;
@@ -13,7 +11,7 @@ const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 
 #[derive(Default)]
 pub(crate) struct NthCache {
-    indices: std::collections::HashMap<(NodeId, u8), i64>,
+    indices: crate::hash::FastMap<(NodeId, u8), i64>,
 }
 
 impl NthCache {
@@ -251,6 +249,35 @@ fn matches_complex<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, anc
     matched
 }
 
+const INLINE_PENDING: usize = 8;
+
+#[derive(Default)]
+struct Pending {
+    inline: [Option<(usize, NodeId)>; INLINE_PENDING],
+    len: usize,
+    spill: Vec<(usize, NodeId)>,
+}
+
+impl Pending {
+    fn push(&mut self, item: (usize, NodeId)) {
+        match self.inline.get_mut(self.len) {
+            Some(slot) if self.spill.is_empty() => {
+                *slot = Some(item);
+                self.len += 1;
+            }
+            _ => self.spill.push(item),
+        }
+    }
+
+    fn pop(&mut self) -> Option<(usize, NodeId)> {
+        if let Some(item) = self.spill.pop() {
+            return Some(item);
+        }
+        self.len = self.len.checked_sub(1)?;
+        self.inline.get_mut(self.len).and_then(Option::take)
+    }
+}
+
 fn role_of(comb: Combinator) -> u8 {
     match comb {
         Combinator::Descendant | Combinator::Child => ROLE_SUBTREE,
@@ -273,7 +300,7 @@ fn matches_complex_at<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, 
     if matches!(comb, Combinator::NextSibling | Combinator::LaterSibling) {
         ctx.note_parent(node, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, outer);
     }
-    let mut stack: Vec<(usize, NodeId)> = Vec::new();
+    let mut stack = Pending::default();
     match step(ctx, comb, node) {
         Some(next) => stack.push((0, next)),
         None => return false,
@@ -361,18 +388,12 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
                 NsMatch::Any => None,
                 NsMatch::Url { url, .. } => Some(&**url),
             };
-            let lower;
-            let name: &str = if e.html {
-                lower = attr.name.text.to_ascii_lowercase();
-                &lower
-            } else {
-                &attr.name.text
-            };
+            let name: &str = if e.html { &attr.html_name } else { &attr.name.text };
             let Some(value) = ctx.host.attr(node, ns, name) else { return false };
             let insensitive = match attr.case {
                 CaseFlag::Insensitive => true,
                 CaseFlag::Sensitive => false,
-                CaseFlag::Default => e.html && ns == Some("") && CASE_INSENSITIVE_ATTRIBUTES.contains(&name),
+                CaseFlag::Default => e.html && ns == Some("") && attr.html_insensitive,
             };
             attribute_value(attr.op, value, &attr.value, insensitive)
         }

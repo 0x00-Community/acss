@@ -333,6 +333,16 @@ pub(crate) struct Attr {
     pub op: AttrOp,
     pub value: Box<str>,
     pub case: CaseFlag,
+    pub html_name: Box<str>,
+    pub html_insensitive: bool,
+}
+
+impl Attr {
+    pub fn new(ns: NsMatch, name: Name, op: AttrOp, value: Box<str>, case: CaseFlag) -> Attr {
+        let html_name: Box<str> = name.text.to_ascii_lowercase().into();
+        let html_insensitive = CASE_INSENSITIVE_ATTRIBUTES.contains(&&*html_name);
+        Attr { ns, name, op, value, case, html_name, html_insensitive }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

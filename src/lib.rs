@@ -2,6 +2,7 @@ pub mod animation;
 mod atom;
 mod cascade;
 mod engine;
+mod hash;
 mod limits;
 pub mod properties;
 mod selectors;

@@ -450,7 +450,7 @@ fn attribute<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>) -> Result<Simpl
     let name = ctx.name(&name);
     p.skip_whitespace();
     if p.is_exhausted() {
-        return Ok(Simple::Attr(Box::new(Attr { ns, name, op: AttrOp::Exists, value: "".into(), case: CaseFlag::Default })));
+        return Ok(Simple::Attr(Box::new(Attr::new(ns, name, AttrOp::Exists, "".into(), CaseFlag::Default))));
     }
     let op = match p.next()? {
         Token::Delim('=') => AttrOp::Equals,
@@ -472,7 +472,7 @@ fn attribute<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>) -> Result<Simpl
         Err(_) => CaseFlag::Default,
     };
     p.expect_exhausted()?;
-    Ok(Simple::Attr(Box::new(Attr { ns, name, op, value, case })))
+    Ok(Simple::Attr(Box::new(Attr::new(ns, name, op, value, case))))
 }
 
 fn ident_now<'i>(p: &mut Parser<'i>) -> Result<cssparser::CowRcStr<'i>, Error> {

@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use crate::atom::{Atom, Atoms};
 use crate::engine::Host;
+use crate::hash::FastMap;
 use crate::limits;
 use crate::properties::DeclarationBlock;
 use crate::properties::custom::Name;
@@ -117,7 +118,7 @@ impl AncestorFilter {
         }
     }
 
-    fn remembered(memo: &mut Option<HashMap<NodeId, Option<AncestorFilter>>>, tree: &Tree, node: NodeId) -> Option<AncestorFilter> {
+    fn remembered(memo: &mut Option<FastMap<NodeId, Option<AncestorFilter>>>, tree: &Tree, node: NodeId) -> Option<AncestorFilter> {
         let Some(memo) = memo else { return AncestorFilter::of_ancestors(tree, node) };
         if let Some(found) = memo.get(&node) {
             return found.clone();
@@ -268,10 +269,10 @@ struct Index {
 
 #[derive(Default)]
 struct Buckets {
-    ids: HashMap<Atom, Vec<u32>>,
-    classes: HashMap<Atom, Vec<u32>>,
-    attrs: HashMap<Atom, Vec<u32>>,
-    tags: HashMap<Atom, Vec<u32>>,
+    ids: FastMap<Atom, Vec<u32>>,
+    classes: FastMap<Atom, Vec<u32>>,
+    attrs: FastMap<Atom, Vec<u32>>,
+    tags: FastMap<Atom, Vec<u32>>,
     universal: Vec<u32>,
     len: usize,
 }
@@ -360,7 +361,7 @@ pub(crate) struct Stylist {
     index: Option<Index>,
     registered: Registry,
     pub skipped_imports: usize,
-    filters: Option<HashMap<NodeId, Option<AncestorFilter>>>,
+    filters: Option<FastMap<NodeId, Option<AncestorFilter>>>,
     pub shortcuts: bool,
     pub has_anchors: Vec<(NodeId, u8, usize)>,
     pub child_flags: Vec<(NodeId, u8)>,
@@ -843,7 +844,7 @@ impl Stylist {
     }
 
     pub fn begin_pass(&mut self) {
-        self.filters = Some(HashMap::new());
+        self.filters = Some(FastMap::default());
     }
 
     pub fn end_pass(&mut self) {
@@ -1064,7 +1065,7 @@ impl Buckets {
             self.ids.entry(atom).or_default().push(id);
             return;
         }
-        let len = |map: &HashMap<Atom, Vec<u32>>, k: Atom| map.get(&k).map_or(0, Vec::len);
+        let len = |map: &FastMap<Atom, Vec<u32>>, k: Atom| map.get(&k).map_or(0, Vec::len);
         let mut best: Option<(usize, u8, Atom, Atom)> = None;
         for simple in &rightmost.0 {
             let candidate = match simple {
@@ -1077,7 +1078,7 @@ impl Buckets {
                 best = Some(candidate);
             }
         }
-        let push_two = |map: &mut HashMap<Atom, Vec<u32>>, a: Atom, b: Atom| {
+        let push_two = |map: &mut FastMap<Atom, Vec<u32>>, a: Atom, b: Atom| {
             map.entry(a).or_default().push(id);
             if a != b {
                 map.entry(b).or_default().push(id);
