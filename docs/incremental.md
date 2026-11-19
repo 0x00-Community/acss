@@ -365,7 +365,8 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
 - **状态**: 每个元素一份 (现在只有元素, 伪元素的动画还没接), 放在元素表旁边的表里 (`Engine.running`). 元素算完普通样式 (基础样式, 可以来自层叠结果缓存) 之后
   看它的 `animation-name`: 名字有对得上的 `@keyframes` 的, 照名字找回上次的那个动画 (保住开始时间), 新的从「现在」开始; 名字没了就停.
   `animation-*` 其余的列表照规范按下标循环取. `animation-play-state: paused` 时记下暂停的时刻, 恢复时开始时间往后挪暂停的时长.
-  每个元素最多 `ANIMATIONS_PER_ELEMENT` (256) 个. 一次重算结束时, 不在文档里或者没有样式 (自己或祖先 `display: none`) 的元素的状态丢掉.
+  每个元素最多 `ANIMATIONS_PER_ELEMENT` (256) 个; 一个元素一次重算里采样动画的工作量也有上限 (`ANIMATION_WORK`, 关键帧扫描和每次关键帧层叠都记账,
+  见 [stability.md](stability.md)「上限」), 用完了这一帧后面的动画不出值 (测试 `many_animations_with_many_keyframes_stay_within_the_work_budget`). 一次重算结束时, 不在文档里或者没有样式 (自己或祖先 `display: none`) 的元素的状态丢掉.
 - **时间到进度**: 照 Web Animations 的时间模型: 本地时间 = 现在 (暂停了就是暂停时刻) − 开始时间; 延迟、阶段 (之前 / 进行中 / 之后)、
   `animation-fill-mode`、迭代次数 (含 `infinite` 和 0)、时长 0、方向 (`alternate` 按迭代奇偶) 算出迭代内进度. CSS 动画整体的缓动是线性的,
   缓动用在关键帧之间: 每个属性只看声明了它的关键帧 (属性各自的关键帧), 缺 0% / 100% 的补成元素现在的值 (中性), 进度落在哪一段就用那一段起点关键帧的

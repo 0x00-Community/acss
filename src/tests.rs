@@ -3110,6 +3110,19 @@ mod running_animations {
     }
 
     #[test]
+    fn many_animations_with_many_keyframes_stay_within_the_work_budget() {
+        let frames: String =
+            (0..2000).map(|k| format!("{}% {{ opacity: {}; width: {k}px; height: {k}px }} ", f64::from(k) / 20.0, f64::from(k % 10) / 10.0)).collect();
+        let names = vec!["big"; 256].join(", ");
+        let (mut p, div) =
+            page(&format!("@keyframes big {{ {frames} }} div {{ animation-name: {names}; animation-duration: 10s; animation-timing-function: linear }}"));
+        let started = std::time::Instant::now();
+        let value = at(&mut p, div, 5000.0, "width");
+        assert!(started.elapsed() < std::time::Duration::from_secs(20), "took {:?}", started.elapsed());
+        assert!(value.ends_with("px"));
+    }
+
+    #[test]
     fn removing_the_element_or_the_name_stops_it() {
         let (mut p, div) = page(&format!("{FADE} div {{ animation: fade 10s linear infinite }} div.off {{ animation: none }}"));
         assert_eq!(at(&mut p, div, 1000.0, "opacity"), "0.1");

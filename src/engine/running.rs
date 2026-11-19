@@ -53,6 +53,22 @@ struct Effect<'a> {
 struct Stack<'a> {
     out: &'a mut ComputedStyle,
     set: &'a mut LonghandSet,
+    budget: usize,
+}
+
+impl Stack<'_> {
+    fn charge(&mut self, cost: usize) -> bool {
+        match self.budget.checked_sub(cost) {
+            Some(left) => {
+                self.budget = left;
+                true
+            }
+            None => {
+                self.budget = 0;
+                false
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -197,6 +213,7 @@ impl Engine {
         let cx = AnimateContext::new(&device);
         let mut out = (*base).clone();
         let mut set = LonghandSet::default();
+        let mut stack = Stack { out: &mut out, set: &mut set, budget: limits::ANIMATION_WORK };
         for (animation, t) in css.iter_mut().zip(&timings) {
             let local = animation.paused_at.unwrap_or(now) - animation.start;
             let (at, ticking) = position(t, local);
@@ -204,7 +221,10 @@ impl Engine {
             let Some(at) = at else { continue };
             let target = Target { node, around, base: &base };
             let effect = Effect { rule: &animation.rule, timing: t, at };
-            self.apply_keyframes(host, &target, &effect, &cx, &mut Stack { out: &mut out, set: &mut set });
+            if !self.apply_keyframes(host, &target, &effect, &cx, &mut stack) {
+                log::warn!("acss: animations on one element ran out of their work budget; the rest of them are not applied this frame");
+                break;
+            }
         }
         if !css.is_empty() {
             self.running.insert(node, Running { css });
@@ -216,10 +236,13 @@ impl Engine {
         self.compute_with(host, node, around, None, None, Some(AnimationLayer::Computed(animated))).unwrap_or(base)
     }
 
-    fn apply_keyframes(&mut self, host: &impl Host, target: &Target, effect: &Effect, cx: &AnimateContext, stack: &mut Stack) {
+    fn apply_keyframes(&mut self, host: &impl Host, target: &Target, effect: &Effect, cx: &AnimateContext, stack: &mut Stack) -> bool {
         let Target { node, around, base } = *target;
         let Effect { rule, timing: t, ref at } = *effect;
         let frames = rule.frames();
+        if !stack.charge(frames.len().saturating_add(1)) {
+            return false;
+        }
         let mut styles: HashMap<usize, Arc<ComputedStyle>> = HashMap::new();
         let mut declared: Vec<LonghandSet> = Vec::new();
         for frame in frames {
@@ -236,6 +259,9 @@ impl Engine {
         let device = self.device;
         let root = crate::style::root_context(&device);
         let mut segments: HashMap<(Option<usize>, Option<usize>), Vec<LonghandId>> = HashMap::new();
+        if !stack.charge(frames.len().saturating_mul(all.iter().count())) {
+            return false;
+        }
         for id in all.iter() {
             let with: Vec<usize> = (0..frames.len()).filter(|i| declared.get(*i).is_some_and(|d| d.contains(id))).collect();
             let offset = |i: Option<usize>, default: f64| i.and_then(|i| frames.get(i)).map_or(default, |f| f.offset);
@@ -263,6 +289,10 @@ impl Engine {
             let local = if end > start { (at.progress - start) / (end - start) } else { 0.0 };
             let easing = from.and_then(|i| frames.get(i)).and_then(|f| f.timing.as_ref()).map(|e| e.to_computed(&root)).unwrap_or_else(|| t.easing.clone());
             let progress = easing.apply(local, at.before);
+            let fresh = [from, to].iter().flatten().filter(|i| !styles.contains_key(i)).count();
+            if !stack.charge(fresh.saturating_mul(limits::ANIMATION_KEYFRAME_STYLE_COST)) {
+                return false;
+            }
             let mut style_of = |engine: &mut Engine, i: Option<usize>| -> Arc<ComputedStyle> {
                 let Some(i) = i else { return base.clone() };
                 if let Some(s) = styles.get(&i) {
@@ -280,7 +310,8 @@ impl Engine {
             let how = |i: Option<usize>| i.and_then(|i| frames.get(i)).and_then(|f| f.composition).unwrap_or(t.composition);
             let from_style = composite_with(base, from_style, from.is_none(), how(from), &ids, cx);
             let to_style = composite_with(base, to_style, to.is_none(), how(to), &ids, cx);
-            blend(&from_style, &to_style, ids.iter().copied(), (progress, Driver::CssAnimation), cx, (stack.out, stack.set));
+            blend(&from_style, &to_style, ids.iter().copied(), (progress, Driver::CssAnimation), cx, (&mut *stack.out, &mut *stack.set));
         }
+        true
     }
 }
