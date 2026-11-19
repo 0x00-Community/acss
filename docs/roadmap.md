@@ -31,6 +31,10 @@
 - **阶段 5 (动画)**: 采样入口 `Engine::sample_animation` 和第一批插值 (数、长度百分比、颜色和 36 种值类型) 做了, WPT 插值裁判 0 → 28507 / 41154 (进了 `gate.sh`);
   之后五组 (列表和位置、阴影和滤镜、变换、形状、字体和其他) 加网格、自定义属性、`visibility` / `display` 做完, 86 种值类型只剩 `overflow-clip-margin` 照 Chrome 不插值;
   裁判也扩到按计算值判排版后的值: 判 52216 条, 过 49438 (94.7%). 动画值作为计算值进层叠、缓动函数、`@keyframes` 的解析和名字表也做了. 之后: 引擎时钟和跑着的动画 → 过渡 → 事件.
+- **阶段 6 要带上的**: `background-clip: text` (含 `-webkit-` 别名) 和 `-webkit-text-fill-color` acss 已经解析、算计算值, 但 stylo (servo 模式) 不认,
+  blitz-paint 读的是 stylo 的值, 所以画不出来 (acdemo 游戏厅 kart-royale 的倒计时、标题, server-survival 的标题; 2026-11-19 另一个会话报的,
+  用户同意做). blitz-paint 换成读 acss 之后: `clip` 是 `text` 的盒子不画背景矩形, 背景层用这个盒子自己和后代行内文字的字形做遮罩;
+  字形填色用 `-webkit-text-fill-color`, 边框和装饰线仍用 `color`. 验收和 Chrome 截图比.
 
 以下是阶段 3 的记录 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). acss 0.0.2 2026-11-19 发到 cargo 源 ac (用户同意), blitz 依赖 0.0.2, libacde 的子模块指到 blitz `c9f00ba9a` (`b22dc49`);
 之后的 acss 和 blitz 提交也都推了 (blitz `main` 到 `50080ef14`, libacde `dee1686` 的子模块指到它; acss 0.0.2 之后的修正要等下一次发版 blitz 才用得上). 做到了:
