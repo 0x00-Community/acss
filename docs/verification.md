@@ -167,6 +167,12 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
   在计算值时无效, 注册成继承的就取父元素的值, 也就是初始值 `0`. 照规范 `random(300, 100)` 的上限比下限小, 结果就是下限 `300`, 和随机无关.
   所以是 acss 缺 `random()`, 不是裁判的问题; `random-in-animations.tentative.html` 里 `--number` 的这组 (0 处以外的 12 条) 等 `random()` 做了再过.
 
+**CSS 动画走真的路** (2026-11-19 晚): 「CSS Animations」这种做法照 `interpolation-testcommon.js` 在浏览器里的做法: 加一张只有 `@keyframes animationN { from {…} to {…} }` 的表
+(合成的调用每个关键帧带 `animation-composition`), 在目标上设内联 `animation-name`、`animation-duration: 100s`、`animation-delay: -50s` 和同样算出来的缓动
+(`createEasing`: 0 → `steps(1, end)`, 1 → `steps(1, start)`, 0.5 → `linear`, 其余 `cubic-bezier(0, b, 1, b)`), 读计算值, 再删表. 走的是引擎的时钟、`@keyframes`、
+时间模型和缓动, 不是 `sample_animation`. 自定义属性的 CSS 动画还走 `sample_animation` (动画值进层叠还不管自定义属性). 换过来时 4 条外推的整数 / 宽度先变成了不过:
+`cubic-bezier()` 的参数原来按 `f32` 解析, 让缓动在 0.5 处给不出正好的 −0.5; 改成照原文按 `f64` 读之后全过.
+
 **采样的入口** (2026-11-19 做了, 做法见 [incremental.md](incremental.md)「动画和过渡」的「现在做到的」). 裁判的 `sample` 把自己的类型换成 acss 的再调, 形状是:
 
 ```

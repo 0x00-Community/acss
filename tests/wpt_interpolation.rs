@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use acss::properties::{LonghandId, PropertyId};
-use acss::{HTML_NAMESPACE, NodeId, Shared};
+use acss::{HTML_NAMESPACE, NodeId, Origin, Shared};
 use common::html::{Dom, id, load_wpt_page};
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -659,7 +659,49 @@ fn add_classes(dom: &mut Dom, node: usize, add: &[&str]) {
     dom.set_attr(node, "", "class", &classes.join(" "));
 }
 
+fn create_easing(y: f64) -> String {
+    if y == 0.0 {
+        "steps(1, end)".to_owned()
+    } else if y == 1.0 {
+        "steps(1, start)".to_owned()
+    } else if y == 0.5 {
+        "linear".to_owned()
+    } else {
+        let b = (8.0 * y - 1.0) / 6.0;
+        format!("cubic-bezier(0, {b}, 1, {b})")
+    }
+}
+
+static NEXT_ANIMATION: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn css_animation(page: &mut Page, target: NodeId, sample: &Sample, read: &str) -> Option<String> {
+    let property = dashed(&sample.property);
+    let frame = |selector: &str, keyframe: &Keyframe, composite: Composite, composed: bool| match keyframe {
+        Keyframe::Neutral => String::new(),
+        Keyframe::Value(v) if composed => format!("{selector} {{{property}:{v};animation-composition:{}}}", composite.name()),
+        Keyframe::Value(v) => format!("{selector} {{{property}:{v};}}"),
+    };
+    let composed = sample.from_composite != Composite::Replace || sample.to_composite != Composite::Replace;
+    let id = NEXT_ANIMATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let css = format!(
+        "@keyframes animation{id} {{{}{}}}",
+        frame("from", &sample.from, sample.from_composite, composed),
+        frame("to", &sample.to, sample.to_composite, composed)
+    );
+    let sheet = page.dom.engine.add_sheet(&css, Origin::Author, "", None)?;
+    page.set(target, "animation-name", &format!("animation{id}"));
+    page.set(target, "animation-duration", "100s");
+    page.set(target, "animation-delay", "-50s");
+    page.set(target, "animation-timing-function", &create_easing(sample.progress));
+    let value = page.computed(target, read);
+    page.dom.engine.remove_sheet(sheet);
+    Some(value)
+}
+
 fn sample(page: &mut Page, target: NodeId, sample: &Sample, read: &str) -> Option<String> {
+    if sample.driver == Driver::CssAnimation && !sample.property.starts_with("--") {
+        return css_animation(page, target, sample, read);
+    }
     let keyframe = |k: &Keyframe| match k {
         Keyframe::Neutral => acss::Keyframe::Neutral,
         Keyframe::Value(v) => acss::Keyframe::Value(v.clone()),
