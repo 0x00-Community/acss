@@ -145,8 +145,8 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
   `.target` 加上 `actual` / `expected`, 它的父元素加 `.parent`), 每条子测试之后把两个目标的内联样式还原. 期望值是 acss 自己算的: 在 `expected` 目标上设
   `属性: 期望`, 读计算值 (中性关键帧不设), 和浏览器里一样. 比较前两边都过一遍 `normalizeValue` 的移植 (数保留两位、照 `toFixed` 四舍五入、`-0` 写成 `0`, 记号之间加空格,
   网址只留最后一段), 单元测试 `normalize_matches_wpt` 里数和记号的期望是拿原版 JS (bun) 跑出来的, 网址那一条是照 `sanitizeUrls` 手推的 (它要浏览器的 `<a>` 解析网址).
-- 判: `CSS.supports` 对起止值和 `underlying` 都要真 (假的算失败, 不算不判), 然后问采样的入口 (下面) 要实际值. 入口现在是测试里的桩, 一律答「没有」,
-  算失败 (原因「acss has no animation sampling yet (stub)」).
+- 判: `CSS.supports` 对起止值和 `underlying` 都要真 (假的算失败, 不算不判), 然后问 acss 的 `Engine::sample_animation` (下面) 要实际值; 它给不出 (现在是自定义属性)
+  算失败 (原因「acss gave no value」). 2026-11-19 起这个裁判也在 `scripts/judge/gate.sh` 里, 逐条子测试和基线比 (`target/judge/interpolation-calls.base`), 摘要在 `results/stage5/`.
 - 不判、单独计数 (以子测试计): 表里没有的属性、`getComputedStyle` 给排版后的值的属性 (同 `wpt_computed`)、自定义比较函数、期望里有运行时从页面读出的值、
   调用之前脚本改过页面 (这里不重放). 有脚本错误的文件另报个数.
 - 自检 `WPT_INTERPOLATION_SELF_CHECK=1`: 只对 `test_interpolation` 的进度 0 和 1, 把起值 / 终值直接设成内联样式读回来, 和期望比; 只打一行数和不一样的例子,
@@ -157,7 +157,7 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
   颜色在 `oklab` 里插值、列表补齐到同样长 (`background-size`、`repeat()` 展开)、`display` 的过渡在 0 处已是终值. 只有一组像是 acss 自己的: 自定义属性
   `--number: random(300, 100)` 读回 `0`, 待查.
 
-**采样的入口 (阶段 5 的提议, 还没做)**. 裁判调的是测试里的 `sample(page, 目标, &Sample, 读哪个属性) -> Option<String>`, 做好后换成 acss 的调用, 形状是:
+**采样的入口** (2026-11-19 做了, 做法见 [incremental.md](incremental.md)「动画和过渡」的「现在做到的」). 裁判的 `sample` 把自己的类型换成 acss 的再调, 形状是:
 
 ```
 Engine::sample_animation(&mut self, host: &impl Host, node: NodeId, sample: &Sample, read: &str) -> Option<String>
@@ -175,14 +175,16 @@ Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete
 `test_composition` 568、`test_not_animatable` 6), 展开成 57646 条子测试. 判了 41154 条, 过 0 (桩 41038、`CSS.supports` 假 116); 不判 16492: 排版后的值 13938、
 属性不在表里 932、运行时读值 588、脚本先改了页面 570、自定义比较 464. 有脚本错误的 3 个文件引用了不存在的 `../interpolation/resources/interpolation-test.js`.
 调用最多的目录: `css-transforms` 285、`css-backgrounds` 219、`css-masking` 215、`motion` 182、`css-values` 163、`css-fonts` 141、`css-sizing` 138、`css-grid` 136.
-这个裁判还没进 `gate.sh`: 有了第一个过的子测试再进.
+接上 `sample_animation`、还没有任何插值 (所有类型都还是 `discrete_for_now!`) 时 (2026-11-19): 过 22627 / 41154. 按做法: `test_no_interpolation` 14770 / 14784、
+`test_not_animatable` 214 / 217 (证明离散翻转、过渡不开始、不能动画这些规矩和整条路是通的)、`test_interpolation` 6521 / 21971 (只有起止点和离散的过)、`test_composition` 1122 / 4182.
+从这一版起进 `gate.sh`.
 
 **WPT 和浏览器对不上时** 先查三家浏览器在钉住的那个 WPT 提交上这条子测试的结果: `https://wpt.fyi/api/runs?sha=a17acfbc8a&products=chrome,firefox,safari` 给每家的 `results_url`,
 把结尾的 `-summary_v2.json.gz` 换成 `/<测试路径>` 就是那个测试逐条子测试的 JSON (状态和失败信息). 三家都不过的期望是测试自己的问题: 我们照浏览器做, 这几条在裁判里留作失败,
 在 [data-model.md](data-model.md) 对应那一批里写明 (现在有: `transform-valid.html` 的 10 条小写函数名).
 
-**每一批的关** (`scripts/judge/gate.sh check`, 加属性、改解析或层叠的每个提交之前跑): `cargo fmt --all --check`、`cargo clippy --all-targets`、`cargo test`, 再把两个 WPT 裁判
-逐个调用的结果 (`WPT_VALUES_CALLS`、`WPT_COMPUTED_CALLS` 写出来的文件, 一行一个调用) 和上次认可的基线 (`target/judge/*-calls.base`) 比: 有调用从过变成不过、
+**每一批的关** (`scripts/judge/gate.sh check`, 加属性、改解析或层叠的每个提交之前跑): `cargo fmt --all --check`、`cargo clippy --all-targets`、`cargo test`, 再把三个 WPT 裁判
+逐个调用的结果 (`WPT_VALUES_CALLS`、`WPT_COMPUTED_CALLS`、`WPT_INTERPOLATION_CALLS` 写出来的文件, 一行一个调用或子测试) 和上次认可的基线 (`target/judge/*-calls.base`) 比: 有调用从过变成不过、
 或者原来过的调用不见了, 就退出 1 并列出来. 总数涨了但有回退的也不放行. 提交之后 `gate.sh accept` 把这次的结果记成基线. 基线在 `target/` 里, 不进 git;
 换机器或删了 `target/` 就在上一个提交上先跑一遍 `check` 再 `accept`.
 

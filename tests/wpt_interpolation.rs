@@ -638,8 +638,34 @@ fn add_classes(dom: &mut Dom, node: usize, add: &[&str]) {
     dom.set_attr(node, "", "class", &classes.join(" "));
 }
 
-fn sample(_page: &mut Page, _target: NodeId, _sample: &Sample, _read: &str) -> Option<String> {
-    None
+fn sample(page: &mut Page, target: NodeId, sample: &Sample, read: &str) -> Option<String> {
+    let keyframe = |k: &Keyframe| match k {
+        Keyframe::Neutral => acss::Keyframe::Neutral,
+        Keyframe::Value(v) => acss::Keyframe::Value(v.clone()),
+    };
+    let composite = |c: Composite| match c {
+        Composite::Replace => acss::Composite::Replace,
+        Composite::Add => acss::Composite::Add,
+        Composite::Accumulate => acss::Composite::Accumulate,
+    };
+    let driver = match sample.driver {
+        Driver::CssAnimation => acss::Driver::CssAnimation,
+        Driver::WebAnimation => acss::Driver::WebAnimation,
+        Driver::CssTransition { all, allow_discrete } => acss::Driver::CssTransition { all, allow_discrete },
+    };
+    let request = acss::Sample {
+        property: dashed(&sample.property),
+        from: keyframe(&sample.from),
+        from_composite: composite(sample.from_composite),
+        to: keyframe(&sample.to),
+        to_composite: composite(sample.to_composite),
+        driver,
+        progress: sample.progress,
+    };
+    let mut engine = std::mem::take(&mut page.dom.engine);
+    let value = engine.sample_animation(&page.dom, target, &request, &dashed(read));
+    page.dom.engine = engine;
+    value
 }
 
 fn endpoints(page: &mut Page, target: NodeId, sample: &Sample, read: &str) -> Option<String> {
@@ -680,7 +706,7 @@ struct Report {
     lines: Vec<String>,
 }
 
-const NOT_IMPLEMENTED: &str = "acss has no animation sampling yet (stub)";
+const NOT_IMPLEMENTED: &str = "acss gave no value";
 const UNSUPPORTED: &str = "CSS.supports is false for from / to / underlying";
 const MISMATCH: &str = "sampled value differs from the expected one";
 

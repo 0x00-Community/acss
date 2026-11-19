@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# The per-batch gate (docs/verification.md "每一批的关"): format, lints, tests, then both WPT judges call by call
-# against the accepted baseline; a call that passed before and fails now stops it.
+# The per-batch gate (docs/verification.md "每一批的关"): format, lints, tests, then the three WPT judges (values,
+# computed, interpolation) call by call against the accepted baseline; a call that passed before and fails now stops it.
 #   gate.sh check    run everything, compare with target/judge/*-calls.base
-#   gate.sh accept   make the last check's results the baseline and copy the summaries to results/stage3 (commit them with the batch)
-# Needs WPT_DIR (default ~/Code/dopame/_local/wpt), UA_SHEET (default target/judge/default.css) and the recording
-# target/judge/wpt-values.json (bun scripts/judge/wpt-values.ts $WPT_DIR target/judge/wpt-values.json).
+#   gate.sh accept   make the last check's results the baseline and copy the summaries to results/stage3 and results/stage5
+#                    (commit them with the batch)
+# Needs WPT_DIR (default ~/Code/dopame/_local/wpt), UA_SHEET (default target/judge/default.css) and the recordings
+# target/judge/wpt-values.json (bun scripts/judge/wpt-values.ts $WPT_DIR target/judge/wpt-values.json) and
+# target/judge/wpt-interpolation.json (the same with a third argument: interpolation).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 J=target/judge
-export WPT_DIR=${WPT_DIR:-$HOME/Code/dopame/_local/wpt} UA_SHEET=${UA_SHEET:-$J/default.css} WPT_VALUES=${WPT_VALUES:-$J/wpt-values.json}
+export WPT_DIR=${WPT_DIR:-$HOME/Code/dopame/_local/wpt} UA_SHEET=${UA_SHEET:-$J/default.css} WPT_VALUES=${WPT_VALUES:-$J/wpt-values.json} WPT_INTERPOLATION=${WPT_INTERPOLATION:-$J/wpt-interpolation.json}
 case "${1:-check}" in
   accept)
     for k in values computed; do cp "$J/$k-calls.new" "$J/$k-calls.base"; cp "$J/$k-summary.new.json" "results/stage3/wpt-$k.json"; done
+    cp "$J/interpolation-calls.new" "$J/interpolation-calls.base"; cp "$J/interpolation-summary.new.json" "results/stage5/wpt-interpolation.json"
     echo "baseline updated" ;;
   check)
     cargo fmt --all --check
@@ -22,10 +25,11 @@ case "${1:-check}" in
     grep -c "^test result: ok" "$J/gate-test.log" | sed 's/^/test binaries ok: /'
     WPT_VALUES_CALLS=$J/values-calls.new WPT_VALUES_SUMMARY=$J/values-summary.new.json cargo test --test wpt_values -- --ignored --nocapture 2>&1 | grep -E "^judged|^WPT value"
     WPT_COMPUTED_CALLS=$J/computed-calls.new WPT_COMPUTED_SUMMARY=$J/computed-summary.new.json cargo test --test wpt_computed -- --ignored --nocapture 2>&1 | grep -E "^judged|^expected|engine" | head -4
+    WPT_INTERPOLATION_CALLS=$J/interpolation-calls.new WPT_INTERPOLATION_SUMMARY=$J/interpolation-summary.new.json cargo test --release --test wpt_interpolation -- --ignored --nocapture 2>&1 | grep -E "^judged|^WPT interpolation"
     python3 - "$J" <<'PY'
 import sys, collections
 j = sys.argv[1]; bad = 0
-for kind in ("values", "computed"):
+for kind in ("values", "computed", "interpolation"):
     try: base = open(f"{j}/{kind}-calls.base").read().splitlines()
     except FileNotFoundError:
         print(f"{kind}: no baseline yet"); continue
