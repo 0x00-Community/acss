@@ -406,7 +406,7 @@ fn computationally_independent(input: &mut Parser, depth: u8) -> bool {
             }
             Token::Function(ref name) => {
                 let lower = name.to_ascii_lowercase();
-                if matches!(lower.as_str(), "var" | "env" | "attr" | "inherit" | "if") || lower.starts_with("--") {
+                if matches!(lower.as_str(), "var" | "env" | "attr" | "inherit" | "if" | "random") || lower.starts_with("--") {
                     return false;
                 }
                 if input.parse_nested_block(|i| Ok::<bool, cssparser::ParseError<()>>(computationally_independent(i, depth + 1))) != Ok(true) {

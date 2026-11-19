@@ -205,7 +205,10 @@ fn feature(name: &str) -> Option<(&'static Feature, Option<Cmp>)> {
 
 fn parse_value(input: &mut Parser, kind: Kind) -> PResult<Value> {
     match kind {
-        Kind::Length => Ok(Value::Length(LengthPercentage::parse_with(input, Range::All, false)?)),
+        Kind::Length => match LengthPercentage::parse_with(input, Range::All, false)? {
+            LengthPercentage::Calc(c) if c.has_random() => invalid(),
+            length => Ok(Value::Length(length)),
+        },
         Kind::Integer => {
             let token = input.next()?.clone();
             match token {
@@ -213,6 +216,9 @@ fn parse_value(input: &mut Parser, kind: Kind) -> PResult<Value> {
                 Token::Function(ref name) if is_math_function(name) => {
                     let name = name.to_string();
                     let c = parse_math_function(input, &name, Accept::Integer)?;
+                    if c.has_random() {
+                        return invalid();
+                    }
                     match c.numeric() {
                         Some(l) => Ok(Value::Number(f64::from(l.value).round())),
                         None => invalid(),
@@ -253,6 +259,9 @@ fn number(input: &mut Parser) -> PResult<f64> {
         Token::Function(ref name) if is_math_function(name) => {
             let name = name.to_string();
             let c = parse_math_function(input, &name, Accept::Number)?;
+            if c.has_random() {
+                return invalid();
+            }
             match c.node {
                 Node::Leaf(l) => Ok(f64::from(l.value)),
                 _ => invalid(),
@@ -545,6 +554,7 @@ fn length_px(l: &LengthPercentage, device: &Device) -> f64 {
         base: std::cell::Cell::new(None),
         metrics: None,
         siblings: None,
+        random: None,
         axes: Default::default(),
     };
     f64::from(l.compute(&cx, Range::All).resolve(0.0))

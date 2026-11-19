@@ -30,6 +30,8 @@ impl Scope<'_> {
 
     pub fn accepts(&self, name: &Name, value: &str, budget: &mut usize) -> bool {
         let Some(registration) = self.registration(name) else { return true };
+        let simplified = if crate::values::random::may_contain_random(value) { crate::values::random::simplify_keys(value, name.as_str()) } else { None };
+        let value = simplified.as_deref().unwrap_or(value);
         let cost = registration.syntax.match_cost(value);
         if cost > *budget {
             return false;

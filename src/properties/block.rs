@@ -93,7 +93,17 @@ pub fn parse_property_value(id: &PropertyId, input: &mut Parser, mode: ParseMode
         let unparsed = Arc::new(Unparsed { css, shorthand, mode, namespaces: None });
         return Ok(longhands.into_iter().map(|l| Declaration::Unparsed(l, unparsed.clone())).collect());
     }
+    if found.random {
+        let Some(text) = crate::values::random::simplify_keys(input.slice_from(start), id.name()) else { return invalid() };
+        let mut parser = Parser::new(&text);
+        parser.set_nested_block_limit(limits::PARSE_NESTING);
+        return parser.parse_entirely(|p| parse_parsed_value(id, p, mode)).map_err(|_| cssparser::ParseError::custom(()));
+    }
     input.reset(&state);
+    parse_parsed_value(id, input, mode)
+}
+
+fn parse_parsed_value(id: &PropertyId, input: &mut Parser, mode: ParseMode) -> PResult<Vec<Declaration>> {
     match id {
         PropertyId::Longhand(l) => {
             let decl = match (mode, l) {

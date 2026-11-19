@@ -1,5 +1,6 @@
 use cssparser::{Parser, Token};
 
+use super::random::{KeyForm, RandomName, Third};
 use super::{Context, PResult, ToCss, Uses, invalid, write_number};
 use crate::limits;
 
@@ -466,16 +467,54 @@ pub enum Node {
     Negate(Box<Node>),
     Invert(Box<Node>),
     Func(Func, Vec<Node>),
+    Random(Box<Random>),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum RandomKey {
+    Fixed { value: Node, calc: bool },
+    Cache { name: Option<Box<str>>, element: bool, ua: Option<Box<str>> },
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Random {
+    pub key: RandomKey,
+    pub min: Node,
+    pub max: Node,
+    pub step: Option<Node>,
+}
+
+impl Random {
+    pub(crate) fn map(&self, f: &dyn Fn(&Node) -> Node) -> Random {
+        let key = match &self.key {
+            RandomKey::Fixed { value, calc } => RandomKey::Fixed { value: f(value), calc: *calc },
+            key => key.clone(),
+        };
+        Random { key, min: f(&self.min), max: f(&self.max), step: self.step.as_ref().map(f) }
+    }
+
+    pub(crate) fn any(&self, f: &dyn Fn(&Node) -> bool) -> bool {
+        self.children().any(f)
+    }
+
+    pub(crate) fn children(&self) -> impl Iterator<Item = &Node> {
+        let fixed = match &self.key {
+            RandomKey::Fixed { value, .. } => Some(value),
+            RandomKey::Cache { .. } => None,
+        };
+        fixed.into_iter().chain([&self.min, &self.max]).chain(self.step.as_ref())
+    }
 }
 
 pub fn is_math_function(name: &str) -> bool {
-    name.eq_ignore_ascii_case("calc") || Func::from_name(name).is_some()
+    name.eq_ignore_ascii_case("calc") || name.eq_ignore_ascii_case("random") || Func::from_name(name).is_some()
 }
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Calc {
     pub node: Node,
     pub accept: Accept,
+    pub random: bool,
 }
 
 struct ParseState {
@@ -484,6 +523,7 @@ struct ParseState {
     depth: u8,
     channels: &'static [&'static str],
     size: bool,
+    random: bool,
 }
 
 impl ParseState {
@@ -521,17 +561,17 @@ pub fn parse_math_function(input: &mut Parser, name: &str, accept: Accept) -> PR
 }
 
 pub fn parse_math_function_with_channels(input: &mut Parser, name: &str, accept: Accept, channels: &'static [&'static str]) -> PResult<Calc> {
-    let mut state = ParseState { accept, nodes: 0, depth: 0, channels, size: false };
+    let mut state = ParseState { accept, nodes: 0, depth: 0, channels, size: false, random: false };
     let node = parse_function_body(input, name, &mut state)?;
     let ty = type_of(&node, &state).ok_or_else(|| cssparser::ParseError::custom(()))?;
     if !accept.matches(&ty) {
         return invalid();
     }
-    Ok(Calc { node: simplify_with(node, &|l| l.canonical(), accept.percent_comparable()), accept })
+    Ok(Calc { node: simplify_with(node, &|l| l.canonical(), accept.percent_comparable()), accept, random: state.random })
 }
 
 pub fn parse_length_sum(input: &mut Parser, size: bool) -> PResult<Node> {
-    let mut state = ParseState { accept: Accept::LengthPercentage, nodes: 0, depth: 0, channels: &[], size };
+    let mut state = ParseState { accept: Accept::LengthPercentage, nodes: 0, depth: 0, channels: &[], size, random: false };
     let node = parse_sum(input, &mut state)?;
     let ty = type_of(&node, &state).ok_or_else(|| cssparser::ParseError::custom(()))?;
     if !Accept::LengthPercentage.matches(&ty) {
@@ -549,6 +589,9 @@ fn parse_function_body(input: &mut Parser, name: &str, state: &mut ParseState) -
     let result = input.parse_nested_block(|input| {
         if name.eq_ignore_ascii_case("calc") {
             return parse_sum(input, state);
+        }
+        if name.eq_ignore_ascii_case("random") {
+            return parse_random(input, state);
         }
         let Some(func) = Func::from_name(name) else { return invalid() };
         if matches!(func, Func::SiblingIndex | Func::SiblingCount) {
@@ -606,6 +649,39 @@ fn parse_function_body(input: &mut Parser, name: &str, state: &mut ParseState) -
     });
     state.depth = state.depth.saturating_sub(1);
     result
+}
+
+fn parse_random(input: &mut Parser, state: &mut ParseState) -> PResult<Node> {
+    state.random = true;
+    let key = super::random::parse_key(input, |i| -> PResult<(Node, bool)> {
+        if let Ok(v) = i.try_parse(|i| i.expect_number()) {
+            state.count()?;
+            return if (0.0..=1.0).contains(&v) { Ok((Node::Leaf(Leaf::number(v)), false)) } else { invalid() };
+        }
+        let name = match i.next()?.clone() {
+            Token::Function(name) if is_math_function(&name) => name.to_string(),
+            _ => return invalid(),
+        };
+        Ok((parse_function_body(i, &name, state)?, true))
+    })?;
+    let key = match key {
+        KeyForm::Fixed((value, calc)) => RandomKey::Fixed { value, calc },
+        KeyForm::Cache { name, element, third: None } => RandomKey::Cache { name, element, ua: None },
+        KeyForm::Cache { name, element, third: Some(Third::Ua(ua)) } => RandomKey::Cache { name, element, ua: Some(ua) },
+        KeyForm::Auto | KeyForm::Cache { .. } => return invalid(),
+    };
+    input.expect_comma()?;
+    let min = parse_sum(input, state)?;
+    input.expect_comma()?;
+    let max = parse_sum(input, state)?;
+    let step = if input.is_exhausted() {
+        None
+    } else {
+        input.expect_comma()?;
+        Some(parse_sum(input, state)?)
+    };
+    input.expect_exhausted()?;
+    Ok(Node::Random(Box::new(Random { key, min, max, step })))
 }
 
 fn parse_sum(input: &mut Parser, state: &mut ParseState) -> PResult<Node> {
@@ -725,6 +801,18 @@ fn type_of(node: &Node, state: &ParseState) -> Option<CssType> {
         }
         Node::Negate(n) => type_of(n, state),
         Node::Invert(n) => Some(type_of(n, state)?.invert()),
+        Node::Random(r) => {
+            if let RandomKey::Fixed { value, .. } = &r.key
+                && !type_of(value, state)?.is_number()
+            {
+                return None;
+            }
+            let mut t = type_of(&r.min, state)?.add(type_of(&r.max, state)?)?;
+            if let Some(step) = &r.step {
+                t = t.add(type_of(step, state)?)?;
+            }
+            Some(t)
+        }
         Node::Func(func, args) => {
             let consistent = |args: &[Node]| -> Option<CssType> {
                 let mut t: Option<CssType> = None;
@@ -961,6 +1049,21 @@ fn evaluate(func: Func, args: &[Node], percent_comparable: bool) -> Option<Leaf>
     }
 }
 
+fn evaluate_random(r: &Random, percent_comparable: bool) -> Option<Leaf> {
+    let RandomKey::Fixed { value: Node::Leaf(base), .. } = &r.key else { return None };
+    if base.unit != Unit::Number {
+        return None;
+    }
+    let args: Vec<Node> = [&r.min, &r.max].into_iter().chain(r.step.as_ref()).cloned().collect();
+    let (values, unit) = same_unit_leaves(&args)?;
+    if unit == Unit::Percent && !percent_comparable {
+        return None;
+    }
+    let (min, max) = (*values.first()?, *values.get(1)?);
+    let value = super::random::value(f64::from(base.value), f64::from(min), f64::from(max), values.get(2).map(|s| f64::from(*s)));
+    Some(Leaf { value: value as f32, unit })
+}
+
 fn unit_order(unit: Unit) -> (u8, &'static str) {
     match unit {
         Unit::Number => (0, ""),
@@ -1057,6 +1160,13 @@ pub fn simplify_with(node: Node, resolve: &dyn Fn(Leaf) -> Leaf, percent_compara
             match evaluate(func, &args, percent_comparable) {
                 Some(l) => Node::Leaf(l),
                 None => Node::Func(func, args),
+            }
+        }
+        Node::Random(r) => {
+            let r = r.map(&|n| simplify(n.clone(), resolve));
+            match evaluate_random(&r, percent_comparable) {
+                Some(l) => Node::Leaf(l),
+                None => Node::Random(Box::new(r)),
             }
         }
     }
@@ -1184,6 +1294,35 @@ fn write_node(node: &Node, dest: &mut String, root: bool) {
             }
             dest.push(')');
         }
+        Node::Random(r) => {
+            dest.push_str("random(");
+            match &r.key {
+                RandomKey::Fixed { value, calc } => {
+                    dest.push_str("fixed ");
+                    if *calc {
+                        write_math(value, dest);
+                    } else {
+                        write_node(value, dest, true);
+                    }
+                }
+                RandomKey::Cache { name, element, ua } => {
+                    let mut parts: Vec<String> = Vec::with_capacity(3);
+                    for ident in [name.as_deref(), element.then_some("element-scoped"), ua.as_deref()].into_iter().flatten() {
+                        let mut out = String::new();
+                        if cssparser::serialize_identifier(ident, &mut out).is_err() {
+                            out = ident.to_owned();
+                        }
+                        parts.push(out);
+                    }
+                    dest.push_str(&parts.join(" "));
+                }
+            }
+            for a in [&r.min, &r.max].into_iter().chain(r.step.as_ref()) {
+                dest.push_str(", ");
+                write_node(a, dest, true);
+            }
+            dest.push(')');
+        }
     }
 }
 
@@ -1193,7 +1332,7 @@ pub fn write_sum(node: &Node, dest: &mut String) {
 
 pub fn write_math(node: &Node, dest: &mut String) {
     match node {
-        Node::Func(..) => write_node(node, dest, true),
+        Node::Func(..) | Node::Random(_) => write_node(node, dest, true),
         _ => {
             dest.push_str("calc(");
             write_node(node, dest, true);
@@ -1268,12 +1407,16 @@ impl Calc {
     pub fn compute(&self, cx: &Context) -> Node {
         let resolver = LengthResolver { cx };
         let percent_as_number = self.accept == Accept::NumberOrPercentage;
-        simplify_with(with_tree_counts(&self.node, cx), &|l| resolver.resolve_leaf(l, percent_as_number), self.accept.percent_comparable())
+        simplify_with(
+            with_random_bases(with_tree_counts(&self.node, cx), cx),
+            &|l| resolver.resolve_leaf(l, percent_as_number),
+            self.accept.percent_comparable(),
+        )
     }
 
     pub fn compute_keeping_percentages(&self, cx: &Context) -> Node {
         let resolver = LengthResolver { cx };
-        simplify_with(with_tree_counts(&self.node, cx), &|l| resolver.resolve_leaf(l, false), self.accept.percent_comparable())
+        simplify_with(with_random_bases(with_tree_counts(&self.node, cx), cx), &|l| resolver.resolve_leaf(l, false), self.accept.percent_comparable())
     }
 
     pub fn compute_number(&self, cx: &Context) -> f32 {
@@ -1287,12 +1430,16 @@ impl Calc {
         leaf_of(&self.node)
     }
 
+    pub fn has_random(&self) -> bool {
+        self.random
+    }
+
     pub fn with_channels(&self, value: &dyn Fn(&str) -> f32) -> Calc {
-        Calc { node: simplify(substitute_channels(&self.node, value), &|l| l), accept: self.accept }
+        Calc { node: simplify(substitute_channels(&self.node, value), &|l| l), accept: self.accept, random: self.random }
     }
 
     pub fn with_context(&self, cx: &Context) -> Calc {
-        Calc { node: self.compute_keeping_percentages(cx), accept: self.accept }
+        Calc { node: self.compute_keeping_percentages(cx), accept: self.accept, random: self.random }
     }
 }
 
@@ -1306,8 +1453,45 @@ fn counts_tree(node: &Node) -> bool {
         Node::Func(Func::SiblingIndex | Func::SiblingCount, _) => true,
         Node::Func(_, items) | Node::Sum(items) | Node::Product(items) => items.iter().any(counts_tree),
         Node::Negate(n) | Node::Invert(n) => counts_tree(n),
+        Node::Random(r) => r.any(&counts_tree),
         Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
     }
+}
+
+fn has_random(node: &Node) -> bool {
+    match node {
+        Node::Random(_) => true,
+        Node::Func(_, items) | Node::Sum(items) | Node::Product(items) => items.iter().any(has_random),
+        Node::Negate(n) | Node::Invert(n) => has_random(n),
+        Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
+    }
+}
+
+fn with_random_bases(node: Node, cx: &Context) -> Node {
+    if !has_random(&node) {
+        return node;
+    }
+    let Some(base) = cx.random else { return node };
+    fn replace(node: &Node, base: &dyn Fn(RandomName) -> f64) -> Node {
+        let each = |items: &[Node]| items.iter().map(|n| replace(n, base)).collect();
+        match node {
+            Node::Random(r) => {
+                let mut r = r.map(&|n| replace(n, base));
+                if let RandomKey::Cache { name, element, ua } = &r.key {
+                    let value = base(RandomName { name: name.as_deref(), element: *element, ua: ua.as_deref() });
+                    r.key = RandomKey::Fixed { value: Node::Leaf(Leaf::number(value as f32)), calc: false };
+                }
+                Node::Random(Box::new(r))
+            }
+            Node::Func(f, items) => Node::Func(*f, each(items)),
+            Node::Sum(items) => Node::Sum(each(items)),
+            Node::Product(items) => Node::Product(each(items)),
+            Node::Negate(n) => Node::Negate(Box::new(replace(n, base))),
+            Node::Invert(n) => Node::Invert(Box::new(replace(n, base))),
+            Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => node.clone(),
+        }
+    }
+    replace(&node, base)
 }
 
 fn with_tree_counts(node: &Node, cx: &Context) -> Node {
@@ -1327,6 +1511,7 @@ fn with_tree_counts(node: &Node, cx: &Context) -> Node {
             Node::Product(items) => Node::Product(each(items)),
             Node::Negate(n) => Node::Negate(Box::new(replace(n, index, count))),
             Node::Invert(n) => Node::Invert(Box::new(replace(n, index, count))),
+            Node::Random(r) => Node::Random(Box::new(r.map(&|n| replace(n, index, count)))),
             Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => node.clone(),
         }
     }
@@ -1343,6 +1528,7 @@ fn substitute_channels(node: &Node, value: &dyn Fn(&str) -> f32) -> Node {
         Node::Negate(n) => Node::Negate(Box::new(substitute_channels(n, value))),
         Node::Invert(n) => Node::Invert(Box::new(substitute_channels(n, value))),
         Node::Func(f, args) => Node::Func(*f, each(args)),
+        Node::Random(r) => Node::Random(Box::new(r.map(&|n| substitute_channels(n, value)))),
     }
 }
 

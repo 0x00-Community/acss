@@ -179,6 +179,7 @@ hsl/hwb 缺失分量怎么传) 约 70、`contrast-color()` 16、容器单位 (�
   `--number: random(300, 100)` 读回 `0`. 查过 (2026-11-19): acss 的数学函数里没有 css-values-5 的 `random()`, 这个值配不上注册的 `<number>`,
   在计算值时无效, 注册成继承的就取父元素的值, 也就是初始值 `0`. 照规范 `random(300, 100)` 的上限比下限小, 结果就是下限 `300`, 和随机无关.
   所以是 acss 缺 `random()`, 不是裁判的问题; `random-in-animations.tentative.html` 里 `--number` 的这组 (0 处以外的 12 条) 等 `random()` 做了再过.
+  2026-11-19 做了 `random()` ([data-model.md](data-model.md)「`random()`」), 注册的 `--number` 算出 `300`.
 
 **CSS 动画走真的路** (2026-11-19 晚): 「CSS Animations」这种做法照 `interpolation-testcommon.js` 在浏览器里的做法: 加一张只有 `@keyframes animationN { from {…} to {…} }` 的表
 (合成的调用每个关键帧带 `animation-composition`), 在目标上设内联 `animation-name`、`animation-duration: 100s`、`animation-delay: -50s` 和同样算出来的缓动

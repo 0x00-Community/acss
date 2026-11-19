@@ -28,6 +28,7 @@ pub mod mask;
 pub mod misc;
 pub mod number;
 pub mod outline;
+pub mod random;
 pub mod scroll;
 pub mod shape;
 pub mod svg;
@@ -186,6 +187,7 @@ pub struct Context<'a> {
     pub base: Cell<Option<&'a url::Url>>,
     pub metrics: Option<&'a dyn Fn(font::MetricsOf) -> font::FontMetrics>,
     pub siblings: Option<&'a dyn Fn() -> (u32, u32)>,
+    pub random: Option<&'a dyn Fn(random::RandomName) -> f64>,
     pub axes: crate::properties::WritingAxes,
 }
 

@@ -8,6 +8,7 @@ pub const MATCH_STEPS: u32 = 100_000;
 pub const HAS_STEPS: u32 = 10_000_000;
 pub const SELECTOR_CACHE: usize = 256;
 pub const CALC_NODES: usize = 4096;
+pub const RANDOM_FUNCTIONS: usize = 1024;
 pub const BLOCK_CUSTOM_PROPERTIES: usize = 65_535;
 pub const VAR_VALUE: usize = 2 * 1024 * 1024;
 pub const VAR_ELEMENT: usize = 16 * 1024 * 1024;

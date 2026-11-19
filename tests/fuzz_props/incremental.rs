@@ -53,6 +53,7 @@ const SELECTORS: &[&str] = &[
     ":lang(en)",
     ":dir(rtl)",
 ];
+const RANDOM_SEED: u64 = 0x5eed;
 const COMBINATORS: &[&str] = &[" ", " > ", " + ", " ~ "];
 const DECLARATIONS: &[&str] = &[
     "color: red",
@@ -76,6 +77,9 @@ const DECLARATIONS: &[&str] = &[
     "width: calc(1px + 1em)",
     "width: calc(sibling-index() * 1px)",
     "height: calc(sibling-count() * 2px)",
+    "margin-left: random(1px, 100px)",
+    "margin-right: random(--r, 1px, 100px, 3px)",
+    "padding-left: random(element-scoped, 1px, 100px)",
     "--a: 7px",
     "--b: var(--a)",
     "--c: inherit",
@@ -476,6 +480,7 @@ fn first_difference(a: &str, b: &str) -> String {
 
 fn check(doc: &Doc, incremental: &mut Engine, b: &mut Bytes, log: &[String]) {
     let mut fresh = Engine::new();
+    fresh.set_random_seed(RANDOM_SEED);
     fresh.set_shortcuts(false);
     doc.feed(&mut fresh);
     fresh.restyle(doc);
@@ -534,6 +539,7 @@ pub fn incremental(data: &[u8]) {
     let mut b = Bytes { data, at: 0, has_on_subjects: data.first().is_some_and(|x| x % 2 == 0) };
     let mut doc = Doc { nodes: vec![], root: None, sheets: vec![], device: Device::default() };
     let mut engine = Engine::new();
+    engine.set_random_seed(RANDOM_SEED);
     let html = doc.new_element(&mut engine, &mut Bytes { data: &[0], at: 0, has_on_subjects: false });
     doc.nodes[html].local = "div";
     doc.root = Some(html);

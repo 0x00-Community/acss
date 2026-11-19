@@ -269,6 +269,30 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
 到计算值时 `em` 变成 `px` 再算. 三个都是百分比时在长度百分比里也直接算: 比值和百分比的基准无关 (基准是 0 时浏览器也给比值, WPT
 `progress-serialize.html` 的 `calc(1px * progress(abs(10%), (10% - 10%), 100% / 10))` 要 `1px`). 规范说结果「和参数的一致类型保持一致」(带百分比提示),
 这里和 `sign()` 一样直接给数, 现有的用法看不出差别. 单元测试的例子取自 `progress-serialize.html` 和 `progress-invalid.html`.
+`random()` (2026-11-19, css-values-5「Generating Random Values」, `values/random.rs` 和 calc 的 `Node::Random`): 照钉住的 WPT 和规范现在的写法
+(`<random-key>` = `auto` | `fixed <数>` | `<dashed-ident> || element-scoped || [property-scoped | property-index-scoped | ua-…]`; 旧写法
+`per-element` / `element-shared` 在 WPT 里是无效的). 做之前查过 wpt.fyi (钉住的提交): Chrome 157 稳定版过 `random-serialize` 68/71、`random-computed`
+167/173; Safari 27.2 稳定版 22/71、131/173 (多半还是旧写法); Firefox 160 稳定版 0/71 (161 beta 全过). WPT 文件都还是 `.tentative`.
+- **键在解析时化简**: 规范要求解析时把省掉的键 / `auto` 换成 `element-scoped ua-属性-序号`, `property-scoped` 换成 `ua-属性`, `property-index-scoped` 换成
+  `ua-属性-序号`; 属性是声明写的那个 (简写就是简写的名字, 别名是它指向的属性), 序号是这条声明里所有 `random()` 按源文字顺序数的第几个. 这要声明一级的
+  信息, 值的解析器拿不到, 所以在声明一级做: `parse_property_value` (所有声明都走这里: 样式表、行内、`CSS.supports`、`var()` 替换后的再解析) 扫值时
+  看到 `random(` 就先把值的文字里的键改写好 (`random::simplify_keys`, 只改写合法的键; 不合法的原样留下, calc 再拒), 再解析改写后的文字.
+  注册的自定义属性在算计算值和验语法时 (`compute_typed`、`Scope::accepts`) 用自定义属性的名字做同样的改写; 没注册的自定义属性不求值, 原样留着.
+  calc 只认化简后的键 (`fixed`、名字、`element-scoped`、`ua-…`), 所以不在声明里的地方 (媒体查询、容器查询、关键帧选择器) 写省掉键的 `random()`
+  自然无效; 写了显式键的, 媒体查询和关键帧选择器看 `Calc::random` (解析时碰到过 `random()`, 化掉了也记着) 拒掉. 一条声明里最多
+  `RANDOM_FUNCTIONS` (1024) 个 `random()`, 改写后的文字不超过 `VAR_VALUE`, 超了这条声明无效 ([stability.md](stability.md)「上限」).
+- **取值**: `fixed R` 直接用 R (夹到 [0, 1)); 其余的键在算计算值时由 `Context::random` 回调给出随机基值: 文档一个随机种子 (`Engine` 建的时候从
+  标准库的 `RandomState` 取), 基值是 (种子, 名字, `ua-` 名, `element-scoped` 时再加元素和伪元素) 的哈希映到 [0, 1). 同一个缓存名同一个值, 不用存表, 也就不用上限.
+  用到 `element-scoped` 的样式不进层叠结果缓存 (和读了属性、兄弟序号一样, 记 `element_read`). 基值代进去后, 最小、最大 (和步长) 化简成同一个单位的叶子
+  就算掉: 没步长是 min + R × (max − min); 有步长照规范 9.3 (epsilon = step / 1000, 最后一档离 max 不到 epsilon 时给 max); max < min 当 max = min;
+  min 是无穷时给 min, 差是无穷时给 NaN, 步长是 +∞ 给 min, 不大于 0 或档数是无穷时不管步长. 化不掉的 (长度百分比里有百分数) 计算值留成
+  `random(fixed R, …)`, 孩子继承的是同一个 R. 指定值里 `fixed` 的那种照样在解析时算掉 (`random(fixed 0.5, 0px, 100px)` → `calc(50px)`;
+  百分数在长度百分比里不算, 写回成 `random(fixed calc(0.5), 0%, 100%)`).
+- 验过的: `random-serialize.tentative.html` 的 71 条和 `random-invalid.tentative.html` 的 39 条在单元测试里走声明一级跑一遍 (都对); 计算值的共享规则
+  (名字共享、`element-scoped` 每个元素不同、`property-scoped` 跨元素相同、步长、注册的 `<number>`、媒体查询里无效) 只有单元测试 (`src/tests.rs`
+  `random_values_share_by_cache_name`), WPT 的 `random-computed.tentative.html` 不在裁判里. 没做: `random-item()`; 自定义函数 (`@function`) 里的
+  `ua-函数名-…` 写法 (acss 还没有自定义函数); `@property` 的 `initial-value` 里的 `random()` (什么键都算) 不算与计算无关, 注册无效 (WPT `random-computed.tentative.html` 要这样). `@container`、`@font-face`、
+  `@font-palette-values` 现在整条忽略, 里面写 `random()` 没有路可走, WPT 的 `random-in-container-query` / `random-in-descriptors` 等它们做了再看.
 相对颜色 (2026-11-19, css-color-5, `values/color/relative.rs`): `rgb()`、`hsl()`、`hwb()`、`lab()`、`lch()`、`oklab()`、`oklch()`、`color()` 都能写 `from <颜色>`. 分量里能用通道名
 (`r g b`、`h s l`、`h w b`、`l a b`、`l c h`、`x y z`, 都有 `alpha`), 在 `calc()` 里也能用 (calc 的节点 `Channel`, 只在颜色分量里认, 类型是数). 通道的值按函数自己的数的范围:
 `rgb` 是 0–255, `hsl` 的 s / l 是 0–100. 起点颜色先换到目标空间; 起点缺的分量 (`none`, 或换空间时变成无力的色相) 单独写通道名时还是 `none`, 在 `calc()` 里当 0.

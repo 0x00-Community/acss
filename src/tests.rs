@@ -2683,6 +2683,57 @@ mod cascade {
     }
 
     #[test]
+    fn random_values_share_by_cache_name() {
+        let (mut p, ids) = page(
+            "p { width: random(--foo, 0px, 1000px); height: random(--foo, 0px, 1000px); margin-left: random(0px, 1000px); margin-right: random(element-scoped, 0px, 1000px); \
+             min-width: random(--bar property-scoped, 0px, 1000px); padding-left: random(fixed 0.25, 0px, 100px, 30px); font-weight: random(300, 100); \
+             max-width: random(--foo, 0px, 50%); z-index: random(--foo, 25, 50, 5) }",
+            &[("div", None, &[]), ("p", Some(0), &[]), ("p", Some(0), &[])],
+        );
+        let (a, b) = (ids[1], ids[2]);
+        let px = |p: &mut Page, id, name: &str| p.value(id, name).trim_end_matches("px").parse::<f64>().unwrap_or(f64::NAN);
+        let width = px(&mut p, a, "width");
+        assert!((0.0..=1000.0).contains(&width), "{width}");
+        assert_eq!(p.value(a, "width"), p.value(a, "height"));
+        assert_eq!(p.value(a, "width"), p.value(b, "width"));
+        assert_ne!(p.value(a, "margin-left"), p.value(b, "margin-left"));
+        assert_ne!(p.value(a, "margin-right"), p.value(b, "margin-right"));
+        assert_eq!(p.value(a, "min-width"), p.value(b, "min-width"));
+        assert_eq!(p.value(a, "padding-left"), "30px");
+        assert_eq!(p.value(a, "font-weight"), "300");
+        let max = p.value(a, "max-width");
+        assert!(max.starts_with("random(fixed ") && max.ends_with(", 0px, 50%)"), "{max}");
+        let z: i32 = p.value(a, "z-index").parse().unwrap_or(-1);
+        assert!((25..=50).contains(&z) && z % 5 == 0, "{z}");
+        let (mut p, ids) = page(
+            "@property --n { syntax: '<number>'; inherits: true; initial-value: 0 } p { --n: random(300, 100); --m: random(300, 100) }",
+            &[("div", None, &[]), ("p", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[1], "--n"), "300");
+        assert_eq!(p.value(ids[1], "--m"), "random(300, 100)");
+        let mut block = crate::properties::DeclarationBlock::default();
+        assert!(block.set_property("--x", "random(1px, 2px)", ""));
+        assert_eq!(block.property_value("--x"), "random(1px, 2px)");
+    }
+
+    #[test]
+    fn random_is_not_allowed_outside_property_values() {
+        let (mut p, ids) = page(
+            "p { color: green } @media (width > random(--foo, 10px, 30px)) { p { color: red } } @media (width > random(fixed 0.5, 10px, 30px)) { p { color: red } } \
+             @media (width > 10px) { p { outline-color: blue } } \
+             @property --a { syntax: '<number>'; inherits: false; initial-value: random(--foo, 1, 2) } \
+             @property --b { syntax: '<number>'; inherits: false; initial-value: random(fixed 0.5, 1, 2) } \
+             @property --c { syntax: '<number>'; inherits: false; initial-value: 4 }",
+            &[("div", None, &[]), ("p", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[1], "outline-color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[1], "--a"), "");
+        assert_eq!(p.value(ids[1], "--b"), "");
+        assert_eq!(p.value(ids[1], "--c"), "4");
+    }
+
+    #[test]
     fn outline_offset_snaps_like_a_line_width() {
         let (mut p, ids) = page(
             ".a { outline-offset: 0.1px } .b { outline-offset: -2.75px } .c { outline-offset: 0 } .d { outline-offset: 1.5px; outline: solid 1.5px }",

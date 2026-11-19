@@ -885,6 +885,7 @@ mod tests {
             base: std::cell::Cell::new(None),
             metrics: None,
             siblings: None,
+            random: None,
             axes: Default::default(),
         }
     }

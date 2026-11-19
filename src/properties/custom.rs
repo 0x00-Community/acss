@@ -44,6 +44,7 @@ impl CustomDeclaration {
 #[derive(Default, Clone, Copy)]
 pub struct Scan {
     pub references: bool,
+    pub random: bool,
 }
 
 pub fn is_custom_name(name: &str) -> bool {
@@ -124,6 +125,9 @@ fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan, top: bool) -> PRes
                     out.references = true;
                     input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, Level::Nested))?;
                 } else {
+                    if name.eq_ignore_ascii_case("random") {
+                        out.random = true;
+                    }
                     input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, Level::Nested))?;
                 }
             }

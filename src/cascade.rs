@@ -39,6 +39,7 @@ pub(crate) struct Inputs<'a> {
     pub pseudo: Option<crate::selectors::Pseudo>,
     pub metrics: crate::values::font::MetricsQuery<'a>,
     pub siblings: Option<&'a dyn Fn() -> (u32, u32)>,
+    pub random: Option<&'a dyn Fn(crate::values::random::RandomName) -> f64>,
     pub trace: Option<&'a Trace>,
     pub parsed: Option<&'a std::cell::RefCell<ParseCache>>,
 }
@@ -224,15 +225,8 @@ impl<'a> Metrics<'a> {
     }
 }
 
-fn context<'a>(
-    device: &'a Device,
-    groups: &Groups,
-    parent: Option<&ComputedStyle>,
-    root: Option<&ComputedStyle>,
-    is_root: bool,
-    metrics: &'a dyn Fn(MetricsOf) -> FontMetrics,
-    siblings: Option<&'a dyn Fn() -> (u32, u32)>,
-) -> Context<'a> {
+fn context<'a>(inputs: &Inputs<'a>, groups: &Groups, metrics: &'a dyn Fn(MetricsOf) -> FontMetrics) -> Context<'a> {
+    let (device, parent, root, is_root) = (inputs.device, inputs.parent, inputs.root, inputs.is_root);
     let parent_font = parent.map_or(crate::values::font::MEDIUM, ComputedStyle::font_size);
     let parent_lh = parent.map_or(ComputedLineHeight::Normal, |p| *p.groups.line_height());
     let font = groups.font_size().px;
@@ -265,7 +259,8 @@ fn context<'a>(
         uses: Cell::new(Uses::default()),
         base: Cell::new(None),
         metrics: Some(metrics),
-        siblings,
+        siblings: inputs.siblings,
+        random: inputs.random,
         axes: WritingAxes::new(*groups.writing_mode(), *groups.direction()),
     }
 }
@@ -417,12 +412,14 @@ fn compute_typed<'s: 'c, 'c>(custom: &mut Customs<'s>, inputs: &Inputs, cx: &Con
             (false, None) => continue,
         };
         let Some(Some(text)) = map.get(&name) else { continue };
-        let cost = registration.syntax.match_cost(text);
+        let simplified = if crate::values::random::may_contain_random(text) { crate::values::random::simplify_keys(text, name.as_str()) } else { None };
+        let source: &str = simplified.as_deref().unwrap_or(text);
+        let cost = registration.syntax.match_cost(source);
         let computed = if cost > *budget {
             None
         } else {
             *budget -= cost;
-            match registration.syntax.compute(text, cx, color) {
+            match registration.syntax.compute(source, cx, color) {
                 Ok(Some(computed)) if computed == **text => continue,
                 Ok(Some(computed)) if computed.len() <= *budget => Some(computed),
                 Ok(Some(_)) | Err(_) => None,
@@ -611,7 +608,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         }
         let source = Metrics::new(&inputs, &groups);
         let metrics = |which: MetricsOf| source.get(which);
-        let mut cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics, inputs.siblings);
+        let mut cx = context(&inputs, &groups, &metrics);
         if id.name().starts_with("font-") {
             cx.for_font_size = true;
         }
@@ -636,7 +633,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     if !custom.typed.is_empty() {
         let source = Metrics::new(&inputs, &groups);
         let metrics = |which: MetricsOf| source.get(which);
-        let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics, inputs.siblings);
+        let cx = context(&inputs, &groups, &metrics);
         let color = *groups.color();
         compute_typed(&mut custom, &inputs, &cx, &color, &mut state.0);
         state.2 = state.2.union(cx.uses.get());
@@ -661,8 +658,8 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     }
     let source = Metrics::new(&inputs, &groups);
     let metrics = |which: MetricsOf| source.get(which);
-    let cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics, inputs.siblings);
-    let mut font_cx = context(inputs.device, &groups, inputs.parent, inputs.root, inputs.is_root, &metrics, inputs.siblings);
+    let cx = context(&inputs, &groups, &metrics);
+    let mut font_cx = context(&inputs, &groups, &metrics);
     font_cx.for_font_size = true;
     for id in LonghandId::ALL {
         if !touched.contains(id) || LonghandSet::EARLY.contains(id) || LonghandSet::LOGICAL.contains(id) {

@@ -90,6 +90,9 @@ fn offset(input: &mut Parser) -> PResult<f64> {
         }
         Token::Function(name) if is_math_function(&name) => {
             let calc = parse_math_function(input, &name, Accept::Percentage)?;
+            if calc.has_random() {
+                return invalid();
+            }
             match calc.numeric() {
                 Some(leaf) if leaf.unit == Unit::Percent => f64::from(leaf.value),
                 _ => return invalid(),

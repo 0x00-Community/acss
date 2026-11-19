@@ -203,6 +203,7 @@ pub struct Engine {
     stylist: Stylist,
     nth_cache: NthCache,
     base: Option<Arc<url::Url>>,
+    random_seed: u64,
 }
 
 impl Default for Engine {
@@ -230,6 +231,7 @@ impl Default for Engine {
             stylist: Stylist::default(),
             nth_cache: NthCache::default(),
             base: None,
+            random_seed: crate::values::random::document_seed(),
         }
     }
 }
@@ -709,6 +711,14 @@ impl Engine {
         let registry = self.stylist.registry(&self.device);
         let nth = std::cell::RefCell::new(&mut self.nth_cache);
         let tree = &self.tree;
+        let seed = self.random_seed;
+        let identity = crate::values::random::element_identity((node, pseudo.map(Pseudo::index)));
+        let random = |key: crate::values::random::RandomName| {
+            if key.element {
+                element_read.set(true);
+            }
+            crate::values::random::base_value(seed, key, Some(identity))
+        };
         let siblings = || {
             element_read.set(true);
             match nth.try_borrow_mut() {
@@ -735,6 +745,7 @@ impl Engine {
             pseudo,
             metrics: &metrics,
             siblings: Some(&siblings),
+            random: Some(&random),
             trace,
             parsed: if self.cache.on { Some(&self.cache.parsed) } else { None },
         }));
@@ -1201,6 +1212,13 @@ impl Engine {
     pub fn set_shortcuts(&mut self, on: bool) {
         self.stylist.shortcuts = on;
         self.dirty = true;
+    }
+
+    pub fn set_random_seed(&mut self, seed: u64) {
+        if seed != self.random_seed {
+            self.random_seed = seed;
+            self.dirty = true;
+        }
     }
 
     pub fn restyle(&mut self, host: &impl Host) {
