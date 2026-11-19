@@ -2457,7 +2457,7 @@ value = "MaskPositions"
 initial = "0% 0%"
 inherited = false
 group = "mask"
-animation = "discrete"
+animation = "interpolate"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-position"
 
@@ -2490,7 +2490,7 @@ value = "Sizes"
 initial = "auto"
 inherited = false
 group = "mask"
-animation = "discrete"
+animation = "interpolate"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-masking-1/#propdef-mask-size"
 
