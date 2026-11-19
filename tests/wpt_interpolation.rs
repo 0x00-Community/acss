@@ -617,7 +617,7 @@ fn used_text(style: Option<&ComputedStyle>, read: &str, text: &str) -> Option<St
 fn has_function(calc: &CalcSize) -> bool {
     fn node(n: &Node) -> bool {
         match n {
-            Node::Func(..) => true,
+            Node::Func(..) | Node::Random(_) => true,
             Node::Sum(items) | Node::Product(items) => items.iter().any(node),
             Node::Negate(inner) | Node::Invert(inner) => node(inner),
             Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
