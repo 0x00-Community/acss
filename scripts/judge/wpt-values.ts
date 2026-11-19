@@ -245,6 +245,8 @@ function run(file: string): FileResult {
       if (HARNESS.test(s.src) || REPLACED.test(s.src)) continue
       const path = resolveSrc(file, s.src)
       if (!path) continue
+      // relative srcs (../../../support/parsing-testcommon.js) are matched after resolving them
+      if (REPLACED.test(path)) continue
       try {
         code = readFileSync(path, 'utf8')
       } catch {
