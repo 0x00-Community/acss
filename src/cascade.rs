@@ -251,7 +251,7 @@ struct Sequence<'a> {
 
 impl<'a> Sequence<'a> {
     fn new(applied: &'a [Applied], document: Option<&'a url::Url>) -> Sequence<'a> {
-        let mut items = Vec::new();
+        let mut items = Vec::with_capacity(applied.iter().map(|a| a.block.entries().len()).sum());
         for (from, a) in applied.iter().enumerate() {
             let from = u32::try_from(from).unwrap_or(u32::MAX);
             let base = a.base.as_deref().or(document);
