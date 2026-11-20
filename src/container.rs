@@ -1,0 +1,86 @@
+use crate::engine::Host;
+use crate::limits;
+use crate::selectors::Ctx;
+use crate::style::ComputedStyle;
+use crate::stylesheets::container::{ContainerChain, ContainerCondition};
+use crate::stylesheets::media::{Kleene, Value, media_context};
+use crate::tree::NodeId;
+
+pub(crate) fn chain_holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, chain: &ContainerChain) -> bool {
+    let mut link = Some(chain);
+    let mut depth = 0;
+    while let Some(c) = link {
+        depth += 1;
+        if depth > limits::PARSE_NESTING as usize {
+            return false;
+        }
+        if !c.rule.conditions.iter().any(|condition| holds(ctx, node, pseudo, condition) == Kleene::True) {
+            return false;
+        }
+        link = c.outer.as_deref();
+    }
+    true
+}
+
+fn eligible(style: &ComputedStyle, names: &[&str]) -> bool {
+    let Some(inline_only) = style.groups.container_type().size else { return names.is_empty() };
+    if !inline_only {
+        return true;
+    }
+    let vertical = style.axes.vertical;
+    names.iter().all(|name| match *name {
+        "inline-size" => true,
+        "width" => !vertical,
+        "height" => vertical,
+        _ => false,
+    })
+}
+
+fn named(style: &ComputedStyle, name: Option<&str>) -> bool {
+    name.is_none_or(|n| style.groups.container_name().0.iter().any(|own| &**own == n))
+}
+
+fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &ContainerCondition) -> Kleene {
+    let mut names = Vec::new();
+    if let Some(query) = &condition.query {
+        query.feature_names(&mut names);
+    }
+    let tree = ctx.tree;
+    let mut current = if pseudo { Some(node) } else { tree.get(node).and_then(|e| e.parent) };
+    let mut steps = 0usize;
+    while let Some(id) = current {
+        steps += 1;
+        if steps > tree.len() {
+            return Kleene::Unknown;
+        }
+        let Some(element) = tree.get(id) else { return Kleene::Unknown };
+        if let Some(style) = element.style.as_deref()
+            && named(style, condition.name.as_deref())
+            && eligible(style, &names)
+        {
+            let size = ctx.host.container_size(id);
+            ctx.containers.push((id, size));
+            let Some(query) = &condition.query else { return Kleene::True };
+            let (Some((width, height)), Some(device)) = (size, ctx.device) else { return Kleene::Unknown };
+            let inline_only = style.groups.container_type().size == Some(true);
+            let vertical = style.axes.vertical;
+            let (inline, block) = if vertical { (height, width) } else { (width, height) };
+            let axis = |physical_inline: bool, v: f32| if inline_only && !physical_inline { None } else { Some(Value::Number(f64::from(v))) };
+            let actual = |name: &str| match name {
+                "width" => axis(!vertical, width),
+                "height" => axis(vertical, height),
+                "inline-size" => Some(Value::Number(f64::from(inline))),
+                "block-size" => axis(false, block),
+                "aspect-ratio" if !inline_only => Some(Value::Ratio(Box::new(Value::Number(f64::from(width))), Box::new(Value::Number(f64::from(height))))),
+                "orientation" if !inline_only => Some(Value::Ident(if height >= width { "portrait" } else { "landscape" }.into())),
+                _ => None,
+            };
+            let mut cx = media_context(device);
+            cx.font_size = style.font_size();
+            cx.line_height = *style.groups.line_height();
+            return query.evaluate_with(&actual, &cx);
+        }
+        current = element.parent;
+    }
+    Kleene::Unknown
+}

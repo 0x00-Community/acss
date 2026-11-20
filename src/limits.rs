@@ -75,3 +75,5 @@ pub const TRANSITIONS_PER_ELEMENT: usize = 1024;
 pub const ANIMATION_EVENTS: usize = 4096;
 pub const CALC_SIZE_NESTING: u8 = 16;
 pub const CALC_SIZE_DEPTH: usize = 256;
+pub const CONTAINER_ROUNDS: u32 = 8;
+pub const WATCHED_CONTAINERS: usize = 65_536;

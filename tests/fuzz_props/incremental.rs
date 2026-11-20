@@ -94,6 +94,11 @@ const DECLARATIONS: &[&str] = &[
     "width: calc(1px + 1em)",
     "zoom: 2",
     "zoom: 50%",
+    "container-type: inline-size",
+    "container-type: size",
+    "container: c / size",
+    "container-name: d",
+    "container: d / inline-size",
     "width: calc(sibling-index() * 1px)",
     "height: calc(sibling-count() * 2px)",
     "margin-left: random(1px, 100px)",
@@ -218,6 +223,7 @@ pub struct Node {
     text: u32,
     inline: Option<String>,
     hints: Option<String>,
+    size: Option<(f32, f32)>,
 }
 
 pub struct Doc {
@@ -293,6 +299,9 @@ impl Host for Doc {
     }
     fn attr(&self, node: NodeId, _namespace: Option<&str>, local: &str) -> Option<&str> {
         self.nodes.get(index(node))?.attrs.iter().find(|(k, _)| k == local).map(|(_, v)| v.as_str())
+    }
+    fn container_size(&self, node: NodeId) -> Option<(f32, f32)> {
+        self.nodes.get(index(node))?.size
     }
 }
 
@@ -434,6 +443,20 @@ impl Doc {
                     css.push_str(&format!("{} {{ {}; {inner} }} ", Doc::selector(b), Doc::block(b, 2)));
                 }
                 7 => css.push_str(&format!("@scope ({}) {{ {rule} }} ", b.pick(SELECTORS))),
+                3 => {
+                    let query = |b: &mut Bytes| {
+                        let feature = b.pick(&["width", "height", "inline-size", "block-size"]);
+                        let cmp = b.pick(&[">", "<", ">="]);
+                        format!("{}({feature} {cmp} {}px)", b.pick(&["", "", "c ", "d ", "not "]), b.below(4) * 250)
+                    };
+                    let outer = query(b);
+                    if b.below(3) == 0 {
+                        let inner = query(b);
+                        css.push_str(&format!("@container {outer} {{ @container {inner} {{ {rule} }} }} "));
+                    } else {
+                        css.push_str(&format!("@container {outer}, {} {{ {rule} }} ", query(b)));
+                    }
+                }
                 0 => css.push_str(&format!("@media (min-width: {}px) {{ {rule} }} ", b.below(3) * 400)),
                 1 => css.push_str(&format!("@layer l{} {{ {rule} }} ", b.below(2))),
                 2 => css.push_str(&format!("@supports (display: {}) {{ {rule} }} ", b.pick(&["grid", "bogus"]))),
@@ -468,7 +491,7 @@ impl Doc {
     fn new_element(&mut self, e: &mut Engines, b: &mut Bytes) -> usize {
         let local = b.pick(TAGS);
         let i = self.nodes.len();
-        self.nodes.push(Node { local, parent: None, children: vec![], attrs: vec![], state: State::empty(), text: 0, inline: None, hints: None });
+        self.nodes.push(Node { local, parent: None, children: vec![], attrs: vec![], state: State::empty(), text: 0, inline: None, hints: None, size: None });
         assert!(e.all(|e| e.create(id(i), HTML_NAMESPACE, local).is_ok()));
         i
     }
@@ -642,6 +665,15 @@ impl Doc {
                 let now = self.now;
                 assert!(e.all(|e| e.time() == now), "set_time({asked}) did not leave the timeline at {now}");
                 format!("clock {step:+} -> {asked}")
+            }
+            15 => {
+                let node = b.below(self.nodes.len());
+                self.nodes[node].size = [None, Some((100.0, 50.0)), Some((400.0, 300.0)), Some((900.0, 700.0)), Some((300.0, 900.0))][b.below(5)];
+                let doc = &*self;
+                e.each(|e| {
+                    e.containers_changed(doc);
+                });
+                format!("container size of {node} = {:?}", self.nodes[node].size)
             }
             _ => "nothing".to_owned(),
         }

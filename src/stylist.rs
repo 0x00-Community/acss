@@ -14,6 +14,7 @@ use crate::selectors::{
 };
 use crate::selectors::{DepSubject, HasDeps, NsMatch, Structural};
 use crate::source::{AppliedSource, RuleCondition, RuleSource};
+use crate::stylesheets::container::ContainerChain;
 use crate::stylesheets::keyframes::KeyframesRule;
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, StyleRule, Stylesheet};
 use crate::tree::{NodeId, Tree};
@@ -263,6 +264,7 @@ struct IndexEntry {
     base: Option<Arc<url::Url>>,
     nest: Option<Arc<Nest>>,
     scope: Option<Arc<Scope>>,
+    containers: Option<Arc<ContainerChain>>,
     owner: Option<NodeId>,
     revalidate: u8,
 }
@@ -477,6 +479,7 @@ pub(crate) struct Stylist {
     pub shortcuts: bool,
     pub has_anchors: Vec<(NodeId, u8, usize)>,
     pub child_flags: Vec<(NodeId, u8)>,
+    pub queried_containers: Vec<(NodeId, Option<(f32, f32)>)>,
     sharing: Option<Sharing>,
     marks: Marks,
 }
@@ -492,6 +495,7 @@ impl Default for Stylist {
             filters: None,
             shortcuts: true,
             has_anchors: Vec::new(),
+            queried_containers: Vec::new(),
             child_flags: Vec::new(),
             sharing: None,
             marks: Marks::default(),
@@ -499,7 +503,7 @@ impl Default for Stylist {
     }
 }
 
-type Emit<'e> = dyn FnMut(&StyleRule, u32, &Option<Arc<Conditions>>) + 'e;
+type Emit<'e> = dyn FnMut(&StyleRule, u32, &Option<Arc<Conditions>>, &Option<Arc<ContainerChain>>) + 'e;
 
 struct Conditions {
     condition: RuleCondition,
@@ -514,6 +518,7 @@ struct Walk<'a> {
     properties: Vec<(Name, Arc<Registration>, usize)>,
     keyframes: Vec<(Arc<KeyframesRule>, usize)>,
     conditions: Option<Arc<Conditions>>,
+    containers: Option<Arc<ContainerChain>>,
 }
 
 impl Stylist {
@@ -698,7 +703,11 @@ impl Stylist {
                         }
                         walk(&s.nested, out);
                     }
-                    Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } | Rule::Scope { rules } => walk(rules, out),
+                    Rule::Media { rules, .. }
+                    | Rule::Supports { rules, .. }
+                    | Rule::LayerBlock { rules, .. }
+                    | Rule::Scope { rules }
+                    | Rule::Container { rules, .. } => walk(rules, out),
                     Rule::LayerStatement(_) | Rule::Import { .. } | Rule::Property { .. } | Rule::Keyframes(_) | Rule::Ignored => {}
                 }
             }
@@ -725,9 +734,10 @@ impl Stylist {
                 properties: Vec::new(),
                 keyframes: Vec::new(),
                 conditions: None,
+                containers: None,
             };
             for sheet in &active {
-                walk.rules(&sheet.sheet.rules, 0, &mut |_, _, _| {}, &mut skipped_imports);
+                walk.rules(&sheet.sheet.rules, 0, &mut |_, _, _, _| {}, &mut skipped_imports);
             }
             walk.layer_of_node = walk.layers.ranks();
             let mut properties = std::mem::take(&mut walk.properties);
@@ -750,7 +760,7 @@ impl Stylist {
                 walk.rules(
                     &sheet.sheet.rules,
                     0,
-                    &mut |rule: &StyleRule, layer: u32, conditions: &Option<Arc<Conditions>>| {
+                    &mut |rule: &StyleRule, layer: u32, conditions: &Option<Arc<Conditions>>, containers: &Option<Arc<ContainerChain>>| {
                         if index.entries.len() >= limits::RULES {
                             return;
                         }
@@ -791,9 +801,11 @@ impl Stylist {
                                 base: base.clone(),
                                 nest: rule.nest.clone(),
                                 scope: rule.scope.clone(),
+                                containers: containers.clone(),
                                 owner,
                                 revalidate: if complex.subject_depends_on_surroundings()
                                     || rule.scope.is_some()
+                                    || containers.is_some()
                                     || rule.nest.as_deref().is_some_and(Nest::depends_on_surroundings)
                                 {
                                     REVALIDATE_ALWAYS
@@ -831,7 +843,7 @@ impl Stylist {
 
     pub fn collect<H: Host>(&mut self, device: &Device, tree: &Tree, atoms: &Atoms, host: &H, nth: &mut NthCache, subject: Subject) -> Vec<Applied> {
         self.ensure_index(device);
-        let Stylist { index, filters, sharing, shortcuts, has_anchors, child_flags, marks, .. } = self;
+        let Stylist { index, filters, sharing, shortcuts, has_anchors, child_flags, marks, queried_containers, .. } = self;
         let shortcuts = *shortcuts;
         let Some(index) = index.as_ref() else { return Vec::new() };
         let (node, pseudo) = match subject {
@@ -841,6 +853,7 @@ impl Stylist {
         let Some(e) = tree.get(node) else { return Vec::new() };
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         ctx.recording = true;
+        ctx.device = Some(device);
         start_element(&mut ctx);
         let mut filters = Filters { filter: None, memo: filters, shortcuts };
         let parent = e
@@ -864,6 +877,7 @@ impl Stylist {
                 if same && !ctx.exhausted {
                     has_anchors.append(&mut ctx.anchors);
                     child_flags.append(&mut ctx.child_flags);
+                    queried_containers.append(&mut ctx.containers);
                     return candidate.applied.clone();
                 }
             }
@@ -948,6 +962,7 @@ impl Stylist {
         }
         has_anchors.append(&mut ctx.anchors);
         child_flags.append(&mut ctx.child_flags);
+        queried_containers.append(&mut ctx.containers);
         out
     }
 
@@ -1057,7 +1072,7 @@ fn match_entry<'a, H: Host>(
     }
     let complex = entry.selectors.0.get(entry.complex)?;
     ctx.nesting = entry.nest.as_deref();
-    match &entry.scope {
+    let proximity = match &entry.scope {
         Some(scope) => matches_scoped(ctx, scope, entry.owner, complex, node, pseudo).map(|distance| u32::MAX - distance),
         None => {
             let matched = match pseudo {
@@ -1066,6 +1081,10 @@ fn match_entry<'a, H: Host>(
             };
             matched.then_some(0)
         }
+    }?;
+    match &entry.containers {
+        Some(chain) => crate::container::chain_holds(ctx, node, pseudo.is_some(), chain).then_some(proximity),
+        None => Some(proximity),
     }
 }
 
@@ -1163,7 +1182,9 @@ impl Targets {
                 }
                 self.add_list(&style.selectors) && self.add_rules(&style.nested, depth + 1)
             }
-            Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::Scope { rules } => self.add_rules(rules, depth + 1),
+            Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::Scope { rules } | Rule::Container { rules, .. } => {
+                self.add_rules(rules, depth + 1)
+            }
             Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Property { .. } | Rule::Keyframes(_) => false,
             Rule::Import { .. } | Rule::Ignored => true,
         })
@@ -1404,7 +1425,7 @@ impl Walk<'_> {
                 Rule::Style(s) => {
                     if !self.registering {
                         let rank = self.layer_of_node.get(layer).copied().unwrap_or(0);
-                        emit(s, rank, &self.conditions);
+                        emit(s, rank, &self.conditions, &self.containers);
                     }
                     self.rules(&s.nested, layer, emit, skipped_imports);
                 }
@@ -1419,6 +1440,12 @@ impl Walk<'_> {
                     }
                 }
                 Rule::Scope { rules } => self.within(RuleCondition::Scope, rules, layer, emit, skipped_imports),
+                Rule::Container { rule, rules } => {
+                    let outer = self.containers.take();
+                    self.containers = Some(Arc::new(ContainerChain { rule: rule.clone(), outer: outer.clone() }));
+                    self.within(RuleCondition::Container(rule.text.to_string()), rules, layer, emit, skipped_imports);
+                    self.containers = outer;
+                }
                 Rule::LayerBlock { name, rules } => {
                     let node = match name {
                         Some(n) => self.layers.path(layer, n),

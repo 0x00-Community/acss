@@ -13,11 +13,11 @@ pub enum Kleene {
 }
 
 impl Kleene {
-    fn from_bool(b: bool) -> Kleene {
+    pub(crate) fn from_bool(b: bool) -> Kleene {
         if b { Kleene::True } else { Kleene::False }
     }
 
-    fn not(self) -> Kleene {
+    pub(crate) fn not(self) -> Kleene {
         match self {
             Kleene::True => Kleene::False,
             Kleene::False => Kleene::True,
@@ -25,7 +25,7 @@ impl Kleene {
         }
     }
 
-    fn and(self, other: Kleene) -> Kleene {
+    pub(crate) fn and(self, other: Kleene) -> Kleene {
         match (self, other) {
             (Kleene::False, _) | (_, Kleene::False) => Kleene::False,
             (Kleene::True, Kleene::True) => Kleene::True,
@@ -33,7 +33,7 @@ impl Kleene {
         }
     }
 
-    fn or(self, other: Kleene) -> Kleene {
+    pub(crate) fn or(self, other: Kleene) -> Kleene {
         match (self, other) {
             (Kleene::True, _) | (_, Kleene::True) => Kleene::True,
             (Kleene::False, Kleene::False) => Kleene::False,
@@ -189,7 +189,18 @@ pub struct MediaQuery {
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct MediaList(pub Vec<MediaQuery>);
 
-fn feature(name: &str) -> Option<(&'static Feature, Option<Cmp>)> {
+const CONTAINER_FEATURES: &[Feature] = &[
+    Feature { name: "width", kind: Kind::Length, range: true },
+    Feature { name: "height", kind: Kind::Length, range: true },
+    Feature { name: "inline-size", kind: Kind::Length, range: true },
+    Feature { name: "block-size", kind: Kind::Length, range: true },
+    Feature { name: "aspect-ratio", kind: Kind::Ratio, range: true },
+    Feature { name: "orientation", kind: Kind::Keywords(&["portrait", "landscape"]), range: false },
+];
+
+type Table = &'static [Feature];
+
+fn feature(name: &str, table: Table) -> Option<(&'static Feature, Option<Cmp>)> {
     let lower = name.to_ascii_lowercase();
     let (prefix, bare) = if let Some(rest) = lower.strip_prefix("min-") {
         (Some(Cmp::Ge), rest.to_owned())
@@ -198,7 +209,7 @@ fn feature(name: &str) -> Option<(&'static Feature, Option<Cmp>)> {
     } else {
         (None, lower)
     };
-    let f = FEATURES.iter().find(|f| f.name == bare)?;
+    let f = table.iter().find(|f| f.name == bare)?;
     if prefix.is_some() && !f.range {
         return None;
     }
@@ -278,7 +289,7 @@ fn comparison(input: &mut Parser) -> PResult<Cmp> {
     Ok(base)
 }
 
-fn parse_in_parens(input: &mut Parser, depth: u8) -> PResult<Condition> {
+fn parse_in_parens(input: &mut Parser, depth: u8, table: Table) -> PResult<Condition> {
     if depth > limits::PARSE_NESTING {
         return invalid();
     }
@@ -287,10 +298,10 @@ fn parse_in_parens(input: &mut Parser, depth: u8) -> PResult<Condition> {
     match token {
         Token::ParenthesisBlock => {
             let inner = input.parse_nested_block(|i| {
-                if let Ok(c) = i.try_parse(|i| parse_condition(i, depth + 1, true)) {
+                if let Ok(c) = i.try_parse(|i| parse_condition(i, depth + 1, true, table)) {
                     return Ok(c);
                 }
-                if let Ok(c) = i.try_parse(parse_feature) {
+                if let Ok(c) = i.try_parse(|i| parse_feature(i, table)) {
                     return Ok(c);
                 }
                 while i.next().is_ok() {}
@@ -312,10 +323,10 @@ fn parse_in_parens(input: &mut Parser, depth: u8) -> PResult<Condition> {
     }
 }
 
-fn parse_feature(input: &mut Parser) -> PResult<Condition> {
+fn parse_feature(input: &mut Parser, table: Table) -> PResult<Condition> {
     if let Ok(c) = input.try_parse(|i| {
         let name = i.expect_ident()?.clone();
-        let (f, prefix) = feature(&name).ok_or_else(|| cssparser::ParseError::<()>::custom(()))?;
+        let (f, prefix) = feature(&name, table).ok_or_else(|| cssparser::ParseError::<()>::custom(()))?;
         if i.is_exhausted() {
             if prefix.is_some() {
                 return invalid();
@@ -331,7 +342,7 @@ fn parse_feature(input: &mut Parser) -> PResult<Condition> {
     }
     if let Ok(c) = input.try_parse(|i| {
         let name = i.expect_ident()?.clone();
-        let (f, prefix) = feature(&name).ok_or_else(|| cssparser::ParseError::<()>::custom(()))?;
+        let (f, prefix) = feature(&name, table).ok_or_else(|| cssparser::ParseError::<()>::custom(()))?;
         if prefix.is_some() || !f.range {
             return invalid();
         }
@@ -342,14 +353,14 @@ fn parse_feature(input: &mut Parser) -> PResult<Condition> {
     }) {
         return Ok(c);
     }
-    let mut kinds = FEATURES.iter().filter(|f| f.range).map(|f| f.kind).collect::<Vec<_>>();
+    let mut kinds = table.iter().filter(|f| f.range).map(|f| f.kind).collect::<Vec<_>>();
     kinds.dedup();
     for kind in kinds {
         if let Ok(c) = input.try_parse(|i| {
             let low = parse_value(i, kind)?;
             let c1 = comparison(i)?;
             let name = i.expect_ident()?.clone();
-            let (f, prefix) = feature(&name).ok_or_else(|| cssparser::ParseError::<()>::custom(()))?;
+            let (f, prefix) = feature(&name, table).ok_or_else(|| cssparser::ParseError::<()>::custom(()))?;
             if prefix.is_some() || !f.range || f.kind != kind {
                 return invalid();
             }
@@ -371,15 +382,15 @@ fn parse_feature(input: &mut Parser) -> PResult<Condition> {
     invalid()
 }
 
-fn parse_condition(input: &mut Parser, depth: u8, allow_or: bool) -> PResult<Condition> {
+fn parse_condition(input: &mut Parser, depth: u8, allow_or: bool, table: Table) -> PResult<Condition> {
     if depth > limits::PARSE_NESTING {
         return invalid();
     }
     if input.try_parse(|i| i.expect_ident_matching("not")).is_ok() {
-        let inner = parse_in_parens(input, depth + 1)?;
+        let inner = parse_in_parens(input, depth + 1, table)?;
         return Ok(Condition::Not(Box::new(inner)));
     }
-    let first = parse_in_parens(input, depth + 1)?;
+    let first = parse_in_parens(input, depth + 1, table)?;
     let mut items = vec![first];
     let mut joiner: Option<bool> = None;
     loop {
@@ -403,7 +414,7 @@ fn parse_condition(input: &mut Parser, depth: u8, allow_or: bool) -> PResult<Con
             return invalid();
         }
         joiner = Some(is_and);
-        items.push(parse_in_parens(input, depth + 1)?);
+        items.push(parse_in_parens(input, depth + 1, table)?);
     }
     Ok(match (joiner, items.len()) {
         (_, 1) => items.pop().unwrap_or(Condition::Unknown(String::new())),
@@ -412,9 +423,13 @@ fn parse_condition(input: &mut Parser, depth: u8, allow_or: bool) -> PResult<Con
     })
 }
 
+pub(crate) fn parse_container_condition(input: &mut Parser) -> PResult<Condition> {
+    parse_condition(input, 0, true, CONTAINER_FEATURES)
+}
+
 fn parse_query(input: &mut Parser) -> PResult<MediaQuery> {
     if let Ok(condition) = input.try_parse(|i| {
-        let c = parse_condition(i, 0, true)?;
+        let c = parse_condition(i, 0, true, FEATURES)?;
         i.expect_exhausted()?;
         Ok::<_, cssparser::ParseError<()>>(c)
     }) {
@@ -430,7 +445,7 @@ fn parse_query(input: &mut Parser) -> PResult<MediaQuery> {
     if matches!(media_type.as_str(), "not" | "and" | "or" | "only" | "layer") {
         return invalid();
     }
-    let condition = if input.try_parse(|i| i.expect_ident_matching("and")).is_ok() { Some(parse_condition(input, 0, false)?) } else { None };
+    let condition = if input.try_parse(|i| i.expect_ident_matching("and")).is_ok() { Some(parse_condition(input, 0, false, FEATURES)?) } else { None };
     input.expect_exhausted()?;
     Ok(MediaQuery { qualifier, media_type: Some(media_type), condition, never: false })
 }
@@ -524,12 +539,12 @@ impl MediaQuery {
     }
 }
 
-fn length_px(l: &LengthPercentage, device: &Device) -> f64 {
-    f64::from(l.compute(&media_context(device), Range::All).resolve(0.0))
+fn length_px(l: &LengthPercentage, cx: &Context) -> f64 {
+    f64::from(l.compute(cx, Range::All).resolve(0.0))
 }
 
-fn calc_value(c: &Calc, device: &Device) -> Option<f64> {
-    let Node::Leaf(l) = c.compute(&media_context(device)) else { return None };
+fn calc_value(c: &Calc, cx: &Context) -> Option<f64> {
+    let Node::Leaf(l) = c.compute(cx) else { return None };
     let v = f64::from(l.value).max(0.0);
     match c.accept {
         Accept::Integer => Some(v.round()),
@@ -538,7 +553,7 @@ fn calc_value(c: &Calc, device: &Device) -> Option<f64> {
     }
 }
 
-fn media_context(device: &Device) -> Context<'_> {
+pub(crate) fn media_context(device: &Device) -> Context<'_> {
     Context {
         device,
         font_size: crate::values::font::MEDIUM,
@@ -590,15 +605,15 @@ fn actual(name: &str, device: &Device) -> Option<Value> {
     })
 }
 
-fn numeric(v: &Value, device: &Device) -> Option<f64> {
+fn numeric(v: &Value, cx: &Context) -> Option<f64> {
     match v {
-        Value::Length(l) => Some(length_px(l, device)),
+        Value::Length(l) => Some(length_px(l, cx)),
         Value::Number(n) => Some(*n),
         Value::Ratio(a, b) => {
-            let (a, b) = (numeric(a, device)?, numeric(b, device)?);
+            let (a, b) = (numeric(a, cx)?, numeric(b, cx)?);
             Some(if b == 0.0 { f64::INFINITY } else { a / b })
         }
-        Value::Calc(c) => calc_value(c, device),
+        Value::Calc(c) => calc_value(c, cx),
         Value::Resolution(v, u) => Some(match u {
             Unit::Dpi => v / 96.0,
             Unit::Dpcm => v * 2.54 / 96.0,
@@ -610,21 +625,25 @@ fn numeric(v: &Value, device: &Device) -> Option<f64> {
 
 impl Condition {
     fn evaluate(&self, device: &Device) -> Kleene {
+        self.evaluate_with(&|name| actual(name, device), &media_context(device))
+    }
+
+    pub(crate) fn evaluate_with(&self, actual: &dyn Fn(&str) -> Option<Value>, cx: &Context) -> Kleene {
         match self {
             Condition::Unknown(_) => Kleene::Unknown,
-            Condition::Not(c) => c.evaluate(device).not(),
-            Condition::And(items) => items.iter().fold(Kleene::True, |acc, c| acc.and(c.evaluate(device))),
-            Condition::Or(items) => items.iter().fold(Kleene::False, |acc, c| acc.or(c.evaluate(device))),
+            Condition::Not(c) => c.evaluate_with(actual, cx).not(),
+            Condition::And(items) => items.iter().fold(Kleene::True, |acc, c| acc.and(c.evaluate_with(actual, cx))),
+            Condition::Or(items) => items.iter().fold(Kleene::False, |acc, c| acc.or(c.evaluate_with(actual, cx))),
             Condition::Feature { name, prefix, value } => {
-                let Some(actual) = actual(name, device) else { return Kleene::Unknown };
+                let Some(actual) = actual(name) else { return Kleene::Unknown };
                 match value {
                     None => Kleene::from_bool(match &actual {
                         Value::Ident(i) => !matches!(i.as_str(), "none" | "no-preference"),
-                        other => numeric(other, device).is_some_and(|n| n != 0.0),
+                        other => numeric(other, cx).is_some_and(|n| n != 0.0),
                     }),
                     Some(v) => match (&actual, v) {
                         (Value::Ident(a), Value::Ident(b)) => Kleene::from_bool(a == b),
-                        _ => match (numeric(&actual, device), numeric(v, device)) {
+                        _ => match (numeric(&actual, cx), numeric(v, cx)) {
                             (Some(a), Some(b)) => Kleene::from_bool(prefix.unwrap_or(Cmp::Eq).holds(a, b)),
                             _ => Kleene::Unknown,
                         },
@@ -632,20 +651,29 @@ impl Condition {
                 }
             }
             Condition::Range { name, low, high } => {
-                let Some(a) = actual(name, device).and_then(|v| numeric(&v, device)) else { return Kleene::Unknown };
+                let Some(a) = actual(name).and_then(|v| numeric(&v, cx)) else { return Kleene::Unknown };
                 let mut ok = true;
                 if let Some((v, cmp)) = low {
-                    ok &= numeric(v, device).is_some_and(|b| cmp.flip().holds(a, b));
+                    ok &= numeric(v, cx).is_some_and(|b| cmp.flip().holds(a, b));
                 }
                 if let Some((cmp, v)) = high {
-                    ok &= numeric(v, device).is_some_and(|b| cmp.holds(a, b));
+                    ok &= numeric(v, cx).is_some_and(|b| cmp.holds(a, b));
                 }
                 Kleene::from_bool(ok)
             }
         }
     }
 
-    fn to_css(&self, dest: &mut String) {
+    pub(crate) fn feature_names(&self, out: &mut Vec<&'static str>) {
+        match self {
+            Condition::Unknown(_) => {}
+            Condition::Not(c) => c.feature_names(out),
+            Condition::And(items) | Condition::Or(items) => items.iter().for_each(|c| c.feature_names(out)),
+            Condition::Feature { name, .. } | Condition::Range { name, .. } => out.push(name),
+        }
+    }
+
+    pub(crate) fn to_css(&self, dest: &mut String) {
         match self {
             Condition::Unknown(text) => dest.push_str(text),
             Condition::Not(c) => {

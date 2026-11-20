@@ -1,3 +1,4 @@
+pub(crate) mod container;
 pub mod keyframes;
 pub mod media;
 pub mod supports;
@@ -44,6 +45,7 @@ pub(crate) enum Rule {
     Supports { enabled: bool, text: Box<str>, rules: Vec<Rule> },
     LayerBlock { name: Option<LayerName>, rules: Vec<Rule> },
     Scope { rules: Vec<Rule> },
+    Container { rule: Arc<container::ContainerRule>, rules: Vec<Rule> },
     LayerStatement(Vec<LayerName>),
     Import { url: String },
     Property { name: Name, registration: Arc<Registration> },
@@ -80,7 +82,7 @@ fn source_hash(context: u128, text: &str, nth: usize) -> u128 {
 }
 
 const IGNORED_AT_RULES: &[&str] =
-    &["font-face", "counter-style", "page", "container", "starting-style", "font-feature-values", "font-palette-values", "position-try", "view-transition"];
+    &["font-face", "counter-style", "page", "starting-style", "font-feature-values", "font-palette-values", "position-try", "view-transition"];
 
 enum Prelude {
     Media(MediaList),
@@ -91,6 +93,7 @@ enum Prelude {
     Property(Name),
     Keyframes(Box<str>),
     Scope(Option<Arc<SelectorList>>, Option<Arc<SelectorList>>),
+    Container(container::ContainerRule),
     Ignored,
 }
 
@@ -341,6 +344,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
         let lower = name.to_ascii_lowercase();
         match lower.as_str() {
             "media" => Ok(Prelude::Media(MediaList::parse(input))),
+            "container" => Ok(Prelude::Container(container::parse_prelude(input)?)),
             "supports" => {
                 let atoms = &mut *self.atoms;
                 let namespaces = &*self.namespaces;
@@ -458,6 +462,10 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
             Prelude::Supports(enabled, text) => {
                 let rules = self.rules_in(input);
                 self.emit(Rule::Supports { enabled, text, rules });
+            }
+            Prelude::Container(rule) => {
+                let rules = self.rules_in(input);
+                self.emit(Rule::Container { rule: Arc::new(rule), rules });
             }
             Prelude::Layer(mut names) if names.len() <= 1 => {
                 let rules = self.rules_in(input);
@@ -585,7 +593,11 @@ impl Stylesheet {
                 .iter()
                 .map(|r| match r {
                     Rule::Style(s) => 1 + count(&s.nested),
-                    Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } | Rule::Scope { rules } => count(rules),
+                    Rule::Media { rules, .. }
+                    | Rule::Supports { rules, .. }
+                    | Rule::LayerBlock { rules, .. }
+                    | Rule::Scope { rules }
+                    | Rule::Container { rules, .. } => count(rules),
                     Rule::LayerStatement(_) | Rule::Import { .. } | Rule::Property { .. } | Rule::Keyframes(_) | Rule::Ignored => 0,
                 })
                 .sum()

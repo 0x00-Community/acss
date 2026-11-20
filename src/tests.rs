@@ -29,6 +29,7 @@ struct Dom {
     document: Option<NodeId>,
     font_metrics: bool,
     xml: std::collections::HashSet<u64>,
+    sizes: HashMap<u64, (f32, f32)>,
 }
 
 impl Dom {
@@ -83,6 +84,10 @@ impl Host for Dom {
 
     fn document_element(&self) -> Option<NodeId> {
         self.document
+    }
+
+    fn container_size(&self, node: NodeId) -> Option<(f32, f32)> {
+        self.sizes.get(&node.as_u64()).copied()
     }
 
     fn in_xml_document(&self, node: NodeId) -> bool {
@@ -5120,4 +5125,57 @@ fn has_with_sibling_combinators_inside_the_anchor_stays_incremental() {
     assert_eq!(p.value(ids[1], "color"), "rgb(128, 128, 128)");
     p.set_attr(ids[1], "class", Some("y a"));
     assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)", "the anchor itself is the .a of a sibling chain beside it");
+}
+
+#[test]
+fn container_queries_follow_the_nearest_eligible_container() {
+    let mut page = Page::new();
+    page.sheet(
+        "html { container: page / size } .card { container: card / inline-size } \
+         @container (width > 400px) { span { color: green } } \
+         @container card (width > 300px) { i { color: blue } } \
+         @container card (height > 10px) { b { color: red } } \
+         @container page (height > 500px) { b { margin-left: 3px } } \
+         @container (orientation: landscape) { u { color: teal } } \
+         @container not (width > 5000px) { em { color: olive } } \
+         @container nope (width > 1px) { s { color: purple } } \
+         @container card (width > 300px) { @container page (width > 2000px) { i { margin-left: 9px } } } \
+         .card::before { content: 'x' } @container card (width > 300px) { .card::before { color: navy } }",
+    );
+    let ids = page.tree(&[
+        ("html", None, &[]),
+        ("div", Some(0), &[("class", "card")]),
+        ("span", Some(1), &[]),
+        ("i", Some(1), &[]),
+        ("b", Some(1), &[]),
+        ("u", Some(1), &[]),
+        ("em", Some(1), &[]),
+        ("s", Some(1), &[]),
+    ]);
+    let (html, card) = (ids[0], ids[1]);
+    let [span, i, b, u, em, s] = [ids[2], ids[3], ids[4], ids[5], ids[6], ids[7]];
+    assert_eq!(page.value(span, "color"), "rgb(0, 0, 0)");
+    assert_eq!(page.value(em, "color"), "rgb(0, 0, 0)");
+    page.dom.sizes.insert(html.as_u64(), (1000.0, 800.0));
+    page.dom.sizes.insert(card.as_u64(), (350.0, 40.0));
+    assert!(page.engine.containers_changed(&page.dom));
+    assert_eq!(page.value(span, "color"), "rgb(0, 0, 0)");
+    assert_eq!(page.value(i, "color"), "rgb(0, 0, 255)");
+    assert_eq!(page.value(i, "margin-left"), "0px");
+    assert_eq!(page.value(b, "color"), "rgb(0, 0, 0)");
+    assert_eq!(page.value(b, "margin-left"), "3px");
+    assert_eq!(page.value(u, "color"), "rgb(0, 128, 128)");
+    assert_eq!(page.value(em, "color"), "rgb(128, 128, 0)");
+    assert_eq!(page.value(s, "color"), "rgb(0, 0, 0)");
+    let before = page.engine.pseudo_style(card, crate::Pseudo::Before).unwrap();
+    assert_eq!(before.value("color").as_deref(), Some("rgb(0, 0, 128)"));
+    assert!(!page.engine.containers_changed(&page.dom));
+    page.dom.sizes.insert(card.as_u64(), (500.0, 40.0));
+    page.dom.sizes.insert(html.as_u64(), (2500.0, 800.0));
+    assert!(page.engine.containers_changed(&page.dom));
+    assert_eq!(page.value(span, "color"), "rgb(0, 128, 0)");
+    assert_eq!(page.value(i, "margin-left"), "9px");
+    page.set_attr(card, "class", None);
+    assert_eq!(page.value(span, "color"), "rgb(0, 128, 0)");
+    assert_eq!(page.value(i, "color"), "rgb(0, 0, 0)");
 }

@@ -51,6 +51,10 @@ pub trait Host {
     fn font_metrics(&self, _face: &FontFace, _size: f32) -> Option<FontMetrics> {
         None
     }
+
+    fn container_size(&self, _node: NodeId) -> Option<(f32, f32)> {
+        None
+    }
     fn document_element(&self) -> Option<NodeId>;
     fn elements(&self) -> Vec<NodeId>;
     fn element(&self, node: NodeId) -> Option<ElementFacts<'_>>;
@@ -212,6 +216,7 @@ pub struct Engine {
     key_counts: Option<Arc<KeyCounts>>,
     base: Option<Arc<url::Url>>,
     random_seed: u64,
+    containers: crate::hash::FastMap<NodeId, Option<(f32, f32)>>,
 }
 
 impl Default for Engine {
@@ -240,6 +245,7 @@ impl Default for Engine {
             key_counts: None,
             base: None,
             random_seed: crate::values::random::document_seed(),
+            containers: Default::default(),
         }
     }
 }
@@ -350,6 +356,14 @@ impl CascadeCache {
 enum SheetRules {
     Old,
     New,
+}
+
+fn container_changed(old: &ComputedStyle, new: &ComputedStyle) -> bool {
+    let container = |s: &ComputedStyle| s.groups.container_type().size.is_some() || !s.groups.container_name().0.is_empty();
+    old.groups.container_type() != new.groups.container_type()
+        || old.groups.container_name() != new.groups.container_name()
+        || ((container(old) || container(new))
+            && (old.axes != new.axes || old.font_size() != new.font_size() || old.groups.line_height() != new.groups.line_height()))
 }
 
 fn only_reset_values_differ(old: &ComputedStyle, new: &ComputedStyle) -> bool {
@@ -827,6 +841,11 @@ impl Engine {
         self.record_child_flags(&flags);
         self.stylist.child_flags = flags;
         self.stylist.child_flags.clear();
+        for (container, size) in self.stylist.queried_containers.drain(..) {
+            if self.containers.len() < limits::WATCHED_CONTAINERS || self.containers.contains_key(&container) {
+                self.containers.insert(container, size);
+            }
+        }
         if pseudo.is_some() && applied.is_empty() {
             return None;
         }
@@ -1040,6 +1059,7 @@ impl Engine {
 
     fn recompute(&mut self, host: &impl Host) {
         self.stats.full += 1;
+        self.containers.clear();
         if self.stylist.shortcuts {
             self.cache.begin();
         }
@@ -1074,9 +1094,11 @@ impl Engine {
                 root_style = Some(style.clone());
             }
             let skip_children = style.is_display_none();
+            if let Some(e) = self.tree.get_mut(node) {
+                e.style = Some(style.clone());
+            }
             let pseudo_styles = self.compute_pseudos(host, node, (&style, root_style.as_ref()), None);
             if let Some(e) = self.tree.get_mut(node) {
-                e.style = Some(style);
                 e.pseudo_styles = pseudo_styles;
             }
             cursor = self.next_in_walk(node, root, skip_children);
@@ -1477,6 +1499,27 @@ impl Engine {
         self.forget_unstyled_animations();
     }
 
+    pub const CONTAINER_ROUNDS: u32 = limits::CONTAINER_ROUNDS;
+
+    pub fn containers_changed(&mut self, host: &impl Host) -> bool {
+        let mut changed = Vec::new();
+        self.containers.retain(|node, last| {
+            if self.tree.get(*node).is_none_or(|e| !e.in_document || e.style.is_none()) {
+                return false;
+            }
+            let now = host.container_size(*node);
+            if now != *last {
+                *last = now;
+                changed.push(*node);
+            }
+            true
+        });
+        for node in &changed {
+            self.mark(*node, RESTYLE_SUBTREE);
+        }
+        !changed.is_empty()
+    }
+
     fn mark(&mut self, node: NodeId, flag: u8) {
         if self.dirty || self.undisplayed(node) {
             return;
@@ -1816,13 +1859,15 @@ impl Engine {
                     let reset_only = parent && old.as_deref().is_some_and(|o| only_reset_values_differ(o, &style));
                     children = children.max(if reset_only { Force::ParentReset } else { Force::Cascade });
                 }
-                if old.as_deref().is_none_or(ComputedStyle::is_display_none) {
+                if old.as_deref().is_none_or(ComputedStyle::is_display_none) || (changed && old.as_deref().is_some_and(|o| container_changed(o, &style))) {
                     children = Force::Subtree;
+                }
+                if let Some(e) = self.tree.get_mut(node) {
+                    e.style = Some(style.clone());
                 }
                 let pseudo_styles = self.compute_pseudos(host, node, (&style, root_style.as_ref()), if tick { old.as_ref() } else { None });
                 let none = style.is_display_none();
                 if let Some(e) = self.tree.get_mut(node) {
-                    e.style = Some(style);
                     e.pseudo_styles = pseudo_styles;
                 }
                 if none {

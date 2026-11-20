@@ -30,6 +30,7 @@ pub enum RuleCondition {
     Supports(String),
     Layer(Option<String>),
     Scope,
+    Container(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

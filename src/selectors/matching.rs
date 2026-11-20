@@ -41,6 +41,8 @@ pub(crate) struct Ctx<'a, H: Host> {
     pub recording: bool,
     pub anchors: Vec<(NodeId, u8, usize)>,
     pub child_flags: Vec<(NodeId, u8)>,
+    pub device: Option<&'a crate::values::Device>,
+    pub containers: Vec<(NodeId, Option<(f32, f32)>)>,
 }
 
 impl<'a, H: Host> Ctx<'a, H> {
@@ -64,6 +66,8 @@ impl<'a, H: Host> Ctx<'a, H> {
             recording: false,
             anchors: Vec::new(),
             child_flags: Vec::new(),
+            device: None,
+            containers: Vec::new(),
         }
     }
 
