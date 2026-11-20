@@ -648,7 +648,22 @@ stylo 的网格线名是借出来的 `Atom`, 所以 acss 那边的网格模板�
 - 包含块 (WPT 找出来的, acss `4a37050`, blitz `153d19265`): `transform` 这类从 `none` 变成别的 (或反过来) 时元素开始 / 不再给定位的后代当包含块, 要重新排版,
   但这些属性本身只是「层叠上下文」. 现在 acss 判断包含块 (`ComputedStyle::establishes_fixed_containing_block` / `establishes_absolute_containing_block`,
   acss_taffy 改成问 acss), 改动清单在它变了时报「排版」. 把上面整轮里输的 211 个测试用修正后的构建重跑两遍: 修好 5 个参照测试和 2 个子测试 (上表「包含块」那一行),
-  别的真的少过 (参照测试 38、子测试 84) 都还在, 不带 acss 的构建重跑全过. 整轮没有用修正后的构建再跑.
+  别的真的少过 (参照测试 38、子测试 84) 都还在, 不带 acss 的构建重跑全过.
+- 又修了两处 (都是重跑和页面裁判找出来的): 绝对定位的元素块化之前的 `display` (`ComputedStyle::original_display`, acss `eef8524`; 它从 `inline` 变成 `block`
+  时计算值不变, 改动清单什么都没报, 静态位置留着行内的: `position-absolute-dynamic-static-position-inline`), 和紧跟在函数或括号后面的 `!important`
+  (acss `248096c`: `rotate(1deg)!important`、`calc(…)!important`、`rgb(…)!important`、`var(…)!important` 整条声明被丢掉; 压缩过的表都这么写, stylo 序列化时会加空格,
+  所以一直没看出来; GitHub 的 `.show-on-focus:not(:focus) { clip:rect(…)!important }` 就丢了).
+  用全部修正之后的构建 (acss `248096c` + blitz `748d487cb`) 再跑两遍 `ACSS_LAYOUT=1`: 子测试 84,253 / 84,121, 参照测试 11,374 / 11,417, 崩溃测试 1,162 / 1,162;
+  和上面同两遍不带 acss 的比, 两遍都一样的: 子测试 +406 −86, 参照测试 +176 −186 (去掉噪声 +55 −40). 上面「包含块」那一行和 `position-absolute-dynamic-static-position-inline`
+  不再少过; 子测试多出一个少过的 `grid-automatic-minimum-for-auto-columns-001` (2 个子测试; 第一轮两遍里一遍过一遍不过, 量出来的是 Ahem 字体到之前的宽度, 看着是时序, 没查);
+  参照测试多出的 `font-stretch-05` / `-14` / `-16` 是字体加载时序 (第一轮的 `-04` / `-06` 也是这一类, 这一轮又过了).
+- 重跑时按页记的「stylo 要求、acss 没要求、被丢掉的重新排版」(`acss relayout totals` 的 `stylo_only`, 现在写进 `ACSS_SHADOW_LOG`): 修正后还不过的 116 个测试里只有 3 个有,
+  都不是丢排版引起的 (`attr-all-types` 是值不同, `interpolate-size-*` 是 `calc-size` 的转换).
+- 页面裁判 (`layout_switch_on_pages`, 22 个冻结页, 修正之后): 26,794 个盒子里 731 个不一样, 在 4 页: Stripe 332 (容器单位, 见上, 和 Chrome 一样)、Wikipedia 233
+  (`em` 长度在 stylo 字号量化下差 1px, 第二轮是 126 个)、Tailwind 165 (它的 `@md:` 这类容器查询工具类现在生效: 第一个 `@md:flex-row` 的盒子 Chrome 157 是 `row`、高 160px,
+  acss 排的也是 160px, stylo 排成一列 240px; 根元素高 stylo 9843、acss 9363、Chrome 10271.8 (冻结页不加载图片, 高度不全可比))、GitHub 1. 第二轮是 2 页 426 个.
+  `container_sizes_on_pages` 另外比根元素的高: 把 stylo 的序列化交给 acss 时, Bootstrap、GitHub、Tailwind 都和 stylo 排的一样高 (Stripe 不一样: 它的容器单位在 `var()` 里,
+  序列化也带着), 所以这几页的差来自 acss 读到了 stylo 丢掉的规则.
 - `css-animations` / `css-transitions` 在 `ACSS_ANSWER=1` 下 (动画值和事件由 acss 答; 同一个构建不开时): 动画 609 / 1424 (不开 580)、过渡 1936 / 3439 (不开 1908).
   `text-decoration-inset-auto.html` 仍是 53 / 90 (不开 74): 不是 stylo 丢声明 (stylo 认这个属性), 是 acss 的 `auto` 和长度之间插值时不把 `auto` 换成长度,
   动画开头读到的是 `auto`, 测试拿它算期望值得到 `NaN`; 第二轮的 `answer-j5-*` 也是这个数.
