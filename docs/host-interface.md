@@ -235,7 +235,8 @@ stylo 把这个简写的其余长写都写成空值 (`font-size: ;`), 所以样�
 | 去重合计 | 185 (183 个 CSS 长写, 加 stylo 的两个内部字段) | 149 | 34 | 2 |
 
 「一样」是 acss 算了同样的信息, 换的时候只改类型名和枚举名 (长度是 `f32` 像素和 `ComputedLp`, 颜色 `to_srgb`); 「形状不同」是 acss 算了, 但使用方要多做一步;
-「没有」是 acss 不给. 阶段 2 时估的「约 205 个属性」含 C 的通用路径, 显式读的是这 183 个. 没有使用方读的: `counter-*`、`quotes`、`text-shadow`、`user-select`、
+「没有」是 acss 不给. 183 个 CSS 长写 acss 都算了 (stylo 的 `mask-position-x` / `-y` 在 acss 里合成一个 `mask-position`, 算在形状不同里).
+**只有 A 的这一栏由裁判验过** (下「排版的影子裁判」); B 到 F 是读两边类型名做的第一遍判断, 没逐个比 (`content`、`filter`、`box-shadow`、`transform`、`font-family` 这些都标了「一样」, 没验), 换到哪个使用方时由那一步的裁判核对. 阶段 2 时估的「约 205 个属性」含 C 的通用路径, 显式读的是这 183 个. 没有使用方读的: `counter-*`、`quotes`、`text-shadow`、`user-select`、
 `mix-blend-mode`、`border-image-*`、`transition-*` / `animation-*` (stylo 自己的动画用)、`cursor` (只经 F 的字符串).
 
 形状不同的几类:
@@ -451,7 +452,7 @@ B2 用来认行内块) acss 不留.
 - 书写模式: A 的 `writing_mode.rs` 在 stylo 的 `WritingMode` 位上实现轴的映射, B 存在节点上, C 用它把逻辑属性换成物理的. acss 有 `ComputedStyle::axes` (`WritingAxes`).
   blitz 只在开 `writing-mode` 特性时按书写模式转置 (libacde 不开).
 - 缩放: stylo 的计算值里长度已经乘了 `zoom`, 排版和绘制直接用, C 和 D 再用 `effective_zoom` 除回去; acss 的计算值不乘 (和 Chrome 一样, [data-model.md](data-model.md)「第二批补的属性」),
-  换了之后要在用的地方乘有效缩放 (祖先 `zoom` 的乘积).
+  换了之后要在用的地方乘有效缩放 (祖先 `zoom` 的乘积). 值的对比看不出来 (stylo 序列化时除回去了), 排版的裁判看得出来 (`acss-unzoomed`, 见下).
 - 字号: B / B2 读 `used_size`, D 读 `computed_size` (根字号); acss 一个数 (`ComputedFontSize::px`), 没有 stylo 的量化 (影子模式的 `stylo-font-quantize`). 字体度量 stylo 经
   `FontMetricsProvider` 问 blitz, acss 经 `Host::font_metrics`, 两边已经是同一套量法.
 - 伪元素: `::before` / `::after` 来自 stylo 元素数据的 `pseudos` 数组 (下标 0 是 after, 1 是 before), B 的 `construct.rs` 建匿名块, D 同步它们的样式; acss 是 `pseudo_style`.
@@ -475,7 +476,7 @@ taffy 排版时读的是 `TaffyStyloStyle` 上 taffy 的样式 trait (懒读); �
 
 ### 排版的影子裁判
 
-blitz 新包 `packages/acss_taffy` (和 `stylo_taffy` 并排, 只依赖 acss 和 taffy): `TaffyAcssStyle` 在 acss 的 `ComputedStyle` 上实现 taffy 的全部样式 trait, `to_taffy_style`
+blitz 本地提交 `b6a670108` (新包)、`381524b67` (裁判)、`0e3f654ea` (缩放和浮动) (2026-11-20, 没推). 新包 `packages/acss_taffy` (和 `stylo_taffy` 并排, 只依赖 acss 和 taffy): `TaffyAcssStyle` 在 acss 的 `ComputedStyle` 上实现 taffy 的全部样式 trait, `to_taffy_style`
 建 `taffy::Style`, `resolve_calc_value` 解 `calc()` (taffy 拿到的句柄指向样式里的 `ComputedLp`). 每个函数照 `stylo_taffy::convert` 里同名的写, 形状不同的 (对齐的词、`will-change`
 的名字、网格的线名和区域) 在转换里推出 stylo 预先算好的东西. 做成包而不是 blitz-dom 的模块: 和 `stylo_taffy` 对称, 换完直接顶替它 (上「计算值的类型归谁」本来就这么定的),
 不依赖 blitz-dom, 能单独编; 代价是 blitz 工作区多一个包、锁文件多一项、发布时多发一个. 书写模式只做了 libacde 用的那种 (`writing-mode` 特性关着, 都按自己的物理轴),
@@ -486,22 +487,25 @@ getter (懒读的那套, 约 100 个字段) 和建好的 `taffy::Style` (表格�
 (句柄是指针, 不能直接比). 节点的标志 (替换元素、按钮、fieldset) 两边用同一份.
 
 差异的分类: 字段来自的长写 (每个字段列了来源) 在值的对比里已经不同的, 用那条差异的原因 (说不清的值记 `value-unexplained`); 来源的值都一样的是转换自己的差:
-`float-noise` (同一个 calc 运算顺序不同, 只差末位: acss 1px + 12.8px 得 13.8, stylo 13.799999)、`acss-calc-unclamped` (见下「要 acss 补的」), 其余记 `conversion`, 要求是 0.
-文档销毁时在值的总数行后面写 `acss layout shadow totals:`, 例子行 `acss layout shadow:` 最多 200 条.
+`float-noise` (同一个 calc 运算顺序不同, 只差末位: acss 1px + 12.8px 得 13.8, stylo 13.799999)、`acss-unzoomed` (有 `zoom` 的元素上 stylo 的长度是 acss 的乘以有效缩放;
+calc 的是长度部分乘、百分比部分不乘, 按基准 0 的值和随基准的增量认)、`acss-calc-unclamped` (只认不收负值的字段: 尺寸、min / max、内边距、gap、`flex-basis`), 后两类见下「要 acss 补的」;
+其余记 `conversion`, 要求是 0. 文档销毁时在值的总数行后面写 `acss layout shadow totals:`, 例子行 `acss layout shadow:` 最多 200 条.
+代价: 开了 `ACSS_SHADOW` (或 `ACSS_ANSWER`) 的运行, 每比一个元素多建两份 taffy 样式、读约 160 个字段, WPT 的影子整轮会更慢.
 
-blitz-dom 的测试 (`--features acss`, 9 个): 弹性; 网格 (带名字的线、带名字的 `repeat()`、`auto-fill` / `auto-fit`、区域、带名字的 span); 定位 (含 transform、filter、
+blitz-dom 的测试 (`--features acss`, 10 个; 加 `floats` 再多一个浮动的): 弹性; 网格 (带名字的线、带名字的 `repeat()`、`auto-fill` / `auto-fit`、区域、带名字的 span); 定位 (含 transform、filter、
 `will-change`、`contain`、`container-type`、`translate`、`backdrop-filter`、`perspective` 建的包含块); box-sizing 和边框; 百分比和 calc (`min()` / `clamp()` / `max()`、网格轨道和
-`fit-content()` 里的 calc); min / max 和 aspect-ratio; overflow、表格、按钮 / fieldset / 图片的标志; 字号量化和作者写的 `-webkit-center`. 每个断言比了东西、没有 `conversion`
+`fit-content()` 里的 calc); min / max 和 aspect-ratio; overflow、表格、按钮 / fieldset / 图片的标志; 字号量化和作者写的 `-webkit-center`; `zoom: 2` (长度和 calc 都认成 `acss-unzoomed`); `float` / `clear` (`floats` 特性下). 每个断言比了东西、没有 `conversion`
 和 `value-unexplained`、acss 那边 taffy 值的字面量 (stylo 那边也一样); 一个反例拿一个元素的 stylo 样式对另一个元素的 acss 样式, 断言报出 `conversion`.
 
 页面 (2026-11-20, Mac, debug 构建, 不要运行时: html5ever 读 `.110` 上 `~/acde-test/acss-judge/pages*` 冻结的页面, 页面集 A 的 `/assets/*.css` 换成 `<style>`, 视口 1280×800;
-`ACSS_JUDGE_PAGES="目录 …" cargo test -p blitz-dom --features acss layout_judge_on_pages -- --ignored --nocapture`):
+`ACSS_JUDGE_PAGES="目录 …" cargo test -p blitz-dom --features acss,floats layout_judge_on_pages -- --ignored --nocapture`, 带 `floats` 和 libacde 的构建一样, `float` / `clear` 也比):
 
 | | 比的元素和伪元素 | 字段 | 不同 | `conversion` | 其余 |
 | --- | --- | --- | --- | --- | --- |
-| 页面集 A (10 页) | 879 | 135,366 | 26 | 0 | `acss-calc-unclamped` 18、`float-noise` 8 |
-| 页面集 B (12 页) | 19,542 | 3,009,468 | 2,132 | 0 | `stylo-font-quantize` 2,012、`value-unexplained` 64、`float-noise` 28、`acss-calc-unclamped` 22、`stylo-media-query` 6 |
+| 页面集 A (10 页) | 879 | 138,882 | 26 | 0 | `acss-calc-unclamped` 18、`float-noise` 8 |
+| 页面集 B (12 页) | 19,542 | 3,087,636 | 2,132 | 0 | `stylo-font-quantize` 2,012、`value-unexplained` 64、`float-noise` 28、`acss-calc-unclamped` 22、`stylo-media-query` 6 |
 
+比的是 acss 有样式的元素: `display: none` 的子树 acss 不算, 所以 MDN 5052 个元素里只比了 1055 个. 页面上没有 `zoom`, `acss-unzoomed` 是 0.
 `value-unexplained` 的 64 个 (Stripe 60、Tailwind 4) 都来自值对比里阶段 3 就说不清的那些: Stripe 祖先字号量化带来的 `em` 长度 (`gap` acss 13.824px, stylo 13.8167px)、
 `@container` 里的规则 (轮播项 `flex-shrink`), Tailwind 的 `transform`. 测试里另外看到一处值的差 (不是转换): `justify-items: legacy center` 的孩子, acss 照规范继承
 `legacy center`, servo 模式的 stylo 是 `normal`, 值对比记成说不清, 还没列进上面阶段 3 的表.
@@ -511,14 +515,15 @@ blitz-dom 的测试 (`--features acss`, 9 个): 弹性; 网格 (带名字的线�
 1. `calc()` 的使用值夹取 (要 0.0.9): `ComputedLp` 化不掉的 (`Mixed`、`Tree`) 不知道属性收不收负值, `resolve` 照算出负数. taffy 只拿到句柄和基准, 句柄指向 acss 的值,
    所以这件事得记在计算值里. 页面上 40 处 (A 18、B 22), 都是 `calc(100% - 32px)` 这类在基准小的时候变负 (例子里有 `width`、`max-width`、`flex-basis`).
    提议: 不收负值的属性的 `ComputedLp` 带上范围 (一个变体或字段), `resolve` 夹到 0, 序列化和插值不变. 改了计算值的类型, 发版要升号.
-2. 有效缩放: acss 的计算值不乘 `zoom`, 使用方要祖先 `zoom` 的乘积; 宿主可以自己沿父链乘, 也可以由 acss 给 (还没定).
+2. 有效缩放: acss 的计算值不乘 `zoom`, taffy 和绘制要的长度得乘祖先 `zoom` 的乘积 (测试里 `zoom: 2` 时每个长度字段都差这个倍数; calc 只有长度部分乘, 所以要在 `resolve_calc_value`
+   里乘, 不能在外面乘结果). 两种做法: 宿主沿父链自己乘 (不用改 acss), 或者 acss 在 `ComputedStyle` 上给有效缩放 (要 0.0.9). 切 taffy 之前要定.
 3. 换 parley 那层时: `original-display` (块化之前的 display) 和元素语言 (宿主给).
 
 ### 切换的顺序 (提议)
 
 每一步都在 `acss` 特性加 `ACSS_ANSWER=1` 下切, 默认构建不动; 先有这一步的影子裁判, 差异是 0 (或列出) 再切.
 
-1. **taffy (A)**: 转换和裁判已有, 页面上 `conversion` 是 0; 先补 `calc()` 的夹取 (acss 0.0.9). 切法: `ACSS_ANSWER` 下 `layout_style()` 给 `TaffyAcssStyle`, blitz 的
+1. **taffy (A)**: 转换和裁判已有, 页面上 `conversion` 是 0; 先补 `calc()` 的夹取 (acss 0.0.9) 和有效缩放. 切法: `ACSS_ANSWER` 下 `layout_style()` 给 `TaffyAcssStyle`, blitz 的
    `resolve_calc_value` 跟着换. 盖住的属性最多 (72), 接缝最窄, 先做.
 2. **getComputedStyle (C)**: acss 已经答不要排版的值 (`acss_answer`), 剩下要排版结果盖的那些 (`width`、inset、`transform` 的矩阵、网格轨道) 改成在 acss 的值上盖.
    F 读的字符串跟着走.
