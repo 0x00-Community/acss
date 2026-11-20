@@ -37,6 +37,20 @@ impl Need {
         self.classes.len() + self.ids.len() + self.locals.len()
     }
 
+    fn with(mut self, outer: Option<&Need>) -> Need {
+        let Some(outer) = outer else { return self };
+        self.states |= outer.states;
+        for (to, from) in [(&mut self.classes, &outer.classes), (&mut self.ids, &outer.ids), (&mut self.locals, &outer.locals)] {
+            for item in from {
+                if to.len() >= limits::DEP_NEED_ITEMS {
+                    break;
+                }
+                to.push(*item);
+            }
+        }
+        self
+    }
+
     fn add(&mut self, compound: &Compound, depth: usize) {
         for simple in &compound.0 {
             if self.items() >= limits::DEP_NEED_ITEMS {
@@ -290,8 +304,8 @@ pub(crate) enum Change<'a> {
 }
 
 impl Deps {
-    fn intern(&mut self, compound: &Compound) -> u32 {
-        let need = Need::of(compound);
+    fn intern(&mut self, compound: &Compound, outer: Option<&Need>) -> u32 {
+        let need = Need::of(compound).with(outer);
         if let Some(id) = self.need_ids.get(&need) {
             return *id;
         }
@@ -325,14 +339,14 @@ impl Deps {
     }
 
     pub fn add_list(&mut self, list: &SelectorList, rightmost: u8, depth: usize) {
-        self.add_list_at(list, rightmost, 0, depth, None);
+        self.add_list_at(list, rightmost, 0, depth, None, None);
     }
 
     pub fn add_rule_list(&mut self, list: &SelectorList, rightmost: u8, nest: Option<&Nest>) {
-        self.add_list_at(list, rightmost, 0, 0, nest);
+        self.add_list_at(list, rightmost, 0, 0, nest, None);
     }
 
-    fn add_list_at(&mut self, list: &SelectorList, rightmost: u8, distance: u32, depth: usize, nest: Option<&Nest>) {
+    fn add_list_at(&mut self, list: &SelectorList, rightmost: u8, distance: u32, depth: usize, nest: Option<&Nest>, outer: Option<&Need>) {
         if depth > usize::from(limits::SELECTOR_NESTING) {
             self.later = true;
             self.has_unlisted = true;
@@ -342,11 +356,11 @@ impl Deps {
             self.later = true;
         }
         for complex in &list.0 {
-            self.add_complex(complex, rightmost, distance, depth, nest);
+            self.add_complex(complex, rightmost, distance, depth, nest, outer);
         }
     }
 
-    fn add_complex(&mut self, complex: &Complex, rightmost: u8, distance: u32, depth: usize, nest: Option<&Nest>) {
+    fn add_complex(&mut self, complex: &Complex, rightmost: u8, distance: u32, depth: usize, nest: Option<&Nest>, outer: Option<&Need>) {
         let mut previous = (rightmost, distance);
         for (i, compound) in complex.compounds.iter().enumerate() {
             let (role, distance) = match i.checked_sub(1).and_then(|j| complex.combinators.get(j)) {
@@ -362,16 +376,19 @@ impl Deps {
                 }
                 Some(Combinator::Descendant | Combinator::Child) => (ROLE_SUBTREE, 0),
             };
+            let outer = if i == 0 { outer } else { None };
             let state = compound.0.iter().any(|s| matches!(s, Simple::State(..)));
-            let need = if role & !ROLE_OWN != 0 || state { self.intern(compound) } else { u32::MAX };
+            let need = if role & !ROLE_OWN != 0 || state { self.intern(compound, outer) } else { u32::MAX };
+            let lists = compound.0.iter().any(|s| matches!(s, Simple::Is(_) | Simple::Where(_) | Simple::Not(_) | Simple::Nth(_)));
+            let inner = lists.then(|| Need::of(compound).with(outer));
             for simple in &compound.0 {
-                self.add_simple(simple, role, distance, depth, need, nest);
+                self.add_simple(simple, role, distance, (depth, need), nest, inner.as_ref());
             }
             previous = (role, distance);
         }
     }
 
-    fn add_simple(&mut self, simple: &Simple, role: u8, distance: u32, depth: usize, need: u32, nest: Option<&Nest>) {
+    fn add_simple(&mut self, simple: &Simple, role: u8, distance: u32, (depth, need): (usize, u32), nest: Option<&Nest>, inner: Option<&Need>) {
         match simple {
             Simple::Id(atom, _) => self.key(role, Key::Id(*atom), need),
             Simple::Class(atom, _) => self.key(role, Key::Class(*atom), need),
@@ -399,13 +416,13 @@ impl Deps {
                 self.has_any = true;
                 self.has_lists.entry(has_key(list)).or_insert_with(|| HasDeps::new(list, nest));
                 self.add_has_list(list, depth + 1, nest);
-                self.add_list_at(list, role, distance, depth + 1, nest);
+                self.add_list_at(list, role, distance, depth + 1, nest, None);
             }
-            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => self.add_list_at(list, role, distance, depth + 1, nest),
+            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => self.add_list_at(list, role, distance, depth + 1, nest, inner),
             Simple::Nth(nth) => {
                 self.positional = true;
                 if let Some(list) = &nth.of {
-                    self.add_list_at(list, role, distance, depth + 1, nest);
+                    self.add_list_at(list, role, distance, depth + 1, nest, inner);
                 }
             }
             _ => {}
@@ -491,7 +508,7 @@ impl Deps {
             if depth > limits::PARSE_NESTING {
                 break;
             }
-            self.add_list_at(&n.list, ROLE_ALL, 0, 0, n.parent.as_deref());
+            self.add_list_at(&n.list, ROLE_ALL, 0, 0, n.parent.as_deref(), None);
             depth += 1;
             cursor = n.parent.as_deref();
         }
