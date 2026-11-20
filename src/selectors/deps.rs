@@ -647,6 +647,7 @@ mod tests {
         let started = std::time::Instant::now();
         for _ in 0..if cfg!(debug_assertions) { 3 } else { 30 } {
             assert_eq!(deps.reach(&Change::State(hover), None, &subject) & ROLE_SUBTREE, 0);
+            assert_eq!(deps.reach(&Change::Classes(&classes[180_000..]), None, &subject) & ROLE_SUBTREE, 0);
         }
         assert!(started.elapsed() < std::time::Duration::from_secs(2), "took {:?}", started.elapsed());
     }
