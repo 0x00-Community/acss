@@ -1156,9 +1156,10 @@ pub fn simplify_with(node: Node, resolve: &dyn Fn(Leaf) -> Leaf, percent_compara
             if out.len() == 1 { out.pop().unwrap_or(Node::NoneArg) } else { Node::Product(out) }
         }
         Node::Func(func, args) => {
-            let args: Vec<Node> = args.into_iter().map(|a| simplify(a, resolve)).collect();
+            let mut args: Vec<Node> = args.into_iter().map(|a| simplify(a, resolve)).collect();
             match evaluate(func, &args, percent_comparable) {
                 Some(l) => Node::Leaf(l),
+                None if matches!(func, Func::Min | Func::Max) && args.len() == 1 => args.pop().unwrap_or(Node::NoneArg),
                 None => Node::Func(func, args),
             }
         }
@@ -1630,6 +1631,12 @@ mod tests {
             ("round(1.5)", Accept::Number, Some("calc(2)")),
             ("calc(1px * 1px)", lp, None),
             ("sin(90deg)", Accept::Number, Some("calc(1)")),
+            ("min(1px + 1%)", lp, Some("calc(1% + 1px)")),
+            ("max(1% + 1px)", lp, Some("calc(1% + 1px)")),
+            ("min(1%)", Accept::Percentage, Some("calc(1%)")),
+            ("max(1em)", lp, Some("calc(1em)")),
+            ("min(min(1em, 1%))", lp, Some("min(1em, 1%)")),
+            ("calc(2 * max(1em + 1%))", lp, Some("calc(2% + 2em)")),
         ];
         for (text, accept, want) in cases {
             assert_eq!(parse(text, *accept).as_deref(), *want, "{text}");
