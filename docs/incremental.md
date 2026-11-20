@@ -106,7 +106,7 @@
 
   每帧重算的元素数 (改前 → 改后, 括号里是 stylo 样式指针变了的): (h) 两边都是 N (页面自己有动画的多几个); (i) 500 个: 合成页 1340 → 500 (1340)、Wikipedia 1084 → 562 (1083)、
   Stripe 998 → 525 (983)、Tailwind 896 → 513 (896), 改后不再连带动画元素的孩子; (j) 每帧: Wikipedia 5530 → 5136 (5530). (g) 页面自己在动的元素 Stripe 22 → 15 (16)、
-  Wikipedia 0 (1)、Tailwind 1 (1), 两边差的那一两个没查原因. 改前慢 4–9 倍 (每帧把基础样式、两个关键帧、结果各层叠一遍, 还把 `transition-property: all` 展开比一遍);
+  Wikipedia 0 (1)、Tailwind 1 (1), 两边差的那一两个没查原因 (Wikipedia 的那一个是 `.mw-pulsating-dot::before` 的无限动画, 2026-11-20 伪元素能动之后 acss 也是 1, 见「伪元素」的数字). 改前慢 4–9 倍 (每帧把基础样式、两个关键帧、结果各层叠一遍, 还把 `transition-property: all` 展开比一遍);
   改后**每帧都比 stylo 快** (0.06–0.71 倍). 没过的只有「开始那一帧」: 给 `body` 加 class 让全页的元素 (Wikipedia 5533 个) 重新匹配、层叠再开始过渡, 和整页重算是一回事,
   Wikipedia 慢 16% (3 遍 66.2–66.4 对 56.9–57.1)、Tailwind 慢 11% (47.5–48.8 对 43.3–43.8)、MDN 慢 2%; 剩下的是上面「工作量一样时每个元素更慢」那一项
   (Mac 上剖析这一帧: 匹配约 30%、层叠约 25%、过渡的整理约 15%).
@@ -128,7 +128,7 @@
   # acss, 每个要比的提交一个构建目录
   CARGO_TARGET_DIR=<目录> cargo test --release --test bench_restyle --no-run
   # 单跑一页: UA_SHEET=<default.css> BENCH_PAGES="<a.html> <b.html>" BENCH_RUNS=101 cargo test --release --test bench_restyle -- --ignored --nocapture
-  #   (BENCH_OPS="full hover" 只跑列出的: class hidden hover rule-nothing rule-600 subtree full tick anim transition; 剖析时用.
+  #   (BENCH_OPS="full hover" 只跑列出的: class hidden hover rule-nothing rule-600 subtree full tick anim pseudo transition; 剖析时用.
   #    blitz 那边认同一个变量; run.sh 把环境变量原样传给两边)
   # blitz (放在 libacde 的 vendor/blitz 下, acde-scene 要 libacde 的工作区; 不能连 ac 源时先在能连的机器上 cargo vendor)
   git apply <acss>/scripts/bench/blitz-restyle-bench.patch && CARGO_TARGET_DIR=<目录> cargo test --release -p blitz-dom --lib --no-run
@@ -507,7 +507,7 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
     在种子 1–8 里有 3 个报错, 孩子不看 `Uses::PARENT_RESET`、不比 `justify-items` 都在前三个种子里报错.
   - 另一个裁判在真实网页上: 忽略的测试 `animation_frames_match_full_restyles` (`tests/bench_restyle.rs`, 和基准同样的 `UA_SHEET`、`BENCH_PAGES`)
     对每页开两个引擎 (一个关掉捷径), 做同样的事: 500 个已有元素和 50 个新元素跑动画 20 帧、动画元素的父上加删内联样式、停掉一半、
-    `body *` 的过渡开始、10 帧、反向、5 帧、跑完, 每一步比所有元素和伪元素的样式 (组和自定义属性表). 五个冻结页都一样 (五页共比了 88.7 万次元素, 每次连三个伪元素);
+    `body *` 的过渡开始、10 帧、反向、5 帧、跑完, 每一步比所有元素和伪元素的样式 (组和自定义属性表). 2026-11-20 起动画元素里每三个有一个的 `::before` 也跑动画, 五页都一样. 五个冻结页都一样 (五页共比了 88.7 万次元素, 每次连三个伪元素);
     孩子不看 `Uses::PARENT_RESET` 的坏版本在 Wikipedia 的过渡第 1 帧就报错 (`figcaption` 的背景).
 - **孩子** (2026-11-20, 「遍历」表里「只有不继承的组变了」那一行): 元素的值变了, 但继承的组、`display` (孩子的 `parent_display`)、`justify-items`
   (初始值 `legacy` 读父的值)、书写方向、自定义属性的表都没变时, 孩子只有用过父的不继承的值的 (显式 `inherit` 了不继承的属性, 层叠时记
@@ -530,6 +530,14 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   - 测试 `pseudo_element_animations` (`src/tests.rs`: `::before` 上的动画按时钟采样、事件带伪元素; `::after` 上的过渡开始、run / start / end; 祖先改 `display`
     时伪元素的过渡 (WPT `pseudo-elements-002.html`); 元素过渡中的继承值不在伪元素上起过渡; `content: none`、删元素、`display: none` 取消;
     动画到 `display: none` 后留着; 快路上没变的伪元素样式原样留着).
+  - 数字 (2026-11-20, `.243`, 改前 `7c74c58`、改后 `5376ac5`, 交替 3 遍取中位数, 负载 1.3–5.1, 单位 ms, 合成页 / Wikipedia / Stripe / Tailwind / MDN):
+    元素一帧没有伪元素样式时照旧直接跳过 (`compute_pseudos` 开头), `running` 和 `before_change` 用 `FastMap` (键是一两个字); 不这样时 (第一版) 50 / 500 个新元素的
+    动画帧慢 3–10%. 现在: 500 个新元素的动画帧 (Wikipedia 多了一个自己在动的 `.mw-pulsating-dot::before`, 和 stylo 一样; 50 个的 +3% 有它的份) 2.54 → 0.690 / 0.664 → 0.652 / 0.720 → 0.715 / 0.691 → 0.677 / 0.654 → 0.644 (合成页每个元素都有伪元素样式,
+    以前每帧把它们重新层叠); 500 个已有元素 2.57 → 0.736 / 1.57 → 1.26 / 1.32 → 1.12 / 2.34 → 1.93 / 1.34 → 1.08; 过渡每帧 20.2 → 5.54 / 19.1 → 14.5 / 7.93 → 7.18 /
+    9.33 → 7.61 / 0.876 → 0.632; 过渡开始那一帧 30.1 → 30.8 / 66.5 → 67.4 / 51.2 → 51.6 / 40.3 → 40.5 / 3.67 → 3.67 (每个伪元素多查一次动画状态; 合成页三版 (`out`、`out2`、`out3`) 各自对改前都慢 2.3–3.4%,
+    别的在 ±1.4% 里. Stripe 的过渡在 `out3` 里抖得厉害 (6.07–8.84), `out2` 是 5.96 → 5.30). 只有 `::before` 在动的帧 (`BENCH_OPS=pseudo`, 改前不动, 没得比; 括号里是同样的元素自己动): 50 个 0.078 (0.087) / 0.089 (0.143) / 0.118 (0.133) /
+    0.082 (0.188) / 0.167 (0.194), 500 个 0.618 (0.736) / 0.682 (1.26) / 0.897 (1.12) / 0.639 (1.93) / 0.916 (1.08): 元素自己不动时不重算它、不连带孩子, 所以不比元素自己动贵.
+    原始输出在 `.243` 的 `~/acde-test/anim6/` (`out3`; `out`、`out2` 是前两版).
 - **还没做**: 自定义属性的动画值和过渡进层叠 (所以裁判里自定义属性的 CSS 动画和过渡还走 `sample_animation`)、
   合成时下层用前面动画的结果; 「有 `!important` 声明的长写」在正常路上还不知道, 所以 CSS 动画在正常路上 (比如开始的那一帧) 照旧层叠.
 - **模糊测试** (2026-11-19): 增量重算的裁判 (`tests/fuzz_props/incremental.rs`) 有一半输入带动画 (`@keyframes`、`animation-*`、`transition-*`、拨钟; 2026-11-20 起也有 `::before` / `::after` 上的, 事件也比),
