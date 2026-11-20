@@ -237,7 +237,10 @@ fn impact_of(old: Option<&Arc<ComputedStyle>>, new: Option<&Arc<ComputedStyle>>)
         (Some(o), Some(n)) if Arc::ptr_eq(o, n) || **o == **n => None,
         (Some(o), Some(n)) => {
             let affects = o.groups.max_affects(&n.groups);
-            Some(if o.effective_zoom() != n.effective_zoom() { affects.max(Affects::Layout) } else { affects })
+            let laid_out_again = o.effective_zoom() != n.effective_zoom()
+                || o.establishes_fixed_containing_block() != n.establishes_fixed_containing_block()
+                || o.establishes_absolute_containing_block() != n.establishes_absolute_containing_block();
+            Some(if laid_out_again { affects.max(Affects::Layout) } else { affects })
         }
         _ => Some(Affects::Rebuild),
     }

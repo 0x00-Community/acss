@@ -274,6 +274,63 @@ impl ComputedStyle {
     pub fn effective_zoom(&self) -> f32 {
         crate::values::finite(self.parent_zoom * self.groups.zoom().0)
     }
+
+    pub fn establishes_fixed_containing_block(&self) -> bool {
+        use crate::values::effects::Contain;
+        use crate::values::transform::{ComputedPerspective, ComputedRotate, ComputedScale, ComputedTranslate};
+        let g = &self.groups;
+        let transformed = !g.transform().0.is_empty()
+            || !matches!(g.translate(), ComputedTranslate::None)
+            || !matches!(g.rotate(), ComputedRotate::None)
+            || !matches!(g.scale(), ComputedScale::None)
+            || !matches!(g.perspective(), ComputedPerspective::None);
+        let contained = match g.contain() {
+            Contain::None => false,
+            Contain::Strict | Contain::Content => true,
+            Contain::Flags(f) => f.layout || f.paint,
+        };
+        transformed
+            || will_change_claims(g.will_change()).0
+            || contained
+            || g.container_type().size.is_some()
+            || !g.filter().0.is_empty()
+            || !g.backdrop_filter().0.is_empty()
+    }
+
+    pub fn establishes_absolute_containing_block(&self) -> bool {
+        will_change_claims(self.groups.will_change()).1
+    }
+}
+
+fn will_change_claims(will_change: &crate::values::ui::WillChange) -> (bool, bool) {
+    let crate::values::ui::WillChange::Features(names) = will_change else {
+        return (false, false);
+    };
+    let mut fixed = false;
+    let mut absolute = false;
+    let mut note = |id: LonghandId| match id {
+        LonghandId::Transform
+        | LonghandId::Translate
+        | LonghandId::Rotate
+        | LonghandId::Scale
+        | LonghandId::Perspective
+        | LonghandId::TransformStyle
+        | LonghandId::OffsetPath
+        | LonghandId::Filter
+        | LonghandId::BackdropFilter
+        | LonghandId::Contain
+        | LonghandId::ContainerType => fixed = true,
+        LonghandId::Position => absolute = true,
+        _ => {}
+    };
+    for name in names {
+        match PropertyId::parse(name) {
+            Some(PropertyId::Longhand(id)) => note(id),
+            Some(PropertyId::Shorthand(id)) => id.longhands().iter().copied().for_each(&mut note),
+            _ => {}
+        }
+    }
+    (fixed, absolute)
 }
 
 #[cfg(test)]

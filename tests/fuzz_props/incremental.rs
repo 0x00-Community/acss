@@ -99,6 +99,10 @@ const DECLARATIONS: &[&str] = &[
     "container: c / size",
     "container-name: d",
     "container: d / inline-size",
+    "transform: rotate(10deg)",
+    "filter: blur(1px)",
+    "will-change: transform",
+    "will-change: position",
     "width: calc(sibling-index() * 1px)",
     "height: calc(sibling-count() * 2px)",
     "margin-left: random(1px, 100px)",
@@ -727,7 +731,10 @@ fn check_changes(doc: &Doc, engine: &mut Engine, before: &[Option<std::sync::Arc
                         floor = floor.max(long.affects());
                     }
                 }
-                if o.effective_zoom() != new.effective_zoom() {
+                if o.effective_zoom() != new.effective_zoom()
+                    || o.establishes_fixed_containing_block() != new.establishes_fixed_containing_block()
+                    || o.establishes_absolute_containing_block() != new.establishes_absolute_containing_block()
+                {
                     floor = floor.max(Affects::Layout);
                 }
                 Some(floor)

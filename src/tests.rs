@@ -5294,6 +5294,28 @@ fn restyles_report_what_changed_and_how_far() {
 }
 
 #[test]
+fn becoming_a_containing_block_is_layout() {
+    use crate::properties::Affects;
+    let mut page = Page::new();
+    page.sheet(".t { transform: rotate(1deg) } .t2 { transform: rotate(2deg) } .f { filter: blur(1px) } .w { will-change: position } .o { opacity: 0.5 }");
+    let ids = page.tree(&[("div", None, &[])]);
+    let div = ids[0];
+    page.value(div, "color");
+    let impact = |page: &mut Page, class: &str| {
+        page.set_attr(div, "class", Some(class));
+        page.engine.restyle(&page.dom);
+        let (list, _) = page.engine.take_changes();
+        list.iter().find(|c| c.node == div && c.pseudo.is_none()).map(|c| c.impact)
+    };
+    impact(&mut page, "o");
+    assert_eq!(impact(&mut page, "t"), Some(Affects::Layout));
+    assert_eq!(impact(&mut page, "t2"), Some(Affects::Stacking));
+    assert_eq!(impact(&mut page, "f"), Some(Affects::Stacking));
+    assert_eq!(impact(&mut page, "w"), Some(Affects::Layout));
+    assert_eq!(impact(&mut page, "o"), Some(Affects::Layout));
+}
+
+#[test]
 fn container_queries_are_charged_to_the_match_budget() {
     let mut page = Page::new();
     let depth = 3000;
