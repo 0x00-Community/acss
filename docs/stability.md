@@ -93,6 +93,7 @@
 | `var()` 替换结果的缓存 ([cascade.md](cascade.md)「现在做到的」, 一次重算之内): 项数 (`SUBSTITUTION_CACHE`)、同一条声明的变体数 (`SUBSTITUTION_VARIANTS`)、一项记的自定义属性名数 (`SUBSTITUTION_LOOKUPS`); 替换后的文字长度同 `PARSE_CACHE_TEXT` | 4096、8、32; 4096 字节 | 项满了清空 / 挤掉这条声明最早的变体 / 名字太多或文字太长的不进缓存, 照常替换 |
 | 祖先过滤沿父链走的层数 (`ANCESTOR_FILTER_DEPTH`) | 4096 | 这个元素不用过滤, 照常逐条匹配 |
 | 一次重算里记住的祖先过滤器个数 (`ANCESTOR_FILTER_MEMO`) | 65,536 | 清空, 接着记 |
+| 一次重算前记下的「从哪开始走」的元素 (`MARKED_STARTS`, 见 [incremental.md](incremental.md)「从标了的元素开始」) | 128 | 不再记, 这次从文档元素走 (和以前一样) |
 | 一个网格轨道列表的项数 (轨道、线名组、`repeat()` 里的都算)、`grid-template-areas` 的行数和列数 | 4096 | 这条声明当无效 |
 | 一组网格线名的个数 | 1024 | 这条声明当无效 |
 | 整数值 (`z-index`、`order`…) | `i32` | 饱和 |

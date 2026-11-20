@@ -207,6 +207,8 @@ pub struct Engine {
     dirty: bool,
     pending: bool,
     pending_sheets: Vec<crate::stylist::Targets>,
+    marked: Vec<NodeId>,
+    marked_all: bool,
     cache: CascadeCache,
     stats: RestyleStats,
     device: Device,
@@ -264,6 +266,8 @@ impl Default for Engine {
             dirty: true,
             pending: false,
             pending_sheets: Vec::new(),
+            marked: Vec::new(),
+            marked_all: false,
             cache: CascadeCache::default(),
             stats: RestyleStats::default(),
             initial: None,
@@ -1102,6 +1106,8 @@ impl Engine {
     fn recompute(&mut self, host: &impl Host) {
         self.stats.full += 1;
         self.containers.clear();
+        self.marked.clear();
+        self.marked_all = false;
         if self.stylist.shortcuts {
             self.cache.begin();
         }
@@ -1608,8 +1614,16 @@ impl Engine {
             return;
         }
         let Some(element) = self.tree.get_mut(node).filter(|e| e.in_document) else { return };
+        let fresh = element.restyle & !RESTYLE_DESCENDANTS == 0;
         element.restyle |= flag;
         self.pending = true;
+        if fresh {
+            if self.marked.len() < limits::MARKED_STARTS {
+                self.marked.push(node);
+            } else {
+                self.marked_all = true;
+            }
+        }
         let mut cursor = element.parent;
         let mut steps = 0usize;
         let limit = self.tree.len();
@@ -1881,8 +1895,40 @@ impl Engine {
     fn restyle_marked_walk(&mut self, host: &impl Host) {
         self.nth_cache.clear();
         let Some(root) = self.tree.document_element else { return };
+        for start in self.restyle_starts(root) {
+            if start == root || self.tree.get(start).is_some_and(|e| e.restyle & !RESTYLE_DESCENDANTS != 0) {
+                self.restyle_from(host, start, root);
+            }
+        }
+    }
+
+    fn restyle_starts(&mut self, root: NodeId) -> Vec<NodeId> {
+        let marked = std::mem::take(&mut self.marked);
+        if std::mem::take(&mut self.marked_all) {
+            return vec![root];
+        }
+        let limit = self.tree.len();
+        let mut starts = Vec::with_capacity(marked.len());
+        for node in marked {
+            let Some(e) = self.tree.get(node).filter(|e| e.in_document && e.restyle & !RESTYLE_DESCENDANTS != 0) else { continue };
+            let mut depth = 0usize;
+            let mut cursor = e.parent;
+            while let Some(parent) = cursor {
+                depth += 1;
+                if depth > limit {
+                    return vec![root];
+                }
+                cursor = self.tree.get(parent).and_then(|p| p.parent);
+            }
+            starts.push((depth, node));
+        }
+        starts.sort_unstable_by_key(|(depth, _)| *depth);
+        starts.into_iter().map(|(_, node)| node).collect()
+    }
+
+    fn restyle_from(&mut self, host: &impl Host, start: NodeId, root: NodeId) {
         let mut root_style = self.tree.get(root).and_then(|e| e.style.clone());
-        let mut stack: Vec<(NodeId, Force)> = vec![(root, Force::None)];
+        let mut stack: Vec<(NodeId, Force)> = vec![(start, Force::None)];
         while let Some((node, force)) = stack.pop() {
             let Some(element) = self.tree.get_mut(node) else { continue };
             let force = match force {
