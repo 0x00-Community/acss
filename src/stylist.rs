@@ -578,7 +578,7 @@ impl LayerTree {
 pub(crate) struct Stylist {
     sheets: Vec<Sheet>,
     next_id: u64,
-    index: Option<Index>,
+    index: Option<Box<Index>>,
     registered: Registry,
     pub skipped_imports: usize,
     filters: Option<FastMap<NodeId, Option<AncestorFilter>>>,
@@ -923,7 +923,7 @@ impl Stylist {
             _ => Some(Arc::new(index.registry.clone())),
         };
         self.last_registry = index.shared.clone();
-        self.index = Some(index);
+        self.index = Some(Box::new(index));
     }
 
     fn index_appended(&mut self, id: SheetId, from: usize) {
