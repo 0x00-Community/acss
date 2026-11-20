@@ -1,0 +1,8 @@
+[package]
+name = 'stage6-pixels'
+version = '0.0.0'
+edition = '2024'
+publish = false
+
+[dependencies]
+libacde = { path = '../../../libacde', features = ['acss'] }
