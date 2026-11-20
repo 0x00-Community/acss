@@ -4197,3 +4197,63 @@ mod lang_memo {
         assert_eq!(p.value(ids[4], "color"), "rgb(255, 0, 0)");
     }
 }
+
+mod bucket_keys {
+    use super::*;
+
+    #[test]
+    fn root_state_namespace_and_branch_keys_select_the_right_elements() {
+        let mut p = Page::new();
+        p.sheet(
+            "@namespace s url(http://www.w3.org/2000/svg); \
+             :root { --r: 1px } :root:not(.x) { margin-left: var(--r) } \
+             :focus { margin-top: 2px } :hover:focus { margin-bottom: 3px } \
+             s|* { margin-right: 4px } \
+             :is(.a, b, [data-k]) { padding-left: 5px } :where(:is(.c, :root)) { padding-top: 6px } \
+             :is(.a, :hover) { padding-right: 7px }",
+        );
+        let ids =
+            p.tree(&[("html", None, &[]), ("i", Some(0), &[("class", "a")]), ("b", Some(0), &[]), ("i", Some(0), &[("data-k", "")]), ("i", Some(0), &[])]);
+        let svg = p.element_ns(SVG, "svg");
+        p.append(ids[0], svg);
+        assert_eq!(p.value(ids[0], "margin-left"), "1px");
+        assert_eq!(p.value(ids[1], "margin-left"), "0px");
+        assert_eq!(p.value(ids[0], "padding-top"), "6px");
+        for &i in &ids[1..4] {
+            assert_eq!(p.value(i, "padding-left"), "5px");
+        }
+        assert_eq!(p.value(ids[4], "padding-left"), "0px");
+        assert_eq!(p.value(svg, "margin-right"), "4px");
+        assert_eq!(p.value(ids[4], "margin-right"), "0px");
+        assert_eq!(p.value(ids[1], "padding-right"), "7px");
+        assert_eq!(p.value(ids[4], "padding-right"), "0px");
+        assert_eq!(p.value(ids[4], "margin-top"), "0px");
+        p.engine.set_state(ids[4], State::FOCUS, true).unwrap();
+        assert_eq!(p.value(ids[4], "margin-top"), "2px");
+        assert_eq!(p.value(ids[4], "margin-bottom"), "0px");
+        p.engine.set_state(ids[4], State::HOVER, true).unwrap();
+        assert_eq!(p.value(ids[4], "margin-bottom"), "3px");
+        assert_eq!(p.value(ids[4], "padding-right"), "7px");
+        p.engine.set_state(ids[4], State::FOCUS, false).unwrap();
+        assert_eq!(p.value(ids[4], "margin-top"), "0px");
+        assert_eq!(p.value(ids[4], "margin-bottom"), "0px");
+    }
+
+    #[test]
+    fn tag_ancestors_filter_without_breaking_case_sensitive_names() {
+        let mut p = Page::new();
+        p.sheet("details > i { margin-left: 1px } foreignObject i { margin-top: 2px } section i { margin-right: 3px }");
+        let ids = p.tree(&[("div", None, &[]), ("details", Some(0), &[]), ("i", Some(1), &[]), ("i", Some(0), &[]), ("SECTION", Some(0), &[])]);
+        let fo = p.element_ns(SVG, "foreignObject");
+        p.append(ids[0], fo);
+        let inside = p.element("i");
+        p.append(fo, inside);
+        let deep = p.element("i");
+        p.append(ids[4], deep);
+        assert_eq!(p.value(ids[2], "margin-left"), "1px");
+        assert_eq!(p.value(ids[3], "margin-left"), "0px");
+        assert_eq!(p.value(inside, "margin-top"), "2px");
+        assert_eq!(p.value(ids[2], "margin-top"), "0px");
+        assert_eq!(p.value(deep, "margin-right"), "3px");
+    }
+}

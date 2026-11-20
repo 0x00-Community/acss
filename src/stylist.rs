@@ -12,7 +12,7 @@ use crate::selectors::{
     Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, Pseudo, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Scope, SelectorList, Simple, complex_css,
     matches_one, matches_pseudo, matches_scoped, start_element,
 };
-use crate::selectors::{DepSubject, HasDeps, Structural};
+use crate::selectors::{DepSubject, HasDeps, NsMatch, Structural};
 use crate::source::{AppliedSource, RuleCondition, RuleSource};
 use crate::stylesheets::keyframes::KeyframesRule;
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, StyleRule, Stylesheet};
@@ -110,6 +110,7 @@ impl AncestorFilter {
     }
 
     fn add_keys(&mut self, element: &crate::tree::Element) {
+        self.insert(AncestorKey(3, element.local.raw()));
         if let Some(id) = element.dom_id {
             self.insert(AncestorKey(1, id.raw()));
         }
@@ -164,12 +165,7 @@ impl AncestorFilter {
                 return None;
             }
             let element = tree.get(current)?;
-            if let Some(id) = element.dom_id {
-                filter.insert(AncestorKey(1, id.raw()));
-            }
-            for class in &element.classes {
-                filter.insert(AncestorKey(2, class.raw()));
-            }
+            filter.add_keys(element);
             cursor = element.parent;
         }
         Some(filter)
@@ -205,11 +201,12 @@ fn keyed_compound(compound: &Compound) -> &Compound {
 fn ancestor_keys(complex: &Complex) -> [AncestorKey; ANCESTOR_KEYS] {
     let mut keys = [AncestorKey::default(); ANCESTOR_KEYS];
     let mut n = 0;
-    add_ancestor_keys(complex, false, &mut keys, &mut n, 0);
+    add_ancestor_keys(complex, false, &mut keys, &mut n, 0, false);
+    add_ancestor_keys(complex, false, &mut keys, &mut n, 0, true);
     keys
 }
 
-fn add_ancestor_keys(complex: &Complex, rightmost_is_ancestor: bool, keys: &mut [AncestorKey; ANCESTOR_KEYS], n: &mut usize, depth: u8) {
+fn add_ancestor_keys(complex: &Complex, rightmost_is_ancestor: bool, keys: &mut [AncestorKey; ANCESTOR_KEYS], n: &mut usize, depth: u8, tags: bool) {
     if depth > limits::SELECTOR_NESTING || *n >= ANCESTOR_KEYS {
         return;
     }
@@ -220,8 +217,9 @@ fn add_ancestor_keys(complex: &Complex, rightmost_is_ancestor: bool, keys: &mut 
         let ancestor = i >= 1 || rightmost_is_ancestor;
         for simple in &compound.0 {
             let key = match simple {
-                Simple::Id(atom, _) if ancestor => Some(AncestorKey(1, atom.raw())),
-                Simple::Class(atom, _) if ancestor => Some(AncestorKey(2, atom.raw())),
+                Simple::Id(atom, _) if ancestor && !tags => Some(AncestorKey(1, atom.raw())),
+                Simple::Class(atom, _) if ancestor && !tags => Some(AncestorKey(2, atom.raw())),
+                Simple::Type(_, name) if ancestor && tags && name.lower == name.original => Some(AncestorKey(3, name.lower.raw())),
                 _ => None,
             };
             if let Some(key) = key
@@ -231,7 +229,7 @@ fn add_ancestor_keys(complex: &Complex, rightmost_is_ancestor: bool, keys: &mut 
                 *n += 1;
             }
             if let Some(inner) = single_inner(simple) {
-                add_ancestor_keys(inner, ancestor, keys, n, depth + 1);
+                add_ancestor_keys(inner, ancestor, keys, n, depth + 1, tags);
             }
         }
     }
@@ -322,8 +320,22 @@ struct Buckets {
     classes: FastMap<Atom, Vec<u32>>,
     attrs: FastMap<Atom, Vec<u32>>,
     tags: FastMap<Atom, Vec<u32>>,
+    root: Vec<u32>,
+    states: Vec<(crate::tree::State, Vec<u32>)>,
+    namespaces: FastMap<Atom, Vec<u32>>,
     universal: Vec<u32>,
     len: usize,
+}
+
+#[derive(Clone, Copy)]
+enum BucketKey {
+    Id(Atom),
+    Class(Atom),
+    Attr(Atom, Atom),
+    Tag(Atom, Atom),
+    Root,
+    State(crate::tree::State),
+    Namespace(Atom),
 }
 
 #[derive(Default)]
@@ -850,7 +862,7 @@ impl Stylist {
         };
         let all: Vec<u32>;
         let lists: Vec<&[u32]> = if shortcuts {
-            buckets.map(|b| b.lists(e)).unwrap_or_default()
+            buckets.map(|b| b.lists(e, tree.document_element == Some(node))).unwrap_or_default()
         } else {
             all = (0..index.entries.len() as u32)
                 .filter(|id| index.entries.get(*id as usize).and_then(|entry| entry.selectors.0.get(entry.complex)).is_some_and(|c| c.pseudo == pseudo))
@@ -1225,8 +1237,8 @@ pub(crate) enum Subject {
 }
 
 impl Buckets {
-    fn lists<'b>(&'b self, e: &crate::tree::Element) -> Vec<&'b [u32]> {
-        let mut lists: Vec<&'b [u32]> = Vec::with_capacity(e.classes.len() + e.attributes.len() + 3);
+    fn lists<'b>(&'b self, e: &crate::tree::Element, is_root: bool) -> Vec<&'b [u32]> {
+        let mut lists: Vec<&'b [u32]> = Vec::with_capacity(e.classes.len() + e.attributes.len() + 5);
         lists.push(&self.universal);
         let mut add = |list: Option<&'b Vec<u32>>| {
             if let Some(list) = list {
@@ -1243,31 +1255,86 @@ impl Buckets {
             add(self.attrs.get(local));
         }
         add(self.tags.get(&e.local));
+        add(self.namespaces.get(&e.namespace));
+        if is_root {
+            add(Some(&self.root));
+        }
+        for (state, list) in &self.states {
+            if e.state.contains(*state) {
+                add(Some(list));
+            }
+        }
         lists
     }
 
-    fn add(&mut self, complex: &Complex, id: u32) {
-        self.len += 1;
-        let Some(rightmost) = complex.compounds.first().map(keyed_compound) else {
-            self.universal.push(id);
-            return;
-        };
-        if let Some(atom) = rightmost.0.iter().find_map(|s| if let Simple::Id(atom, _) = s { Some(*atom) } else { None }) {
-            self.ids.entry(atom).or_default().push(id);
-            return;
+    fn strong_key(&self, compound: &Compound) -> Option<BucketKey> {
+        if let Some(atom) = compound.0.iter().find_map(|s| if let Simple::Id(atom, _) = s { Some(*atom) } else { None }) {
+            return Some(BucketKey::Id(atom));
         }
         let len = |map: &FastMap<Atom, Vec<u32>>, k: Atom| map.get(&k).map_or(0, Vec::len);
-        let mut best: Option<(usize, u8, Atom, Atom)> = None;
-        for simple in &rightmost.0 {
+        let mut best: Option<(usize, u8, BucketKey)> = None;
+        for simple in &compound.0 {
             let candidate = match simple {
-                Simple::Class(atom, _) => (len(&self.classes, *atom), 0u8, *atom, *atom),
-                Simple::Attr(attr) => (len(&self.attrs, attr.name.lower), 1, attr.name.lower, attr.name.original),
-                Simple::Type(_, name) => (len(&self.tags, name.lower), 2, name.lower, name.original),
+                Simple::Class(atom, _) => (len(&self.classes, *atom), 0u8, BucketKey::Class(*atom)),
+                Simple::Attr(attr) => (len(&self.attrs, attr.name.lower), 1, BucketKey::Attr(attr.name.lower, attr.name.original)),
+                Simple::Type(_, name) => (len(&self.tags, name.lower), 2, BucketKey::Tag(name.lower, name.original)),
                 _ => continue,
             };
             if best.is_none_or(|b| (candidate.0, candidate.1) < (b.0, b.1)) {
                 best = Some(candidate);
             }
+        }
+        best.map(|b| b.2)
+    }
+
+    fn weak_key(compound: &Compound) -> Option<BucketKey> {
+        if compound.0.iter().any(|s| matches!(s, Simple::Structural(Structural::Root))) {
+            return Some(BucketKey::Root);
+        }
+        if let Some(atom) = compound.0.iter().find_map(|s| match s {
+            Simple::Universal(NsMatch::Url { atom, .. }) => Some(*atom),
+            _ => None,
+        }) {
+            return Some(BucketKey::Namespace(atom));
+        }
+        compound.0.iter().find_map(|s| match s {
+            Simple::State(_, bits) if *bits != crate::tree::State::default() => Some(BucketKey::State(*bits)),
+            _ => None,
+        })
+    }
+
+    fn keys(&self, compound: &Compound, depth: u8, out: &mut Vec<BucketKey>) -> bool {
+        if let Some(key) = self.strong_key(compound) {
+            out.push(key);
+            return true;
+        }
+        if depth < limits::SELECTOR_NESTING {
+            for simple in &compound.0 {
+                let (Simple::Is(list) | Simple::Where(list)) = simple else { continue };
+                let mark = out.len();
+                let all = !list.0.is_empty()
+                    && list.0.iter().all(|c| c.relative.is_none() && c.compounds.first().is_some_and(|first| self.keys(first, depth + 1, out)));
+                if all {
+                    return true;
+                }
+                out.truncate(mark);
+            }
+        }
+        match Buckets::weak_key(compound) {
+            Some(key) => {
+                out.push(key);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn add(&mut self, complex: &Complex, id: u32) {
+        self.len += 1;
+        let mut keys = Vec::new();
+        if !complex.compounds.first().is_some_and(|rightmost| self.keys(rightmost, 0, &mut keys)) {
+            self.universal.push(id);
+            return;
         }
         let push_two = |map: &mut FastMap<Atom, Vec<u32>>, a: Atom, b: Atom| {
             map.entry(a).or_default().push(id);
@@ -1275,11 +1342,19 @@ impl Buckets {
                 map.entry(b).or_default().push(id);
             }
         };
-        match best {
-            Some((_, 0, atom, _)) => self.classes.entry(atom).or_default().push(id),
-            Some((_, 1, lower, original)) => push_two(&mut self.attrs, lower, original),
-            Some((_, _, lower, original)) => push_two(&mut self.tags, lower, original),
-            None => self.universal.push(id),
+        for key in keys {
+            match key {
+                BucketKey::Id(atom) => self.ids.entry(atom).or_default().push(id),
+                BucketKey::Class(atom) => self.classes.entry(atom).or_default().push(id),
+                BucketKey::Attr(lower, original) => push_two(&mut self.attrs, lower, original),
+                BucketKey::Tag(lower, original) => push_two(&mut self.tags, lower, original),
+                BucketKey::Root => self.root.push(id),
+                BucketKey::Namespace(atom) => self.namespaces.entry(atom).or_default().push(id),
+                BucketKey::State(bits) => match self.states.iter_mut().find(|(s, _)| *s == bits) {
+                    Some((_, list)) => list.push(id),
+                    None => self.states.push((bits, vec![id])),
+                },
+            }
         }
     }
 }
