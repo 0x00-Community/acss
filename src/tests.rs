@@ -5264,3 +5264,14 @@ fn container_queries_are_charged_to_the_match_budget() {
     assert!(order > 0, "no query was answered: order {order}");
     assert_eq!(page.value(ids[depth], "order"), "0");
 }
+
+#[test]
+fn overflow_wrapping_and_will_change_need_layout() {
+    use crate::properties::{Affects, LonghandId};
+    for longhand in
+        [LonghandId::OverflowX, LonghandId::OverflowY, LonghandId::OverflowBlock, LonghandId::OverflowInline, LonghandId::OverflowWrap, LonghandId::WillChange]
+    {
+        assert_eq!(longhand.affects(), Affects::Layout, "{longhand:?}");
+    }
+    assert_eq!(LonghandId::BoxShadow.affects(), Affects::Overflow);
+}

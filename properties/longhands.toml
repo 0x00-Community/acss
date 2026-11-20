@@ -784,7 +784,7 @@ initial = "visible"
 inherited = false
 group = "flow"
 animation = "discrete"
-affects = "overflow"
+affects = "layout"
 spec = "https://drafts.csswg.org/css-overflow-3/#propdef-overflow-x"
 
 [[longhand]]
@@ -796,7 +796,7 @@ initial = "visible"
 inherited = false
 group = "flow"
 animation = "discrete"
-affects = "overflow"
+affects = "layout"
 spec = "https://drafts.csswg.org/css-overflow-3/#propdef-overflow-y"
 
 [[longhand]]
@@ -948,7 +948,7 @@ keyword_type = "Overflow"
 initial = "visible"
 inherited = false
 animation = "discrete"
-affects = "overflow"
+affects = "layout"
 logical = { group = "overflow", side = "inline" }
 spec = "https://drafts.csswg.org/css-overflow-4/#propdef-overflow-inline"
 
@@ -959,7 +959,7 @@ keyword_type = "Overflow"
 initial = "visible"
 inherited = false
 animation = "discrete"
-affects = "overflow"
+affects = "layout"
 logical = { group = "overflow", side = "block" }
 spec = "https://drafts.csswg.org/css-overflow-4/#propdef-overflow-block"
 
@@ -1621,7 +1621,7 @@ initial = "normal"
 inherited = true
 group = "inherited_text"
 animation = "discrete"
-affects = "repaint"
+affects = "layout"
 spec = "https://drafts.csswg.org/css-text-4/#propdef-overflow-wrap"
 
 [[longhand]]
@@ -3181,7 +3181,7 @@ initial = "auto"
 inherited = false
 group = "box"
 animation = "none"
-affects = "stacking"
+affects = "layout"
 spec = "https://drafts.csswg.org/css-will-change-1/#propdef-will-change"
 
 [[longhand]]
