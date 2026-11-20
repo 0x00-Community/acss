@@ -618,7 +618,9 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
 每个属性属于哪一级写在属性表里. 比较是生成的 (`Groups::max_affects`): 先比各组的指针, 不一样的组再逐个属性比, 取最高的级别. 第一次有样式的元素是「重建盒」.
 只有有效缩放变了 (祖先的 `zoom` 变了, 自己的值都没变) 至少是「排版」: 排版用的长度是计算值乘有效缩放.
 元素开始或不再给定位的后代当包含块 (`transform`、`filter`、`perspective`、`will-change` 这类从 `none` 变成别的或反过来, `ComputedStyle::establishes_fixed_containing_block` /
-`establishes_absolute_containing_block`) 也至少是「排版」(2026-11-21, WPT `transform-containing-block-dynamic-1a.html`). 自定义属性自己变了不算影响, 用到它的属性变了自然会算进去.
+`establishes_absolute_containing_block`) 也至少是「排版」(2026-11-21, WPT `transform-containing-block-dynamic-1a.html`).
+块化之前的 `display` (`ComputedStyle::original_display`, 绝对定位、浮动、弹性和网格的项、根元素的 `display` 在计算值里都块化了) 变了是「重建盒」:
+绝对定位的元素的静态位置看它原来是行内的还是块的 (2026-11-21, WPT `position-absolute-dynamic-static-position-inline.html`). 自定义属性自己变了不算影响, 用到它的属性变了自然会算进去.
 `overflow-x` / `-y` / `-block` / `-inline`、`overflow-wrap`、`will-change` 是「排版」(2026-11-21 起; 之前是溢出 / 重画 / 层叠上下文, 但滚动容器、断行、包含块都改排版,
 Gecko 的属性表和 servo 模式的 stylo 也都当排版). `transform` 这类本身还是「层叠上下文」, 包含块变了的那种情况按上一段升成「排版」.
 
