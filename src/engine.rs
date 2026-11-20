@@ -1933,23 +1933,13 @@ impl Engine {
         if std::mem::take(&mut self.marked_all) {
             return vec![root];
         }
-        let limit = self.tree.len();
-        let mut starts = Vec::with_capacity(marked.len());
-        for node in marked {
-            let Some(e) = self.tree.get(node).filter(|e| e.in_document && e.restyle & !RESTYLE_DESCENDANTS != 0) else { continue };
-            let mut depth = 0usize;
-            let mut cursor = e.parent;
-            while let Some(parent) = cursor {
-                depth += 1;
-                if depth > limit {
-                    return vec![root];
-                }
-                cursor = self.tree.get(parent).and_then(|p| p.parent);
-            }
-            starts.push((depth, node));
+        let tree = &self.tree;
+        let mut live = marked.into_iter().filter(|n| tree.get(*n).is_some_and(|e| e.in_document && e.restyle & !RESTYLE_DESCENDANTS != 0));
+        match (live.next(), live.next()) {
+            (Some(only), None) => vec![only],
+            (None, _) => Vec::new(),
+            (Some(_), Some(_)) => vec![root],
         }
-        starts.sort_unstable_by_key(|(depth, _)| *depth);
-        starts.into_iter().map(|(_, node)| node).collect()
     }
 
     fn restyle_from(&mut self, host: &impl Host, start: NodeId, root: NodeId) {
