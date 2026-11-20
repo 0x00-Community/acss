@@ -4506,6 +4506,20 @@ mod selector_limits {
         assert!(!p.engine.matches(&p.dom, ids[0], ":not(:has(.y.z))").unwrap());
     }
 
+    #[test]
+    fn a_scoped_rule_after_a_match_that_ran_out_still_matches() {
+        let mut p = Page::new();
+        p.sheet("x ~ li ~ li ~ li ~ li { color: red } @scope (ul) { li { color: rgb(0, 128, 0) } }");
+        let root = p.element("ul");
+        p.set_root(Some(root));
+        let mut last = root;
+        for _ in 0..150 {
+            last = p.element("li");
+            p.append(root, last);
+        }
+        assert_eq!(p.value(last, "color"), "rgb(0, 128, 0)");
+    }
+
     fn hostile_sheet(limit: usize) -> String {
         let k = limit / 8;
         let chain = format!("{}:not(.h) ~ {}{}", ".h".repeat(k - 2), format!("{} ~ ", ".h".repeat(k)).repeat(6), ".leaf".repeat(k));

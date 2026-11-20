@@ -223,6 +223,7 @@ pub(crate) fn matches_scoped<'a, H: Host>(
     node: NodeId,
     pseudo: Option<Pseudo>,
 ) -> Option<u32> {
+    ctx.begin_match();
     let outer = ctx.scope;
     let mut cursor = Some(node);
     let mut distance = 0u32;
