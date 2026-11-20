@@ -136,7 +136,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
    (`inline-size` 容器只答行内方向: `inline-size`, 横排的 `width`, 竖排的 `height`; 没有查询只有名字的条件只要找到就成立). 找到了问 `Host::container_size`,
    按 css-conditional-5 的三值逻辑求 (`not`、`and`、`or` 照「不知道」走). 下面这些时候尺寸特性是「不知道」: 尺寸是 `None` (还没排过);
    容器没有盒子或尺寸包含对它不起作用 (`display: none` / `contents`、非原子的行内盒、`display: table` / `inline-table`、ruby、表格的内部盒, 表格标题除外).
-   长度按容器的字号和行高换算 (`em`、`lh`). 找不到容器也是「不知道」. 匹配的预算见 [stability.md](stability.md)「匹配的步数怎么数」.
+   长度按容器的字号和行高换算 (`em`、`lh`). 找不到容器也是「不知道」. 查询里有认不出的部分 (`<general-enclosed>`) 时整个查询是「不知道」, 不按三值逻辑往上算
+   (WPT `query-evaluation.html`: `((width) or (unknown))` 不成立). 匹配的预算见 [stability.md](stability.md)「匹配的步数怎么数」.
 2. 容器单位 (`cqw`、`cqh`、`cqi`、`cqb`、`cqmin`、`cqmax`) 照同一个规则按轴找最近的尺寸容器 (不看名字), 找不到或尺寸是「不知道」时用小视口 (就是视口) 的那一边.
    一个元素一次层叠里每个轴只找一次.
 3. 上面问过尺寸的每个容器记下问到的尺寸 (每个元素按容器去重; 总数上限 `WATCHED_CONTAINERS`).
@@ -586,6 +587,71 @@ stylo 的网格线名是借出来的 `Atom`, 所以 acss 那边的网格模板�
   acss 的改动清单 (现在 `restyle` 还不返回) 要把「只有有效缩放变了」的孩子算成要重新排版; `writing-mode` 特性下的转置; WPT 整轮在 `ACSS_LAYOUT=1` 下跑一遍; acss 0.0.9 发版.
   第三轮 (2026-11-21) 做了前两项: 见上「`@container`」和「重算和读样式」.
   `is_acss_calc` 在没有登记的句柄时不加锁 (只开影子模式的运行不付这把锁的代价).
+
+第三轮 (2026-11-21, 对着本地的 acss `dd152ab`; blitz 本地 `143b22d84`、`b2c829bbf`):
+
+- `@container` 和容器单位接通: 见上「`@container`」. blitz 在 `ACSS_LAYOUT` / `ACSS_ANSWER` 下把作者表的原文交给 acss (servo 模式的 stylo 解析时就丢了 `@container`,
+  之前 acss 一条容器查询都没收到过).
+- 排版标记跟 acss 的改动清单走 (见上「重算和读样式」). blitz 测试: 容器查询的规则只靠 acss 的清单就能让盒子重排, 两份清单都不用时盒子留着旧宽度
+  (`acss_decides_relayout_under_the_switch`); 只有有效缩放变了时 acss 要求重排 (`only_the_effective_zoom_changed_is_relayout`; stylo 在 `zoom` 变了时总要重建盒子,
+  所以这一项在 blitz 里分不出谁让它重排, 证明靠 acss 的单元测试和模糊测试的清单裁判).
+- Stripe 的轮播项 (`.case-study-carousel__item`, 8 个, 页面集 B, 1280×800, `container_sizes_on_pages`): acss 排版 `flex-basis` 327.324px、宽 327.324px;
+  Chrome 157 (`.234` 的 `out-b/chrome/stripe/styles.json`) `flex-basis` 327.324px、宽 327.312px (Chrome 的布局单位是 1/64 像素); stylo 排版 119–159px.
+  这一页排版时容器查询多走了 2 轮, 没有回环.
+- WPT `css/css-conditional/container-queries` (322 个文件, `.110`, 同一份源码的两个构建: 不带 acss 的和带 acss 的; 子测试数是 1045 个里过的):
+
+| 跑法 | 子测试 | 参照测试 (48) | 和不带 acss 的比 |
+| --- | --- | --- | --- |
+| 不带 acss | 250 | 12 | |
+| `ACSS_LAYOUT=1` | 266 | 16 | +22 −2 |
+| `ACSS_LAYOUT=1 ACSS_ANSWER=1` | 427 | 16 | |
+| 第二轮的构建, `ACSS_LAYOUT=1 ACSS_ANSWER=1` | 249 | 12 | |
+
+  `ACSS_LAYOUT` 多过的: 容器单位 (`container-units-*`, 13 个子测试)、`flex-basis-with-container-type`、`inline-size-containment`、`scrollbar-container-units-block` 等;
+  少过的 2 个都在 `percentage-padding-orthogonal.html` 的「两个孩子都还在时量的高度」: Chrome 在排版当中求容器查询, 量固有尺寸时用的是查询翻转之前的样式;
+  我们排完再按翻转后的样式整棵重排, 落在另一个不动点上. 这两个以前过是因为根本没有容器查询. 再加 `ACSS_ANSWER` 多过的 160 多个是读计算值的
+  (`getComputedStyle` 读 acss 的样式, 之前读 stylo 的, stylo 没有容器查询). 剩下的 80 个整页 `ERROR` 是 `scroll-state()` (54) 和 `style()` 查询 (24) 两类没做的功能 (测试的 `setup` 先检查支持)
+  和一处 CSSOM `insertRule` 插 `@container` (stylo 解析不了). acss 自己的裁判 (WPT 计算值和取值的调用) 在这个目录里只有 `container-*` 属性的解析和计算值
+  (计算值 40 个、取值 113 个, 之前就全过), 尺寸查询都要排版, 所以只在运行时里判.
+- 中途修的: 查询里任何一处是认不出的 (`<general-enclosed>`, 比如 `(unknown)`) 整个查询就不成立 (`query-evaluation.html` 期望 `((width) or (unknown))` 不成立, 4 个子测试).
+- WPT 整个 `css/` (`.110`, 35,222 个, 同一份源码: 不带 acss 的构建和带 acss 的构建加 `ACSS_LAYOUT=1`, 各跑两遍, 每遍约 40 分钟, 显卡一直在;
+  acss `dd152ab` + blitz `b2c829bbf`, 即下面「包含块」那一处修正之前):
+
+| | 第一遍 | 第二遍 |
+| --- | --- | --- |
+| 不带 acss: 子测试 / 参照测试 / 崩溃测试 | 83,912 / 11,449 / 1,162 | 83,887 / 11,445 / 1,162 |
+| `ACSS_LAYOUT=1` | 84,265 / 11,394 / 1,162 | 84,187 / 11,428 / 1,162 |
+
+  只数两遍一样的结果 (同一种跑法两遍不一样的算不稳: 子测试 207 / 204 个, 参照测试 1,276 / 1,324 个): 子测试 +415 −86, 参照测试 +185 −195, 崩溃测试 0.
+  参照测试里两遍都只差不超过 3 个像素、每个通道差不超过 2 的算绘制的噪声 (+129 −151; 把输的那些重跑一遍, 不带 acss 的构建自己也有 69 个不过), 剩下 +56 −44.
+  按目录 (子测试 / 参照测试, 不含噪声):
+
+| 目录 | 多过 | 少过 | 原因 |
+| --- | --- | --- | --- |
+| `css-cascade` | 142 / 3 | 1 / 1 | `@scope` (stylo 的 `@scope` 做得少, 子测试 140 个是读排版后的尺寸); 少的是 `revert-layer-011` (经 `var()` 的 `revert-layer`, acss 150px、stylo 100px, 没查) 和 `scope-implicit` |
+| `css-sizing` | 132 / 0 | 3 / 2 | `stretch` 关键字 (stylo 不认, 128 个); 少的: `fieldset-intrinsic-size-percent` (竖排), `block-size-with-min-or-max-content-1b`、`intrinsic-percent-replaced-029` (竖排下逻辑属性的映射, 见下) |
+| `css-values` | 46 / 0 | 67 / 1 | 多的是 `calc-size` 动画里能化成关键字的那些、`random()`、`hypot()`; 少的: `interpolate-size-*` 58 个 (过渡里的值是 `calc-size(auto, …)`, taffy 只能拿到它的基准 `auto`), `typed-arithmetic-negated-product` 5 个 (长度乘长度, acss 不认, 声明无效), `attr-all-types` 2 个, `min-max-percentage-length-interpolation` (Web Animations 的动画值只在 stylo 那边) |
+| `css-conditional` | 18 / 3 | 2 / 0 | 容器查询和容器单位; 少的 2 个见上 `percentage-padding-orthogonal` |
+| `css-logical` / `css-writing-modes` | 28 / 1 | 0 / 1 | 逻辑属性的动画、竖排下的逻辑属性 |
+| `css-inline` | 0 / 22 | 0 / 2 | `text-box-trim` 竖排的 22 个; 少的 `alignment-baseline-vertical-rl-003` 两个 |
+| `css-flexbox` | 2 / 7 | 0 / 13 | 多的 `flow-start` / `flow-end` 对齐 (acss 认); 少的 `gap-00*-lr` / `-rl` 13 个: 竖排 |
+| `css-grid` | 11 / 8 | 2 / 7 | 少的: 子网格的线名 (`subgrid/line-names-002`、`-003`, grid-lanes 的 4 个, acss 的 `grid-template-*: subgrid` 带线名, 转给 taffy 的不对)、`subgrid/auto-track-sizing-002`、`subgrid-baseline-011` |
+| `css-viewport` | 0 / 6 | 0 | `zoom` (边框宽度关键字、`column-gap`、显式继承的 `flex-basis`、网格) |
+| `css-transforms` / `filter-effects` / `css-position` | 0 / 0 | 2 / 8 | 包含块的出现和消失 (`transform-containing-block-dynamic-*`、`perspective-*`、`filter-cb-dynamic-1a`、`position-fixed-dynamic-containing-block`): 已修, 见下; 还剩竖排 + 多列的静态位置 2 个和 `position-absolute-dynamic-static-position-inline` |
+| `css-variables` | 12 / 0 | 4 / 0 | 少的 `variable-animation-guaranteed-invalid`: acss 跑 CSS 动画时不动自定义属性 (`@keyframes` 里的 `--x`), 排版拿到的是没动画的值 |
+| `css-overflow` | 0 / 0 | 3 / 3 | 竖排 (`no-scrollable-overflow-vertical-rl*`)、`scrollable-overflow-…-rtl`、`overflow-auto-scrollbar-gutter-intrinsic-003` |
+| `css-view-transitions` | 0 | 0 / 4 | 竖排 (`massive-element-*`) |
+| 其余 | 少量 | 少量 | |
+
+  「竖排」那一类: 这个运行时不带 `writing-mode` 特性, 整个排版按横排做; servo 模式的 stylo 也不认 `writing-mode`, 逻辑属性照横排映射, 和横排的排版、
+  用物理属性写的参照页凑巧一致; acss 按真的书写模式映射 (例如竖排 `margin-block` 落到左右), 和横排的排版对不上. 要等 `writing-mode` 特性下的转置.
+- 包含块 (WPT 找出来的, acss `4a37050`, blitz `153d19265`): `transform` 这类从 `none` 变成别的 (或反过来) 时元素开始 / 不再给定位的后代当包含块, 要重新排版,
+  但这些属性本身只是「层叠上下文」. 现在 acss 判断包含块 (`ComputedStyle::establishes_fixed_containing_block` / `establishes_absolute_containing_block`,
+  acss_taffy 改成问 acss), 改动清单在它变了时报「排版」. 把上面整轮里输的 211 个测试用修正后的构建重跑两遍: 修好 5 个参照测试和 2 个子测试 (上表「包含块」那一行),
+  别的真的少过 (参照测试 38、子测试 84) 都还在, 不带 acss 的构建重跑全过. 整轮没有用修正后的构建再跑.
+- `css-animations` / `css-transitions` 在 `ACSS_ANSWER=1` 下 (动画值和事件由 acss 答; 同一个构建不开时): 动画 609 / 1424 (不开 580)、过渡 1936 / 3439 (不开 1908).
+  `text-decoration-inset-auto.html` 仍是 53 / 90 (不开 74): 不是 stylo 丢声明 (stylo 认这个属性), 是 acss 的 `auto` 和长度之间插值时不把 `auto` 换成长度,
+  动画开头读到的是 `auto`, 测试拿它算期望值得到 `NaN`; 第二轮的 `answer-j5-*` 也是这个数.
 
 截图的做法: `scripts/judge/stage6/` 拷成 acdev 的 `crates/stage6-pixels` (依赖 `../../../libacde` 带 `acss` 特性), `cargo build --release -p stage6-pixels`; 页面先把本地的
 `<link rel=stylesheet>` 换成 `<style>` 存成 `index.inlined.html`; `stage6-pixels 输出目录 页面目录…` 在 `ACSS_SHADOW=1` (stylo 排版) 和 `ACSS_LAYOUT=1` (acss 排版) 下各跑两遍,

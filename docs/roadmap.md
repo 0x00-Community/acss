@@ -46,6 +46,9 @@
   页面集 A、B 共 2.0 万个元素和伪元素、323 万个字段, 转换自己的差 0. 之后 acss 补了 `calc()` 的使用值夹取和有效缩放 (`8b75e8a`、`c1a4972`, 要发 0.0.9), blitz 加了第一个
   切换 `ACSS_LAYOUT=1` (taffy 的样式来自 acss, 默认构建不变): 22 页里 20 页盒子完全一样, 13 页像素没有稳定的差; 大的差在 Stripe (容器单位, stylo 不认)、
   GitHub / Wikipedia (stylo 的字号量化, 亚像素), 小的几处没查出, 数字在 host-interface.md「切到 acss 的排版」.
+  第三轮 (2026-11-21): `@container` 和容器单位接通 (宿主给容器尺寸, 排版后重新求查询, 有上限和回环检测), 排版标记跟 acss 的改动清单走, blitz 把作者表的原文交给 acss;
+  Stripe 轮播项的 `flex-basis` 和 Chrome 一样 (327.324px). WPT `css/` 整轮 `ACSS_LAYOUT=1` 对不带 acss: 两遍都一样的子测试 +415 −86, 参照测试 (去掉绘制噪声) +56 −44,
+  原因分类在 host-interface.md「切到 acss 的排版」; 包含块那一类已修.
 
 以下是阶段 3 的记录 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). acss 0.0.2 2026-11-19 发到 cargo 源 ac (用户同意), blitz 依赖 0.0.2, libacde 的子模块指到 blitz `c9f00ba9a` (`b22dc49`);
 之后的 acss 和 blitz 提交也都推了 (blitz `main` 到 `50080ef14`, libacde `dee1686` 的子模块指到它; acss 0.0.2 之后的修正要等下一次发版 blitz 才用得上). 做到了:
