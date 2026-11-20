@@ -4248,18 +4248,28 @@ mod bucket_keys {
     fn tag_ancestors_filter_without_breaking_case_sensitive_names() {
         let mut p = Page::new();
         p.sheet("details > i { margin-left: 1px } foreignObject i { margin-top: 2px } section i { margin-right: 3px }");
-        let ids = p.tree(&[("div", None, &[]), ("details", Some(0), &[]), ("i", Some(1), &[]), ("i", Some(0), &[]), ("SECTION", Some(0), &[])]);
+        let ids = p.tree(&[
+            ("div", None, &[]),
+            ("details", Some(0), &[]),
+            ("i", Some(1), &[]),
+            ("i", Some(0), &[]),
+            ("section", Some(0), &[]),
+            ("SECTION", Some(0), &[]),
+        ]);
         let fo = p.element_ns(SVG, "foreignObject");
         p.append(ids[0], fo);
         let inside = p.element("i");
         p.append(fo, inside);
         let deep = p.element("i");
         p.append(ids[4], deep);
+        let upper = p.element("i");
+        p.append(ids[5], upper);
         assert_eq!(p.value(ids[2], "margin-left"), "1px");
         assert_eq!(p.value(ids[3], "margin-left"), "0px");
         assert_eq!(p.value(inside, "margin-top"), "2px");
         assert_eq!(p.value(ids[2], "margin-top"), "0px");
         assert_eq!(p.value(deep, "margin-right"), "3px");
+        assert_eq!(p.value(upper, "margin-right"), "0px");
     }
 }
 
