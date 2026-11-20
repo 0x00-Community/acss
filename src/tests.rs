@@ -4593,4 +4593,17 @@ mod selector_limits {
         assert_eq!(p.value(anchor, "opacity"), "0.5");
         p.assert_clean();
     }
+
+    #[test]
+    fn long_compounds_and_chains_up_to_the_limit() {
+        let limit = crate::limits::SELECTOR_COMPONENTS;
+        assert_eq!(color_with(&format!("span{}", ".span".repeat(2048))), "rgb(0, 128, 0)", "css3-modsel-170b.xml");
+        assert_eq!(color_with(&format!("span{}", ":not(.x)".repeat(2049))), "rgb(0, 128, 0)", "css3-modsel-170c.xml");
+        assert_eq!(color_with(&format!("span{}", ":first-child".repeat(2049))), "rgb(0, 128, 0)", "css3-modsel-170d.xml");
+        assert_eq!(color_with(&format!("span{}", ".span".repeat(limit))), "rgb(255, 0, 0)", "one past the limit drops the rule");
+        for comb in [" ", " > ", " + ", " ~ "] {
+            let chain = format!("*{}span", format!("{comb}*").repeat(limit - 2) + comb);
+            assert_eq!(color_with(&chain), "rgb(255, 0, 0)", "a {comb:?} chain at the limit, longer than the tree is deep");
+        }
+    }
 }
