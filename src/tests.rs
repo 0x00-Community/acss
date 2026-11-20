@@ -1877,6 +1877,16 @@ mod cascade {
     }
 
     #[test]
+    fn content_none_on_an_element_computes_to_normal() {
+        use crate::Pseudo;
+        let (mut p, ids) = page("div, div::before, div::marker { content: none } p::before { content: 'x' }", &[("div", None, &[]), ("p", Some(0), &[])]);
+        assert_eq!(p.value(ids[0], "content"), "normal");
+        assert_eq!(p.engine.pseudo_computed_value(&p.dom, ids[0], Pseudo::Before, "content").as_deref(), Some("none"));
+        assert_eq!(p.engine.pseudo_computed_value(&p.dom, ids[0], Pseudo::Marker, "content").as_deref(), Some("none"));
+        assert_eq!(p.value(ids[1], "content"), "normal");
+    }
+
+    #[test]
     fn property_rules_follow_layer_order() {
         let green = "@property --foo { syntax: '<color>'; inherits: false; initial-value: green }";
         let red = "@property --foo { syntax: '<color>'; inherits: false; initial-value: red }";

@@ -299,7 +299,7 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
 (没有内联样式和呈现提示), 结果存在元素上 (`Engine::pseudo_style(node, Pseudo)`, `pseudo_computed_value`); 没有规则命中就没有这个伪元素的样式. `content: normal` 在伪元素上算成 `none`.
 伪元素不进元素表 (宿主建的伪元素节点不报给 acss).
 第二片 (2026-11-18): `::marker`、`::placeholder`、`::selection`、`::first-line`、`::first-letter`、`::file-selector-button`、`::backdrop` 走同一条路 (索引各一个桶, 有规则命中才有样式,
-以元素的样式为父). 每个元素上存伪元素样式的是一个按需分配的小数组 (`Option<Box<[_; 9]>>`), 没有伪元素样式的元素只占一个指针. `content: normal` 算成 `none` 只对 `::before` / `::after`.
+以元素的样式为父). 每个元素上存伪元素样式的是一个按需分配的小数组 (`Option<Box<[_; 9]>>`), 没有伪元素样式的元素只占一个指针. `content: normal` 算成 `none` 只对 `::before` / `::after`. 反过来, 普通元素上的 `content: none` 算成 `normal` (css-content-3: 在普通元素上和 `normal` 一样; 钉住的 Chrome 157 在 `.234` 上实测 `<div style="content: none">` 读出 `normal`, stylo 也是; 2026-11-20 影子模式 `content-none-select-1.html`), 伪元素上的 `none` 不变.
 `::marker` 只收适用的属性 (字体、`line-height`、`white-space` 的长写、`color`、`content`、`quotes`、`direction`、`unicode-bidi`、动画和过渡、一组文字属性和 `cursor`; 清单照 css-lists 和 WPT
 `css-pseudo/parsing/marker-supported-properties.html`), 别的声明在层叠前丢掉. 还没做的: 其余伪元素的适用属性清单 (现在全收)、高亮类伪元素 (`::selection`) 从父元素的同名伪元素继承 (现在从元素继承)、
 `::first-line` / `::first-letter` 的样式谁来用 (blitz 不排首行首字)、带参数的和 `::part()` / `::slotted()` 这类.

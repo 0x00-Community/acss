@@ -860,6 +860,9 @@ fn fixup(groups: &mut Groups, inputs: &Inputs) {
     if inputs.pseudo.is_some_and(|p| p.generated()) && *groups.content() == crate::values::content::ContentOf::Normal {
         Arc::make_mut(&mut groups.content).content = crate::values::content::ContentOf::None;
     }
+    if inputs.pseudo.is_none() && *groups.content() == crate::values::content::ContentOf::None {
+        Arc::make_mut(&mut groups.content).content = crate::values::content::ContentOf::Normal;
+    }
     fixup_overflow(groups);
     fixup_outline(groups);
     fixup_text_align(groups, inputs);
