@@ -266,6 +266,32 @@ stylo 不认这个属性就整条丢了; 推测, 没逐条核对; 阶段 6 acss 
 `display-none-dont-cancel`、`revert-rule-keyframes`、`keyframes-unrelated-custom-property`、`animation-iteration-event-001` 和 `properties-value-*` 里的
 `text-decoration-inset` 各 1 条. 多过的 54 条: `display-interpolation.html` 34、`display-none-dont-cancel` 4、`cancel-events-on-remove` 3、`column-width-001` 3 等.
 
+**acss 0.0.8 复测** (2026-11-20 晚, `.110` 同一个 `acss-lib2`, 换成 libacde `005eb99c` (blitz `8a116ce18`, 依赖 acss 0.0.8, 转发伪元素事件) 和 acdev `a7b6f212`
+(选了同一天的 acdev `main`, 因为 libacde 改了协议、SDK 名字和 wgpu-hal; 原来的 acdev `8861115b` 没试); acss 0.0.8 的包和 `7d35abd` 的 `src/`、`build.rs`、属性表逐字一样, `vendor/acss` 放的是 `7d35abd` 的源码,
+编之前删了 `target-acss` 里的 acss 产物, 日志里有 `Compiling acss v0.0.8`; 旧版的源码挪到 `acss-lib2/old-962fe46/`). 两份各跑 3 遍、交替 (`plain-j5-1..3`、`answer-j5-1..3`,
+8 个 worker, 每遍 357 个文件都有结果, 卡住的文件数各遍一样 (stylo 29 个、acss 21 个), 跑完显卡还在); 怀疑不稳的 11 个文件再各跑 3 遍 (`flaky-j5-*`, 3 个 worker, `flaky-j5.sh`). 计数的脚本先在旧结果上数出了 580 / 1908 和 602 / 1910.
+
+| 2026-11-20 晚 | `css-animations` | `css-transitions` | 参考测试 (animations / transitions) |
+| --- | --- | --- | --- |
+| stylo (`plain-j5-*`) | 580, 580, 580 | 1908, 1908, 1908 | 62 / 14–15 |
+| acss 0.0.8 (`answer-j5-*`) | 604, 604, 604 | 1944, 1944, 1913 | 63 / 15 |
+
+- 宿主换版本对 stylo 没有影响: `plain-j5-*` 和 `plain-task` 逐条一样 (只有下面两个两边都不稳的文件不同).
+- 1944 里的 31 条还是 `properties-value-inherit-003.html` 的碰巧 (acss 6 遍过 2 遍, stylo 0 遍), 去掉是 **604 / 1913 对 580 / 1908**, 两个目录都不低于 stylo, 这半条仍然过.
+- 和 `answer-attr` 比, acss 多过 5 条, 没有少的, 都是伪元素的动画和过渡: `events-006.html` 的 `::before` / `::after` 两条 (原来卡住, 现在两边都过, 不再是少过的)、
+  `animationevent-pseudoelement.html`、`event-order.tentative.html` 的「Same events on pseudo-elements follow the prescribed order」、`non-rendered-element-002.html`.
+- 按子测试比 (每边 3 遍都过 / 都不过才算): acss 多过 57 条加 1 个崩溃测试 (`crashtests/zoomed-length`, 算在参考测试那一列)、少过 28 条, 和上表的差 (24 + 5 = 29) 对得上.
+  两边都不稳的是 2 个参考测试 (整个文件, 不是子测试): `render-blocking/no-transition-from-ua-to-blocking-stylesheet.html` stylo 6 遍过 3、acss 过 5; `transition-test.html` 4 和 3.
+  少过的 28 条 (原因是推测, 没逐条核对):
+  - `animation-iteration-event-001.html` 1 条: stylo 6 遍都过; acss 8 个 worker 的 3 遍都不过, 3 个 worker 的重跑 3 遍都过, 和时间有关 (事件到没到看墙上时间), 但在验收那种跑法下是少过.
+  - `text-decoration-inset` 24 条 (`text-decoration-inset-auto.html` 21、`properties-value-001` / `-inherit-001` / `-inherit-002` 各 1): 影子模式交给 acss 的是 stylo 序列化的样式表, stylo 不认这个属性, 声明整条丢了; 阶段 6 读原文就没了.
+  - 自定义属性的动画值没进层叠 (incremental.md「还没做」) 3 条: `display-none-dont-cancel.tentative.html`「Animating a variable of "none"…」(`display: var(--x)` 跟着动画的 `--x`)、
+    `keyframes-unrelated-custom-property.html` (得 `rgb(255, 0, 0)` 不是绿色)、`revert-rule-keyframes.html` 的 `--x` 那条 (得 `100px` 不是 `150px`).
+  多过的 57 条: `display` 的动画和过渡 (`display-interpolation.html` 34、`display-none-dont-cancel` 4、`display-contents-animates`、`transition-behavior-events`)、
+  取消事件 (`cancel-events-on-remove` 3、`disconnected-element-001` 2、`transitioncancel-003`)、关键帧里跟着字号走的值 (`responsive/column-width-001` 3、`responsive/line-height`)、
+  `all-interpolates-same-as-explicit-property` 2、`animation-iteration-event-002`、`event-dispatch.tentative`, 加上面伪元素的 3 个文件; 崩溃测试 `crashtests/zoomed-length` stylo 不过、acss 过.
+- 结果在 `~/acde-test/acss-lib2-wpt/results/` (`plain-j5-*`、`answer-j5-*`、`flaky-j5-*`), 整套命令是 `acss-lib2/go-j5.sh` (删 acss 产物 → `build.sh` → `run.sh`) 和 `flaky-j5.sh`.
+
 **WPT 和浏览器对不上时** 先查三家浏览器在钉住的那个 WPT 提交上这条子测试的结果: `https://wpt.fyi/api/runs?sha=a17acfbc8a&products=chrome,firefox,safari` 给每家的 `results_url`,
 把结尾的 `-summary_v2.json.gz` 换成 `/<测试路径>` 就是那个测试逐条子测试的 JSON (状态和失败信息). 三家都不过的期望是测试自己的问题: 我们照浏览器做, 这几条在裁判里留作失败,
 在 [data-model.md](data-model.md) 对应那一批里写明 (现在有: `transform-valid.html` 的 10 条小写函数名).
