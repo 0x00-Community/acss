@@ -67,7 +67,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | --- | --- |
 | `attr(node, 命名空间, 名字) -> Option<&str>` | 匹配属性选择器 (`[href^=…]`)、`:lang()`、`attr()`. 命名空间给 `None` 是「任意命名空间」(`[*|title]`), acss 只拿它问有没有; 要比值时 (`[*|title=x]`) acss 照元素表里这个名字的每个命名空间逐个问, 因为同名的属性可以有几个, 宿主只回一个 (2026-11-20 之前只比了宿主回的第一个, WPT `css3-modsel-174a.xml` / `174b.xml`) |
 | `font_metrics(字体的计算值, 字号) -> FontMetrics` | 算 `ex`、`ch`、`cap`、`ic` 这些单位: x 高、「0」的宽、大写高、「水」的宽、上升; `line-height: normal` 时的 `lh` / `rlh` 用行距 (`line_spacing`, 0.0.4 起: 首选字体的上升 + 下降 + 行间距, 和排版用的 normal 行高一致); 拿不到的项用规范的退路 (行距是字号的 1.2 倍) |
-| `container_size(node) -> Option<(宽, 高)>` | `@container` 求值: 这个元素上一次排版的内容框. 还没排过是 `None` |
+| `container_size(node) -> Option<(宽, 高)>` (默认 `None`) | `@container` 和容器单位 (`cqw`…) 求值: 这个元素上一次排版的内容框 (去掉滚动条, 没取整), 用排版的像素 (带着容器自己的 `zoom`, acss 除以容器的有效缩放). 还没排过是 `None` |
 | `element(node) -> 元素的全部事实`、`children(node)` | 只在对账和重建时调 |
 | `in_xml_document(node) -> bool` (默认 `false`, 2026-11-20) | 同上, 只在对账和重建时调: 对账时和 `set_xml_document` 报的不一样算 `Name` 不一致, 重建时照它设 |
 
@@ -102,11 +102,17 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 ## 重算和读样式
 
 `maintain(&host)` 只做家务 (表坏了就重建、原子表该清扫就清扫), 不算样式: 只要元素表、不要样式的宿主 (阶段 2 的接入) 调它.
-`restyle(&host, now) -> Changes` 先做同样的家务, 再做完 [architecture.md](architecture.md)「一次重算怎么走」的全部, 返回改动清单. 清单里每个样式变了的元素一项:
-元素、旧的计算值 (第一次是空)、新的计算值、影响范围、哪些伪元素的样式变了. 宿主按清单建盒、标排版和重画, 不用扫整棵树.
+`restyle(&host, now)` 先做同样的家务, 再做完 [architecture.md](architecture.md)「一次重算怎么走」的全部. 改动清单 (2026-11-21 起, 还没发版) 攒在引擎里,
+宿主重算后 `take_changes() -> (Vec<StyleChange>, bool)` 取走: 每个计算值变了的元素一项 `StyleChange { node, pseudo: None, impact }`, 它的 `::before` / `::after`
+的样式变了 (有了、没了、值变了) 时各多一项 `pseudo: Some(…)`. 第二项是 `false` 时清单超了上限 ([stability.md](stability.md)), 宿主当整页都变了.
+宿主按清单标排版和重画, 不用扫整棵树. 新旧样式不在清单里: 要比的宿主自己留着旧的 `Arc` (`style(node)` 就是现在的).
 
-- **影响范围** ([incremental.md](incremental.md)「影响范围」) 是 acss 按属性表给的通用的那部分 (重建盒 / 排版 / 溢出 / 层叠上下文 / 重画 / 无).
-  宿主自己的更细的判断 (blitz-dom 的 `compute_layout_damage`) 用清单里的新旧样式自己算; 宿主的标记存在宿主的节点上, 不在 acss 里.
+- **影响范围** (`impact`, [incremental.md](incremental.md)「影响范围」) 是 acss 按属性表给的通用的那部分 (重建盒 / 排版 / 溢出 / 层叠上下文 / 重画 / 无).
+  只有有效缩放变了 (祖先的 `zoom` 变了, 自己的值没变) 也算「排版」. 第一次有样式的元素是「重建盒」.
+  宿主自己的更细的判断 (blitz-dom 的 `compute_layout_damage`) 自己算; 宿主的标记存在宿主的节点上, 不在 acss 里.
+- blitz-dom 在 `ACSS_LAYOUT=1` 下 (阶段 6 第三轮) 用清单决定排版: stylo 这次重算要求的重新排版, acss 没要求的丢掉 (这个盒子要重建、
+  或者不是按 acss 的样式排的除外), acss 要求的 (「排版」, 「重建盒」另加重建) 加上; 建盒和绘制的标记照旧来自 stylo. DOM 改动、图片加载这些不是重算来的排版标记不动.
+  丢掉和加上的个数在文档关掉时记一行 `acss relayout totals` (`stylo_only`、`acss_only`、`both`).
 - **样式的身份**: 重算出的值和旧值相等时, 元素留着旧的那个 `Arc`. 所以 `Arc::ptr_eq` 为真一定没变, 绘制缓存可以拿它当键.
 - 读: `style(node)`、`pseudo_style(node, 伪元素)` (只有预先算的: 会生成盒子的 `::before` / `::after` 和 `::selection`)、`pseudo_style_of(&host, node, 伪元素)` (别的伪元素, 要的时候算, 见 [cascade.md](cascade.md)「伪元素」). `display: none` 的子树不算也不存; `getComputedStyle` 要的时候 `style_of_undisplayed(&host, node)`
   现算 (从最近的有样式的祖先往下), 不存.
@@ -121,19 +127,32 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
   `AnimationEvent::pseudo: Option<Pseudo>` (2026-11-20, 还没发版): `::before` / `::after` 上的动画和过渡的事件是 `Some`, 元素自己的是 `None`; 宿主照样把事件发给元素,
   `event.pseudoElement` 填 `Pseudo::selector()` (`"::before"`), `None` 填空串. 这两个伪元素的动画值在 `pseudo_style` 里 ([incremental.md](incremental.md)「伪元素」).
 
-### `@container`
+### `@container` (2026-11-21 起, 还没发版)
 
 样式要排版的结果, 排版要样式, 所以分轮:
 
-1. `restyle` 里求 `@container` 的条件时问 `Host::container_size`, 拿上一次排版的尺寸 (`None` 时条件为假), 并记下「这个容器被问过、问的是哪些条件、
-   各是真是假、用的什么尺寸」.
-2. 宿主排版.
-3. 宿主调 `containers_changed(&host) -> bool`: acss 对每个被问过的容器重新问尺寸, 重新求记下的条件. 有条件翻转的容器, 它的子树标成重新匹配;
-   尺寸变了但没有条件翻转的, 只让用了容器单位 (`cqw`…) 的后代重新层叠. 返回有没有东西要重算.
-4. 返回真就回到 1, 最多 [stability.md](stability.md)「上限」里的轮数.
+1. `restyle` 里规则的选择器匹配之后求它的 `@container` 条件 (嵌套的每一层都要成立; 一层里逗号分开的几个条件有一个成立就行).
+   一个条件的查询容器: 从元素的父往上 (伪元素从它的元素自己开始) 第一个名字对得上、`container-type` 支持条件里用到的尺寸特性的祖先
+   (`inline-size` 容器只答行内方向: `inline-size`, 横排的 `width`, 竖排的 `height`; 没有查询只有名字的条件只要找到就成立). 找到了问 `Host::container_size`,
+   按 css-conditional-5 的三值逻辑求 (`not`、`and`、`or` 照「不知道」走). 下面这些时候尺寸特性是「不知道」: 尺寸是 `None` (还没排过);
+   容器没有盒子或尺寸包含对它不起作用 (`display: none` / `contents`、非原子的行内盒、`display: table` / `inline-table`、ruby、表格的内部盒, 表格标题除外).
+   长度按容器的字号和行高换算 (`em`、`lh`). 找不到容器也是「不知道」. 匹配的预算见 [stability.md](stability.md)「匹配的步数怎么数」.
+2. 容器单位 (`cqw`、`cqh`、`cqi`、`cqb`、`cqmin`、`cqmax`) 照同一个规则按轴找最近的尺寸容器 (不看名字), 找不到或尺寸是「不知道」时用小视口 (就是视口) 的那一边.
+   一个元素一次层叠里每个轴只找一次.
+3. 上面问过尺寸的每个容器记下问到的尺寸 (每个元素按容器去重; 总数上限 `WATCHED_CONTAINERS`).
+4. 宿主排版.
+5. 宿主调 `containers_changed(&host) -> bool`: acss 对每个记下的容器重新问尺寸, 尺寸变了的把它的子树标成重新匹配 (条件翻没翻都标, 简单、保守), 离开文档的删掉. 返回有没有东西要重算.
+6. 返回真就再 `restyle`、再排版, 最多 `Engine::CONTAINER_ROUNDS` (8) 轮. 容器自己的 `container-type`、`container-name`、书写方向、字号、行高、`display` 或有效缩放变了时,
+   它的孩子在同一次重算里重新匹配, 不用等宿主.
 
-收敛靠尺寸容器的包含 (`container-type` 不是 `normal` 的元素, 它的尺寸不取决于后代): 宿主的排版要守这一条. 之前的做法 (acdert `02c1bfa` 之前
-blitz-dom 的 `resolve_containers`, 最多 3 轮) 是容器尺寸一变就重算整个子树; 这里改成条件翻转才重算, 拖窗口大小的时候绝大多数帧不用多一轮.
+收敛靠尺寸容器的包含 (`container-type` 不是 `normal` 的元素, 它的尺寸不取决于后代): 宿主的排版要守这一条. 守不住时 (blitz 的 taffy 现在没有尺寸包含) 宿主要自己防回环,
+blitz 的做法见 [stability.md](stability.md)「`@container` 的轮」.
+
+blitz-dom (阶段 6 第三轮, `ACSS_LAYOUT=1`): `Facts::container_size` 给 taffy 上一次排版的内容框; `resolve` 排完版调 `containers_changed`, 返回真就重算、按改动清单标排版、
+再排一次. 只开影子模式时只调 `containers_changed`, 下一次重算看到新的尺寸, 不多排版 (排版用的是 stylo 的样式, servo 模式的 stylo 没有 `@container`).
+servo 模式的 stylo 解析时就把 `@container` 规则丢了, 影子模式交给 acss 的又是 stylo 序列化出来的表, 所以 blitz 记下每张作者表解析前的原文
+(`webkit_compat` 之后, 和交给 stylo 的一样), `ACSS_LAYOUT` / `ACSS_ANSWER` 下把原文交给 acss; 被 CSSOM 改过的表退回序列化 (这时 `@container` 又看不到了).
+只开 `ACSS_SHADOW` 时照旧给序列化, 和 stylo 比的是同一份规则.
 
 ## 查询
 
@@ -565,6 +584,7 @@ stylo 的网格线名是借出来的 `Atom`, 所以 acss 那边的网格模板�
 
 - 要默认打开还差的 (这一轮看到的): 宿主给容器尺寸 (blitz 的 `Host` 还没实现 `container_size`, 排版之后也不调 `containers_changed`; `@container` 的条件现在都是假, 容器单位按视口算);
   acss 的改动清单 (现在 `restyle` 还不返回) 要把「只有有效缩放变了」的孩子算成要重新排版; `writing-mode` 特性下的转置; WPT 整轮在 `ACSS_LAYOUT=1` 下跑一遍; acss 0.0.9 发版.
+  第三轮 (2026-11-21) 做了前两项: 见上「`@container`」和「重算和读样式」.
   `is_acss_calc` 在没有登记的句柄时不加锁 (只开影子模式的运行不付这把锁的代价).
 
 截图的做法: `scripts/judge/stage6/` 拷成 acdev 的 `crates/stage6-pixels` (依赖 `../../../libacde` 带 `acss` 特性), `cargo build --release -p stage6-pixels`; 页面先把本地的
