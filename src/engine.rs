@@ -377,6 +377,7 @@ enum Force {
 enum AnimationLayer<'a> {
     Declarations(&'a Arc<DeclarationBlock>),
     Computed(Animated<'a>),
+    Both(&'a Arc<DeclarationBlock>, Animated<'a>),
 }
 
 #[derive(Clone, Copy)]
@@ -780,9 +781,14 @@ impl Engine {
         (node, pseudo): (NodeId, Option<(Pseudo, Eagerness)>),
         around: Around,
         animated: Animated,
+        customs: Option<&Arc<DeclarationBlock>>,
     ) -> Option<(Arc<ComputedStyle>, LonghandSet)> {
         let mut important = LonghandSet::default();
-        let style = self.compute_inner(host, node, around, (pseudo, None), Some(AnimationLayer::Computed(animated)), Some(&mut important))?;
+        let layer = match customs {
+            Some(block) => AnimationLayer::Both(block, animated),
+            None => AnimationLayer::Computed(animated),
+        };
+        let style = self.compute_inner(host, node, around, (pseudo, None), Some(layer), Some(&mut important))?;
         Some((style, important))
     }
 
@@ -798,6 +804,7 @@ impl Engine {
         let (animation, animated) = match layer {
             Some(AnimationLayer::Declarations(block)) => (Some(block), None),
             Some(AnimationLayer::Computed(values)) => (None, Some(values)),
+            Some(AnimationLayer::Both(block, values)) => (Some(block), Some(values)),
             None => (None, None),
         };
         let Around { parent, root, parent_display } = around;

@@ -6,7 +6,8 @@ use super::{AnimationLayer, Around, Eagerness, Engine, Host};
 use crate::animation::{AnimationEvent, Driver, EventKind};
 use crate::cascade::Animated;
 use crate::limits;
-use crate::properties::{Groups, LonghandId, LonghandSet, PropertyId};
+use crate::properties::custom::Name;
+use crate::properties::{Declaration, DeclarationBlock, Groups, LonghandId, LonghandSet, PropertyId};
 use crate::selectors::Pseudo;
 use crate::style::ComputedStyle;
 use crate::stylesheets::keyframes::KeyframesRule;
@@ -58,6 +59,7 @@ pub(crate) struct Running {
     after: Option<Arc<ComputedStyle>>,
     base: Option<Arc<ComputedStyle>>,
     important: Option<LonghandSet>,
+    customs: Option<Arc<DeclarationBlock>>,
 }
 
 struct Transition {
@@ -193,11 +195,14 @@ struct Effect<'a> {
     styles: &'a mut HashMap<usize, Arc<ComputedStyle>>,
 }
 
+type Segment<'a> = (Vec<LonghandId>, Vec<&'a Name>);
+
 struct Stack<'a> {
     out: &'a mut ComputedStyle,
     set: &'a mut LonghandSet,
     budget: usize,
     uses: Uses,
+    customs: Vec<(Name, Option<Arc<str>>)>,
 }
 
 impl Stack<'_> {
@@ -484,6 +489,9 @@ impl Engine {
         } else {
             self.run_css_animations(host, (key, around, ticking), base, &mut running)
         };
+        if undisplayed {
+            running.customs = None;
+        }
         match &before {
             Some(before) => {
                 let excluded = animated.union(&inherited);
@@ -504,7 +512,8 @@ impl Engine {
         }
         let uses = after.uses;
         running.after = Some(after.clone());
-        let (style, transitioned) = self.apply_transitions(host, (key, around), (after, animated), &mut running.transitions);
+        let customs = running.customs.clone();
+        let (style, transitioned) = self.apply_transitions(host, (key, around), (after, animated, customs.as_ref()), &mut running.transitions);
         let style = with_uses(style, uses);
         self.record_derived(key, animated.union(&transitioned).union(&inherited));
         if !running.css.is_empty() || !running.transitions.is_empty() {
@@ -592,7 +601,7 @@ impl Engine {
         let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(&base));
         let mut out = (*base).clone();
         let mut set = LonghandSet::default();
-        let mut stack = Stack { out: &mut out, set: &mut set, budget: limits::ANIMATION_WORK, uses: Uses::default() };
+        let mut stack = Stack { out: &mut out, set: &mut set, budget: limits::ANIMATION_WORK, uses: Uses::default(), customs: Vec::new() };
         let mut stopped = None;
         for (index, (animation, t)) in running.iter_mut().zip(&timings).enumerate() {
             let local = animation.paused_at.unwrap_or(now) - animation.start;
@@ -621,15 +630,20 @@ impl Engine {
             }
         }
         let uses = stack.uses.union(base.uses);
-        if set.is_empty() {
+        let customs = std::mem::take(&mut stack.customs);
+        state.customs = custom_block(customs);
+        if set.is_empty() && state.customs.is_none() {
             return (base, set);
         }
-        let direct = ticking && LonghandSet::DIRECT.contains_all(&set) && state.important.is_some_and(|important| !important.intersects(&set));
+        let direct = ticking
+            && state.customs.is_none()
+            && LonghandSet::DIRECT.contains_all(&set)
+            && state.important.is_some_and(|important| !important.intersects(&set));
         if direct {
             return (with_uses(Arc::new(out), uses), set);
         }
         let animated = Animated { set, groups: &out.groups, over_important: LonghandSet::default() };
-        let style = match self.compute_animated(host, (key.node, key.subject()), around, animated) {
+        let style = match self.compute_animated(host, (key.node, key.subject()), around, animated, state.customs.as_ref()) {
             Some((style, important)) => {
                 state.important = Some(important);
                 style
@@ -723,7 +737,7 @@ impl Engine {
         &mut self,
         host: &impl Host,
         (key, around): (Key, Around),
-        (after, animated): (Arc<ComputedStyle>, LonghandSet),
+        (after, animated, customs): (Arc<ComputedStyle>, LonghandSet, Option<&Arc<DeclarationBlock>>),
         running: &mut Vec<Transition>,
     ) -> (Arc<ComputedStyle>, LonghandSet) {
         let now = self.now;
@@ -776,7 +790,11 @@ impl Engine {
             return (with_uses(Arc::new(out), uses), set);
         }
         let layered = Animated { set: all, groups: &out.groups, over_important: set };
-        let style = self.compute_with(host, key.node, around, key.subject(), None, Some(AnimationLayer::Computed(layered))).unwrap_or(after);
+        let layer = match customs {
+            Some(block) => AnimationLayer::Both(block, layered),
+            None => AnimationLayer::Computed(layered),
+        };
+        let style = self.compute_with(host, key.node, around, key.subject(), None, Some(layer)).unwrap_or(after);
         (style, set)
     }
 
@@ -799,14 +817,39 @@ impl Engine {
         for d in &declared {
             all = all.union(d);
         }
+        let mut custom_names: Vec<&Name> = Vec::new();
+        let mut custom_declared: Vec<Vec<&Name>> = Vec::with_capacity(frames.len());
+        for frame in frames {
+            let names: Vec<&Name> = frame
+                .block
+                .entries()
+                .iter()
+                .filter_map(|e| match &e.decl {
+                    Declaration::Custom(name, _) => Some(name),
+                    _ => None,
+                })
+                .collect();
+            for name in &names {
+                if !custom_names.contains(name) {
+                    custom_names.push(name);
+                }
+            }
+            custom_declared.push(names);
+        }
         let device = self.device;
         let root = crate::style::root_context(&device);
-        let mut segments: HashMap<(Option<usize>, Option<usize>), Vec<LonghandId>> = HashMap::new();
-        if !stack.charge(frames.len().saturating_mul(all.iter().count())) {
+        let mut segments: HashMap<(Option<usize>, Option<usize>), Segment> = HashMap::new();
+        if !stack.charge(frames.len().saturating_mul(all.iter().count().saturating_add(custom_names.len()))) {
             return false;
         }
-        for id in all.iter() {
-            let with: Vec<usize> = (0..frames.len()).filter(|i| declared.get(*i).is_some_and(|d| d.contains(id))).collect();
+        let properties = all.iter().map(Ok).chain(custom_names.iter().map(|n| Err(*n)));
+        for property in properties {
+            let with: Vec<usize> = (0..frames.len())
+                .filter(|i| match property {
+                    Ok(id) => declared.get(*i).is_some_and(|d| d.contains(id)),
+                    Err(name) => custom_declared.get(*i).is_some_and(|d| d.contains(&name)),
+                })
+                .collect();
             let offset = |i: Option<usize>, default: f64| i.and_then(|i| frames.get(i)).map_or(default, |f| f.offset);
             let mut points: Vec<(Option<usize>, f64)> = with.iter().map(|i| (Some(*i), offset(Some(*i), 0.0))).collect();
             if points.first().is_none_or(|p| p.1 > 0.0) {
@@ -824,10 +867,14 @@ impl Engine {
                 points.iter().rposition(|q| q.1 <= p).unwrap_or(0).min(points.len().saturating_sub(2))
             };
             let (Some(a), Some(b)) = (points.get(pick), points.get(pick + 1)) else { continue };
-            segments.entry((a.0, b.0)).or_default().push(id);
+            let segment = segments.entry((a.0, b.0)).or_default();
+            match property {
+                Ok(id) => segment.0.push(id),
+                Err(name) => segment.1.push(name),
+            }
         }
         let mut charged: Vec<usize> = Vec::new();
-        for ((from, to), ids) in segments {
+        for ((from, to), (ids, names)) in segments {
             let offset_of = |i: Option<usize>, end: bool| i.and_then(|i| frames.get(i)).map_or(if end { 1.0 } else { 0.0 }, |f| f.offset);
             let (start, end) = (offset_of(from, false), offset_of(to, true));
             let local = if end > start { (at.progress - start) / (end - start) } else { 0.0 };
@@ -854,6 +901,13 @@ impl Engine {
             let to_style = style_of(self, to);
             stack.uses = stack.uses.union(from_style.uses).union(to_style.uses);
             let how = |i: Option<usize>| i.and_then(|i| frames.get(i)).and_then(|f| f.composition).unwrap_or(t.composition);
+            for name in names {
+                let value = custom_at(base, (&from_style, from.is_none(), how(from)), (&to_style, to.is_none(), how(to)), name, progress, cx);
+                match stack.customs.iter_mut().find(|(n, _)| n == name) {
+                    Some(slot) => slot.1 = value,
+                    None => stack.customs.push((name.clone(), value)),
+                }
+            }
             let from_style = composite_with(base, from_style, from.is_none(), how(from), &ids, cx);
             let to_style = composite_with(base, to_style, to.is_none(), how(to), &ids, cx);
             blend(&from_style, &to_style, ids.iter().copied(), (progress, Driver::CssAnimation), cx, (&mut *stack.out, &mut *stack.set));
@@ -861,4 +915,44 @@ impl Engine {
         styles.retain(|i, _| charged.contains(i));
         true
     }
+}
+
+fn custom_at(
+    base: &ComputedStyle,
+    (from, from_neutral, from_how): (&ComputedStyle, bool, Composition),
+    (to, to_neutral, to_how): (&ComputedStyle, bool, Composition),
+    name: &Name,
+    progress: f64,
+    cx: &AnimateContext,
+) -> Option<Arc<str>> {
+    use crate::values::animate::{Procedure, custom};
+    let registration = base.registry.as_ref().and_then(|r| r.get(name)).map(|r| &**r);
+    let side = |keyframe: &ComputedStyle, neutral: bool, how: Composition| {
+        let own = keyframe.custom_value(name);
+        let procedure = match how {
+            _ if neutral => return own,
+            Composition::Replace => return own,
+            Composition::Add => Procedure::Add,
+            Composition::Accumulate => Procedure::Accumulate { count: 1 },
+        };
+        custom::animate(registration, base.custom_value(name).as_deref(), own.as_deref(), base.color(), procedure, cx).ok().or(own)
+    };
+    let (a, b) = (side(from, from_neutral, from_how), side(to, to_neutral, to_how));
+    match custom::animate(registration, a.as_deref(), b.as_deref(), base.color(), Procedure::Interpolate { progress }, cx) {
+        Ok(value) => Some(value),
+        Err(_) if progress >= 0.5 => b,
+        Err(_) => a,
+    }
+}
+
+fn custom_block(customs: Vec<(Name, Option<Arc<str>>)>) -> Option<Arc<DeclarationBlock>> {
+    if customs.is_empty() {
+        return None;
+    }
+    let mut block = DeclarationBlock::default();
+    for (name, value) in &customs {
+        let text = value.as_deref().filter(|v| !v.trim().is_empty()).unwrap_or("initial");
+        block.set_property(name.as_str(), text, "");
+    }
+    (!block.is_empty()).then(|| Arc::new(block))
 }

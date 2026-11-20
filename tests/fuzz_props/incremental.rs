@@ -189,6 +189,7 @@ const KEYFRAME_DECLARATIONS: &[&str] = &[
     "visibility: hidden",
     "display: none",
     "--b: 9px",
+    "--a: 20px",
     "background-color: rgb(0 0 255 / 50%)",
     "letter-spacing: 2px",
     "z-index: 5",

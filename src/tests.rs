@@ -4990,3 +4990,75 @@ fn has_arguments_that_reach_outside_the_anchor_follow_changes_there() {
     p.assert_clean();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+mod animated_custom_properties {
+    use super::*;
+
+    fn page(css: &str, registered: &[(&str, &str, &str)]) -> (Page, NodeId, NodeId) {
+        let mut p = Page::new();
+        for (name, syntax, initial) in registered {
+            p.engine.register_property(name, syntax, false, Some(initial)).unwrap();
+        }
+        p.sheet(css);
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[])]);
+        p.engine.set_time(0.0);
+        p.engine.restyle(&p.dom);
+        (p, ids[0], ids[1])
+    }
+
+    fn at(p: &mut Page, node: NodeId, ms: f64, property: &str) -> String {
+        p.engine.set_time(ms);
+        p.value(node, property)
+    }
+
+    #[test]
+    fn keyframe_values_reach_var_references_and_children() {
+        let (mut p, div, child) = page(
+            "@keyframes test { 0% { --x: green; } 100% { --x: green; } 0% { --unused: yellow; } } \
+             div { animation: test 10s linear paused; background-color: var(--x, red) } p { color: var(--x, red) }",
+            &[],
+        );
+        assert_eq!(at(&mut p, div, 0.0, "background-color"), "rgb(0, 128, 0)");
+        assert_eq!(at(&mut p, child, 0.0, "color"), "rgb(0, 128, 0)");
+
+        let (mut p, div, child) = page(
+            "@keyframes v { from { --value: blue; } to { --value: green; } } div { animation: v 1s linear both; --value: red; color: var(--value) } \
+             p { border-color: var(--value) }",
+            &[],
+        );
+        for (ms, value, color) in
+            [(0.0, "blue", "rgb(0, 0, 255)"), (250.0, "blue", "rgb(0, 0, 255)"), (750.0, "green", "rgb(0, 128, 0)"), (1500.0, "green", "rgb(0, 128, 0)")]
+        {
+            assert_eq!(at(&mut p, div, ms, "--value"), value, "{ms}");
+            assert_eq!(at(&mut p, div, ms, "color"), color, "{ms}");
+            assert_eq!(at(&mut p, child, ms, "border-top-color"), color, "child at {ms}");
+        }
+
+        let (mut p, div, _) = page("@keyframes v { to { --value: green; } } div { animation: v 1s linear forwards; --value: blue; color: var(--value) }", &[]);
+        assert_eq!(at(&mut p, div, 250.0, "--value"), "blue");
+        assert_eq!(at(&mut p, div, 2000.0, "--value"), "green");
+    }
+
+    #[test]
+    fn registered_values_interpolate_and_revert() {
+        let (mut p, div, _) =
+            page("@keyframes l { from { --n: 0px; } to { --n: 100px; } } div { animation: l 1s linear; width: var(--n) }", &[("--n", "<length>", "0px")]);
+        assert_eq!(at(&mut p, div, 250.0, "--n"), "25px");
+        assert_eq!(at(&mut p, div, 250.0, "width"), "25px");
+
+        let (mut p, div, _) = page(
+            "div { width: var(--x); --x: 150px; animation: anim linear 2s -1s paused } @keyframes anim { from { --x: 50px; } to { --x: revert-layer; } }",
+            &[("--x", "<length>", "0px")],
+        );
+        assert_eq!(at(&mut p, div, 0.0, "--x"), "100px");
+        assert_eq!(at(&mut p, div, 0.0, "width"), "100px");
+
+        let (mut p, div, _) = page(
+            "@keyframes anim { from { width: revert-rule; --x: revert-rule; } to { width: 200px; --x: 200px; } } \
+             div { width: 100px; --x: 100px; animation: anim 3600s steps(2, start) }",
+            &[("--x", "<length>", "0px")],
+        );
+        assert_eq!(at(&mut p, div, 0.0, "width"), "150px");
+        assert_eq!(at(&mut p, div, 0.0, "--x"), "150px");
+    }
+}
