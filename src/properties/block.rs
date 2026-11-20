@@ -129,6 +129,16 @@ fn split_important(full: &str) -> (&str, bool) {
             Ok(t) => t.clone(),
             Err(_) => return (full, false),
         };
+        if matches!(
+            token,
+            cssparser::Token::Function(_) | cssparser::Token::ParenthesisBlock | cssparser::Token::SquareBracketBlock | cssparser::Token::CurlyBracketBlock
+        ) {
+            let _ = input.parse_nested_block(|block| {
+                while block.next_including_whitespace_and_comments().is_ok() {}
+                PResult::Ok(())
+            });
+            continue;
+        }
         if token == cssparser::Token::Delim('!') {
             let after = input.state();
             input.reset(&state);

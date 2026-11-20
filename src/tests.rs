@@ -5334,6 +5334,25 @@ fn display_before_blockification_is_kept_and_its_change_rebuilds() {
 }
 
 #[test]
+fn important_right_after_a_function_or_block() {
+    let mut page = Page::new();
+    page.sheet(
+        "div { clip:rect(1px, 1px, 1px, 1px)!important; transform:rotate(1deg)!important; width:calc(1px + 2px)!important; \
+         color:rgb(1, 2, 3)!important; margin-top:var(--x, 3px)!important; --y:f(1)!important; grid-template-areas:\"a\"!important } \
+         div { clip: auto; transform: none; width: 5px; color: red; margin-top: 0; --y: g; grid-template-areas: none }",
+    );
+    let ids = page.tree(&[("div", None, &[])]);
+    let div = ids[0];
+    assert_eq!(page.value(div, "clip"), "rect(1px, 1px, 1px, 1px)");
+    assert_eq!(page.value(div, "transform"), "rotate(1deg)");
+    assert_eq!(page.value(div, "width"), "3px");
+    assert_eq!(page.value(div, "color"), "rgb(1, 2, 3)");
+    assert_eq!(page.value(div, "margin-top"), "3px");
+    assert_eq!(page.value(div, "--y"), "f(1)");
+    assert_eq!(page.value(div, "grid-template-areas"), "\"a\"");
+}
+
+#[test]
 fn container_queries_are_charged_to_the_match_budget() {
     let mut page = Page::new();
     let depth = 3000;
