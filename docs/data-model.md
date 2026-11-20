@@ -206,6 +206,7 @@ WPT 剩的: `scroll-snap-stop: before` (1 条, webref 没有这个值).
 `image()` 的单色 `image(<颜色>)` 与 `image(<网址>)` 两种写法 (颜色的计算值照颜色算, 读出时 `currentcolor` 换成当前颜色). `cross-fade()` (2026-11-19, css-images-4):
 逗号分隔的若干项, 每项是图或颜色, 前后可带一个 0% 到 100% 的百分比 (写成「图 百分比」); 没写的百分比不补 (WPT `cross-fade-computed-value.html` 的约定), `calc()` 的百分比在计算值里钳到 0% 到 100%;
 颜色和图里的颜色读出时 `currentcolor` 换成当前颜色; 可以嵌套. 没做 `image()` 的其他写法 (方向标记 `ltr` / `rtl`、网址加后备颜色): WPT 不测, 浏览器也都没做.
+`cursor` 的热点 (2026-11-20) 收任何数学函数, 计算值时求值 (`calc(7 * sign(1em - 18px))`、`calc(4 * sibling-index())`; 原来化不成一个数的整条丢掉), WPT `css-ui/cursor-calc-hotspot.html`, Firefox 和 Safari 都过.
 
 `attr()` 的类型 (2026-11-19, css-values-5): `attr(名字 类型?, 后备?)`. 不写类型或 `raw-string` 给属性值的字符串, 属性不存在又没后备时是空串 (`content: attr(x)` 这种, 整轮 `css/` 对照里看出来的: 以前当无效);
 名字可以带命名空间前缀 (`attr(color|myAttr)`, 2026-11-19): 前缀按声明所在样式表的 `@namespace` 查 (解析样式表时, 值里有 `attr(` 的声明带上这张表:

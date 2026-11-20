@@ -123,29 +123,19 @@ const CURSORS: &[&str] = &[
 ];
 
 #[derive(Clone, PartialEq, Debug)]
-pub struct CursorImage<I> {
+pub struct CursorImage<I, N = f32> {
     pub image: I,
-    pub hotspot: Option<(f32, f32)>,
+    pub hotspot: Option<(N, N)>,
 }
 
 #[derive(Clone, PartialEq, Debug)]
-pub struct CursorOf<I> {
-    pub images: Vec<CursorImage<I>>,
+pub struct CursorOf<I, N = f32> {
+    pub images: Vec<CursorImage<I, N>>,
     pub keyword: &'static str,
 }
 
-pub type Cursor = CursorOf<Image>;
+pub type Cursor = CursorOf<Image, NumberOrCalc>;
 pub type ComputedCursor = CursorOf<ComputedImage>;
-
-fn number(input: &mut Parser) -> PResult<f32> {
-    Ok(finite(match NumberOrCalc::parse_with(input, Accept::Number)? {
-        NumberOrCalc::Value(v) => v,
-        NumberOrCalc::Calc(c) => match c.numeric() {
-            Some(leaf) => leaf.value,
-            None => return invalid(),
-        },
-    }))
-}
 
 impl Parse for Cursor {
     fn parse(input: &mut Parser) -> PResult<Self> {
@@ -160,7 +150,9 @@ impl Parse for Cursor {
             if images.len() == limits::CURSOR_IMAGES {
                 return invalid();
             }
-            let hotspot = input.try_parse(|i| Ok::<_, cssparser::ParseError<()>>((number(i)?, number(i)?))).ok();
+            let hotspot = input
+                .try_parse(|i| Ok::<_, cssparser::ParseError<()>>((NumberOrCalc::parse_with(i, Accept::Number)?, NumberOrCalc::parse_with(i, Accept::Number)?)))
+                .ok();
             input.expect_comma()?;
             images.push(CursorImage { image, hotspot });
         }
@@ -172,15 +164,15 @@ impl Parse for Cursor {
     }
 }
 
-impl<I: ToCss> ToCss for CursorOf<I> {
+impl<I: ToCss, N: ToCss> ToCss for CursorOf<I, N> {
     fn to_css(&self, dest: &mut String) {
         for image in &self.images {
             image.image.to_css(dest);
-            if let Some((x, y)) = image.hotspot {
+            if let Some((x, y)) = &image.hotspot {
                 dest.push(' ');
-                write_number(dest, x);
+                x.to_css(dest);
                 dest.push(' ');
-                write_number(dest, y);
+                y.to_css(dest);
             }
             dest.push_str(", ");
         }
@@ -191,7 +183,17 @@ impl<I: ToCss> ToCss for CursorOf<I> {
 impl ToComputed for Cursor {
     type Computed = ComputedCursor;
     fn to_computed(&self, cx: &Context) -> ComputedCursor {
-        CursorOf { images: self.images.iter().map(|i| CursorImage { image: i.image.to_computed(cx), hotspot: i.hotspot }).collect(), keyword: self.keyword }
+        CursorOf {
+            images: self
+                .images
+                .iter()
+                .map(|i| CursorImage {
+                    image: i.image.to_computed(cx),
+                    hotspot: i.hotspot.as_ref().map(|(x, y)| (finite(x.compute(cx)), finite(y.compute(cx)))),
+                })
+                .collect(),
+            keyword: self.keyword,
+        }
     }
 }
 

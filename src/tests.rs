@@ -2695,6 +2695,18 @@ mod cascade {
     }
 
     #[test]
+    fn cursor_hotspots_take_math_resolved_at_computed_time() {
+        let (mut p, ids) = page(
+            "div { font-size: 20px } #a { cursor: url(data:image/x-icon,) calc(7 * sign(1em - 18px)) 0, auto } \
+             p { cursor: url(data:image/x-icon,) calc(4 * sibling-index()) calc(2 * 3) , pointer } #c { cursor: url(x) calc(9) 0, auto }",
+            &[("div", None, &[]), ("div", Some(0), &[("id", "a")]), ("p", Some(0), &[]), ("p", Some(0), &[]), ("div", Some(0), &[("id", "c")])],
+        );
+        assert_eq!(p.value(ids[1], "cursor"), "url(\"data:image/x-icon,\") 7 0, auto");
+        assert_eq!(p.value(ids[3], "cursor"), "url(\"data:image/x-icon,\") 12 6, pointer");
+        assert_eq!(p.value(ids[4], "cursor"), "url(\"x\") 9 0, auto");
+    }
+
+    #[test]
     fn sibling_index_and_count() {
         let (mut p, ids) = page(
             "p { z-index: sibling-index(); width: calc(10px * sibling-count()); rotate: calc(sibling-index() * 2rad * pi) }",
