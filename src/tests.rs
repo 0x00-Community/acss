@@ -4885,3 +4885,18 @@ fn has_with_a_nesting_selector_invalidates_its_anchors() {
     }
     p.assert_clean();
 }
+
+#[test]
+fn nesting_selectors_in_has_expand_each_parent_once() {
+    let level = ".a:has(& + &, & ~ &, & &), :is(& &) .b";
+    let depth = 40;
+    let css = format!("{}color: green;{}", format!("{level} {{ ").repeat(depth), " }".repeat(depth));
+    let mut p = Page::new();
+    p.sheet(&css);
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[("class", "a")]), ("div", Some(1), &[("class", "a b")])]);
+    let started = std::time::Instant::now();
+    let _ = p.value(ids[2], "color");
+    p.set_attr(ids[2], "class", Some("a"));
+    let _ = p.value(ids[2], "color");
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+}

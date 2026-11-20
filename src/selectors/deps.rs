@@ -171,7 +171,7 @@ pub(crate) struct HasDeps {
 impl HasDeps {
     fn new(list: &SelectorList, nest: Option<&Nest>) -> HasDeps {
         let mut deps = HasDeps::default();
-        deps.add(list, 0, nest);
+        deps.add(list, 0, nest, &mut HashSet::new());
         for complex in &list.0 {
             let mut required = Required::default();
             for simple in complex.compounds.first().map(|c| c.0.as_slice()).unwrap_or_default() {
@@ -190,7 +190,7 @@ impl HasDeps {
         deps
     }
 
-    fn add(&mut self, list: &SelectorList, depth: usize, nest: Option<&Nest>) {
+    fn add(&mut self, list: &SelectorList, depth: usize, nest: Option<&Nest>, expanded: &mut HashSet<usize>) {
         if depth > usize::from(limits::SELECTOR_NESTING) {
             self.every_key = true;
             self.structural = true;
@@ -215,16 +215,18 @@ impl HasDeps {
                     Simple::State(_, state) => self.keys.states |= state.bits(),
                     Simple::Lang(_) => self.lang = true,
                     Simple::Structural(Structural::Nesting) => {
-                        if let Some(parent) = nest {
-                            self.add(&parent.list, depth + 1, parent.parent.as_deref());
+                        if let Some(parent) = nest
+                            && expanded.insert(std::ptr::from_ref(parent) as usize)
+                        {
+                            self.add(&parent.list, depth + 1, parent.parent.as_deref(), expanded);
                         }
                     }
                     Simple::Structural(_) => self.structural = true,
-                    Simple::Is(inner) | Simple::Where(inner) | Simple::Not(inner) | Simple::Has(inner) => self.add(inner, depth + 1, nest),
+                    Simple::Is(inner) | Simple::Where(inner) | Simple::Not(inner) | Simple::Has(inner) => self.add(inner, depth + 1, nest, expanded),
                     Simple::Nth(nth) => {
                         self.structural = true;
                         if let Some(inner) = &nth.of {
-                            self.add(inner, depth + 1, nest);
+                            self.add(inner, depth + 1, nest, expanded);
                         }
                     }
                     _ => {}
@@ -277,6 +279,7 @@ pub(crate) struct Deps {
     has_keys: Keys,
     has_lists: HashMap<usize, HasDeps>,
     has_unlisted: bool,
+    has_expanded: HashSet<usize>,
 }
 
 pub(crate) enum Change<'a> {
@@ -433,7 +436,9 @@ impl Deps {
                     Simple::State(_, state) => self.has_keys.states |= state.bits(),
                     Simple::Lang(_) => self.has_lang = true,
                     Simple::Structural(Structural::Nesting) => {
-                        if let Some(parent) = nest {
+                        if let Some(parent) = nest
+                            && self.has_expanded.insert(std::ptr::from_ref(parent) as usize)
+                        {
                             self.add_has_list(&parent.list, depth + 1, parent.parent.as_deref());
                         }
                     }
