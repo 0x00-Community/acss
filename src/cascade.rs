@@ -856,6 +856,9 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             applier.wide(&mut groups, id, CssWide::Unset);
             continue;
         }
+        if matches!(pick, Pick::Undecided(_)) && id != LonghandId::FontSize {
+            continue;
+        }
         let source = Metrics::new(&inputs, &groups);
         let metrics = |which: MetricsOf| source.get(which);
         let mut cx = context(&inputs, &groups, &metrics);
