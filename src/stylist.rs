@@ -335,6 +335,106 @@ struct Index {
     keyframes: HashMap<Box<str>, Arc<KeyframesRule>>,
     elements: Buckets,
     pseudo: [Buckets; Pseudo::COUNT],
+    order: u32,
+    author_root: u32,
+    pending: Vec<(SheetId, usize)>,
+}
+
+struct RuleAt {
+    sheet: SheetId,
+    base: Option<Arc<url::Url>>,
+    owner: Option<NodeId>,
+    normal: u8,
+    important: u8,
+}
+
+impl RuleAt {
+    fn of(sheet: &Sheet) -> RuleAt {
+        let (normal, important) = levels(sheet.origin);
+        RuleAt { sheet: sheet.id, base: sheet.base.clone(), owner: sheet.owner, normal, important }
+    }
+}
+
+fn appendable(rules: &[Rule], depth: usize) -> bool {
+    depth <= usize::from(limits::PARSE_NESTING)
+        && rules.iter().all(|rule| match rule {
+            Rule::Style(style) => appendable(&style.nested, depth + 1),
+            Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::Scope { rules } | Rule::Container { rules, .. } => appendable(rules, depth + 1),
+            Rule::Ignored => true,
+            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Import { .. } | Rule::Property { .. } | Rule::Keyframes(_) => false,
+        })
+}
+
+impl Index {
+    fn add_rule(&mut self, rule: &StyleRule, layer: u32, (conditions, containers): (&Option<Arc<Conditions>>, &Option<Arc<ContainerChain>>), at: &RuleAt) {
+        if self.entries.len() >= limits::RULES {
+            return;
+        }
+        let (selectors, block) = (&rule.selectors, &rule.block);
+        if block.is_empty() {
+            return;
+        }
+        self.wide = self.wide
+            || selectors.reaches_outside_parent_in(rule.nest.as_deref())
+            || rule.nest.as_deref().is_some_and(Nest::reaches_outside_parent)
+            || rule.scope.as_deref().is_some_and(Scope::reaches_outside_parent);
+        self.deps.add_rule_list(selectors, ROLE_OWN, rule.nest.as_deref());
+        if let Some(nest) = rule.nest.as_deref() {
+            self.deps.add_nest(nest);
+        }
+        if let Some(scope) = rule.scope.as_deref() {
+            self.deps.add_scope(scope);
+        }
+        self.siblings = self.siblings
+            || selectors.looks_at_siblings()
+            || rule.nest.as_deref().is_some_and(Nest::looks_at_siblings)
+            || rule.scope.as_deref().is_some_and(Scope::looks_at_siblings);
+        for (i, complex) in selectors.0.iter().enumerate() {
+            if complex.has_pseudo_element && complex.pseudo.is_none() {
+                continue;
+            }
+            let s = complex.specificity;
+            let entry = IndexEntry {
+                ancestors: ancestor_keys(complex),
+                selectors: selectors.clone(),
+                complex: i,
+                specificity: (u64::from(s.ids) << 32) | (u64::from(s.classes) << 16) | u64::from(s.types),
+                normal: at.normal,
+                important: at.important,
+                layer,
+                order: self.order,
+                block: block.clone(),
+                base: at.base.clone(),
+                nest: rule.nest.clone(),
+                scope: rule.scope.clone(),
+                containers: containers.clone(),
+                owner: at.owner,
+                revalidate: if complex.subject_depends_on_surroundings()
+                    || rule.scope.is_some()
+                    || containers.is_some()
+                    || rule.nest.as_deref().is_some_and(Nest::depends_on_surroundings)
+                {
+                    REVALIDATE_ALWAYS
+                } else if complex.ancestors_depend_on_surroundings() {
+                    REVALIDATE_FOR_COUSINS
+                } else {
+                    0
+                },
+            };
+            let id = self.entries.len() as u32;
+            self.entries.push(entry);
+            self.contexts.push((at.sheet, conditions.clone()));
+            match complex.pseudo {
+                Some(pseudo) => {
+                    if let Some(buckets) = self.pseudo.get_mut(pseudo.index()) {
+                        buckets.add(complex, id);
+                    }
+                }
+                None => self.elements.add(complex, id),
+            }
+        }
+        self.order = self.order.saturating_add(1);
+    }
 }
 
 #[derive(Default)]
@@ -561,7 +661,7 @@ impl Stylist {
             Some(i) => self.sheets.insert(i, entry),
             None => self.sheets.push(entry),
         }
-        self.index = None;
+        self.index_appended(id, 0);
         Some(id)
     }
 
@@ -674,7 +774,11 @@ impl Stylist {
         old.sources.splice(prefix..old_len - suffix, sources);
         old.stats = new.stats;
         s.bytes = bytes;
-        self.index = None;
+        match (removed.is_empty(), added_len, suffix) {
+            (true, 0, _) => {}
+            (true, _, 0) => self.index_appended(id, prefix),
+            _ => self.index = None,
+        }
         Spliced::Diff { removed, added: prefix..prefix + added_len }
     }
 
@@ -738,11 +842,27 @@ impl Stylist {
     }
 
     fn ensure_index(&mut self, device: &Device) {
-        if self.index.is_some() {
+        let Stylist { index, sheets, .. } = self;
+        if let Some(index) = index {
+            for (id, from) in std::mem::take(&mut index.pending) {
+                let Some(sheet) = sheets.iter().find(|s| s.id == id && !s.disabled && s.media.matches(device)) else { continue };
+                let mut walk = Walk {
+                    device,
+                    layers: LayerTree::new(),
+                    registering: false,
+                    layer_of_node: vec![index.author_root],
+                    properties: Vec::new(),
+                    keyframes: Vec::new(),
+                    conditions: None,
+                    containers: None,
+                };
+                let at = RuleAt::of(sheet);
+                let rules = sheet.sheet.rules.get(from..).unwrap_or_default();
+                walk.rules(rules, 0, &mut |rule, layer, conditions, containers| index.add_rule(rule, layer, (conditions, containers), &at), &mut 0);
+            }
             return;
         }
         let mut index = Index::default();
-        let mut order = 0u32;
         let mut skipped_imports = 0;
         for origin in [Origin::UserAgent, Origin::User, Origin::Author] {
             let active: Vec<&Sheet> = self.sheets.iter().filter(|s| s.origin == origin && !s.disabled && s.media.matches(device)).collect();
@@ -772,83 +892,15 @@ impl Stylist {
             }
             walk.registering = false;
             walk.layers.anonymous = 0;
-            let (normal, important) = levels(origin);
+            if origin == Origin::Author {
+                index.author_root = walk.layer_of_node.first().copied().unwrap_or(0);
+            }
             for sheet in &active {
-                let base = sheet.base.clone();
-                let owner = sheet.owner;
-                let sheet_id = sheet.id;
+                let at = RuleAt::of(sheet);
                 walk.rules(
                     &sheet.sheet.rules,
                     0,
-                    &mut |rule: &StyleRule, layer: u32, conditions: &Option<Arc<Conditions>>, containers: &Option<Arc<ContainerChain>>| {
-                        if index.entries.len() >= limits::RULES {
-                            return;
-                        }
-                        let (selectors, block) = (&rule.selectors, &rule.block);
-                        if block.is_empty() {
-                            return;
-                        }
-                        index.wide = index.wide
-                            || selectors.reaches_outside_parent_in(rule.nest.as_deref())
-                            || rule.nest.as_deref().is_some_and(Nest::reaches_outside_parent)
-                            || rule.scope.as_deref().is_some_and(Scope::reaches_outside_parent);
-                        index.deps.add_rule_list(selectors, ROLE_OWN, rule.nest.as_deref());
-                        if let Some(nest) = rule.nest.as_deref() {
-                            index.deps.add_nest(nest);
-                        }
-                        if let Some(scope) = rule.scope.as_deref() {
-                            index.deps.add_scope(scope);
-                        }
-                        index.siblings = index.siblings
-                            || selectors.looks_at_siblings()
-                            || rule.nest.as_deref().is_some_and(Nest::looks_at_siblings)
-                            || rule.scope.as_deref().is_some_and(Scope::looks_at_siblings);
-                        for (i, complex) in selectors.0.iter().enumerate() {
-                            if complex.has_pseudo_element && complex.pseudo.is_none() {
-                                continue;
-                            }
-                            let s = complex.specificity;
-                            let entry = IndexEntry {
-                                ancestors: ancestor_keys(complex),
-                                selectors: selectors.clone(),
-                                complex: i,
-                                specificity: (u64::from(s.ids) << 32) | (u64::from(s.classes) << 16) | u64::from(s.types),
-                                normal,
-                                important,
-                                layer,
-                                order,
-                                block: block.clone(),
-                                base: base.clone(),
-                                nest: rule.nest.clone(),
-                                scope: rule.scope.clone(),
-                                containers: containers.clone(),
-                                owner,
-                                revalidate: if complex.subject_depends_on_surroundings()
-                                    || rule.scope.is_some()
-                                    || containers.is_some()
-                                    || rule.nest.as_deref().is_some_and(Nest::depends_on_surroundings)
-                                {
-                                    REVALIDATE_ALWAYS
-                                } else if complex.ancestors_depend_on_surroundings() {
-                                    REVALIDATE_FOR_COUSINS
-                                } else {
-                                    0
-                                },
-                            };
-                            let id = index.entries.len() as u32;
-                            index.entries.push(entry);
-                            index.contexts.push((sheet_id, conditions.clone()));
-                            match complex.pseudo {
-                                Some(pseudo) => {
-                                    if let Some(buckets) = index.pseudo.get_mut(pseudo.index()) {
-                                        buckets.add(complex, id);
-                                    }
-                                }
-                                None => index.elements.add(complex, id),
-                            }
-                        }
-                        order = order.saturating_add(1);
-                    },
+                    &mut |rule, layer, conditions, containers| index.add_rule(rule, layer, (conditions, containers), &at),
                     &mut 0,
                 );
             }
@@ -859,6 +911,21 @@ impl Stylist {
         }
         index.shared = if index.registry.is_empty() { None } else { Some(Arc::new(index.registry.clone())) };
         self.index = Some(index);
+    }
+
+    fn index_appended(&mut self, id: SheetId, from: usize) {
+        let last_author = self.sheets.iter().rev().find(|s| s.origin == Origin::Author).map(|s| s.id);
+        let appendable = self.shortcuts
+            && last_author == Some(id)
+            && self.sheets.iter().find(|s| s.id == id).and_then(|s| s.sheet.rules.get(from..)).is_some_and(|rules| appendable(rules, 0));
+        match self.index.as_mut() {
+            Some(index) if appendable => {
+                if !index.pending.iter().any(|(pending, _)| *pending == id) {
+                    index.pending.push((id, from));
+                }
+            }
+            _ => self.index = None,
+        }
     }
 
     pub fn collect<H: Host>(&mut self, device: &Device, tree: &Tree, atoms: &Atoms, host: &H, nth: &mut NthCache, subject: Subject) -> Vec<Applied> {

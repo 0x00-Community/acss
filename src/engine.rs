@@ -1515,6 +1515,9 @@ impl Engine {
     }
 
     pub fn set_shortcuts(&mut self, on: bool) {
+        if self.stylist.shortcuts != on {
+            self.stylist.invalidate();
+        }
         self.stylist.shortcuts = on;
         self.dirty = true;
     }
