@@ -78,25 +78,25 @@ pub(crate) struct Subject<'a> {
     pub local: Atom,
 }
 
-struct Facts {
-    classes: HashSet<Atom>,
-    changed_classes: HashSet<Atom>,
+struct Facts<'a> {
+    classes: &'a [Atom],
+    changed_classes: &'a [Atom],
     id: Option<Atom>,
-    changed_ids: HashSet<Atom>,
+    changed_ids: &'a [Atom],
     state: u64,
     changed_states: u64,
     local: Atom,
 }
 
-impl Facts {
-    fn of(e: &Subject, change: &Change) -> Facts {
-        let (changed_classes, changed_ids, changed_states) = match change {
-            Change::Classes(c) => (c.iter().copied().collect(), HashSet::new(), 0),
-            Change::Id(i) => (HashSet::new(), i.iter().copied().collect(), 0),
-            Change::State(bits) => (HashSet::new(), HashSet::new(), *bits),
-            Change::Attr(_) => (HashSet::new(), HashSet::new(), 0),
+impl<'a> Facts<'a> {
+    fn of(e: &Subject<'a>, change: &Change<'a>) -> Facts<'a> {
+        let (changed_classes, changed_ids, changed_states): (&[Atom], &[Atom], u64) = match change {
+            Change::Classes(c) => (c, &[], 0),
+            Change::Id(i) => (&[], i, 0),
+            Change::State(bits) => (&[], &[], *bits),
+            Change::Attr(_) => (&[], &[], 0),
         };
-        Facts { classes: e.classes.iter().copied().collect(), changed_classes, id: e.id, changed_ids, state: e.state, changed_states, local: e.local }
+        Facts { classes: e.classes, changed_classes, id: e.id, changed_ids, state: e.state, changed_states, local: e.local }
     }
 }
 
@@ -131,25 +131,23 @@ impl Precise {
         entry.needs.push(need);
     }
 
-    fn keys(change: &Change) -> Vec<Key> {
+    fn each_key(change: &Change, mut visit: impl FnMut(Key) -> bool) -> bool {
         match change {
-            Change::Classes(changed) => changed.iter().map(|c| Key::Class(*c)).collect(),
-            Change::Id(changed) => changed.iter().map(|i| Key::Id(*i)).collect(),
-            Change::Attr(name) => vec![Key::Attr(*name)],
-            Change::State(bits) => (0..64).filter(|b| bits & (1u64 << b) != 0).map(|b| Key::State(1u64 << b)).collect(),
+            Change::Classes(changed) => changed.iter().any(|c| visit(Key::Class(*c))),
+            Change::Id(changed) => changed.iter().any(|i| visit(Key::Id(*i))),
+            Change::Attr(name) => visit(Key::Attr(*name)),
+            Change::State(bits) => (0..64).filter(|b| bits & (1u64 << b) != 0).any(|b| visit(Key::State(1u64 << b))),
         }
     }
 
     fn reached(&self, needs: &[Need], e: &Subject, change: &Change) -> bool {
-        let entries: Vec<&KeyNeeds> = Precise::keys(change).iter().filter_map(|k| self.0.get(k)).collect();
-        if entries.is_empty() {
+        if self.0.is_empty() {
             return false;
         }
-        if entries.iter().any(|k| k.any) {
-            return true;
-        }
         let facts = Facts::of(e, change);
-        entries.iter().flat_map(|k| k.needs.iter()).any(|n| needs.get(*n as usize).is_none_or(|need| need.met(&facts)))
+        Precise::each_key(change, |key| {
+            self.0.get(&key).is_some_and(|k| k.any || k.needs.iter().any(|n| needs.get(*n as usize).is_none_or(|need| need.met(&facts))))
+        })
     }
 }
 
@@ -264,6 +262,7 @@ pub(crate) fn has_key(list: &SelectorList) -> usize {
 #[derive(Default, Debug)]
 pub(crate) struct Deps {
     own: Keys,
+    own_states: Precise,
     subtree: Precise,
     siblings: Precise,
     needs: Vec<Need>,
@@ -314,7 +313,7 @@ impl Deps {
                 Key::Attr(a) => {
                     self.own.attrs.insert(a);
                 }
-                Key::State(bits) => self.own.states |= bits,
+                Key::State(_) => self.own_states.add(key, need),
             }
         }
         if role & ROLE_SUBTREE != 0 {
@@ -363,7 +362,8 @@ impl Deps {
                 }
                 Some(Combinator::Descendant | Combinator::Child) => (ROLE_SUBTREE, 0),
             };
-            let need = if role & !ROLE_OWN != 0 { self.intern(compound) } else { u32::MAX };
+            let state = compound.0.iter().any(|s| matches!(s, Simple::State(..)));
+            let need = if role & !ROLE_OWN != 0 || state { self.intern(compound) } else { u32::MAX };
             for simple in &compound.0 {
                 self.add_simple(simple, role, distance, depth, need, nest);
             }
@@ -533,7 +533,7 @@ impl Deps {
             Change::Classes(changed) => changed.iter().any(|c| keys.classes.contains(c)),
             Change::Id(changed) => changed.iter().any(|c| keys.ids.contains(c)),
             Change::Attr(name) => keys.attrs.contains(name),
-            Change::State(bits) => keys.states & bits != 0,
+            Change::State(_) => self.own_states.reached(&self.needs, subject, change),
         };
         let mut role = if own { ROLE_OWN } else { 0 };
         if self.subtree.reached(&self.needs, subject, change) {
