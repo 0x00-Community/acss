@@ -272,7 +272,10 @@
 `:has()` 的参数离开锚的子树时整页重算 (2026-11-21): 参数里的 `:is()` / `:where()` / `:not()` 里有带组合符的选择器 (`:has(#d:not(.p + .c ~ .d .e))` 里的 `.d` 可以是锚的祖先,
 `.p + .c` 可以是锚的祖先的兄弟), 或者 `&` 的父选择器带组合符, 这时改动可能在锚的祖先、祖先的兄弟上, 也可能要标锚后面的兄弟, 上面「从改动的元素往上找锚」找不全
 (WPT `not-pseudo-containing-complex-in-has.html`: 在 `#parent` 前面插一个兄弟、给锚自己加 `.a_indirect_next`, acss 都没重算). 和 `:nth-child(… of S)` 一样退回整页重算
-(`SelectorList::reaches_outside_parent_in`), 真实页面里少见; 要精确得像 Blink 那样给这种参数另建失效表.
+(`SelectorList::reaches_outside_parent_in`); 要精确得像 Blink 那样给这种参数另建失效表. 算「离开」的只有两种 (2026-11-21 收窄): 里面的选择器带后代 / 子组合符
+(上面可以够到锚的祖先), 或者带兄弟组合符而它所在的那一段本身就在锚的兄弟那一层 (`:has(~ :is(.a ~ .b))` 的 `.a` 可以是锚自己或锚前面的兄弟). 锚下面的兄弟链
+(`:has(:is(.peer ~ *))`, 页面集 B 冻结的页里唯一一处这类写法, Tailwind 的 `peer`) 两头都在锚的子树里, 照常按锚失效, 测试
+`has_with_sibling_combinators_inside_the_anchor_stays_incremental` 比值也断言没走整页重算.
 stylo 的做法是另建一张「相对选择器的失效表」, 改动时拿改动的元素的特征去查, 再沿祖先确认; 我们用匹配时留下的锚代替那张表, 走的祖先只看有记录的.
 
 ### 环境变了

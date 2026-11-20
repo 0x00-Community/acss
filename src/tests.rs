@@ -5091,3 +5091,33 @@ fn a_long_font_size_cycle_through_custom_properties_stays_linear() {
     assert_eq!(p.value(ids[1], &format!("--c{n}")), "3px");
     assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
 }
+
+#[test]
+fn has_with_sibling_combinators_inside_the_anchor_stays_incremental() {
+    let mut p = Page::new();
+    p.sheet("div { color: grey } .x:has(:is(.peer ~ .t)) { color: green }");
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[("class", "x")]), ("div", Some(1), &[]), ("div", Some(1), &[("class", "t")])]);
+    let (x, first, t) = (ids[1], ids[2], ids[3]);
+    let (grey, green) = ("rgb(128, 128, 128)", "rgb(0, 128, 0)");
+    assert_eq!(p.value(x, "color"), grey);
+    let full = p.engine.restyle_stats().full;
+    p.set_attr(first, "class", Some("peer"));
+    assert_eq!(p.value(x, "color"), green);
+    p.set_attr(first, "class", None);
+    assert_eq!(p.value(x, "color"), grey);
+    let peer = p.element("div");
+    p.set_attr(peer, "class", Some("peer"));
+    p.insert(x, peer, 0);
+    assert_eq!(p.value(x, "color"), green);
+    p.drop_subtree(peer);
+    assert_eq!(p.value(x, "color"), grey);
+    assert_eq!(p.engine.restyle_stats().full, full, "a sibling chain inside the anchor keeps the marked path");
+    let _ = t;
+
+    let mut p = Page::new();
+    p.sheet("div { color: grey } .y:has(~ :is(.a ~ .b)) { color: blue }");
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[("class", "y")]), ("div", Some(0), &[("class", "b")])]);
+    assert_eq!(p.value(ids[1], "color"), "rgb(128, 128, 128)");
+    p.set_attr(ids[1], "class", Some("y a"));
+    assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)", "the anchor itself is the .a of a sibling chain beside it");
+}

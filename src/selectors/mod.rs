@@ -103,33 +103,51 @@ impl SelectorList {
         self.reaches_in(nest, &mut std::collections::HashSet::new())
     }
 
-    fn reaches_in(&self, nest: Option<&Nest>, expanded: &mut std::collections::HashSet<usize>) -> bool {
+    fn reaches_in(&self, nest: Option<&Nest>, expanded: &mut std::collections::HashSet<(usize, bool)>) -> bool {
         self.0.iter().flat_map(|c| c.compounds.iter()).flat_map(|c| c.0.iter()).any(|s| match s {
             Simple::Nth(nth) => nth.of.is_some(),
             Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => list.reaches_in(nest, expanded),
-            Simple::Has(list) => list.reaches_in(nest, expanded) || list.leaves_anchor(nest, 0, expanded),
+            Simple::Has(list) => list.reaches_in(nest, expanded) || list.leaves_anchor(nest, expanded),
             _ => false,
         })
     }
 
-    fn has_combinators(&self) -> bool {
-        self.0.iter().any(|c| !c.combinators.is_empty())
+    fn leaves_anchor(&self, nest: Option<&Nest>, expanded: &mut std::collections::HashSet<(usize, bool)>) -> bool {
+        let sibling = |k: &Combinator| matches!(k, Combinator::NextSibling | Combinator::LaterSibling);
+        self.0.iter().any(|c| {
+            let relative = c.relative.as_ref().is_some_and(sibling);
+            c.compounds.iter().enumerate().any(|(k, compound)| {
+                let beside = relative && c.combinators.get(k..).unwrap_or_default().iter().all(sibling);
+                compound.0.iter().any(|s| s.reaches_out(beside, nest, 0, expanded))
+            })
+        })
     }
 
-    fn leaves_anchor(&self, nest: Option<&Nest>, depth: u8, expanded: &mut std::collections::HashSet<usize>) -> bool {
+    fn escapes(&self, beside: bool, nest: Option<&Nest>, depth: u8, expanded: &mut std::collections::HashSet<(usize, bool)>) -> bool {
+        self.0.iter().any(|c| {
+            c.combinators.iter().any(|k| match k {
+                Combinator::Descendant | Combinator::Child => true,
+                Combinator::NextSibling | Combinator::LaterSibling => beside,
+            }) || c.compounds.iter().flat_map(|c| c.0.iter()).any(|s| s.reaches_out(beside, nest, depth, expanded))
+        })
+    }
+}
+
+impl Simple {
+    fn reaches_out(&self, beside: bool, nest: Option<&Nest>, depth: u8, expanded: &mut std::collections::HashSet<(usize, bool)>) -> bool {
         if depth > crate::limits::PARSE_NESTING {
             return true;
         }
         let next = depth.saturating_add(1);
-        self.0.iter().flat_map(|c| c.compounds.iter()).flat_map(|c| c.0.iter()).any(|s| match s {
-            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => list.has_combinators() || list.leaves_anchor(nest, next, expanded),
+        match self {
+            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => list.escapes(beside, nest, next, expanded),
             Simple::Nth(nth) => nth.of.is_some(),
-            Simple::Has(list) => list.leaves_anchor(nest, next, expanded),
-            Simple::Structural(Structural::Nesting) => nest.is_some_and(|n| {
-                expanded.insert(std::ptr::from_ref(n) as usize) && (n.list.has_combinators() || n.list.leaves_anchor(n.parent.as_deref(), next, expanded))
-            }),
+            Simple::Has(_) => true,
+            Simple::Structural(Structural::Nesting) => {
+                nest.is_some_and(|n| expanded.insert((std::ptr::from_ref(n) as usize, beside)) && n.list.escapes(beside, n.parent.as_deref(), next, expanded))
+            }
             _ => false,
-        })
+        }
     }
 }
 
