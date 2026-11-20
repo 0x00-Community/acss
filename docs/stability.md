@@ -148,7 +148,7 @@
 
 ## 现在的模糊测试 (2026-11-18)
 
-目标在 `fuzz/` (cargo-fuzz, 要 nightly): `stylesheet`、`declaration`、`selector`、`restyle_incremental`、`custom_map`. 检查的性质写在 `tests/fuzz_props/mod.rs` 一处, cargo-fuzz 的目标和稳定版能跑的
+目标在 `fuzz/` (cargo-fuzz, 要 nightly): `stylesheet`、`declaration`、`selector`、`restyle_incremental`、`custom_map`、`substitution`. 检查的性质写在 `tests/fuzz_props/mod.rs` 一处, cargo-fuzz 的目标和稳定版能跑的
 `tests/fuzz_smoke.rs` 都调它:
 
 | 目标 | 输入 | 性质 |
@@ -158,6 +158,11 @@
 | `selector` | 任意选择器文字 | 不 panic; 序列化后再解析不变; `matches()` 和 `querySelectorAll` 对每个元素的结论一致 (不含 `:scope` / `&` 的) |
 | `restyle_incremental` (2026-11-19, 阶段 4 的裁判; cargo 不许 bin 叫 `incremental`, 和它的构建目录重名, `tests/fuzz_props/incremental.rs`) | 字节当操作序列: 先建 8 到 17 个元素的树和两张表, 再最多 200 步: 建 / 插 / 删 / 移元素, 改 class / id / 属性 / 状态 / 文字孩子数 / 内联样式 / 呈现提示, 插 / 删 / 换 / 改 media / 禁用样式表, 改视口和配色; 随机时刻重算 | 每次重算后, 文档里每个元素和它的 `::before` / `::after` / `::selection` 的全部长写和三个自定义属性 = 一个新引擎从头喂同一份文档算出的; 再随机挑一个元素比 `style_of_undisplayed`、`::marker` (`pseudo_style_of`) 和 `value_source`. 第一个字节的第二位是 1 的输入是「带动画的」 (2026-11-19): 词汇多了 `@keyframes` (直接写、在 `@media` / `@layer` 里; 关键帧块里有 `animation-timing-function` / `animation-composition`、`!important`、缺 0% / 100% 的中性两头)、`animation-*` / `transition-*` 声明 (时长 0、负延迟、次数 `infinite` / 0 / 小数、方向、填充、暂停和恢复、`allow-discrete`、`transition-property` 列表和 `all`)、拨钟的一步 (`set_time` 往前 0 / 16 / 100 / 250 / 700 / 1000 / 4000 毫秒, 或往回 300 毫秒); 从头算的引擎没有历史 (开始时间、改之前的样式), 参照换成另一个引擎: 收到一模一样的调用和时间, 但每次重算前 `set_shortcuts(false)` (逼一次整页重算, 不算样式改动, 所以「只有时钟走了」的判断两边一样), 所以每次都关掉捷径整页重算; 每次重算后比全部元素, 外加 `needs_tick()` 和 `time()`. 不带动画的输入照旧和新引擎从头算的比. 从头算的那个引擎关掉所有捷径 (`set_shortcuts(false)`: 不用层叠结果缓存、不用祖先过滤器、不按键挑候选规则, 每个元素试所有规则), 这样捷径本身的错也比得出来. `INC_STATS=1` 打出增量引擎走整页和走标记的次数 (2026-11-19 约 59% 走标记). 文档分三种 (第一个字节除以 3 的余数, 见表下), 三分之二不带 `of S`、`@layer`、嵌套和 `@scope`, 其中一半只把 `:has()` 写在主语上. 规则的词汇有组合符、`:nth-child(of)`、`:has()`、`:empty`、状态、`@media` / `@layer` / `@supports`、`var()`、`inherit`、`display: none` / `contents`、`rem` / `lh` / `sibling-index()` |
 | `custom_map` (2026-11-20, `tests/fuzz_props/custom_map.rs`) | 字节当操作序列: 每步挑一张已有的表 (多半是最新那张, 好让链超过 `CUSTOM_LAYERS` 走到压平), 在它上面加一层, 再随机写 / 删 `--a`–`--d` (值有空串和「明确无效」); 像层叠那样, 这层什么都没加就直接用父的表 | 每次写删后每个名字的查找、删掉时返回的旧值都和一张平的 `BTreeMap` 模型一样; 一层完了 `to_map()`、`is_empty()` 和模型一样, 和父的表相等当且仅当模型和父的模型相等; `adds_nothing_to(父)` 时模型必须等于父的模型 (2026-11-20 安全审查指出的: 压平后的空层曾被当成「什么都没加」, 元素拿到父的表; 这个目标和 `tests.rs` 的层叠用例都抓得到) |
+| `substitution` (2026-11-20, `tests/fuzz_props/substitution.rs`) | 字节当一棵 6 到 17 个元素的树 (class、`data-a` / `data-n`、命名空间 `urn:x` 里的同名属性)、一两张表 (`@namespace`、注册 (继承 / 不继承、有无初始值、`<length>` / `<color>` / `<number>` / `*`)、`@layer`, 自定义属性的值有 `em`、`attr()`、`inherit()`、`var()` 链、退路、全局关键字; 长写有 `image-set(var())`、`ident()` 带 `em` 和 `sibling-index()`、`attr()` 退路、逻辑属性、简写)、几条内联样式, 再最多 8 步改属性 | 每次重算后, 带捷径 (有 `var()` 替换缓存) 的引擎和 `set_shortcuts(false)` 的引擎, 每个元素的全部长写和这几个自定义属性一样 |
+
+**`var()` 替换缓存的变异检查** (2026-11-20, 冒烟版 `cached_substitution_equals_uncached`, 每个变异跑种子 1–8 各 400 串, 报出差异就停; 未变异时都过):
+验证一律通过 (种子 1)、不比 taint (种子 8)、`attr()` / `inherit()` / `ident()` 当不读元素 (各在种子 1) 都抓到; 键里去掉长写抓不到 (长写声明各有自己的 `Arc`, 这一位只是防守).
+预算抓不到 (要 16 MiB 的值), 由单元测试 `substitution_cache::an_entry_needs_the_budget_it_cost` 抓; 单元测试 `tests.rs` 的 `substitution_cache` 一组对上面每种变异 (还有超过名字上限也缓存、内联样式也缓存) 各有一个会失败的.
 
 `incremental` 按第一个字节除以 3 的余数分三种文档 (和「带动画」那一位无关): 一种只在最右一段放 `:has()`; 一种 `:has()` 放在哪都行 (`:is(.c:has(.b) *)`、
 `:not(:has(> .a))`、`:has(~ .d)`、`:has(.a + .b)` 也在词汇里); 这两种都不生成嵌套规则、`@scope`、`@layer` 和 `of S`, 不然整页重算的退路太多, 增量的路径练得少.

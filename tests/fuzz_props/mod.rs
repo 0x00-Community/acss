@@ -3,8 +3,10 @@
 
 mod custom_map;
 mod incremental;
+mod substitution;
 pub use custom_map::custom_map;
 pub use incremental::incremental;
+pub use substitution::substitution;
 
 use acss::properties::{DeclarationBlock, LonghandId};
 use acss::{ElementFacts, Engine, HTML_NAMESPACE, Host, NodeId, Origin, State};

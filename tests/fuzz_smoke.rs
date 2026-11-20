@@ -301,6 +301,21 @@ fn custom_maps_match_a_flat_model() {
     }
 }
 
+#[test]
+fn cached_substitution_equals_uncached() {
+    let mut rng = seed(0x510e_527f_ade6_82d1);
+    for _ in 0..iterations(300) {
+        let len = rng.below(300) + 40;
+        let bytes: Vec<u8> = (0..len).map(|_| rng.next() as u8).collect();
+        if let Err(panic) = std::panic::catch_unwind(|| fuzz_props::substitution(&bytes)) {
+            let path = concat!(env!("CARGO_MANIFEST_DIR"), "/target/substitution-failure.bin");
+            let _ = std::fs::write(path, &bytes);
+            eprintln!("failing input written to {path}");
+            std::panic::resume_unwind(panic);
+        }
+    }
+}
+
 fn incremental_inputs(rng: &mut Rng, count: usize, animated: Option<bool>) {
     for _ in 0..count {
         let len = rng.below(1200) + 300;

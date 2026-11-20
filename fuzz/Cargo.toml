@@ -50,3 +50,10 @@ path = "fuzz_targets/custom_map.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "substitution"
+path = "fuzz_targets/substitution.rs"
+test = false
+doc = false
+bench = false
