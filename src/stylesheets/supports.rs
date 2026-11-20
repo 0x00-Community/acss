@@ -30,7 +30,11 @@ fn in_parens(input: &mut Parser, depth: u8, selector: SelectorCheck, mode: Parse
     let token = input.next()?.clone();
     match token {
         Token::ParenthesisBlock => input.parse_nested_block(|i| {
-            if let Ok(v) = i.try_parse(|i| condition(i, depth + 1, &mut *selector, mode)) {
+            if let Ok(v) = i.try_parse(|i| {
+                let v = condition(i, depth + 1, &mut *selector, mode)?;
+                i.expect_exhausted()?;
+                Ok::<_, cssparser::ParseError<()>>(v)
+            }) {
                 return Ok(v);
             }
             if let Ok(name) = i.try_parse(|i| {
@@ -134,5 +138,14 @@ mod tests {
         assert_eq!(check("at-rule(supports)"), None);
         assert_eq!(check("at-rule(@media screen)"), None);
         assert_eq!(check("color: red"), None);
+    }
+
+    #[test]
+    fn a_condition_followed_by_more_tokens_is_general_enclosed() {
+        assert_eq!(check("((color: green) bad) or (color: green)"), Some(true));
+        assert_eq!(check("((color: green)bad) or (color: green)"), Some(true));
+        assert_eq!(check("((color: green) bad)"), Some(false));
+        assert_eq!(check("not ((color: green) and (opacity: 1) bad)"), Some(true));
+        assert_eq!(check("(color: green) bad"), None);
     }
 }

@@ -234,7 +234,7 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
 - **样式表** (`src/stylesheets/`): 样式规则、`@media`、`@supports` (解析时求值, 含 `selector()` 和 `at-rule()`: `at-rule()` 只对 acss 当规则解析的
   `@media` / `@supports` / `@layer` / `@namespace` / `@import` / `@scope` / `@property` / `@keyframes` (含 `@-webkit-keyframes`) 给真 (`supports::SUPPORTED_AT_RULES`), 解析后忽略的那些做了再加. `selector()` 比样式规则里的选择器严:
   只能是一个复合选择器, 用样式表的 `@namespace` 前缀, `:is()` 这类宽容列表里有一项不认得就是假, 不认得的 `::-webkit-*` 伪元素是假 (样式规则里照兼容规则收下它, 只是从不匹配);
-  WPT `css-conditional/at-supports-*`)、`@layer` (块和语句, 匿名的)、`@import` (只记地址,
+  WPT `css-conditional/at-supports-*`; 括号里的条件后面还跟着别的记号 (`((color: green) bad)`) 照 Conditional 3 当 general-enclosed, 是假, 不让整条 `@supports` 作废, WPT `css-supports-042.xht`)、`@layer` (块和语句, 匿名的)、`@import` (只记地址,
   宿主还取不来, `Engine::sheet_imports` 列出; 没加载的 `@import` 计数在 `Stylist::skipped_imports`). `@property` 解析成注册 (描述符不全、语法或初始值不合法的整条丢掉),
   `@keyframes` 见下「`@keyframes`」; `@font-face` 这些解析后忽略并计数 (`SheetStats::ignored_at_rules`, 不含 `@keyframes`). 样式规则里嵌套的规则 (CSS Nesting) 见下「嵌套规则」 (`SheetStats::nested_style_rules` 留着, 现在总是 0). 伪元素里 `::before` / `::after` 的规则进索引 (各一个桶, 见下「伪元素」); 别的伪元素 (`::marker`、`::placeholder` …) 的规则还不进, 选择器个数
   计在 `SheetStats::pseudo_element_selectors`; 影子模式的总数行把这两个数加起来报, 让「没比到的」看得见.
