@@ -4161,3 +4161,39 @@ mod pseudo_element_animations {
         assert_eq!(pseudo_value(&mut p, div, Pseudo::Before, "color"), "rgb(0, 128, 0)");
     }
 }
+
+mod lang_memo {
+    use super::*;
+
+    #[test]
+    fn lang_follows_a_changed_ancestor_between_passes() {
+        let mut p = Page::new();
+        p.sheet("span:lang(en) { color: rgb(0, 128, 0) } span:lang(fr-CA) { color: rgb(0, 0, 255) } span { color: rgb(255, 0, 0) }");
+        let ids = p.tree(&[("div", None, &[("lang", "en-GB")]), ("p", Some(0), &[]), ("span", Some(1), &[]), ("span", Some(0), &[("lang", "fr-ca")])]);
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[3], "color"), "rgb(0, 0, 255)");
+        p.set_attr(ids[0], "lang", Some("fr-CA"));
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 255)");
+        p.set_attr(ids[1], "lang", Some("de"));
+        assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)");
+        p.set_attr(ids[1], "lang", None);
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 255)");
+    }
+
+    #[test]
+    fn extended_ranges_skip_subtags_but_not_singletons() {
+        let mut p = Page::new();
+        p.sheet("i { color: rgb(255, 0, 0) } i:lang(\"de-DE\") { color: rgb(0, 128, 0) } i:lang(\"*-CH\") { color: rgb(0, 0, 255) }");
+        let ids = p.tree(&[
+            ("div", None, &[]),
+            ("i", Some(0), &[("lang", "de-Latn-DE")]),
+            ("i", Some(0), &[("lang", "de-x-DE")]),
+            ("i", Some(0), &[("lang", "fr-CH")]),
+            ("i", Some(0), &[("lang", "")]),
+        ]);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[3], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[4], "color"), "rgb(255, 0, 0)");
+    }
+}
