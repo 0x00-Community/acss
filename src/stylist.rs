@@ -251,6 +251,13 @@ fn add_ancestor_keys(complex: &Complex, rightmost_is_ancestor: bool, keys: &mut 
     }
 }
 
+#[derive(Clone, Copy)]
+struct Slot {
+    id: u32,
+    revalidate: u8,
+    ancestors: [AncestorKey; ANCESTOR_KEYS],
+}
+
 struct IndexEntry {
     ancestors: [AncestorKey; ANCESTOR_KEYS],
     selectors: Arc<SelectorList>,
@@ -423,20 +430,21 @@ impl Index {
                 },
             };
             let id = self.entries.len() as u32;
+            let slot = Slot { id, revalidate: entry.revalidate, ancestors: entry.ancestors };
             self.entries.push(entry);
             self.contexts.push((at.sheet, conditions.clone()));
             match complex.pseudo {
                 Some(pseudo) => {
                     if let Some(buckets) = self.pseudo.get_mut(pseudo.index()) {
-                        buckets.add(complex, id);
+                        buckets.add(complex, slot);
                     }
                     if block.longhands().contains(LonghandId::Content)
                         && let Some(buckets) = self.pseudo_content.get_mut(pseudo.index())
                     {
-                        buckets.add(complex, id);
+                        buckets.add(complex, slot);
                     }
                 }
-                None => self.elements.add(complex, id),
+                None => self.elements.add(complex, slot),
             }
         }
         self.order = self.order.saturating_add(1);
@@ -445,14 +453,14 @@ impl Index {
 
 #[derive(Default)]
 struct Buckets {
-    ids: FastMap<Atom, Vec<u32>>,
-    classes: FastMap<Atom, Vec<u32>>,
-    attrs: FastMap<Atom, Vec<u32>>,
-    tags: FastMap<Atom, Vec<u32>>,
-    root: Vec<u32>,
-    states: Vec<(crate::tree::State, Vec<u32>)>,
-    namespaces: FastMap<Atom, Vec<u32>>,
-    universal: Vec<u32>,
+    ids: FastMap<Atom, Vec<Slot>>,
+    classes: FastMap<Atom, Vec<Slot>>,
+    attrs: FastMap<Atom, Vec<Slot>>,
+    tags: FastMap<Atom, Vec<Slot>>,
+    root: Vec<Slot>,
+    states: Vec<(crate::tree::State, Vec<Slot>)>,
+    namespaces: FastMap<Atom, Vec<Slot>>,
+    universal: Vec<Slot>,
     len: usize,
 }
 
@@ -998,13 +1006,20 @@ impl Stylist {
         marks.begin(index.entries.len());
         let mut out = Vec::new();
         let mut revalidation = Vec::new();
-        let mut visit = |list: &[u32]| {
-            for &id in list {
+        let mut visit = |list: &[Slot]| {
+            for slot in list {
+                let id = slot.id;
                 if !marks.first(id) {
                     continue;
                 }
+                if filters.rejects(&slot.ancestors, tree, node) {
+                    if slot.revalidate != 0 && keep.is_some() {
+                        revalidation.push((id, None, slot.revalidate));
+                    }
+                    continue;
+                }
                 let Some(entry) = index.entries.get(id as usize) else { continue };
-                let matched = match_entry(entry, &mut ctx, &mut filters, tree, node, pseudo);
+                let matched = match_unfiltered(entry, &mut ctx, node, pseudo);
                 if entry.revalidate != 0 && keep.is_some() {
                     revalidation.push((id, matched, entry.revalidate));
                 }
@@ -1038,8 +1053,12 @@ impl Stylist {
                 buckets.each_list(e, tree.document_element == Some(node), &mut visit);
             }
         } else {
-            let all: Vec<u32> = (0..index.entries.len() as u32)
-                .filter(|id| index.entries.get(*id as usize).and_then(|entry| entry.selectors.0.get(entry.complex)).is_some_and(|c| c.pseudo == pseudo))
+            let all: Vec<Slot> = (0..index.entries.len() as u32)
+                .filter_map(|id| {
+                    let entry = index.entries.get(id as usize)?;
+                    let complex = entry.selectors.0.get(entry.complex)?;
+                    (complex.pseudo == pseudo).then_some(Slot { id, revalidate: entry.revalidate, ancestors: entry.ancestors })
+                })
                 .collect();
             visit(&all);
         }
@@ -1091,16 +1110,16 @@ impl Stylist {
         let mut filters = Filters { filter: None, memo: filters, shortcuts: true };
         marks.begin(index.entries.len());
         let mut found = false;
-        buckets.each_list(e, tree.document_element == Some(node), &mut |list: &[u32]| {
-            for &id in list {
+        buckets.each_list(e, tree.document_element == Some(node), &mut |list: &[Slot]| {
+            for slot in list {
                 if found {
                     return;
                 }
-                if !marks.first(id) {
+                if !marks.first(slot.id) || filters.rejects(&slot.ancestors, tree, node) {
                     continue;
                 }
-                let Some(entry) = index.entries.get(id as usize) else { continue };
-                found = match_entry(entry, &mut ctx, &mut filters, tree, node, Some(pseudo)).is_some();
+                let Some(entry) = index.entries.get(slot.id as usize) else { continue };
+                found = match_unfiltered(entry, &mut ctx, node, Some(pseudo)).is_some();
             }
         });
         has_anchors.append(&mut ctx.anchors);
@@ -1193,6 +1212,18 @@ struct Filters<'m> {
     shortcuts: bool,
 }
 
+impl Filters<'_> {
+    #[inline(always)]
+    fn rejects(&mut self, ancestors: &[AncestorKey; ANCESTOR_KEYS], tree: &Tree, node: NodeId) -> bool {
+        if !self.shortcuts || ancestors.iter().all(|k| k.0 == 0) {
+            return false;
+        }
+        let memo = &mut self.memo;
+        let filter = self.filter.get_or_insert_with(|| AncestorFilter::remembered(memo, tree, node));
+        filter.as_ref().is_some_and(|f| ancestors.iter().any(|k| k.0 != 0 && !f.may_contain(*k)))
+    }
+}
+
 #[inline(always)]
 fn match_entry<'a, H: Host>(
     entry: &'a IndexEntry,
@@ -1202,16 +1233,14 @@ fn match_entry<'a, H: Host>(
     node: NodeId,
     pseudo: Option<Pseudo>,
 ) -> Option<u32> {
-    let Filters { filter, memo, shortcuts } = filters;
-    let shortcuts = *shortcuts;
-    if shortcuts && entry.ancestors.iter().any(|k| k.0 != 0) {
-        let filter = filter.get_or_insert_with(|| AncestorFilter::remembered(memo, tree, node));
-        if let Some(f) = filter
-            && entry.ancestors.iter().any(|k| k.0 != 0 && !f.may_contain(*k))
-        {
-            return None;
-        }
+    if filters.rejects(&entry.ancestors, tree, node) {
+        return None;
     }
+    match_unfiltered(entry, ctx, node, pseudo)
+}
+
+#[inline(always)]
+fn match_unfiltered<'a, H: Host>(entry: &'a IndexEntry, ctx: &mut Ctx<'a, H>, node: NodeId, pseudo: Option<Pseudo>) -> Option<u32> {
     let complex = entry.selectors.0.get(entry.complex)?;
     ctx.nesting = entry.nest.as_deref();
     let proximity = match &entry.scope {
@@ -1430,7 +1459,7 @@ pub(crate) enum Subject {
 }
 
 impl Buckets {
-    fn each_list(&self, e: &crate::tree::Element, is_root: bool, visit: &mut impl FnMut(&[u32])) {
+    fn each_list(&self, e: &crate::tree::Element, is_root: bool, visit: &mut impl FnMut(&[Slot])) {
         visit(&self.universal);
         if let Some(list) = e.dom_id.and_then(|id| self.ids.get(&id)) {
             visit(list);
@@ -1461,7 +1490,7 @@ impl Buckets {
         if let Some(atom) = compound.0.iter().find_map(|s| if let Simple::Id(atom, _) = s { Some(*atom) } else { None }) {
             return Some(BucketKey::Id(atom));
         }
-        let len = |map: &FastMap<Atom, Vec<u32>>, k: Atom| map.get(&k).map_or(0, Vec::len);
+        let len = |map: &FastMap<Atom, Vec<Slot>>, k: Atom| map.get(&k).map_or(0, Vec::len);
         let mut best: Option<(usize, u8, BucketKey)> = None;
         for simple in &compound.0 {
             let candidate = match simple {
@@ -1519,30 +1548,30 @@ impl Buckets {
         }
     }
 
-    fn add(&mut self, complex: &Complex, id: u32) {
+    fn add(&mut self, complex: &Complex, slot: Slot) {
         self.len += 1;
         let mut keys = Vec::new();
         if !complex.compounds.first().is_some_and(|rightmost| self.keys(rightmost, 0, &mut keys)) {
-            self.universal.push(id);
+            self.universal.push(slot);
             return;
         }
-        let push_two = |map: &mut FastMap<Atom, Vec<u32>>, a: Atom, b: Atom| {
-            map.entry(a).or_default().push(id);
+        let push_two = |map: &mut FastMap<Atom, Vec<Slot>>, a: Atom, b: Atom| {
+            map.entry(a).or_default().push(slot);
             if a != b {
-                map.entry(b).or_default().push(id);
+                map.entry(b).or_default().push(slot);
             }
         };
         for key in keys {
             match key {
-                BucketKey::Id(atom) => self.ids.entry(atom).or_default().push(id),
-                BucketKey::Class(atom) => self.classes.entry(atom).or_default().push(id),
+                BucketKey::Id(atom) => self.ids.entry(atom).or_default().push(slot),
+                BucketKey::Class(atom) => self.classes.entry(atom).or_default().push(slot),
                 BucketKey::Attr(lower, original) => push_two(&mut self.attrs, lower, original),
                 BucketKey::Tag(lower, original) => push_two(&mut self.tags, lower, original),
-                BucketKey::Root => self.root.push(id),
-                BucketKey::Namespace(atom) => self.namespaces.entry(atom).or_default().push(id),
+                BucketKey::Root => self.root.push(slot),
+                BucketKey::Namespace(atom) => self.namespaces.entry(atom).or_default().push(slot),
                 BucketKey::State(bits) => match self.states.iter_mut().find(|(s, _)| *s == bits) {
-                    Some((_, list)) => list.push(id),
-                    None => self.states.push((bits, vec![id])),
+                    Some((_, list)) => list.push(slot),
+                    None => self.states.push((bits, vec![slot])),
                 },
             }
         }
