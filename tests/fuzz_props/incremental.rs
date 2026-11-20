@@ -92,6 +92,8 @@ const DECLARATIONS: &[&str] = &[
     "margin-top: 1em",
     "margin-bottom: 2rem",
     "width: calc(1px + 1em)",
+    "zoom: 2",
+    "zoom: 50%",
     "width: calc(sibling-index() * 1px)",
     "height: calc(sibling-count() * 2px)",
     "margin-left: random(1px, 100px)",
@@ -163,6 +165,7 @@ const ANIMATION_DECLARATIONS: &[&str] = &[
     "transition-delay: -1s",
     "transition-behavior: allow-discrete",
     "transition-timing-function: steps(4)",
+    "transition: zoom 2s linear",
     "animation: k1 3s linear infinite; transition: all 2s linear",
     "animation: k0 2s infinite alternate both; transition: opacity 3s, color 3s, width 3s",
     "opacity: 0.3 !important",
@@ -182,6 +185,7 @@ const KEYFRAME_DECLARATIONS: &[&str] = &[
     "margin-left: var(--a, 4px)",
     "font-size: 30px",
     "line-height: 3",
+    "zoom: 3",
     "visibility: hidden",
     "display: none",
     "--b: 9px",
@@ -661,6 +665,7 @@ fn style_text(engine: &Engine, node: NodeId, pseudo: Option<Pseudo>) -> Option<S
         out.push_str(&style.value(name).unwrap_or_default());
         out.push(';');
     }
+    out.push_str(&format!("effective-zoom:{};", style.effective_zoom()));
     Some(out)
 }
 

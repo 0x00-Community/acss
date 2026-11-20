@@ -4742,13 +4742,16 @@ fn effective_zoom_multiplies_down_the_tree_and_follows_changes() {
     use crate::values::length::{Range, SizeOf};
     let mut page = Page::new();
     page.sheet(
-        "html { zoom: 2 } div { zoom: 150% } .flat { zoom: normal } span { width: calc(10px + 10%); height: min(100% - 20px, 50px); padding-left: 4px }",
+        "html { zoom: 2 } div { zoom: 150% } .flat { zoom: normal } div::before { content: 'x' } \
+         span { width: calc(10px + 10%); height: min(100% - 20px, 50px); padding-left: 4px }",
     );
     let ids = page.tree(&[("html", None, &[]), ("div", Some(0), &[]), ("span", Some(1), &[])]);
     let (html, div, span) = (ids[0], ids[1], ids[2]);
     assert_eq!(page.value(span, "width"), "calc(10% + 10px)");
     let zoom = |page: &Page, node| page.engine.style(node).unwrap().effective_zoom();
     assert_eq!((zoom(&page, html), zoom(&page, div), zoom(&page, span)), (2.0, 3.0, 3.0));
+    let before = |page: &Page| page.engine.pseudo_style(div, crate::Pseudo::Before).unwrap().effective_zoom();
+    assert_eq!(before(&page), 3.0);
     let style = page.engine.style(span).unwrap();
     let SizeOf::Lp(width) = style.groups.width() else { panic!("width") };
     assert_eq!(width.zoomed(3.0).resolve(100.0), 40.0);
@@ -4759,5 +4762,5 @@ fn effective_zoom_multiplies_down_the_tree_and_follows_changes() {
     assert_eq!(style.groups.padding_left().zoomed(3.0), ComputedLp::Px(12.0));
     page.set_attr(div, "class", Some("flat"));
     assert_eq!(page.value(span, "width"), "calc(10% + 10px)");
-    assert_eq!((zoom(&page, div), zoom(&page, span)), (2.0, 2.0));
+    assert_eq!((zoom(&page, div), zoom(&page, span), before(&page)), (2.0, 2.0, 2.0));
 }
