@@ -42,6 +42,7 @@ pub(crate) struct Inputs<'a> {
     pub random: Option<&'a dyn Fn(crate::values::random::RandomName) -> f64>,
     pub trace: Option<&'a Trace>,
     pub parsed: Option<&'a std::cell::RefCell<ParseCache>>,
+    pub container: Option<&'a dyn Fn(bool) -> Option<f32>>,
 }
 
 #[derive(Clone, Copy)]
@@ -326,6 +327,7 @@ fn context<'a>(inputs: &Inputs<'a>, groups: &Groups, metrics: &'a dyn Fn(Metrics
         siblings: inputs.siblings,
         random: inputs.random,
         axes: WritingAxes::new(*groups.writing_mode(), *groups.direction()),
+        container: inputs.container,
     }
 }
 

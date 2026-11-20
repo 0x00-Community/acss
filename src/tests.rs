@@ -5181,6 +5181,36 @@ fn container_queries_follow_the_nearest_eligible_container() {
 }
 
 #[test]
+fn container_units_use_the_nearest_container_per_axis() {
+    let mut page = Page::new();
+    page.engine.set_device(crate::Device { width: 1200.0, height: 900.0, ..crate::Device::default() });
+    page.sheet(
+        ".outer { container-type: size } .card { container-type: inline-size } \
+         span { width: 10cqi; height: 10cqb; margin-left: 10cqw; margin-right: 10cqh; padding-left: 10cqmin; padding-right: 10cqmax } \
+         .card::before { content: 'x'; width: 10cqw }",
+    );
+    let ids = page.tree(&[("div", None, &[("class", "outer")]), ("div", Some(0), &[("class", "card")]), ("span", Some(1), &[]), ("span", Some(0), &[])]);
+    let (outer, card, inner, plain) = (ids[0], ids[1], ids[2], ids[3]);
+    assert_eq!(page.value(inner, "width"), "120px");
+    assert_eq!(page.value(inner, "height"), "90px");
+    page.dom.sizes.insert(outer.as_u64(), (1000.0, 800.0));
+    page.dom.sizes.insert(card.as_u64(), (500.0, 200.0));
+    assert!(page.engine.containers_changed(&page.dom));
+    assert_eq!(page.value(inner, "width"), "50px");
+    assert_eq!(page.value(inner, "height"), "80px");
+    assert_eq!(page.value(inner, "margin-left"), "50px");
+    assert_eq!(page.value(inner, "margin-right"), "80px");
+    assert_eq!(page.value(inner, "padding-left"), "50px");
+    assert_eq!(page.value(inner, "padding-right"), "80px");
+    assert_eq!(page.value(plain, "width"), "100px");
+    let before = page.engine.pseudo_style(card, crate::Pseudo::Before).unwrap();
+    assert_eq!(before.value("width").as_deref(), Some("50px"));
+    page.dom.sizes.insert(card.as_u64(), (300.0, 200.0));
+    assert!(page.engine.containers_changed(&page.dom));
+    assert_eq!(page.value(inner, "width"), "30px");
+}
+
+#[test]
 fn container_queries_are_charged_to_the_match_budget() {
     let mut page = Page::new();
     let depth = 3000;

@@ -1464,10 +1464,26 @@ impl LengthResolver<'_, '_> {
             Unit::Ric => Some(value * cx.font_metrics(true).ic_width.unwrap_or(root())),
             Unit::Lh => Some(value * cx.lh()),
             Unit::Rlh => Some(value * cx.rlh()),
-            Unit::Vw | Unit::Svw | Unit::Lvw | Unit::Dvw | Unit::Cqw | Unit::Vi | Unit::Svi | Unit::Lvi | Unit::Dvi | Unit::Cqi => viewport(vw),
-            Unit::Vh | Unit::Svh | Unit::Lvh | Unit::Dvh | Unit::Cqh | Unit::Vb | Unit::Svb | Unit::Lvb | Unit::Dvb | Unit::Cqb => viewport(vh),
-            Unit::Vmin | Unit::Svmin | Unit::Lvmin | Unit::Dvmin | Unit::Cqmin => viewport(vw.min(vh)),
-            Unit::Vmax | Unit::Svmax | Unit::Lvmax | Unit::Dvmax | Unit::Cqmax => viewport(vw.max(vh)),
+            Unit::Vw | Unit::Svw | Unit::Lvw | Unit::Dvw | Unit::Vi | Unit::Svi | Unit::Lvi | Unit::Dvi => viewport(vw),
+            Unit::Vh | Unit::Svh | Unit::Lvh | Unit::Dvh | Unit::Vb | Unit::Svb | Unit::Lvb | Unit::Dvb => viewport(vh),
+            Unit::Vmin | Unit::Svmin | Unit::Lvmin | Unit::Dvmin => viewport(vw.min(vh)),
+            Unit::Vmax | Unit::Svmax | Unit::Lvmax | Unit::Dvmax => viewport(vw.max(vh)),
+            Unit::Cqw | Unit::Cqh | Unit::Cqi | Unit::Cqb | Unit::Cqmin | Unit::Cqmax => {
+                cx.note(Uses::CONTAINER);
+                let axis = |width: bool| cx.container.and_then(|size| size(width)).map_or(if width { vw } else { vh }, |px| px / 100.0);
+                let inline_is_width = !cx.axes.vertical;
+                Some(
+                    value
+                        * match unit {
+                            Unit::Cqw => axis(true),
+                            Unit::Cqh => axis(false),
+                            Unit::Cqi => axis(inline_is_width),
+                            Unit::Cqb => axis(!inline_is_width),
+                            Unit::Cqmin => axis(true).min(axis(false)),
+                            _ => axis(true).max(axis(false)),
+                        },
+                )
+            }
             _ => None,
         }
     }

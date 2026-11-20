@@ -190,6 +190,7 @@ pub struct Context<'a> {
     pub siblings: Option<&'a dyn Fn() -> (u32, u32)>,
     pub random: Option<&'a dyn Fn(random::RandomName) -> f64>,
     pub axes: crate::properties::WritingAxes,
+    pub container: Option<&'a dyn Fn(bool) -> Option<f32>>,
 }
 
 impl Context<'_> {

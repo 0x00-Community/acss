@@ -4,7 +4,47 @@ use crate::selectors::Ctx;
 use crate::style::ComputedStyle;
 use crate::stylesheets::container::{ContainerChain, ContainerCondition};
 use crate::stylesheets::media::{Kleene, Value, media_context};
-use crate::tree::NodeId;
+use crate::tree::{NodeId, Tree};
+
+pub(crate) type Queried = std::cell::RefCell<Vec<(NodeId, Option<(f32, f32)>)>>;
+
+#[derive(Default)]
+pub(crate) struct UnitSizes {
+    width: std::cell::OnceCell<Option<f32>>,
+    height: std::cell::OnceCell<Option<f32>>,
+    pub queried: Queried,
+}
+
+impl UnitSizes {
+    pub(crate) fn get(&self, tree: &Tree, host: &impl Host, node: NodeId, pseudo: bool, width: bool) -> Option<f32> {
+        let cell = if width { &self.width } else { &self.height };
+        *cell.get_or_init(|| unit_size(tree, host, node, pseudo, width, &self.queried))
+    }
+}
+
+fn unit_size(tree: &Tree, host: &impl Host, node: NodeId, pseudo: bool, width: bool, queried: &Queried) -> Option<f32> {
+    let mut current = if pseudo { Some(node) } else { tree.get(node).and_then(|e| e.parent) };
+    let mut steps = 0usize;
+    while let Some(id) = current {
+        steps += 1;
+        if steps > tree.len() {
+            return None;
+        }
+        let element = tree.get(id)?;
+        if let Some(style) = element.style.as_deref()
+            && let Some(inline_only) = style.groups.container_type().size
+            && (!inline_only || width != style.axes.vertical)
+        {
+            let size = host.container_size(id);
+            if let Ok(mut list) = queried.try_borrow_mut() {
+                list.push((id, size));
+            }
+            return size.map(|(w, h)| if width { w } else { h });
+        }
+        current = element.parent;
+    }
+    None
+}
 
 pub(crate) fn chain_holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, chain: &ContainerChain) -> bool {
     let mut link = Some(chain);

@@ -184,6 +184,7 @@ pub(crate) fn root_context(device: &Device) -> Context<'_> {
         siblings: None,
         random: None,
         axes: Default::default(),
+        container: None,
     }
 }
 

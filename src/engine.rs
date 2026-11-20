@@ -878,6 +878,8 @@ impl Engine {
         let registry = self.stylist.registry(&self.device);
         let nth = std::cell::RefCell::new(&mut self.nth_cache);
         let tree = &self.tree;
+        let units = crate::container::UnitSizes::default();
+        let container = |width: bool| units.get(tree, host, node, pseudo.is_some(), width);
         let seed = self.random_seed;
         let identity = crate::values::random::element_identity((node, pseudo.map(Pseudo::index)));
         let random = |key: crate::values::random::RandomName| {
@@ -925,7 +927,13 @@ impl Engine {
             random: Some(&random),
             trace,
             parsed: if self.cache.on { Some(&self.cache.parsed) } else { None },
+            container: Some(&container),
         }));
+        for (container, size) in units.queried.into_inner() {
+            if self.containers.len() < limits::WATCHED_CONTAINERS || self.containers.contains_key(&container) {
+                self.containers.insert(container, size);
+            }
+        }
         if let Some(key) = key
             && !element_read.get()
         {
