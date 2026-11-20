@@ -645,6 +645,9 @@ fn matches_has<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, anchor: NodeI
     let tree = ctx.tree;
     let Some(a) = tree.get(anchor) else { return false };
     for complex in &list.0 {
+        if !ctx.charge(1 + complex.combinators.len()) {
+            return false;
+        }
         let relative = complex.relative.unwrap_or(Combinator::Descendant);
         let siblings = matches!(relative, Combinator::NextSibling | Combinator::LaterSibling);
         let only_siblings = complex.combinators.iter().all(|c| matches!(c, Combinator::NextSibling | Combinator::LaterSibling));

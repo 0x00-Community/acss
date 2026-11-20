@@ -4441,10 +4441,11 @@ mod selector_limits {
         assert_eq!(steps(ids[1], ".q .a"), (false, 3, 0), "the root has no parent to try next");
         assert_eq!(
             steps(ids[0], ".p:has(.z)"),
-            (true, 3, 6),
-            "inside :has(), each candidate and each test count against the :has() budget, steps along combinators as before"
+            (true, 3, 7),
+            "inside :has(), each argument, each candidate and each test count against the :has() budget, steps along combinators as before"
         );
-        assert_eq!(steps(ids[0], ":has(> .z.y)"), (false, 1, 7));
+        assert_eq!(steps(ids[0], ":has(> .z.y)"), (false, 1, 8));
+        assert_eq!(steps(ids[2], ":has(> a, > b ~ c, > d)"), (false, 1, 4), "one step per argument and per combinator in it, even with no candidates");
         let long = "x".repeat(130);
         let h2 = p.element("h2");
         p.set_attr(h2, "lang", Some("fr"));
@@ -4524,7 +4525,12 @@ mod selector_limits {
         let k = limit / 8;
         let chain = format!("{}:not(.h) ~ {}{}", ".h".repeat(k - 2), format!("{} ~ ", ".h".repeat(k)).repeat(6), ".leaf".repeat(k));
         let has = format!(".anchor:has({}:not(.h))", ".h".repeat(limit - 4));
+        let none = format!(".h:not(:has({}))", vec!["> a"; (limit - 4) / 6 - 3].join(", "));
+        let empty_has = format!(".h:not(.h) ~ {}.leaf", format!("{none} ~ ").repeat(6));
         let mut css = String::new();
+        for i in 0..20 {
+            css.push_str(&format!("{empty_has} {{ --empty{i}: 1 }}\n"));
+        }
         for i in 0..110 {
             css.push_str(&format!("{chain} {{ --chain{i}: 1 }}\n"));
         }
@@ -4548,7 +4554,7 @@ mod selector_limits {
             p.append(parent, div);
         }
         let mut leaves = Vec::new();
-        for i in 0..4 {
+        for i in 0..2 {
             let leaf = p.element("p");
             p.set_attr(leaf, "id", Some(&format!("leaf{i}")));
             p.set_attr(leaf, "class", Some("leaf"));
