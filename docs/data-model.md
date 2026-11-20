@@ -182,6 +182,7 @@ WPT 剩的: `scroll-snap-stop: before` (1 条, webref 没有这个值).
 
 字体的尾巴 (2026-11-19, `values/font_features.rs`): `font-feature-settings`、`font-variation-settings` (计算值按标签排序, 同一个标签留最后一个)、`font-variant-ligatures`、`font-variant-east-asian`、
 `font-variant-alternates`、`font-size-adjust`、`font-palette` (含 `palette-mix()`, 和 `color-mix()` 共用 `Mix` 的解析和序列化, 项是调色板)、`font-language-override`, 简写 `font-variant` (七个长写各至多一组值, 任意顺序; `normal` / `none` 只能单独写).
+`font-size-adjust` 的 `from-font` (2026-11-20) 在计算值里换成元素自己的字体的比值 (度量 / 字号, 度量向宿主要: `x_height`、`cap_height`、`zero_advance`、`ic_width`; 宿主没给时用 0.5 / 0.7 / 0.5 / 1, 和 `ex` / `cap` / `ch` / `ic` 单位的后备一样; `ic-height` 宿主不给竖排的度量, 总是 1), 孩子继承这个数. WPT `font-size-adjust-computed.html` 期望 `from-font` 读出 `0.5`, 钉住的 Chrome 157 读出 `0.458984` (`cap-height from-font` 是 `cap-height 0.654785`), stylo 也给数.
 `font` 简写现在也重置它设不了的那些长写 (`font-variant-*`、`font-size-adjust`、`font-kerning`、`font-optical-sizing`、`font-feature-settings`、`font-variation-settings`、`font-language-override`):
 它们在表的 `resets` 里, 哪个不是初始值 `font` 就读不出. `font-variant-numeric` 遇到不认识的关键字停下而不报错 (简写里后面还要接别的长写的值).
 简写 `font-synthesis` (2026-11-19 用户同意加 webref 例外后做的): 四个长写含 `font-synthesis-position` (webref 的长写表里没有它, 文法和 WPT 有),

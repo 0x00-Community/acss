@@ -444,9 +444,26 @@ impl ToComputed for FontSizeAdjust {
     fn to_computed(&self, cx: &Context) -> ComputedFontSizeAdjust {
         match self {
             FontSizeAdjustOf::None => FontSizeAdjustOf::None,
-            FontSizeAdjustOf::Metric(metric, AdjustOf::FromFont) => FontSizeAdjustOf::Metric(metric, AdjustOf::FromFont),
+            FontSizeAdjustOf::Metric(metric, AdjustOf::FromFont) => FontSizeAdjustOf::Metric(metric, AdjustOf::Number(from_font(metric, cx))),
             FontSizeAdjustOf::Metric(metric, AdjustOf::Number(n)) => FontSizeAdjustOf::Metric(metric, AdjustOf::Number(finite(n.compute(cx)).max(0.0))),
         }
+    }
+}
+
+fn from_font(metric: &str, cx: &Context) -> f32 {
+    cx.note(super::Uses::FONT);
+    let size = cx.font_size;
+    let m = cx.metrics.map(|get| get(super::font::MetricsOf::Own)).unwrap_or_default();
+    let (measured, fallback) = match metric {
+        "cap-height" => (m.cap_height, 0.7),
+        "ch-width" => (m.zero_advance, 0.5),
+        "ic-width" => (m.ic_width, 1.0),
+        "ic-height" => (None, 1.0),
+        _ => (m.x_height, 0.5),
+    };
+    match measured {
+        Some(v) if size > 0.0 => finite(v / size).max(0.0),
+        _ => fallback,
     }
 }
 

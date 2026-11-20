@@ -1410,6 +1410,34 @@ mod cascade {
     }
 
     #[test]
+    fn font_size_adjust_from_font_computes_to_the_fonts_ratio() {
+        let css = "div { font: 20px serif; font-size-adjust: from-font } #c { font-size-adjust: cap-height from-font } \
+                   #m { font: bold 10px monospace; font-size-adjust: ch-width from-font } #i { font-weight: 700; font-size-adjust: ic-width from-font } \
+                   #h { font-size-adjust: ic-height from-font } #n { font-size-adjust: none }";
+        let spec: &[Spec] = &[
+            ("div", None, &[]),
+            ("p", Some(0), &[]),
+            ("p", Some(0), &[("id", "c")]),
+            ("p", Some(0), &[("id", "m")]),
+            ("p", Some(0), &[("id", "i")]),
+            ("p", Some(0), &[("id", "h")]),
+            ("p", Some(0), &[("id", "n")]),
+        ];
+        let (mut p, ids) = page(css, spec);
+        assert_eq!(p.value(ids[0], "font-size-adjust"), "0.5");
+        assert_eq!(p.value(ids[3], "font-size-adjust"), "ch-width 0.5");
+        let (mut p, ids) = page(css, spec);
+        p.dom.font_metrics = true;
+        assert_eq!(p.value(ids[0], "font-size-adjust"), "0.4");
+        assert_eq!(p.value(ids[1], "font-size-adjust"), "0.4", "the child inherits the number");
+        assert_eq!(p.value(ids[2], "font-size-adjust"), "cap-height 0.7");
+        assert_eq!(p.value(ids[3], "font-size-adjust"), "ch-width 0.75");
+        assert_eq!(p.value(ids[4], "font-size-adjust"), "ic-width 1.25");
+        assert_eq!(p.value(ids[5], "font-size-adjust"), "ic-height 1");
+        assert_eq!(p.value(ids[6], "font-size-adjust"), "none");
+    }
+
+    #[test]
     fn lh_with_normal_line_height_uses_the_fonts_line_spacing() {
         let css = "html { font: 16px serif } div { font: 20px serif; width: 2lh; height: 1rlh } \
                    p { font: 10px monospace; line-height: 1lh; width: 1lh; margin-left: 2rlh } \
