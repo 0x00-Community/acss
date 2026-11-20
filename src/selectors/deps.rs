@@ -1,7 +1,8 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use super::{Combinator, Complex, Compound, Nest, Scope, SelectorList, Simple, Structural};
 use crate::atom::Atom;
+use crate::hash::{FastMap, FastSet};
 use crate::limits;
 
 pub(crate) const ROLE_OWN: u8 = 1;
@@ -11,9 +12,9 @@ pub(crate) const ROLE_ALL: u8 = ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS;
 
 #[derive(Default, Debug)]
 struct Keys {
-    classes: HashSet<Atom>,
-    ids: HashSet<Atom>,
-    attrs: HashSet<Atom>,
+    classes: FastSet<Atom>,
+    ids: FastSet<Atom>,
+    attrs: FastSet<Atom>,
     states: u64,
 }
 
@@ -114,7 +115,7 @@ struct KeyNeeds {
 }
 
 #[derive(Default, Debug)]
-struct Precise(HashMap<Key, KeyNeeds>);
+struct Precise(FastMap<Key, KeyNeeds>);
 
 impl Precise {
     fn add(&mut self, key: Key, need: u32) {
@@ -266,7 +267,7 @@ pub(crate) struct Deps {
     subtree: Precise,
     siblings: Precise,
     needs: Vec<Need>,
-    need_ids: HashMap<Need, u32>,
+    need_ids: FastMap<Need, u32>,
     lang_roles: u8,
     later: bool,
     next_run: u32,
@@ -277,7 +278,7 @@ pub(crate) struct Deps {
     has_lang: bool,
     has_every_key: bool,
     has_keys: Keys,
-    has_lists: HashMap<usize, HasDeps>,
+    has_lists: FastMap<usize, HasDeps>,
     has_unlisted: bool,
     has_expanded: HashSet<usize>,
 }

@@ -1,9 +1,9 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::atom::{Atom, Atoms};
 use crate::engine::Host;
-use crate::hash::FastMap;
+use crate::hash::{FastMap, FastSet};
 use crate::limits;
 use crate::properties::DeclarationBlock;
 use crate::properties::custom::Name;
@@ -505,8 +505,28 @@ impl Default for Stylist {
 
 type Emit<'e> = dyn FnMut(&StyleRule, u32, &Option<Arc<Conditions>>, &Option<Arc<ContainerChain>>) + 'e;
 
+enum Condition {
+    Media(Arc<MediaList>),
+    Supports(Arc<str>),
+    Layer(Option<String>),
+    Scope,
+    Container(Arc<crate::stylesheets::container::ContainerRule>),
+}
+
+impl Condition {
+    fn public(&self) -> RuleCondition {
+        match self {
+            Condition::Media(media) => RuleCondition::Media(media.to_css()),
+            Condition::Supports(text) => RuleCondition::Supports(text.to_string()),
+            Condition::Layer(name) => RuleCondition::Layer(name.clone()),
+            Condition::Scope => RuleCondition::Scope,
+            Condition::Container(rule) => RuleCondition::Container(rule.text.to_string()),
+        }
+    }
+}
+
 struct Conditions {
-    condition: RuleCondition,
+    condition: Condition,
     outer: Option<Arc<Conditions>>,
 }
 
@@ -975,7 +995,7 @@ impl Stylist {
         let mut chain = Vec::new();
         let mut cursor = conditions.as_deref();
         while let Some(link) = cursor {
-            chain.push(link.condition.clone());
+            chain.push(link.condition.public());
             cursor = link.outer.as_deref();
         }
         chain.reverse();
@@ -1094,10 +1114,10 @@ pub(crate) struct Targets {
     unconfirmable: bool,
     lists: Vec<Arc<SelectorList>>,
     subjects: Vec<Box<[TargetKey]>>,
-    ids: HashSet<Atom>,
-    classes: HashSet<Atom>,
-    attrs: HashSet<Atom>,
-    tags: HashSet<Atom>,
+    ids: FastSet<Atom>,
+    classes: FastSet<Atom>,
+    attrs: FastSet<Atom>,
+    tags: FastSet<Atom>,
 }
 
 #[derive(Clone, Copy)]
@@ -1408,13 +1428,13 @@ impl Buckets {
 }
 
 impl Walk<'_> {
-    fn within(&mut self, condition: RuleCondition, rules: &[Rule], layer: usize, emit: &mut Emit, skipped_imports: &mut usize) {
+    fn within(&mut self, condition: impl FnOnce() -> Condition, rules: &[Rule], layer: usize, emit: &mut Emit, skipped_imports: &mut usize) {
         if self.registering {
             self.rules(rules, layer, emit, skipped_imports);
             return;
         }
         let outer = self.conditions.take();
-        self.conditions = Some(Arc::new(Conditions { condition, outer: outer.clone() }));
+        self.conditions = Some(Arc::new(Conditions { condition: condition(), outer: outer.clone() }));
         self.rules(rules, layer, emit, skipped_imports);
         self.conditions = outer;
     }
@@ -1431,19 +1451,19 @@ impl Walk<'_> {
                 }
                 Rule::Media { media, rules } => {
                     if media.matches(self.device) {
-                        self.within(RuleCondition::Media(media.to_css()), rules, layer, emit, skipped_imports);
+                        self.within(|| Condition::Media(media.clone()), rules, layer, emit, skipped_imports);
                     }
                 }
                 Rule::Supports { enabled, text, rules } => {
                     if *enabled {
-                        self.within(RuleCondition::Supports(text.to_string()), rules, layer, emit, skipped_imports);
+                        self.within(|| Condition::Supports(text.clone()), rules, layer, emit, skipped_imports);
                     }
                 }
-                Rule::Scope { rules } => self.within(RuleCondition::Scope, rules, layer, emit, skipped_imports),
+                Rule::Scope { rules } => self.within(|| Condition::Scope, rules, layer, emit, skipped_imports),
                 Rule::Container { rule, rules } => {
                     let outer = self.containers.take();
                     self.containers = Some(Arc::new(ContainerChain { rule: rule.clone(), outer: outer.clone() }));
-                    self.within(RuleCondition::Container(rule.text.to_string()), rules, layer, emit, skipped_imports);
+                    self.within(|| Condition::Container(rule.clone()), rules, layer, emit, skipped_imports);
                     self.containers = outer;
                 }
                 Rule::LayerBlock { name, rules } => {
@@ -1451,8 +1471,7 @@ impl Walk<'_> {
                         Some(n) => self.layers.path(layer, n),
                         None => self.layers.anonymous(layer),
                     };
-                    let condition = RuleCondition::Layer(name.as_ref().map(|n| n.join(".")));
-                    self.within(condition, rules, node, emit, skipped_imports);
+                    self.within(|| Condition::Layer(name.as_ref().map(|n| n.join("."))), rules, node, emit, skipped_imports);
                 }
                 Rule::LayerStatement(names) => {
                     for n in names {

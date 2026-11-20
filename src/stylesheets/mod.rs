@@ -41,8 +41,8 @@ pub(crate) struct StyleRule {
 #[derive(Debug)]
 pub(crate) enum Rule {
     Style(StyleRule),
-    Media { media: MediaList, rules: Vec<Rule> },
-    Supports { enabled: bool, text: Box<str>, rules: Vec<Rule> },
+    Media { media: Arc<MediaList>, rules: Vec<Rule> },
+    Supports { enabled: bool, text: Arc<str>, rules: Vec<Rule> },
     LayerBlock { name: Option<LayerName>, rules: Vec<Rule> },
     Scope { rules: Vec<Rule> },
     Container { rule: Arc<container::ContainerRule>, rules: Vec<Rule> },
@@ -457,11 +457,11 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
         match prelude {
             Prelude::Media(media) => {
                 let rules = self.rules_in(input);
-                self.emit(Rule::Media { media, rules });
+                self.emit(Rule::Media { media: Arc::new(media), rules });
             }
             Prelude::Supports(enabled, text) => {
                 let rules = self.rules_in(input);
-                self.emit(Rule::Supports { enabled, text, rules });
+                self.emit(Rule::Supports { enabled, text: Arc::from(text), rules });
             }
             Prelude::Container(rule) => {
                 let rules = self.rules_in(input);
