@@ -3952,3 +3952,212 @@ mod substitution_cache {
         assert!(stats.stored == 0 && stats.uncacheable >= 1, "{stats:?}");
     }
 }
+
+mod pseudo_element_animations {
+    use super::*;
+    use crate::{EventKind, Pseudo};
+
+    fn page(css: &str, spec: &[Spec]) -> (Page, Vec<NodeId>) {
+        let mut p = Page::new();
+        p.sheet(css);
+        let ids = p.tree(spec);
+        p.engine.set_time(0.0);
+        p.engine.restyle(&p.dom);
+        (p, ids)
+    }
+
+    fn one(css: &str) -> (Page, NodeId) {
+        let (p, ids) = page(css, &[("body", None, &[]), ("div", Some(0), &[])]);
+        (p, ids[1])
+    }
+
+    fn pseudo_value(p: &mut Page, node: NodeId, pseudo: Pseudo, property: &str) -> String {
+        p.engine.restyle(&p.dom);
+        p.engine.pseudo_computed_value(&p.dom, node, pseudo, property).unwrap_or_else(|| panic!("no {property} on {pseudo:?}"))
+    }
+
+    fn at(p: &mut Page, node: NodeId, pseudo: Pseudo, ms: f64, property: &str) -> String {
+        p.engine.set_time(ms);
+        pseudo_value(p, node, pseudo, property)
+    }
+
+    fn events(p: &mut Page) -> Vec<(Option<Pseudo>, EventKind, String, f64)> {
+        p.engine.take_events().into_iter().map(|e| (e.pseudo, e.kind, e.name.to_string(), e.elapsed)).collect()
+    }
+
+    const FADE: &str = "@keyframes fade { from { opacity: 0 } to { opacity: 1 } } ";
+
+    #[test]
+    fn a_css_animation_on_before_runs_on_the_clock_and_reports_the_pseudo_element() {
+        let (mut p, div) = one(&format!("{FADE} div {{ opacity: 0.5 }} div::before {{ content: ''; animation: fade 10s linear }}"));
+        assert_eq!(events(&mut p), vec![(Some(Pseudo::Before), EventKind::AnimationStart, "fade".to_owned(), 0.0)]);
+        assert_eq!(at(&mut p, div, Pseudo::Before, 0.0, "opacity"), "0");
+        assert_eq!(at(&mut p, div, Pseudo::Before, 2500.0, "opacity"), "0.25");
+        assert_eq!(p.engine.pseudo_style(div, Pseudo::Before).and_then(|s| s.value("opacity")).as_deref(), Some("0.25"));
+        assert_eq!(p.value(div, "opacity"), "0.5", "the element itself does not animate");
+        assert!(p.engine.needs_tick());
+        assert_eq!(at(&mut p, div, Pseudo::Before, 7500.0, "opacity"), "0.75");
+        assert!(events(&mut p).is_empty());
+        assert_eq!(at(&mut p, div, Pseudo::Before, 10000.0, "opacity"), "1");
+        assert_eq!(events(&mut p), vec![(Some(Pseudo::Before), EventKind::AnimationEnd, "fade".to_owned(), 10.0)]);
+        assert!(!p.engine.needs_tick());
+    }
+
+    #[test]
+    fn before_and_after_animate_apart_from_their_element() {
+        let (mut p, div) = one(&format!(
+            "{FADE} @keyframes grow {{ from {{ width: 0px }} to {{ width: 100px }} }} div {{ animation: grow 10s linear }} div::before {{ content: ''; animation: fade 10s linear }} div::after {{ content: ''; animation: grow 20s linear }}"
+        ));
+        p.engine.set_time(5000.0);
+        assert_eq!(p.value(div, "width"), "50px");
+        assert_eq!(pseudo_value(&mut p, div, Pseudo::Before, "opacity"), "0.5");
+        assert_eq!(pseudo_value(&mut p, div, Pseudo::Before, "width"), "auto");
+        assert_eq!(pseudo_value(&mut p, div, Pseudo::After, "width"), "25px");
+        let started: Vec<_> = events(&mut p).into_iter().map(|e| e.0).collect();
+        assert_eq!(started, vec![None, Some(Pseudo::Before), Some(Pseudo::After)]);
+    }
+
+    #[test]
+    fn keyframes_on_a_pseudo_element_inherit_from_its_element() {
+        let css = "body { font-size: 30px } div { font-size: 5px } div::after { content: ''; width: 1em } \
+            @keyframes em { from, to { font-size: 1em } } @keyframes pct { from, to { font-size: 100% } } @keyframes inh { from, to { font-size: inherit } } \
+            .em::after { animation: em 1s infinite } .pct::after { animation: pct 1s infinite } .inh::after { animation: inh 1s infinite }";
+        for class in ["em", "pct", "inh"] {
+            let (mut p, ids) = page(css, &[("body", None, &[]), ("div", Some(0), &[("class", class)])]);
+            assert_eq!(at(&mut p, ids[1], Pseudo::After, 500.0, "font-size"), "5px", "{class}");
+            assert_eq!(pseudo_value(&mut p, ids[1], Pseudo::After, "width"), "5px", "{class}");
+        }
+    }
+
+    #[test]
+    fn a_transition_on_after_starts_on_a_change_and_reports_run_start_end() {
+        let (mut p, div) = one("div::after { content: ''; padding-left: 1px; transition: padding-left 10s linear } div.active::after { padding-left: 11px }");
+        events(&mut p);
+        p.set_attr(div, "class", Some("active"));
+        assert_eq!(at(&mut p, div, Pseudo::After, 0.0, "padding-left"), "1px");
+        assert_eq!(
+            events(&mut p),
+            vec![
+                (Some(Pseudo::After), EventKind::TransitionRun, "padding-left".to_owned(), 0.0),
+                (Some(Pseudo::After), EventKind::TransitionStart, "padding-left".to_owned(), 0.0)
+            ]
+        );
+        assert_eq!(at(&mut p, div, Pseudo::After, 5000.0, "padding-left"), "6px");
+        assert_eq!(p.value(div, "padding-left"), "0px");
+        assert_eq!(at(&mut p, div, Pseudo::After, 10000.0, "padding-left"), "11px");
+        assert_eq!(events(&mut p), vec![(Some(Pseudo::After), EventKind::TransitionEnd, "padding-left".to_owned(), 10.0)]);
+        assert!(!p.engine.needs_tick());
+    }
+
+    #[test]
+    fn a_transition_runs_on_a_pseudo_element_whose_ancestor_changes_display() {
+        let (mut p, ids) = page(
+            "#inner::before { content: 'x'; height: 100px; transition: height steps(2, start) 1s } .flex #inner::before { height: 300px } .flex { display: flex }",
+            &[("body", None, &[]), ("div", Some(0), &[]), ("div", Some(1), &[("id", "inner")])],
+        );
+        assert_eq!(pseudo_value(&mut p, ids[2], Pseudo::Before, "height"), "100px");
+        p.set_attr(ids[1], "class", Some("flex"));
+        assert_eq!(pseudo_value(&mut p, ids[2], Pseudo::Before, "height"), "200px");
+    }
+
+    #[test]
+    fn values_inherited_from_a_transitioning_element_start_no_transition_on_its_pseudo_element() {
+        let (mut p, div) = one(
+            "div { color: rgb(0, 0, 0); transition: color 10s linear } div.on { color: rgb(0, 0, 200) } div::before { content: ''; transition: color 20s linear }",
+        );
+        events(&mut p);
+        p.set_attr(div, "class", Some("on"));
+        assert_eq!(at(&mut p, div, Pseudo::Before, 0.0, "color"), "rgb(0, 0, 0)");
+        assert_eq!(at(&mut p, div, Pseudo::Before, 5000.0, "color"), "rgb(0, 0, 100)");
+        assert_eq!(p.value(div, "color"), "rgb(0, 0, 100)");
+        assert!(events(&mut p).iter().all(|e| e.0.is_none()), "only the element transitions");
+    }
+
+    #[test]
+    fn clearing_content_cancels_transitions_on_before_and_after() {
+        for pseudo in [Pseudo::Before, Pseudo::After] {
+            let name = pseudo.selector();
+            let (mut p, div) = one(&format!(
+                ".init{name} {{ content: ''; width: 0px; transition: width 100s }} .change{name} {{ width: 100px }} .cancel{name} {{ content: none }}"
+            ));
+            p.set_attr(div, "class", Some("init"));
+            p.engine.restyle(&p.dom);
+            events(&mut p);
+            p.set_attr(div, "class", Some("init change"));
+            p.engine.set_time(1000.0);
+            p.engine.restyle(&p.dom);
+            assert_eq!(
+                events(&mut p).into_iter().map(|e| (e.0, e.1)).collect::<Vec<_>>(),
+                vec![(Some(pseudo), EventKind::TransitionRun), (Some(pseudo), EventKind::TransitionStart)]
+            );
+            p.set_attr(div, "class", Some("init change cancel"));
+            p.engine.set_time(2000.0);
+            p.engine.restyle(&p.dom);
+            let cancels: Vec<_> = events(&mut p).into_iter().map(|e| (e.0, e.1, e.3)).collect();
+            assert_eq!(cancels, vec![(Some(pseudo), EventKind::TransitionCancel, 1.0)], "{name}");
+            assert!(!p.engine.needs_tick());
+            p.set_attr(div, "class", Some("init change"));
+            p.engine.set_time(3000.0);
+            p.engine.restyle(&p.dom);
+            assert!(events(&mut p).is_empty(), "a pseudo-element that comes back starts no transition ({name})");
+        }
+    }
+
+    #[test]
+    fn removing_or_hiding_the_element_cancels_its_pseudo_element_animations() {
+        let css =
+            format!("{FADE} div::before {{ content: ''; animation: fade 10s linear }} div.gone {{ display: none }} div.empty::before {{ content: none }}");
+        let (mut p, div) = one(&css);
+        events(&mut p);
+        p.engine.set_time(1000.0);
+        p.engine.restyle(&p.dom);
+        p.detach(div);
+        p.engine.restyle(&p.dom);
+        assert_eq!(events(&mut p), vec![(Some(Pseudo::Before), EventKind::AnimationCancel, "fade".to_owned(), 1.0)]);
+        assert!(!p.engine.needs_tick());
+        for class in ["gone", "empty"] {
+            let (mut p, div) = one(&css);
+            events(&mut p);
+            p.engine.set_time(2000.0);
+            p.engine.restyle(&p.dom);
+            p.set_attr(div, "class", Some(class));
+            p.engine.restyle(&p.dom);
+            assert_eq!(events(&mut p), vec![(Some(Pseudo::Before), EventKind::AnimationCancel, "fade".to_owned(), 2.0)], "{class}");
+            assert!(!p.engine.needs_tick(), "{class}");
+        }
+    }
+
+    #[test]
+    fn an_animation_to_display_none_on_a_pseudo_element_stays_after_it_ends() {
+        let (mut p, div) = one("@keyframes hide { from { margin-left: 100px; display: block } to { margin-left: 200px; display: none } } \
+             div::after { content: ''; margin-left: 50px } div.animated::after { animation: hide 1s forwards }");
+        assert_eq!(pseudo_value(&mut p, div, Pseudo::After, "margin-left"), "50px");
+        assert_eq!(pseudo_value(&mut p, div, Pseudo::After, "display"), "inline");
+        p.set_attr(div, "class", Some("animated"));
+        events(&mut p);
+        assert_eq!(pseudo_value(&mut p, div, Pseudo::After, "margin-left"), "100px");
+        assert_eq!(pseudo_value(&mut p, div, Pseudo::After, "display"), "block");
+        assert_eq!(at(&mut p, div, Pseudo::After, 1000.0, "margin-left"), "200px");
+        assert_eq!(pseudo_value(&mut p, div, Pseudo::After, "display"), "none");
+        assert_eq!(at(&mut p, div, Pseudo::After, 5000.0, "margin-left"), "200px");
+        let kinds: Vec<_> = events(&mut p).into_iter().map(|e| e.1).collect();
+        assert_eq!(kinds, vec![EventKind::AnimationStart, EventKind::AnimationEnd]);
+    }
+
+    #[test]
+    fn ticks_reuse_pseudo_styles_that_did_not_change() {
+        let (mut p, div) = one(&format!(
+            "{FADE} div {{ animation: fade 10s linear }} div::before {{ content: ''; color: green }} div::after {{ content: ''; animation: fade 20s linear }}"
+        ));
+        p.engine.set_time(1000.0);
+        p.engine.restyle(&p.dom);
+        let before = p.engine.pseudo_style(div, Pseudo::Before).unwrap();
+        p.engine.set_time(2000.0);
+        p.engine.restyle(&p.dom);
+        assert!(std::sync::Arc::ptr_eq(&before, &p.engine.pseudo_style(div, Pseudo::Before).unwrap()));
+        assert_eq!(pseudo_value(&mut p, div, Pseudo::After, "opacity"), "0.1");
+        p.engine.set_shortcuts(false);
+        assert_eq!(pseudo_value(&mut p, div, Pseudo::After, "opacity"), "0.1");
+        assert_eq!(pseudo_value(&mut p, div, Pseudo::Before, "color"), "rgb(0, 128, 0)");
+    }
+}

@@ -35,6 +35,8 @@
   跑着的动画和过渡的每一帧都比 stylo 快 (0.06–0.71 倍; 改前慢 4–9 倍, 修法见 incremental.md「每帧的快路」「孩子」). 还差一项: 给 `body` 加 class
   开始全页过渡的那一帧 (等于整页重新匹配和层叠) Wikipedia 慢 16%、Tailwind 慢 11%, 和阶段 4 的「同样多的元素每个更慢」是同一件事.
   WPT `css-animations` / `css-transitions` 在宿主里的那一半 (`docs/verification.md`) 是这些改动之前跑的, 改动之后没重跑.
+  `::before` / `::after` 上的 CSS 动画和过渡、事件的 `pseudoElement` 2026-11-20 做了 (还没发版; blitz 的 `acss_take_events` 要跟着填伪元素, 见 [host-interface.md](host-interface.md)),
+  说明在 [incremental.md](incremental.md)「伪元素」; `::marker` 上的还没做.
 - **阶段 6 要带上的**: `background-clip: text` (含 `-webkit-` 别名) 和 `-webkit-text-fill-color` acss 已经解析、算计算值, 但 stylo (servo 模式) 不认,
   blitz-paint 读的是 stylo 的值, 所以画不出来 (acdemo 游戏厅 kart-royale 的倒计时、标题, server-survival 的标题; 2026-11-19 另一个会话报的,
   用户同意做). blitz-paint 换成读 acss 之后: `clip` 是 `text` 的盒子不画背景矩形, 背景层用这个盒子自己和后代行内文字的字形做遮罩;

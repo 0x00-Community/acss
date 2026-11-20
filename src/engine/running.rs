@@ -2,11 +2,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::animate::{blend, composite_with};
-use super::{AnimationLayer, Around, Engine, Host};
+use super::{AnimationLayer, Around, Eagerness, Engine, Host};
 use crate::animation::{AnimationEvent, Driver, EventKind};
 use crate::cascade::Animated;
 use crate::limits;
 use crate::properties::{Groups, LonghandId, LonghandSet, PropertyId};
+use crate::selectors::Pseudo;
 use crate::style::ComputedStyle;
 use crate::stylesheets::keyframes::KeyframesRule;
 use crate::tree::{NodeId, RESTYLE_ANIMATIONS};
@@ -16,6 +17,37 @@ use crate::values::animation::{
     TransitionProperty,
 };
 use crate::values::{ToComputed, Uses};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Key {
+    pub(crate) node: NodeId,
+    pub(crate) pseudo: Option<Pseudo>,
+}
+
+impl std::hash::Hash for Key {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.node.hash(state);
+        self.pseudo.map(Pseudo::index).hash(state);
+    }
+}
+
+impl Key {
+    pub(crate) fn element(node: NodeId) -> Key {
+        Key { node, pseudo: None }
+    }
+
+    pub(crate) fn pseudo(node: NodeId, pseudo: Pseudo) -> Key {
+        Key { node, pseudo: Some(pseudo) }
+    }
+
+    fn subject(self) -> Option<(Pseudo, Eagerness)> {
+        self.pseudo.map(|p| (p, Eagerness::Stored))
+    }
+
+    fn unrendered(self, style: &ComputedStyle) -> bool {
+        self.pseudo.is_some() && *style.groups.content() == crate::values::content::ContentOf::None
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Running {
@@ -147,7 +179,7 @@ struct Timing {
 }
 
 struct Target<'a> {
-    node: NodeId,
+    key: Key,
     around: Around<'a>,
     base: &'a Arc<ComputedStyle>,
 }
@@ -327,7 +359,7 @@ impl Engine {
             return;
         }
         self.now = now;
-        let nodes: Vec<NodeId> = self.running.keys().copied().collect();
+        let nodes: Vec<NodeId> = self.running.keys().map(|k| k.node).collect();
         for node in nodes {
             self.mark(node, RESTYLE_ANIMATIONS);
         }
@@ -344,16 +376,22 @@ impl Engine {
 
     pub(super) fn forget_unstyled_animations(&mut self) {
         let tree = &self.tree;
-        let gone: Vec<NodeId> = self.running.keys().copied().filter(|node| !tree.get(*node).is_some_and(|e| e.in_document && e.style.is_some())).collect();
-        let tree = &self.tree;
+        let styled = |key: &Key| {
+            tree.get(key.node).is_some_and(|e| {
+                e.in_document
+                    && e.style.is_some()
+                    && key.pseudo.is_none_or(|p| e.pseudo_styles.as_ref().and_then(|s| s.get(p.index())).is_some_and(Option::is_some))
+            })
+        };
+        let gone: Vec<Key> = self.running.keys().copied().filter(|key| !styled(key)).collect();
         self.derived.retain(|node, _| tree.get(*node).is_some_and(|e| e.in_document && e.style.is_some()));
-        for node in gone {
-            let Some(state) = self.running.remove(&node) else { continue };
+        for key in gone {
+            let Some(state) = self.running.remove(&key) else { continue };
             for a in &state.css {
-                self.cancel_animation(node, a);
+                self.cancel_animation(key, a);
             }
             for t in &state.transitions {
-                self.cancel_transition(node, t);
+                self.cancel_transition(key, t);
             }
         }
     }
@@ -362,7 +400,7 @@ impl Engine {
         self.events.drain(..).collect()
     }
 
-    fn queue_event(&mut self, node: NodeId, kind: EventKind, name: Arc<str>, elapsed_ms: f64) {
+    fn queue_event(&mut self, key: Key, kind: EventKind, name: Arc<str>, elapsed_ms: f64) {
         if self.events.len() >= limits::ANIMATION_EVENTS {
             if !self.events_dropped {
                 log::warn!("acss: the animation event queue is full; later events are dropped until the host takes them");
@@ -372,41 +410,60 @@ impl Engine {
         }
         self.events_dropped = false;
         let elapsed = if elapsed_ms.is_finite() { elapsed_ms / 1000.0 } else { 0.0 };
-        self.events.push_back(AnimationEvent { node, kind, name, elapsed });
+        self.events.push_back(AnimationEvent { node: key.node, pseudo: key.pseudo, kind, name, elapsed });
     }
 
-    fn cancel_animation(&mut self, node: NodeId, animation: &CssAnimation) {
+    fn cancel_animation(&mut self, key: Key, animation: &CssAnimation) {
         if matches!(animation.seen.map(|s| s.phase), Some(Phase::Before | Phase::Active)) {
             let elapsed = animation.active_time;
-            self.queue_event(node, EventKind::AnimationCancel, animation.name.clone(), elapsed);
+            self.queue_event(key, EventKind::AnimationCancel, animation.name.clone(), elapsed);
         }
     }
 
-    fn cancel_transition(&mut self, node: NodeId, transition: &Transition) {
+    fn cancel_transition(&mut self, key: Key, transition: &Transition) {
         let now = self.now;
         if transition.seen.is_some() && now - transition.start < transition.duration {
             let elapsed = (now - transition.start).clamp(0.0, transition.duration);
-            self.queue_event(node, EventKind::TransitionCancel, Arc::from(transition.id.name()), elapsed);
+            self.queue_event(key, EventKind::TransitionCancel, Arc::from(transition.id.name()), elapsed);
         }
     }
 
     pub(super) fn keep_before_change_styles(&mut self) {
-        self.before_change = self.tree.iter().filter_map(|e| e.style.clone().map(|s| (e.id, s))).collect();
+        let mut kept = HashMap::new();
+        for e in self.tree.iter() {
+            let Some(style) = &e.style else { continue };
+            kept.insert(Key::element(e.id), style.clone());
+            for pseudo in Pseudo::EAGER.into_iter().filter(|p| p.generated()) {
+                if let Some(s) = e.pseudo_styles.as_ref().and_then(|s| s.get(pseudo.index())).and_then(Option::clone) {
+                    kept.insert(Key::pseudo(e.id, pseudo), s);
+                }
+            }
+        }
+        self.before_change = kept;
     }
 
-    pub(super) fn animation_base(&self, node: NodeId) -> Option<Arc<ComputedStyle>> {
-        self.running.get(&node).and_then(|r| r.base.clone())
+    pub(super) fn animation_base(&self, key: Key) -> Option<Arc<ComputedStyle>> {
+        self.running.get(&key).and_then(|r| r.base.clone())
     }
 
-    pub(super) fn animate_style(&mut self, host: &impl Host, node: NodeId, around: Around, base: Arc<ComputedStyle>, ticking: bool) -> Arc<ComputedStyle> {
-        let inherited = self.inherited_derived(node, &base);
-        let before = self.tree.get(node).and_then(|e| e.style.clone()).or_else(|| self.before_change.remove(&node)).filter(|s| !s.is_display_none());
-        let running = self.running.remove(&node);
-        let undisplayed = base.is_display_none();
+    pub(super) fn is_animating(&self, key: Key) -> bool {
+        self.running.contains_key(&key)
+    }
+
+    pub(super) fn animate_style(&mut self, host: &impl Host, key: Key, around: Around, base: Arc<ComputedStyle>, ticking: bool) -> Arc<ComputedStyle> {
+        let node = key.node;
+        let inherited = self.inherited_derived(key, around, &base);
+        let stored = self.tree.get(node).and_then(|e| match key.pseudo {
+            None => e.style.clone(),
+            Some(p) => e.pseudo_styles.as_ref().and_then(|s| s.get(p.index())).and_then(Option::clone),
+        });
+        let before = stored.or_else(|| self.before_change.remove(&key)).filter(|s| !s.is_display_none() && !key.unrendered(s));
+        let running = self.running.remove(&key);
+        let undisplayed = base.is_display_none() || key.unrendered(&base);
         let names = !undisplayed && base.groups.animation_name().0.iter().any(|n| matches!(n, AnimationName::Name(_)));
         let transitions = before.is_some() && declares_transitions(&base);
         if !names && !transitions && running.as_ref().is_none_or(|r| r.transitions.is_empty() && r.css.is_empty()) {
-            self.record_derived(node, inherited);
+            self.record_derived(key, inherited);
             return base;
         }
         let previous_after = match &running {
@@ -423,45 +480,48 @@ impl Engine {
         running.base = Some(base.clone());
         let (after, animated) = if undisplayed {
             for gone in std::mem::take(&mut running.css) {
-                self.cancel_animation(node, &gone);
+                self.cancel_animation(key, &gone);
             }
             (base, LonghandSet::default())
         } else {
-            self.run_css_animations(host, (node, around, ticking), base, &mut running)
+            self.run_css_animations(host, (key, around, ticking), base, &mut running)
         };
         match &before {
             Some(before) => {
                 let excluded = animated.union(&inherited);
-                self.update_transitions(node, (before, previous_after.as_ref()), &after, &excluded, &mut running.transitions);
+                self.update_transitions(key, (before, previous_after.as_ref()), &after, &excluded, &mut running.transitions);
             }
             None => {
                 for t in std::mem::take(&mut running.transitions) {
-                    self.cancel_transition(node, &t);
+                    self.cancel_transition(key, &t);
                 }
             }
         }
         let now = self.now;
         let kept_rendered = running.transitions.iter().any(|t| t.id == LonghandId::Display && now - t.start < t.duration);
-        if after.is_display_none() && !kept_rendered {
+        if (after.is_display_none() && !kept_rendered) || key.unrendered(&after) {
             for t in std::mem::take(&mut running.transitions) {
-                self.cancel_transition(node, &t);
+                self.cancel_transition(key, &t);
             }
         }
         let uses = after.uses;
         running.after = Some(after.clone());
-        let (style, transitioned) = self.apply_transitions(host, (node, around), (after, animated), &mut running.transitions);
+        let (style, transitioned) = self.apply_transitions(host, (key, around), (after, animated), &mut running.transitions);
         let style = with_uses(style, uses);
-        self.record_derived(node, animated.union(&transitioned).union(&inherited));
+        self.record_derived(key, animated.union(&transitioned).union(&inherited));
         if !running.css.is_empty() || !running.transitions.is_empty() {
-            self.running.insert(node, running);
+            self.running.insert(key, running);
         }
         style
     }
 
-    fn inherited_derived(&self, node: NodeId, style: &ComputedStyle) -> LonghandSet {
-        let Some(parent) = self.tree.get(node).and_then(|e| e.parent) else { return LonghandSet::default() };
-        let Some(from_parent) = self.derived.get(&parent) else { return LonghandSet::default() };
-        let Some(parent_style) = self.tree.get(parent).and_then(|e| e.style.clone()) else { return LonghandSet::default() };
+    fn inherited_derived(&self, key: Key, around: Around, style: &ComputedStyle) -> LonghandSet {
+        let parent = match key.pseudo {
+            Some(_) => Some(key.node),
+            None => self.tree.get(key.node).and_then(|e| e.parent),
+        };
+        let Some(from_parent) = parent.and_then(|p| self.derived.get(&p)) else { return LonghandSet::default() };
+        let Some(parent_style) = around.parent else { return LonghandSet::default() };
         let mut out = LonghandSet::default();
         for id in from_parent.iter() {
             if id.inherited() && crate::properties::same(&style.groups, &parent_style.groups, id) {
@@ -471,7 +531,11 @@ impl Engine {
         out
     }
 
-    fn record_derived(&mut self, node: NodeId, set: LonghandSet) {
+    fn record_derived(&mut self, key: Key, set: LonghandSet) {
+        if key.pseudo.is_some() {
+            return;
+        }
+        let node = key.node;
         if set.is_empty() {
             self.derived.remove(&node);
         } else {
@@ -482,7 +546,7 @@ impl Engine {
     fn run_css_animations(
         &mut self,
         host: &impl Host,
-        (node, around, ticking): (NodeId, Around, bool),
+        (key, around, ticking): (Key, Around, bool),
         base: Arc<ComputedStyle>,
         state: &mut Running,
     ) -> (Arc<ComputedStyle>, LonghandSet) {
@@ -524,7 +588,7 @@ impl Engine {
             timings.push(t);
         }
         for gone in old {
-            self.cancel_animation(node, &gone);
+            self.cancel_animation(key, &gone);
         }
         let device = self.device;
         let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(&base));
@@ -537,7 +601,7 @@ impl Engine {
             let observed = position(t, local);
             animation.ticking = observed.ticking;
             for (kind, elapsed) in animation_events(animation.seen, &observed) {
-                self.queue_event(node, kind, animation.name.clone(), elapsed);
+                self.queue_event(key, kind, animation.name.clone(), elapsed);
             }
             animation.seen = Some(observed.seen);
             animation.active_time = observed.active_time;
@@ -545,7 +609,7 @@ impl Engine {
                 animation.keyframe_styles.clear();
                 continue;
             };
-            let target = Target { node, around, base: &base };
+            let target = Target { key, around, base: &base };
             let mut effect = Effect { rule: &animation.rule, timing: t, at, styles: &mut animation.keyframe_styles };
             if !self.apply_keyframes(host, &target, &mut effect, &cx, &mut stack) {
                 log::warn!("acss: animations on one element ran out of their work budget; the rest of them are not applied this frame");
@@ -567,7 +631,7 @@ impl Engine {
             return (with_uses(Arc::new(out), uses), set);
         }
         let animated = Animated { set, groups: &out.groups, over_important: LonghandSet::default() };
-        let style = match self.compute_animated(host, node, around, animated) {
+        let style = match self.compute_animated(host, (key.node, key.subject()), around, animated) {
             Some((style, important)) => {
                 state.important = Some(important);
                 style
@@ -579,7 +643,7 @@ impl Engine {
 
     fn update_transitions(
         &mut self,
-        node: NodeId,
+        key: Key,
         (before, previous_after): (&Arc<ComputedStyle>, Option<&Arc<ComputedStyle>>),
         after: &Arc<ComputedStyle>,
         animated: &LonghandSet,
@@ -596,7 +660,7 @@ impl Engine {
         let (keep, dropped): (Vec<Transition>, Vec<Transition>) = std::mem::take(running).into_iter().partition(|t| wanted.iter().any(|w| w.id == t.id));
         *running = keep;
         for t in dropped {
-            self.cancel_transition(node, &t);
+            self.cancel_transition(key, &t);
         }
         for w in wanted {
             let existing = running.iter().position(|t| t.id == w.id);
@@ -610,7 +674,7 @@ impl Engine {
             }
             let previous = existing.map(|i| running.remove(i));
             if let Some(old) = &previous {
-                self.cancel_transition(node, old);
+                self.cancel_transition(key, old);
             }
             let before = match &previous {
                 Some(old) => Arc::new(sample_at(old, before, now, &cx)),
@@ -660,7 +724,7 @@ impl Engine {
     fn apply_transitions(
         &mut self,
         host: &impl Host,
-        (node, around): (NodeId, Around),
+        (key, around): (Key, Around),
         (after, animated): (Arc<ComputedStyle>, LonghandSet),
         running: &mut Vec<Transition>,
     ) -> (Arc<ComputedStyle>, LonghandSet) {
@@ -689,7 +753,7 @@ impl Engine {
             t.seen = Some(phase);
             for kind in events {
                 let elapsed = if kind == EventKind::TransitionEnd { t.duration } else { interval_start };
-                self.queue_event(node, kind, Arc::from(name), elapsed);
+                self.queue_event(key, kind, Arc::from(name), elapsed);
             }
         }
         running.retain(|t| now - t.start < t.duration);
@@ -714,12 +778,12 @@ impl Engine {
             return (with_uses(Arc::new(out), uses), set);
         }
         let layered = Animated { set: all, groups: &out.groups, over_important: set };
-        let style = self.compute_with(host, node, around, None, None, Some(AnimationLayer::Computed(layered))).unwrap_or(after);
+        let style = self.compute_with(host, key.node, around, key.subject(), None, Some(AnimationLayer::Computed(layered))).unwrap_or(after);
         (style, set)
     }
 
     fn apply_keyframes(&mut self, host: &impl Host, target: &Target, effect: &mut Effect, cx: &AnimateContext, stack: &mut Stack) -> bool {
-        let Target { node, around, base } = *target;
+        let Target { key, around, base } = *target;
         let Effect { rule, timing: t, ref at, ref mut styles } = *effect;
         let frames = rule.frames();
         if !stack.charge(frames.len().saturating_add(1)) {
@@ -783,7 +847,7 @@ impl Engine {
                 }
                 let block = frames.get(i).map(|f| f.block.clone());
                 let s = block
-                    .and_then(|b| engine.compute_with(host, node, around, None, None, Some(AnimationLayer::Declarations(&b))))
+                    .and_then(|b| engine.compute_with(host, key.node, around, key.subject(), None, Some(AnimationLayer::Declarations(&b))))
                     .unwrap_or_else(|| base.clone());
                 styles.insert(i, s.clone());
                 s

@@ -44,6 +44,7 @@ pub enum EventKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct AnimationEvent {
     pub node: crate::tree::NodeId,
+    pub pseudo: Option<crate::selectors::Pseudo>,
     pub kind: EventKind,
     pub name: std::sync::Arc<str>,
     pub elapsed: f64,

@@ -434,7 +434,7 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
 - **时钟**: 宿主 `set_time(毫秒)` 给文档时间轴的「现在」(不是有限数、没变或比现在早的都不管: 文档时间轴只往前走, 和 HTML 里给动画帧的单调时钟一样;
   倒回去会让已经跑完、丢掉了的过渡和动画状态对不上那个时刻, 所以不当成「跳到那个时刻」, 测试 `the_timeline_does_not_go_back`); 变了就把有动画的元素都标「重算自己」. acss 不读时钟.
   `needs_tick()`: 有没暂停、还没进结束阶段的动画或还没跑完的过渡时为真, 宿主据此出下一帧. 事件还没做.
-- **状态**: 每个元素一份 (现在只有元素, 伪元素的动画还没接), 放在元素表旁边的表里 (`Engine.running`). 元素算完普通样式 (基础样式, 可以来自层叠结果缓存) 之后
+- **状态**: 每个元素和它的 `::before` / `::after` 各一份 (键是 (元素, 伪元素), `running::Key`; 伪元素见下面「伪元素」), 放在元素表旁边的表里 (`Engine.running`). 元素算完普通样式 (基础样式, 可以来自层叠结果缓存) 之后
   看它的 `animation-name`: 名字有对得上的 `@keyframes` 的, 照名字找回上次的那个动画 (保住开始时间), 新的从「现在」开始; 名字没了就停.
   `animation-*` 其余的列表照规范按下标循环取. `animation-play-state: paused` 时记下暂停的时刻, 恢复时开始时间往后挪暂停的时长.
   每个元素最多 `ANIMATIONS_PER_ELEMENT` (256) 个; 一个元素一次重算里采样动画的工作量也有上限 (`ANIMATION_WORK`, 关键帧扫描和每次关键帧层叠都记账,
@@ -493,8 +493,11 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
     条件: 不先算 (`early`)、不是逻辑属性、按插值动画 (这三条 `build.rs` 查), 并且别的属性的计算和层叠后的修正都不读它 (这条是人查的: 修正读的是
     `display`、`position`、`float`、溢出、`outline-style` / `outline-color`、`text-align`、`justify-items`、伪元素的 `content`, 源码里也没有别处读这 42 个的值).
     颜色、字号、行高、书写方向这些不在里面, 动它们的帧照旧层叠.
-  - 伪元素: 上次没有伪元素样式、样式也不是 `display: none` 的元素, 快路上不再收集伪元素的规则 (命中的规则没变, 有没有伪元素也就不变).
-    `*, ::before, ::after { … }` 这种表 (Tailwind) 以前每帧每个动的元素多收集两次规则.
+  - 伪元素 (2026-11-20 起按伪元素逐个看): 元素上次不是 `display: none` 时, 上次没有的伪元素样式这次也没有, 不再收集规则 (命中的规则没变, 有没有伪元素也就不变).
+    `*, ::before, ::after { … }` 这种表 (Tailwind) 以前每帧每个动的元素多收集两次规则. 上次有的: 元素这一帧的样式和上次是同一个, 或者只有不继承的值变了
+    而伪元素 (存着的最后样式, 并上了关键帧样式的 `uses`) 没用过父的不继承的值 (`Uses::PARENT_RESET`, 和下面「孩子」同一条规矩) 时, 自己有动画状态的伪元素
+    用状态里的基础样式走元素那一套快路 (不层叠, 能直接盖就直接盖), 没有状态的直接留上次的样式; 否则照常层叠. 以前每帧把动的元素的伪元素都重新层叠一遍.
+    自己没有动画状态、只有伪元素在动的元素被时钟标了时, 存着的样式就是它的基础样式, 不重算、不整理过渡, 只看它的伪元素.
   - 没有在跑的过渡、`transition-*` 也不会开始任何过渡 (按 `transition-property` 的下标循环取时长和延迟, 每一项加起来都不大于 0) 时不再整理过渡.
     以前每帧把初始值 `all` 展开成全部长写再逐个比新旧, 占动画帧的约 20%. `declares_transitions` 也改成按同样的下标取 (以前时长和延迟各按自己的列表走,
     时长列表比延迟列表短时会漏掉).
@@ -509,7 +512,25 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
 - **孩子** (2026-11-20, 「遍历」表里「只有不继承的组变了」那一行): 元素的值变了, 但继承的组、`display` (孩子的 `parent_display`)、`justify-items`
   (初始值 `legacy` 读父的值)、书写方向、自定义属性的表都没变时, 孩子只有用过父的不继承的值的 (显式 `inherit` 了不继承的属性, 层叠时记
   `Uses::PARENT_RESET`) 才重新层叠, 别的不动; 以前孩子全部重新层叠. 动 `transform`、`opacity` 的元素不再每帧连带整棵子树. 关掉捷径时照旧全部重新层叠.
-- **还没做**: 伪元素的动画、自定义属性的动画值和过渡进层叠 (所以裁判里自定义属性的 CSS 动画和过渡还走 `sample_animation`)、
+- **伪元素** (2026-11-20): `::before` / `::after` 和元素一样跑 CSS 动画和过渡、出事件 (css-animations-1 / css-transitions-1 都写了伪元素; 事件带
+  `pseudoElement`). 预先算伪元素样式 (`compute_pseudos`) 时, 层叠出来的就是伪元素的基础样式, 照元素的那一套 (`animate_style`, 键换成 (元素, 伪元素)) 盖动画值,
+  存进元素的 `pseudo_styles`, 所以 `pseudo_style` / `pseudo_style_of` / `pseudo_computed_value` 读到的是动画后的值. 关键帧样式、过渡和「不能直接盖」时的层叠
+  都对伪元素做 (父是元素自己这次的样式, 所以关键帧里的 `1em`、`100%`、`inherit` 照元素算, WPT `css-animations/inheritance-pseudo-element.html`).
+  - 改之前的样式是上次存的伪元素样式; 整页重算前和元素的一起另存 (`before_change` 的键也是 (元素, 伪元素)).
+  - 「值因为从正在过渡的元素继承而变时不开始过渡」: 伪元素的父就是元素, 用元素这次记的 `derived` 和元素这次的样式比. 伪元素没有孩子, 自己不记 `derived`.
+  - 不在渲染: 伪元素的 `content` 算出来是 `none` (`content: none`, 或者 `normal` 在 `::before` / `::after` 上算成 `none`) 和 `display: none` 一样算不在渲染:
+    CSS 动画取消, 过渡取消、不开始, 这样的样式也不当改之前的样式 (WPT `css-transitions/non-rendered-element-002.html`). 看的是基础样式, 所以动画到
+    `display: none` (填充 forwards) 的伪元素结束后状态还留着 (WPT `css-animations/display-none-dont-cancel-pseudo.tentative.html`). 伪元素不再生成
+    (命中的规则里没有 `content` 了)、元素 `display: none` 或离开文档时, 重算结束时状态丢掉, 照元素的规矩出 cancel.
+  - 事件: `AnimationEvent::pseudo` (元素自己的是 `None`), 宿主用 `Pseudo::selector()` (`"::before"`) 填 `event.pseudoElement`
+    ([host-interface.md](host-interface.md)). 同一次重算里元素的事件在前, 然后 `::before`、`::after`; 重算结束时丢状态出的 cancel 顺序不定.
+  - 上限: 每份状态各自按 `ANIMATIONS_PER_ELEMENT`、`TRANSITIONS_PER_ELEMENT`、`ANIMATION_WORK` 记 ([stability.md](stability.md)「上限」), 一个元素连同两个伪元素最多三倍.
+  - 只做 `::before` / `::after`: `::selection` 也是预先算的, 但它只认少数属性 (css-pseudo-4), 不跑动画; `::marker` 是要的时候才算 (`pseudo_style_of`), 不存样式,
+    也就没有状态, 还没做.
+  - 测试 `pseudo_element_animations` (`src/tests.rs`: `::before` 上的动画按时钟采样、事件带伪元素; `::after` 上的过渡开始、run / start / end; 祖先改 `display`
+    时伪元素的过渡 (WPT `pseudo-elements-002.html`); 元素过渡中的继承值不在伪元素上起过渡; `content: none`、删元素、`display: none` 取消;
+    动画到 `display: none` 后留着; 快路上没变的伪元素样式原样留着).
+- **还没做**: 自定义属性的动画值和过渡进层叠 (所以裁判里自定义属性的 CSS 动画和过渡还走 `sample_animation`)、
   合成时下层用前面动画的结果; 「有 `!important` 声明的长写」在正常路上还不知道, 所以 CSS 动画在正常路上 (比如开始的那一帧) 照旧层叠.
 - **模糊测试** (2026-11-19): 增量重算的裁判 (`tests/fuzz_props/incremental.rs`) 有一半输入带动画 (`@keyframes`、`animation-*`、`transition-*`、拨钟),
   参照是收到同样调用和时间、每次都关掉捷径整页重算的第二个引擎, 见 [stability.md](stability.md)「模糊测试」; 它报出来、还开着的「样式改动是整页一个开关」一类也写在那里.

@@ -1,6 +1,8 @@
 mod animate;
 mod running;
 
+use running::Key;
+
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
@@ -186,9 +188,9 @@ impl Audit {
 
 pub struct Engine {
     now: f64,
-    running: HashMap<NodeId, running::Running>,
+    running: HashMap<Key, running::Running>,
     derived: HashMap<NodeId, LonghandSet>,
-    before_change: HashMap<NodeId, Arc<ComputedStyle>>,
+    before_change: HashMap<Key, Arc<ComputedStyle>>,
     events: VecDeque<crate::animation::AnimationEvent>,
     events_dropped: bool,
     atoms: Atoms,
@@ -768,9 +770,15 @@ impl Engine {
         self.compute_inner(host, node, around, (pseudo, trace), layer, None)
     }
 
-    fn compute_animated(&mut self, host: &impl Host, node: NodeId, around: Around, animated: Animated) -> Option<(Arc<ComputedStyle>, LonghandSet)> {
+    fn compute_animated(
+        &mut self,
+        host: &impl Host,
+        (node, pseudo): (NodeId, Option<(Pseudo, Eagerness)>),
+        around: Around,
+        animated: Animated,
+    ) -> Option<(Arc<ComputedStyle>, LonghandSet)> {
         let mut important = LonghandSet::default();
-        let style = self.compute_inner(host, node, around, (None, None), Some(AnimationLayer::Computed(animated)), Some(&mut important))?;
+        let style = self.compute_inner(host, node, around, (pseudo, None), Some(AnimationLayer::Computed(animated)), Some(&mut important))?;
         Some((style, important))
     }
 
@@ -904,19 +912,46 @@ impl Engine {
         Some(style)
     }
 
-    fn compute_pseudos(&mut self, host: &impl Host, node: NodeId, style: &Arc<ComputedStyle>, root: Option<&Arc<ComputedStyle>>) -> Option<Box<PseudoStyles>> {
+    fn compute_pseudos(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        (style, root): (&Arc<ComputedStyle>, Option<&Arc<ComputedStyle>>),
+        tick: Option<&Arc<ComputedStyle>>,
+    ) -> Option<Box<PseudoStyles>> {
         if style.is_display_none() {
             return None;
         }
         let display = *style.groups.display();
         let parent_display = if display == Display::Contents { self.parent_display(self.tree.get(node).and_then(|e| e.parent)) } else { Some(display) };
+        let around = Around { parent: Some(style), root, parent_display };
+        let tick = tick.filter(|old| !old.is_display_none());
         let mut out: Option<Box<PseudoStyles>> = None;
         for pseudo in Pseudo::EAGER {
             if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
                 continue;
             }
-            let Some(computed) = self.compute(host, node, Around { parent: Some(style), root, parent_display }, Some((pseudo, Eagerness::Stored)), None) else {
-                continue;
+            let key = Key::pseudo(node, pseudo);
+            let animates = pseudo.generated();
+            let kept = match tick {
+                Some(old) => {
+                    let Some(previous) = self.pseudo_style(node, pseudo) else { continue };
+                    let same_inputs = Arc::ptr_eq(old, style) || (only_reset_values_differ(old, style) && !previous.uses.contains(Uses::PARENT_RESET));
+                    let base = if animates { self.animation_base(key) } else { None };
+                    match (same_inputs, base) {
+                        (true, Some(base)) => Some(self.animate_style(host, key, around, base, true)),
+                        (true, None) => Some(previous),
+                        (false, _) => None,
+                    }
+                }
+                None => None,
+            };
+            let computed = match kept {
+                Some(style) => style,
+                None => {
+                    let Some(computed) = self.compute(host, node, around, Some((pseudo, Eagerness::Stored)), None) else { continue };
+                    if animates { self.animate_style(host, key, around, computed, false) } else { computed }
+                }
             };
             if let Some(slot) = out.get_or_insert_with(Default::default).get_mut(pseudo.index()) {
                 *slot = Some(computed);
@@ -1020,12 +1055,12 @@ impl Engine {
             let Some(style) = self.compute(host, node, around, None, None) else {
                 return;
             };
-            let style = self.animate_style(host, node, around, style, false);
+            let style = self.animate_style(host, Key::element(node), around, style, false);
             if Some(node) == self.tree.document_element {
                 root_style = Some(style.clone());
             }
             let skip_children = style.is_display_none();
-            let pseudo_styles = self.compute_pseudos(host, node, &style, root_style.as_ref());
+            let pseudo_styles = self.compute_pseudos(host, node, (&style, root_style.as_ref()), None);
             if let Some(e) = self.tree.get_mut(node) {
                 e.style = Some(style);
                 e.pseudo_styles = pseudo_styles;
@@ -1711,16 +1746,17 @@ impl Engine {
                 let parent_display = self.parent_display(parent);
                 let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_display };
                 self.stats.elements += 1;
-                let kept = if need == Force::Animations && self.stylist.shortcuts { self.animation_base(node) } else { None };
-                let ticking = kept.is_some();
-                let computed = match kept {
-                    Some(base) => base,
-                    None => {
+                let tick = need == Force::Animations && self.stylist.shortcuts;
+                let idle = tick && !self.is_animating(Key::element(node)) && old.as_deref().is_some_and(|o| !o.is_display_none());
+                let kept = if tick { self.animation_base(Key::element(node)) } else { None };
+                let computed = match (idle, kept, old.clone()) {
+                    (true, _, Some(old)) => old,
+                    (_, Some(base), _) => self.animate_style(host, Key::element(node), around, base, true),
+                    _ => {
                         let Some(computed) = self.compute(host, node, around, None, None) else { continue };
-                        computed
+                        self.animate_style(host, Key::element(node), around, computed, false)
                     }
                 };
-                let computed = self.animate_style(host, node, around, computed, ticking);
                 let changed = !old.as_ref().is_some_and(|o| Arc::ptr_eq(o, &computed) || **o == *computed);
                 let style = match old.clone() {
                     Some(o) if !changed => o,
@@ -1742,9 +1778,7 @@ impl Engine {
                 if old.as_deref().is_none_or(ComputedStyle::is_display_none) {
                     children = Force::Subtree;
                 }
-                let no_pseudos =
-                    ticking && old.as_deref().is_some_and(|o| !o.is_display_none()) && self.tree.get(node).is_some_and(|e| e.pseudo_styles.is_none());
-                let pseudo_styles = if no_pseudos { None } else { self.compute_pseudos(host, node, &style, root_style.as_ref()) };
+                let pseudo_styles = self.compute_pseudos(host, node, (&style, root_style.as_ref()), if tick { old.as_ref() } else { None });
                 let none = style.is_display_none();
                 if let Some(e) = self.tree.get_mut(node) {
                     e.style = Some(style);
