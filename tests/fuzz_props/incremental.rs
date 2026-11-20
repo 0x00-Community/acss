@@ -708,6 +708,42 @@ fn first_difference(a: &str, b: &str, label: &str) -> String {
     format!("{}{more}", all.iter().take(6).cloned().collect::<Vec<_>>().join(", "))
 }
 
+fn check_changes(doc: &Doc, engine: &mut Engine, before: &[Option<std::sync::Arc<acss::ComputedStyle>>], log: &[String]) {
+    use acss::properties::Affects;
+    let (changes, complete) = engine.take_changes();
+    assert!(complete, "the change list overflowed\nsteps:\n{}", log.join("\n"));
+    let reported: std::collections::BTreeMap<usize, Affects> = changes.iter().filter(|c| c.pseudo.is_none()).map(|c| (index(c.node), c.impact)).collect();
+    assert_eq!(reported.len(), changes.iter().filter(|c| c.pseudo.is_none()).count(), "an element was reported twice\nsteps:\n{}", log.join("\n"));
+    for i in 0..doc.nodes.len() {
+        let Some(new) = engine.style(id(i)) else { continue };
+        let old = before.get(i).cloned().flatten();
+        let expected = match &old {
+            None => Some(Affects::Rebuild),
+            Some(o) if **o == *new => None,
+            Some(o) => {
+                let mut floor = Affects::Nothing;
+                for long in LonghandId::ALL {
+                    if o.longhand_css(long) != new.longhand_css(long) {
+                        floor = floor.max(long.affects());
+                    }
+                }
+                if o.effective_zoom() != new.effective_zoom() {
+                    floor = floor.max(Affects::Layout);
+                }
+                Some(floor)
+            }
+        };
+        match (expected, reported.get(&i)) {
+            (None, None) => {}
+            (Some(floor), Some(impact)) => assert!(*impact >= floor, "element {i}: impact {impact:?} below {floor:?}\nsteps:\n{}", log.join("\n")),
+            (want, got) => panic!("element {i}: change list says {got:?}, the styles say {want:?}\nsteps:\n{}", log.join("\n")),
+        }
+    }
+    for i in reported.keys() {
+        assert!(engine.style(id(*i)).is_some(), "element {i} reported without a style\nsteps:\n{}", log.join("\n"));
+    }
+}
+
 fn check(doc: &Doc, engines: &mut Engines, b: &mut Bytes, log: &[String]) {
     match engines.reference.as_mut() {
         Some(reference) => {
@@ -821,7 +857,9 @@ pub fn incremental(data: &[u8]) {
         steps += 1;
         let before = b.at;
         if b.below(4) == 0 {
+            let before: Vec<Option<std::sync::Arc<acss::ComputedStyle>>> = (0..doc.nodes.len()).map(|i| engines.main.style(id(i))).collect();
             engines.restyle(&doc);
+            check_changes(&doc, &mut engines.main, &before, &log);
             ticking += usize::from(engines.main.needs_tick());
             log.push("restyle".to_owned());
             check(&doc, &mut engines, &mut b, &log);

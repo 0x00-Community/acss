@@ -487,6 +487,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         .collect();
     writeln!(s, "        {}", if inherited.is_empty() { "true".to_owned() } else { inherited.join("\n            && ") })?;
     writeln!(s, "    }}")?;
+    writeln!(s, "    pub fn max_affects(&self, other: &Groups) -> Affects {{\n        let mut out = Affects::Nothing;")?;
+    for (g, (_, members)) in &groups {
+        let f = field(g);
+        writeln!(s, "        if !std::sync::Arc::ptr_eq(&self.{f}, &other.{f}) && self.{f} != other.{f} {{")?;
+        for p in members.iter() {
+            let a = lookup(AFFECTS, &p.l.affects, "", "").unwrap_or("Nothing");
+            let m = field(&p.l.name);
+            writeln!(s, "            if Affects::{a} > out && self.{f}.{m} != other.{f}.{m} {{ out = Affects::{a}; }}")?;
+        }
+        writeln!(s, "        }}")?;
+    }
+    writeln!(s, "        out\n    }}")?;
     writeln!(s, "    pub fn changed_groups(&self, other: &Groups) -> Vec<&'static str> {{\n        let mut out = Vec::new();")?;
     for g in groups.keys() {
         writeln!(s, "        if !std::sync::Arc::ptr_eq(&self.{0}, &other.{0}) && self.{0} != other.{0} {{ out.push({1:?}); }}", field(g), g)?;

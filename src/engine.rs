@@ -217,6 +217,30 @@ pub struct Engine {
     base: Option<Arc<url::Url>>,
     random_seed: u64,
     containers: crate::hash::FastMap<NodeId, Option<(f32, f32)>>,
+    changes: Vec<StyleChange>,
+    changes_complete: bool,
+}
+
+type StoredStyles = (Option<Arc<ComputedStyle>>, Option<Box<PseudoStyles>>);
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct StyleChange {
+    pub node: NodeId,
+    pub pseudo: Option<Pseudo>,
+    pub impact: crate::properties::Affects,
+}
+
+fn impact_of(old: Option<&Arc<ComputedStyle>>, new: Option<&Arc<ComputedStyle>>) -> Option<crate::properties::Affects> {
+    use crate::properties::Affects;
+    match (old, new) {
+        (None, None) => None,
+        (Some(o), Some(n)) if Arc::ptr_eq(o, n) || **o == **n => None,
+        (Some(o), Some(n)) => {
+            let affects = o.groups.max_affects(&n.groups);
+            Some(if o.effective_zoom() != n.effective_zoom() { affects.max(Affects::Layout) } else { affects })
+        }
+        _ => Some(Affects::Rebuild),
+    }
 }
 
 impl Default for Engine {
@@ -246,6 +270,8 @@ impl Default for Engine {
             base: None,
             random_seed: crate::values::random::document_seed(),
             containers: Default::default(),
+            changes: Vec::new(),
+            changes_complete: true,
         }
     }
 }
@@ -1080,7 +1106,11 @@ impl Engine {
     fn recompute_all(&mut self, host: &impl Host) {
         self.nth_cache.clear();
         self.keep_before_change_styles();
+        let mut previous: crate::hash::FastMap<NodeId, StoredStyles> = Default::default();
         for element in self.tree.iter_mut() {
+            if element.style.is_some() {
+                previous.insert(element.id, (element.style.take(), element.pseudo_styles.take()));
+            }
             element.style = None;
             element.pseudo_styles = None;
             element.restyle = 0;
@@ -1106,6 +1136,8 @@ impl Engine {
                 e.style = Some(style.clone());
             }
             let pseudo_styles = self.compute_pseudos(host, node, (&style, root_style.as_ref()), None);
+            let (old, old_pseudos) = previous.remove(&node).unwrap_or((None, None));
+            self.note_changes(node, (old.as_ref(), old_pseudos.as_deref()), (Some(&style), pseudo_styles.as_deref()));
             if let Some(e) = self.tree.get_mut(node) {
                 e.pseudo_styles = pseudo_styles;
             }
@@ -1509,6 +1541,38 @@ impl Engine {
 
     pub const CONTAINER_ROUNDS: u32 = limits::CONTAINER_ROUNDS;
 
+    pub fn take_changes(&mut self) -> (Vec<StyleChange>, bool) {
+        let complete = std::mem::replace(&mut self.changes_complete, true);
+        (std::mem::take(&mut self.changes), complete)
+    }
+
+    fn note_changes(
+        &mut self,
+        node: NodeId,
+        old: (Option<&Arc<ComputedStyle>>, Option<&PseudoStyles>),
+        new: (Option<&Arc<ComputedStyle>>, Option<&PseudoStyles>),
+    ) {
+        fn pseudo(styles: Option<&PseudoStyles>, p: Pseudo) -> Option<&Arc<ComputedStyle>> {
+            styles.and_then(|s| s.get(p.index())).and_then(|s| s.as_ref())
+        }
+        let mut found = Vec::new();
+        if let Some(impact) = impact_of(old.0, new.0) {
+            found.push(StyleChange { node, pseudo: None, impact });
+        }
+        for p in [Pseudo::Before, Pseudo::After] {
+            if let Some(impact) = impact_of(pseudo(old.1, p), pseudo(new.1, p)) {
+                found.push(StyleChange { node, pseudo: Some(p), impact });
+            }
+        }
+        for change in found {
+            if self.changes.len() >= limits::STYLE_CHANGES {
+                self.changes_complete = false;
+                return;
+            }
+            self.changes.push(change);
+        }
+    }
+
     pub fn containers_changed(&mut self, host: &impl Host) -> bool {
         let mut changed = Vec::new();
         self.containers.retain(|node, last| {
@@ -1875,6 +1939,8 @@ impl Engine {
                 }
                 let pseudo_styles = self.compute_pseudos(host, node, (&style, root_style.as_ref()), if tick { old.as_ref() } else { None });
                 let none = style.is_display_none();
+                let old_pseudos = self.tree.get_mut(node).and_then(|e| e.pseudo_styles.take());
+                self.note_changes(node, (old.as_ref(), old_pseudos.as_deref()), (Some(&style), pseudo_styles.as_deref()));
                 if let Some(e) = self.tree.get_mut(node) {
                     e.pseudo_styles = pseudo_styles;
                 }

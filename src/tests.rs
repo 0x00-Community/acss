@@ -5211,6 +5211,36 @@ fn container_units_use_the_nearest_container_per_axis() {
 }
 
 #[test]
+fn restyles_report_what_changed_and_how_far() {
+    use crate::properties::Affects;
+    let mut page = Page::new();
+    page.sheet(".big { width: 10px } .red { color: red } .zoomed { zoom: 2 } .gone { display: none }");
+    let ids = page.tree(&[("div", None, &[]), ("p", Some(0), &[]), ("span", Some(1), &[])]);
+    let (div, p, span) = (ids[0], ids[1], ids[2]);
+    page.value(div, "color");
+    let changes = |page: &mut Page| {
+        page.engine.restyle(&page.dom);
+        let (list, complete) = page.engine.take_changes();
+        assert!(complete);
+        let mut out: Vec<(NodeId, Option<crate::Pseudo>, Affects)> = list.into_iter().map(|c| (c.node, c.pseudo, c.impact)).collect();
+        out.sort_by_key(|(n, p, _)| (n.as_u64(), p.map(|p| p.index())));
+        out
+    };
+    assert!(changes(&mut page).len() >= 3);
+    assert!(changes(&mut page).is_empty());
+    page.set_attr(p, "class", Some("red"));
+    assert_eq!(changes(&mut page), vec![(p, None, Affects::Repaint), (span, None, Affects::Repaint)]);
+    page.set_attr(p, "class", Some("red big"));
+    assert_eq!(changes(&mut page), vec![(p, None, Affects::Layout)]);
+    page.set_attr(div, "class", Some("zoomed"));
+    let zoomed = changes(&mut page);
+    assert!(zoomed.contains(&(p, None, Affects::Layout)), "{zoomed:?}");
+    assert!(zoomed.contains(&(span, None, Affects::Layout)), "{zoomed:?}");
+    page.set_attr(p, "class", Some("gone"));
+    assert_eq!(changes(&mut page), vec![(p, None, Affects::Rebuild)]);
+}
+
+#[test]
 fn container_queries_are_charged_to_the_match_budget() {
     let mut page = Page::new();
     let depth = 3000;
