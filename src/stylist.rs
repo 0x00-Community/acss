@@ -5,9 +5,9 @@ use crate::atom::{Atom, Atoms};
 use crate::engine::Host;
 use crate::hash::{FastMap, FastSet};
 use crate::limits;
-use crate::properties::DeclarationBlock;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration, Registry};
+use crate::properties::{DeclarationBlock, LonghandId};
 use crate::selectors::{
     Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, Pseudo, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Scope, SelectorList, Simple, complex_css,
     matches_one, matches_pseudo, matches_scoped, start_element,
@@ -335,6 +335,7 @@ struct Index {
     keyframes: HashMap<Box<str>, Arc<KeyframesRule>>,
     elements: Buckets,
     pseudo: [Buckets; Pseudo::COUNT],
+    pseudo_content: [Buckets; Pseudo::COUNT],
     order: u32,
     author_root: u32,
     pending: Vec<(SheetId, usize)>,
@@ -427,6 +428,11 @@ impl Index {
             match complex.pseudo {
                 Some(pseudo) => {
                     if let Some(buckets) = self.pseudo.get_mut(pseudo.index()) {
+                        buckets.add(complex, id);
+                    }
+                    if block.longhands().contains(LonghandId::Content)
+                        && let Some(buckets) = self.pseudo_content.get_mut(pseudo.index())
+                    {
                         buckets.add(complex, id);
                     }
                 }
@@ -1058,6 +1064,48 @@ impl Stylist {
         child_flags.append(&mut ctx.child_flags);
         queried_containers.extend(ctx.containers.drain());
         out
+    }
+
+    pub fn may_generate<H: Host>(
+        &mut self,
+        device: &Device,
+        tree: &Tree,
+        atoms: &Atoms,
+        host: &H,
+        nth: &mut NthCache,
+        (node, pseudo): (NodeId, Pseudo),
+    ) -> bool {
+        self.ensure_index(device);
+        let Stylist { index, filters, shortcuts, has_anchors, child_flags, marks, .. } = self;
+        if !*shortcuts {
+            return true;
+        }
+        let (Some(index), Some(e)) = (index.as_ref(), tree.get(node)) else { return true };
+        let Some(buckets) = index.pseudo_content.get(pseudo.index()) else { return true };
+        if buckets.len == 0 {
+            return false;
+        }
+        let mut ctx = Ctx::new(tree, atoms, host, None, nth);
+        ctx.recording = true;
+        start_element(&mut ctx);
+        let mut filters = Filters { filter: None, memo: filters, shortcuts: true };
+        marks.begin(index.entries.len());
+        let mut found = false;
+        buckets.each_list(e, tree.document_element == Some(node), &mut |list: &[u32]| {
+            for &id in list {
+                if found {
+                    return;
+                }
+                if !marks.first(id) {
+                    continue;
+                }
+                let Some(entry) = index.entries.get(id as usize) else { continue };
+                found = match_entry(entry, &mut ctx, &mut filters, tree, node, Some(pseudo)).is_some();
+            }
+        });
+        has_anchors.append(&mut ctx.anchors);
+        child_flags.append(&mut ctx.child_flags);
+        found || ctx.exhausted
     }
 
     pub fn rule_source(&self, id: u32, important: bool, value: String) -> Option<RuleSource> {

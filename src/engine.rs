@@ -870,7 +870,11 @@ impl Engine {
             None => Subject::Element(node),
             Some(p) => Subject::Pseudo(node, p),
         };
-        let applied = self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, subject);
+        let generates = match pseudo {
+            Some(p) if eager && p.generated() => self.stylist.may_generate(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, (node, p)),
+            _ => true,
+        };
+        let applied = if generates { self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, subject) } else { Vec::new() };
         let anchors = std::mem::take(&mut self.stylist.has_anchors);
         self.record_has_anchors(&anchors);
         self.stylist.has_anchors = anchors;
