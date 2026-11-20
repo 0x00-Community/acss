@@ -5217,6 +5217,23 @@ fn container_sizes_count_only_where_size_containment_applies() {
 }
 
 #[test]
+fn a_container_query_with_an_unknown_part_never_applies() {
+    let mut page = Page::new();
+    page.sheet(
+        "div { display: block } .c { container-type: size } \
+         @container ((width) or (unknown)) { span { color: red } } \
+         @container (not (unknown)) { span { background-color: red } } \
+         @container ((width) and (not (height))) { span { order: 1 } }",
+    );
+    let ids = page.tree(&[("div", None, &[("class", "c")]), ("span", Some(0), &[])]);
+    page.dom.sizes.insert(ids[0].as_u64(), (1.0, 0.0));
+    page.engine.containers_changed(&page.dom);
+    assert_eq!(page.value(ids[1], "order"), "1");
+    assert_eq!(page.value(ids[1], "color"), "rgb(0, 0, 0)");
+    assert_eq!(page.value(ids[1], "background-color"), "rgba(0, 0, 0, 0)");
+}
+
+#[test]
 fn container_units_use_the_nearest_container_per_axis() {
     let mut page = Page::new();
     page.engine.set_device(crate::Device { width: 1200.0, height: 900.0, ..crate::Device::default() });

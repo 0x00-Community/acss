@@ -116,6 +116,9 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
             let size = ctx.host.container_size(id);
             ctx.containers.insert(id, size);
             let Some(query) = &condition.query else { return Kleene::True };
+            if query.has_unknown() {
+                return Kleene::Unknown;
+            }
             let (Some((width, height)), Some(device)) = (measured(style, size), ctx.device) else { return Kleene::Unknown };
             let inline_only = style.groups.container_type().size == Some(true);
             let vertical = style.axes.vertical;

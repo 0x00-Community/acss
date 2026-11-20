@@ -665,6 +665,15 @@ impl Condition {
         }
     }
 
+    pub(crate) fn has_unknown(&self) -> bool {
+        match self {
+            Condition::Unknown(_) => true,
+            Condition::Not(c) => c.has_unknown(),
+            Condition::And(items) | Condition::Or(items) => items.iter().any(Condition::has_unknown),
+            Condition::Feature { .. } | Condition::Range { .. } => false,
+        }
+    }
+
     pub(crate) fn feature_names(&self, out: &mut Vec<&'static str>) {
         match self {
             Condition::Unknown(_) => {}
