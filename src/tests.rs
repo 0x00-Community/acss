@@ -4764,3 +4764,29 @@ fn effective_zoom_multiplies_down_the_tree_and_follows_changes() {
     assert_eq!(page.value(span, "width"), "calc(10% + 10px)");
     assert_eq!((zoom(&page, div), zoom(&page, span), before(&page)), (2.0, 2.0, 2.0));
 }
+
+#[test]
+fn products_through_squared_units_compute_to_one_length() {
+    let mut page = Page::new();
+    let cases = [
+        ("calc((0px * 0px - 2px * 3px) / 1px)", "-6px"),
+        ("calc((1px * 1px - 2px * 3px) / 1px)", "-5px"),
+        ("calc((0px * 0px - 2em * 3px) / 1px)", "-60px"),
+        ("calc((0px * 0px * 0px * 0px - 1px * 2px * 3px * 4px) / 1px / 1px / 1px)", "-24px"),
+        ("calc((0px * 0px * 0px - 1px * 2px * 3px) / 1px / 1px)", "-6px"),
+        ("calc(0px - 2px * 3px / 1px)", "-6px"),
+        ("calc(10% + (1px * 1px - 2px * 3px) / 1px)", "calc(10% - 5px)"),
+        ("calc((10% * 1px - 2px * 3px) / 1px)", "calc(((10% * 1px) - (2px * 3px)) / 1px)"),
+    ];
+    let css: String = cases.iter().enumerate().map(|(i, (v, _))| format!("#d{i} {{ font-size: 10px; text-indent: {v} }} ")).collect();
+    page.sheet(&css);
+    let ids: Vec<(String, String)> = (0..cases.len()).map(|i| ("id".to_owned(), format!("d{i}"))).collect();
+    let root = page.element("div");
+    page.set_root(Some(root));
+    for (i, (value, want)) in cases.iter().enumerate() {
+        let div = page.element("div");
+        page.set_attr(div, &ids[i].0, Some(&ids[i].1));
+        page.append(root, div);
+        assert_eq!(page.value(div, "text-indent"), *want, "{value}");
+    }
+}

@@ -396,6 +396,10 @@ stylo 生成代码里那种按标签直接读内存的写法, 代价是编译慢
   `min()` / `max()` / `clamp()` 这类比较 (还有 `round()`、`mod()`、`hypot()` 这些) 里的百分比不化简, 指定值和计算值都留着 (百分比的基准可能是负的, 比如 `background-position` 的
   「容器减图片」, 那时 20% 小于 10%; WPT `minmax-percentage-serialize.html`), 只有一个参数的 `min(1%)` 写成 `calc(1%)`. 例外是百分比本身就是值、没有长度基准的地方
   (`<percentage>`, 如 `linear()` 的停靠点, 和 `opacity` 这类「数或百分比」), 照常比较化简 (`Accept::percent_comparable`).
+  中间带平方单位的乘积 (`calc((1px * 1px - 2px * 3px) / 1px)`): 规范的化简只合并「乘出来是合法类型」的乘积, `px²` 不合法, 所以指定值留树 (钉住的 Chrome 157 在 `.234` 上的指定值也是
+  `calc(((1px * 1px) - (2px * 3px)) / 1px)`). 计算值和使用值再按量纲算一遍 (`calc::simplify_computed`): 加减乘除和倒数里只有叶子的子树, 按单位的幂次相乘、同幂次的相加,
+  最后是数或某个单位的一次方就换成那个叶子, 再照常化简 (Chrome 的计算值是 `-5px`; WPT `typed-arithmetic-negated-product.html` 比的是使用值, 之前 acss 的使用值在这里算成 0).
+  乘积写出来照「sort a calculation's children」: 数、百分比、带单位的叶子在前, 其余 (和、倒数) 照原来的顺序 (之前倒数被挪到和的前面, 写成 `(1 / 1px) * (…)`).
 - **数值都是有限的**: NaN 算作 0, 无穷钳到最大的有限值 (css-values-4 的规定), 在算出计算值的地方统一做. 整数饱和, 不回绕. 颜色 (`lab()` 这类和 `color()`) 的分量钳到最大有限值的, 写出来时写成 `calc(infinity)` / `calc(-infinity)` (WPT `color-computed-lab.html`: `lch(50 calc(infinity) 0)` 的计算值照原样).
 - **颜色**: 计算值留着颜色空间和 `currentColor` (插值要用); 给使用方的是 `to_srgb(current_color)`.
 

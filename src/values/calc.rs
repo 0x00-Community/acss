@@ -1142,20 +1142,22 @@ pub fn simplify_with(node: Node, resolve: &dyn Fn(Leaf) -> Leaf, percent_compara
             if let Some(leaf) = multiply_leaves(number, &rest) {
                 return Node::Leaf(leaf);
             }
-            let (leaves, others): (Vec<Node>, Vec<Node>) =
-                rest.into_iter().partition(|n| matches!(n, Node::Leaf(_)) || matches!(n, Node::Invert(inner) if matches!(**inner, Node::Leaf(_))));
-            let mut out = Vec::with_capacity(leaves.len() + others.len() + 1);
+            let numeric = |n: &Node| matches!(n, Node::Leaf(_)) || matches!(n, Node::Invert(inner) if matches!(**inner, Node::Leaf(_)));
+            let leaves: Vec<Node> = rest.iter().filter(|n| numeric(n)).cloned().collect();
+            let mut out = Vec::with_capacity(rest.len() + 1);
             match multiply_leaves(number, &leaves) {
-                Some(leaf) if !(leaves.is_empty() && number.is_none()) => out.push(Node::Leaf(leaf)),
-                Some(_) => {}
+                Some(leaf) if !(leaves.is_empty() && number.is_none()) => {
+                    out.push(Node::Leaf(leaf));
+                    out.extend(rest.into_iter().filter(|n| !numeric(n)));
+                }
+                Some(_) => out.extend(rest),
                 None => {
                     if let Some(n) = number {
                         out.push(Node::Leaf(Leaf::number(n)));
                     }
-                    out.extend(leaves);
+                    out.extend(rest);
                 }
             }
-            out.extend(others);
             if out.len() == 1 { out.pop().unwrap_or(Node::NoneArg) } else { Node::Product(out) }
         }
         Node::Func(func, args) => {
@@ -1174,6 +1176,83 @@ pub fn simplify_with(node: Node, resolve: &dyn Fn(Leaf) -> Leaf, percent_compara
             }
         }
     }
+}
+
+type Dimensions = (f32, Vec<(Unit, i32)>);
+
+fn dimensions(node: &Node, depth: usize) -> Option<Dimensions> {
+    if depth > limits::CALC_NODES {
+        return None;
+    }
+    let normal = |mut units: Vec<(Unit, i32)>| {
+        units.retain(|(_, e)| *e != 0);
+        units.sort_by_key(|(u, _)| unit_order(*u));
+        units
+    };
+    match node {
+        Node::Leaf(l) if l.unit == Unit::Number => Some((l.value, Vec::new())),
+        Node::Leaf(l) => Some((l.value, vec![(l.unit, 1)])),
+        Node::Negate(child) => dimensions(child, depth + 1).map(|(v, u)| (-v, u)),
+        Node::Invert(child) => dimensions(child, depth + 1).map(|(v, u)| (1.0 / v, u.into_iter().map(|(unit, e)| (unit, -e)).collect())),
+        Node::Product(children) => {
+            let mut value = 1.0;
+            let mut units: Vec<(Unit, i32)> = Vec::new();
+            for c in children {
+                let (v, us) = dimensions(c, depth + 1)?;
+                value *= v;
+                for (unit, e) in us {
+                    match units.iter_mut().find(|(u, _)| *u == unit) {
+                        Some((_, existing)) => *existing = existing.saturating_add(e),
+                        None => units.push((unit, e)),
+                    }
+                }
+            }
+            Some((value, normal(units)))
+        }
+        Node::Sum(children) => {
+            let mut total: Option<Dimensions> = None;
+            for c in children {
+                let (v, us) = dimensions(c, depth + 1)?;
+                total = match total {
+                    None => Some((v, us)),
+                    Some((t, units)) if units == us => Some((t + v, units)),
+                    Some(_) => return None,
+                };
+            }
+            total
+        }
+        _ => None,
+    }
+}
+
+fn collapse(node: Node, depth: usize) -> Node {
+    if depth > limits::CALC_NODES {
+        return node;
+    }
+    if matches!(node, Node::Sum(_) | Node::Product(_))
+        && let Some((value, units)) = dimensions(&node, depth)
+    {
+        match units.as_slice() {
+            [] => return Node::Leaf(Leaf::number(value)),
+            [(unit, 1)] => return Node::Leaf(Leaf { value, unit: *unit }),
+            _ => {}
+        }
+    }
+    let inner = |n: Node| collapse(n, depth + 1);
+    match node {
+        Node::Sum(children) => Node::Sum(children.into_iter().map(inner).collect()),
+        Node::Product(children) => Node::Product(children.into_iter().map(inner).collect()),
+        Node::Negate(child) => Node::Negate(Box::new(inner(*child))),
+        Node::Invert(child) => Node::Invert(Box::new(inner(*child))),
+        Node::Func(func, args) => Node::Func(func, args.into_iter().map(inner).collect()),
+        other => other,
+    }
+}
+
+pub fn simplify_computed(node: Node, resolve: &dyn Fn(Leaf) -> Leaf, percent_comparable: bool) -> Node {
+    let simplified = simplify_with(node, resolve, percent_comparable);
+    let collapsed = collapse(simplified.clone(), 0);
+    if collapsed == simplified { simplified } else { simplify_with(collapsed, &|l| l, percent_comparable) }
 }
 
 fn multiply_leaves(number: Option<f32>, rest: &[Node]) -> Option<Leaf> {
@@ -1411,7 +1490,7 @@ impl Calc {
     pub fn compute(&self, cx: &Context) -> Node {
         let resolver = LengthResolver { cx };
         let percent_as_number = self.accept == Accept::NumberOrPercentage;
-        simplify_with(
+        simplify_computed(
             with_random_bases(with_tree_counts(&self.node, cx), cx),
             &|l| resolver.resolve_leaf(l, percent_as_number),
             self.accept.percent_comparable(),
@@ -1420,7 +1499,7 @@ impl Calc {
 
     pub fn compute_keeping_percentages(&self, cx: &Context) -> Node {
         let resolver = LengthResolver { cx };
-        simplify_with(with_random_bases(with_tree_counts(&self.node, cx), cx), &|l| resolver.resolve_leaf(l, false), self.accept.percent_comparable())
+        simplify_computed(with_random_bases(with_tree_counts(&self.node, cx), cx), &|l| resolver.resolve_leaf(l, false), self.accept.percent_comparable())
     }
 
     pub fn compute_number(&self, cx: &Context) -> f32 {
@@ -1449,7 +1528,7 @@ impl Calc {
 
 pub fn compute_length_sum(node: &Node, cx: &Context) -> Node {
     let resolver = LengthResolver { cx };
-    simplify(with_tree_counts(node, cx), &|l| resolver.resolve_leaf(l, false))
+    simplify_computed(with_tree_counts(node, cx), &|l| resolver.resolve_leaf(l, false), false)
 }
 
 fn counts_tree(node: &Node) -> bool {
@@ -1595,7 +1674,11 @@ impl ComputedLp {
             ComputedLp::Percent(p) => basis * p / 100.0,
             ComputedLp::Mixed { px, percent, .. } => px + basis * percent / 100.0,
             ComputedLp::Tree(node, _) => {
-                let n = simplify((**node).clone(), &|l| if l.unit == Unit::Percent { Leaf { value: basis * l.value / 100.0, unit: Unit::Px } } else { l });
+                let n = simplify_computed(
+                    (**node).clone(),
+                    &|l| if l.unit == Unit::Percent { Leaf { value: basis * l.value / 100.0, unit: Unit::Px } } else { l },
+                    false,
+                );
                 super::finite(leaf_of(&n).map_or(0.0, |l| l.value))
             }
         };
@@ -1661,6 +1744,8 @@ mod tests {
             ("calc(infinity * 1px)", lp, Some("calc(infinity * 1px)")),
             ("round(1.5)", Accept::Number, Some("calc(2)")),
             ("calc(1px * 1px)", lp, None),
+            ("calc((0px * 0px - 2px * 3px) / 1px)", lp, Some("calc(((0px * 0px) - (2px * 3px)) / 1px)")),
+            ("calc((1px * 1px - 2px * 3px) / 1px * 2)", lp, Some("calc(2 * ((1px * 1px) - (2px * 3px)) / 1px)")),
             ("sin(90deg)", Accept::Number, Some("calc(1)")),
             ("min(1px + 1%)", lp, Some("calc(1% + 1px)")),
             ("max(1% + 1px)", lp, Some("calc(1% + 1px)")),
@@ -1678,6 +1763,18 @@ mod tests {
         for (text, accept, want) in cases {
             assert_eq!(parse(text, *accept).as_deref(), *want, "{text}");
         }
+    }
+
+    #[test]
+    fn squared_units_resolve_at_use() {
+        let mut parser = Parser::new("calc((10% * 1px - 2px * 3px) / 1px)");
+        let calc = parser
+            .parse_entirely(|p| {
+                let name = p.expect_function()?.clone();
+                parse_math_function(p, &name, Accept::LengthPercentage)
+            })
+            .unwrap();
+        assert_eq!(ComputedLp::from_node(calc.node).resolve(100.0), 4.0);
     }
 
     #[test]
