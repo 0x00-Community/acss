@@ -1010,7 +1010,8 @@ fn evaluate(func: Func, args: &[Node], percent_comparable: bool) -> Option<Leaf>
             if b.is_infinite() {
                 return leaf(if (first >= 0.0) == (b > 0.0) { first } else { f32::NAN });
             }
-            leaf(first - b * (first / b).floor())
+            let r = first - b * (first / b).floor();
+            leaf(if r == 0.0 { 0.0f32.copysign(b) } else { r })
         }
         Func::Rem => {
             let b = second?;
@@ -1020,7 +1021,8 @@ fn evaluate(func: Func, args: &[Node], percent_comparable: bool) -> Option<Leaf>
             if b.is_infinite() {
                 return leaf(first);
             }
-            leaf(first - b * (first / b).trunc())
+            let r = first - b * (first / b).trunc();
+            leaf(if r == 0.0 { 0.0f32.copysign(first) } else { r })
         }
         Func::Sin => number(to_rad(first).sin()),
         Func::Cos => number(to_rad(first).cos()),
@@ -1637,6 +1639,12 @@ mod tests {
             ("max(1em)", lp, Some("calc(1em)")),
             ("min(min(1em, 1%))", lp, Some("min(1em, 1%)")),
             ("calc(2 * max(1em + 1%))", lp, Some("calc(2% + 2em)")),
+            ("calc(1 / mod(-1, -1))", Accept::Number, Some("calc(-infinity)")),
+            ("calc(1 / mod(1, -1))", Accept::Number, Some("calc(-infinity)")),
+            ("calc(1 / mod(-1, 1))", Accept::Number, Some("calc(infinity)")),
+            ("calc(1 / rem(-1, -1))", Accept::Number, Some("calc(-infinity)")),
+            ("calc(1 / rem(-1, 1))", Accept::Number, Some("calc(-infinity)")),
+            ("calc(1 / rem(1, -1))", Accept::Number, Some("calc(infinity)")),
         ];
         for (text, accept, want) in cases {
             assert_eq!(parse(text, *accept).as_deref(), *want, "{text}");

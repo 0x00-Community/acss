@@ -271,6 +271,7 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
 (一个父元素的兄弟一次走完, 两个方向的序号都记下), 所以没用到的元素不花钱. 用到的样式记 `Uses::SIBLINGS`, 阶段 4 做增量时兄弟增删要让这些元素重算.
 顺带改了 `calc()` 的化简: 乘积里夹着化不掉的项时, 两边的数和带单位的叶子照样合并 (`sibling-index() * 2rad * pi` → `360deg * sibling-index()`).
 只有一个参数的 `min()` / `max()` 化简成那个参数 (css-values-4「simplify a calculation tree」; `min(1px + 1%)` 写成 `calc(1% + 1px)`, WPT `minmax-length-percent-serialize.html`, 2026-11-20 影子模式里查出来的).
+`mod()` 结果是 0 时带第二个参数的符号, `rem()` 结果是 0 时带第一个参数的符号 (css-values-4「IEEE-754 语义」, WPT `signed-zero.html` 的 `mod(-1, -1)`、`rem(-1, 1)` 这类是 `-0`, 2026-11-20 影子模式里查出来的).
 `progress()` (2026-11-19, css-values-5): `progress(no-clamp? 值, 起点, 终点)` 是 calc 的 `Func::Progress { clamp }`, 三个参数的类型要一致, 而且是数、单个维度
 (长度、角度…) 或百分比 (`10px * 10px` 这种平方不行), 结果是数. 三个参数化简成同一个单位的叶子时算掉: (值 − 起点) / (终点 − 起点), 默认夹到 0 到 1;
 起点等于终点时默认是 0, `no-clamp` 时按值等于 / 小于 / 大于起点给 0 / −∞ / +∞. 单位不同 (`em` 对 `px`) 时留着 (`progress(10em, 0px, 10em)` 照写),
