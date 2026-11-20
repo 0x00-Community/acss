@@ -45,10 +45,10 @@ impl Need {
             match simple {
                 Simple::Is(list) | Simple::Where(list) if depth < usize::from(limits::SELECTOR_NESTING) => {
                     if let [only] = list.0.as_slice()
-                        && let [inner] = only.compounds.as_slice()
+                        && let Some(rightmost) = only.compounds.first()
                         && only.relative.is_none()
                     {
-                        self.add(inner, depth + 1);
+                        self.add(rightmost, depth + 1);
                     }
                 }
                 Simple::Class(atom, _) => self.classes.push(*atom),
