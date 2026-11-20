@@ -1768,6 +1768,13 @@ impl Engine {
             self.dirty = true;
             return;
         }
+        if !self.undisplayed(node) {
+            self.mark_for_change(node, change);
+        }
+        self.invalidate_has(node, HasCause::Key(change));
+    }
+
+    fn mark_for_change(&mut self, node: NodeId, change: &Change) {
         let lang = self.atoms.get("lang");
         let Some(e) = self.tree.get(node) else { return };
         let subject = crate::selectors::DepSubject { classes: &e.classes, id: e.dom_id, state: e.state.bits(), local: e.local };
@@ -1787,7 +1794,6 @@ impl Engine {
             let reach = self.stylist.sibling_reach(&self.device);
             self.mark_later_siblings(node, reach);
         }
-        self.invalidate_has(node, HasCause::Key(change));
     }
 
     fn mark_later_siblings(&mut self, node: NodeId, reach: Option<u32>) {
