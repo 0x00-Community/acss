@@ -1976,9 +1976,11 @@ impl Engine {
                 continue;
             }
             let mut child = self.tree.get(node).and_then(|e| e.last_child);
-            while let Some(c) = child {
-                stack.push((c, children));
-                child = self.tree.get(c).and_then(|e| e.prev);
+            while let Some(e) = child.and_then(|c| self.tree.get(c)) {
+                if children != Force::None || e.restyle != 0 {
+                    stack.push((e.id, children));
+                }
+                child = e.prev;
             }
         }
     }
