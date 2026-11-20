@@ -4735,3 +4735,29 @@ fn unresolved_calc_is_clamped_at_use_where_negatives_are_invalid() {
     let crate::values::flex::FlexBasisOf::Size(basis) = g.flex_basis() else { panic!("flex-basis") };
     assert_eq!(lp(basis).resolve(0.0), 0.0);
 }
+
+#[test]
+fn effective_zoom_multiplies_down_the_tree_and_follows_changes() {
+    use crate::values::calc::ComputedLp;
+    use crate::values::length::{Range, SizeOf};
+    let mut page = Page::new();
+    page.sheet(
+        "html { zoom: 2 } div { zoom: 150% } .flat { zoom: normal } span { width: calc(10px + 10%); height: min(100% - 20px, 50px); padding-left: 4px }",
+    );
+    let ids = page.tree(&[("html", None, &[]), ("div", Some(0), &[]), ("span", Some(1), &[])]);
+    let (html, div, span) = (ids[0], ids[1], ids[2]);
+    assert_eq!(page.value(span, "width"), "calc(10% + 10px)");
+    let zoom = |page: &Page, node| page.engine.style(node).unwrap().effective_zoom();
+    assert_eq!((zoom(&page, html), zoom(&page, div), zoom(&page, span)), (2.0, 3.0, 3.0));
+    let style = page.engine.style(span).unwrap();
+    let SizeOf::Lp(width) = style.groups.width() else { panic!("width") };
+    assert_eq!(width.zoomed(3.0).resolve(100.0), 40.0);
+    let SizeOf::Lp(height) = style.groups.height() else { panic!("height") };
+    let zoomed = height.zoomed(3.0);
+    assert!(matches!(zoomed, ComputedLp::Tree(_, Range::NonNegative)), "{zoomed:?}");
+    assert_eq!((zoomed.resolve(0.0), zoomed.resolve(100.0), zoomed.resolve(1000.0)), (0.0, 40.0, 150.0));
+    assert_eq!(style.groups.padding_left().zoomed(3.0), ComputedLp::Px(12.0));
+    page.set_attr(div, "class", Some("flat"));
+    assert_eq!(page.value(span, "width"), "calc(10% + 10px)");
+    assert_eq!((zoom(&page, div), zoom(&page, span)), (2.0, 2.0));
+}

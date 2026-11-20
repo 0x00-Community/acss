@@ -1572,6 +1572,16 @@ impl ComputedLp {
         }
     }
 
+    pub fn zoomed(&self, zoom: f32) -> ComputedLp {
+        let scale = |l: Leaf| if l.unit == Unit::Px { Leaf { value: super::finite(l.value * zoom), unit: l.unit } } else { l };
+        match self {
+            ComputedLp::Px(v) => ComputedLp::Px(super::finite(v * zoom)),
+            ComputedLp::Percent(v) => ComputedLp::Percent(*v),
+            ComputedLp::Mixed { px, percent, range } => ComputedLp::Mixed { px: super::finite(px * zoom), percent: *percent, range: *range },
+            ComputedLp::Tree(node, range) => ComputedLp::from_node(simplify((**node).clone(), &scale)).within(*range),
+        }
+    }
+
     pub fn range(&self) -> Range {
         match self {
             ComputedLp::Mixed { range, .. } | ComputedLp::Tree(_, range) => *range,

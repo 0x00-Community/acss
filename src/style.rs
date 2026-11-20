@@ -161,6 +161,7 @@ pub struct ComputedStyle {
     pub registry: Option<Arc<Registry>>,
     pub axes: WritingAxes,
     pub uses: Uses,
+    pub parent_zoom: f32,
 }
 
 pub(crate) fn root_context(device: &Device) -> Context<'_> {
@@ -195,7 +196,16 @@ impl ComputedStyle {
         };
         let groups = build_initial(&mut values, &cx)?;
         let axes = WritingAxes::new(*groups.writing_mode(), *groups.direction());
-        Some(ComputedStyle { groups, custom: Arc::new(CustomMap::new()), custom_own: None, custom_taint: None, registry: None, axes, uses: Uses::default() })
+        Some(ComputedStyle {
+            groups,
+            custom: Arc::new(CustomMap::new()),
+            custom_own: None,
+            custom_taint: None,
+            registry: None,
+            axes,
+            uses: Uses::default(),
+            parent_zoom: 1.0,
+        })
     }
 
     pub fn custom_value(&self, name: &Name) -> Option<Arc<str>> {
@@ -258,6 +268,10 @@ impl ComputedStyle {
 
     pub fn position(&self) -> keywords::Position {
         *self.groups.position()
+    }
+
+    pub fn effective_zoom(&self) -> f32 {
+        crate::values::finite(self.parent_zoom * self.groups.zoom().0)
     }
 }
 

@@ -778,7 +778,17 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let uses = applier.uses;
 
     fixup(&mut groups, &inputs);
-    ComputedStyle { groups, custom: custom.inherited, custom_own: custom.own, custom_taint: custom.taint, registry: inputs.registry.cloned(), axes, uses }
+    let parent_zoom = inputs.parent.map_or(1.0, ComputedStyle::effective_zoom);
+    ComputedStyle {
+        groups,
+        custom: custom.inherited,
+        custom_own: custom.own,
+        custom_taint: custom.taint,
+        registry: inputs.registry.cloned(),
+        axes,
+        uses,
+        parent_zoom,
+    }
 }
 
 fn fixup_overflow(groups: &mut Groups) {
