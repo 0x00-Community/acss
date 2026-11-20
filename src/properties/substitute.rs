@@ -252,8 +252,7 @@ impl Substitution<'_> {
                         Token::CurlyBracketBlock => "}",
                         _ => ")",
                     };
-                    let opening = input.slice_from(start).to_owned();
-                    out.push_token_text(&opening, ty, TokenSerializationType::Nothing);
+                    out.push_token_text(input.slice_from(start), ty, TokenSerializationType::Nothing);
                     let takes_url = matches!(&token, Token::Function(name) if URL_FUNCTIONS.iter().any(|f| name.eq_ignore_ascii_case(f)));
                     if takes_url {
                         self.url_depth = self.url_depth.saturating_add(1);
@@ -268,10 +267,7 @@ impl Substitution<'_> {
                     out.text.push_str(close);
                     out.last = TokenSerializationType::Nothing;
                 }
-                _ => {
-                    let text = input.slice_from(start).to_owned();
-                    out.push_token_text(&text, ty, ty);
-                }
+                _ => out.push_token_text(input.slice_from(start), ty, ty),
             }
             if out.text.len() > limits::VAR_VALUE {
                 return Err(());
