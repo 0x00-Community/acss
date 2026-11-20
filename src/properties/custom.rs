@@ -24,6 +24,14 @@ pub struct CustomValue {
     pub css: Arc<str>,
     pub references: bool,
     pub(crate) namespaces: Option<Arc<crate::selectors::Namespaces>>,
+    pub(crate) names: Arc<[Name]>,
+}
+
+impl CustomValue {
+    pub(crate) fn new(css: Arc<str>, references: bool) -> CustomValue {
+        let names = if references { super::substitute::references(&css).into() } else { Arc::from([]) };
+        CustomValue { css, references, namespaces: None, names }
+    }
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -274,5 +282,5 @@ pub fn parse_custom(input: &mut Parser) -> PResult<CustomDeclaration> {
     scan(input, 0, &mut found)?;
     let Some(closed) = crate::text::close_open_blocks(trim_css(input.slice_from(start))) else { return invalid() };
     let css: Arc<str> = Arc::from(closed);
-    Ok(CustomDeclaration::Value(Arc::new(CustomValue { css, references: found.references, namespaces: None })))
+    Ok(CustomDeclaration::Value(Arc::new(CustomValue::new(css, found.references))))
 }

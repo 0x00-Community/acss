@@ -585,7 +585,7 @@ fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Cu
             }
             match pick.get() {
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) if v.references => {
-                    pending.push(((*name).clone(), v.css.clone(), v.namespaces.clone()));
+                    pending.push(((*name).clone(), v.clone()));
                 }
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => {
                     if scope.accepts(name, &v.css, budget) {

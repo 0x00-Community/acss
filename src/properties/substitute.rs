@@ -79,7 +79,7 @@ pub type Taint = std::collections::BTreeSet<Name>;
 
 const URL_FUNCTIONS: [&str; 7] = ["url", "src", "image-set", "-webkit-image-set", "image", "cross-fade", "-webkit-cross-fade"];
 
-pub(crate) type Pending = (Name, Arc<str>, Option<Arc<Namespaces>>);
+pub(crate) type Pending = (Name, Arc<super::custom::CustomValue>);
 
 pub(crate) type CalcResolver<'a> = &'a dyn Fn(&crate::values::calc::Calc) -> Option<f32>;
 
@@ -584,10 +584,14 @@ pub fn lone_wide_keyword(text: &str) -> Option<CssWide> {
     Some(wide)
 }
 
+const PENDING_SCAN: usize = 16;
+
 pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<Pending>, budget: &mut usize, taint: &mut Taint) -> Vec<(Name, CssWide)> {
     let mut reverted = Vec::new();
-    let index: HashMap<Name, usize> = pending.iter().enumerate().map(|(i, (n, _, _))| (n.clone(), i)).collect();
-    let edges: Vec<Vec<usize>> = pending.iter().map(|(_, v, _)| references(v).iter().filter_map(|r| index.get(r).copied()).collect()).collect();
+    let index: HashMap<&Name, usize> =
+        if pending.len() > PENDING_SCAN { pending.iter().enumerate().map(|(i, (n, _))| (n, i)).collect() } else { HashMap::new() };
+    let position = |name: &Name| if pending.len() > PENDING_SCAN { index.get(name).copied() } else { pending.iter().position(|(n, _)| n == name) };
+    let edges: Vec<Vec<usize>> = pending.iter().map(|(_, v)| v.names.iter().filter_map(position).collect()).collect();
     let n = pending.len();
     let mut order = vec![usize::MAX; n];
     let mut low = vec![0usize; n];
@@ -653,14 +657,14 @@ pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<P
     for scc in sccs {
         let cyclic = scc.len() > 1 || scc.first().is_some_and(|v| edges.get(*v).is_some_and(|e| e.contains(v)));
         for v in scc {
-            let Some((name, value, namespaces)) = pending.get(v) else { continue };
+            let Some((name, value)) = pending.get(v) else { continue };
             if cyclic {
                 scope.invalid_at_computed_value_time(map, name);
                 continue;
             }
             let (result, tainted) = {
-                let mut sub = Substitution::new(map, None, scope, *budget, Some(&*taint)).with_namespaces(namespaces.as_deref());
-                let result = sub.run(value);
+                let mut sub = Substitution::new(map, None, scope, *budget, Some(&*taint)).with_namespaces(value.namespaces.as_deref());
+                let result = sub.run(&value.css);
                 *budget = sub.budget;
                 (result, sub.tainted)
             };
@@ -711,6 +715,10 @@ mod tests {
         pairs.iter().map(|(k, v)| (Name::new(k), Some(Arc::from(*v)))).collect()
     }
 
+    fn pending_value(css: &str) -> Arc<super::super::custom::CustomValue> {
+        Arc::new(super::super::custom::CustomValue::new(Arc::from(css), true))
+    }
+
     fn run(text: &str, customs: &CustomMap) -> Option<String> {
         let attr = |ns: &str, n: &str| (ns.is_empty() && n == "data-x").then(|| "hi".to_owned());
         let scope = Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &attr };
@@ -745,7 +753,7 @@ mod tests {
             (Name::new("--self"), Arc::from("var(--self)")),
         ]
         .into_iter()
-        .map(|(n, v)| (n, v, None))
+        .map(|(n, v): (Name, Arc<str>)| (n, Arc::new(super::super::custom::CustomValue::new(v, true))))
         .collect();
         let mut budget = limits::VAR_ELEMENT;
         resolve_customs(
@@ -765,7 +773,7 @@ mod tests {
     #[test]
     fn long_chains_do_not_recurse() {
         let mut m = CustomMap::new();
-        let pending: Vec<Pending> = (0..50_000).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{})", i + 1).as_str()), None)).collect();
+        let pending: Vec<Pending> = (0..50_000).map(|i| (Name::new(&format!("--v{i}")), pending_value(&format!("var(--v{})", i + 1)))).collect();
         m.insert(Name::new("--v50000"), Some(Arc::from("7")));
         let mut budget = limits::VAR_ELEMENT;
         resolve_customs(
@@ -781,8 +789,7 @@ mod tests {
     #[test]
     fn exponential_growth_is_cut_off() {
         let mut m = map(&[("--v0", "xxxxxxxxxxxxxxxx")]);
-        let pending: Vec<Pending> =
-            (1..40).map(|i| (Name::new(&format!("--v{i}")), Arc::from(format!("var(--v{p}) var(--v{p})", p = i - 1).as_str()), None)).collect();
+        let pending: Vec<Pending> = (1..40).map(|i| (Name::new(&format!("--v{i}")), pending_value(&format!("var(--v{p}) var(--v{p})", p = i - 1)))).collect();
         let mut budget = limits::VAR_ELEMENT;
         resolve_customs(
             &mut m,
