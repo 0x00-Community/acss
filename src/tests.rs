@@ -5131,7 +5131,7 @@ fn has_with_sibling_combinators_inside_the_anchor_stays_incremental() {
 fn container_queries_follow_the_nearest_eligible_container() {
     let mut page = Page::new();
     page.sheet(
-        "html { container: page / size } .card { container: card / inline-size } \
+        "html { container: page / size } div { display: block } .card { container: card / inline-size } \
          @container (width > 400px) { span { color: green } } \
          @container card (width > 300px) { i { color: blue } } \
          @container card (height > 10px) { b { color: red } } \
@@ -5181,11 +5181,47 @@ fn container_queries_follow_the_nearest_eligible_container() {
 }
 
 #[test]
+fn container_sizes_count_only_where_size_containment_applies() {
+    let mut page = Page::new();
+    page.sheet(
+        "div { display: block; container-type: inline-size } .inline { display: inline } .table { display: table } \
+         .cell { display: table-cell } .contents { display: contents } .zoomed { zoom: 2 } \
+         @container (width = 400px) { span { color: green } } \
+         @container not (width = 400px) { span { background-color: red } } \
+         span { width: 10cqw }",
+    );
+    let ids = page.tree(&[
+        ("div", None, &[]),
+        ("div", Some(0), &[("class", "inline")]),
+        ("span", Some(1), &[]),
+        ("div", Some(0), &[("class", "table")]),
+        ("span", Some(3), &[]),
+        ("div", Some(0), &[("class", "cell")]),
+        ("span", Some(5), &[]),
+        ("div", Some(0), &[("class", "contents")]),
+        ("span", Some(7), &[]),
+        ("div", Some(0), &[("class", "zoomed")]),
+        ("span", Some(9), &[]),
+    ]);
+    for container in [ids[1], ids[3], ids[5], ids[7]] {
+        page.dom.sizes.insert(container.as_u64(), (400.0, 50.0));
+    }
+    page.dom.sizes.insert(ids[9].as_u64(), (800.0, 50.0));
+    page.engine.containers_changed(&page.dom);
+    for span in [ids[2], ids[4], ids[6], ids[8]] {
+        assert_eq!(page.value(span, "color"), "rgb(0, 0, 0)");
+        assert_eq!(page.value(span, "background-color"), "rgba(0, 0, 0, 0)");
+    }
+    assert_eq!(page.value(ids[10], "color"), "rgb(0, 128, 0)");
+    assert_eq!(page.value(ids[10], "width"), "40px");
+}
+
+#[test]
 fn container_units_use_the_nearest_container_per_axis() {
     let mut page = Page::new();
     page.engine.set_device(crate::Device { width: 1200.0, height: 900.0, ..crate::Device::default() });
     page.sheet(
-        ".outer { container-type: size } .card { container-type: inline-size } \
+        "div { display: block } .outer { container-type: size } .card { container-type: inline-size } \
          span { width: 10cqi; height: 10cqb; margin-left: 10cqw; margin-right: 10cqh; padding-left: 10cqmin; padding-right: 10cqmax } \
          .card::before { content: 'x'; width: 10cqw }",
     );

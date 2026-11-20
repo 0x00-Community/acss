@@ -39,7 +39,7 @@ fn unit_size(tree: &Tree, host: &impl Host, node: NodeId, pseudo: bool, width: b
             if let Ok(mut list) = queried.try_borrow_mut() {
                 list.push((id, size));
             }
-            return size.map(|(w, h)| if width { w } else { h });
+            return measured(style, size).map(|(w, h)| if width { w } else { h });
         }
         current = element.parent;
     }
@@ -60,6 +60,21 @@ pub(crate) fn chain_holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: b
         link = c.outer.as_deref();
     }
     true
+}
+
+fn measured(style: &ComputedStyle, size: Option<(f32, f32)>) -> Option<(f32, f32)> {
+    use crate::values::display::{Display, Inside, Internal, Outside};
+    let contained = match *style.groups.display() {
+        Display::Pair { inside: Inside::Table | Inside::Ruby, .. } => false,
+        Display::Pair { outside: Outside::Inline | Outside::RunIn, inside: Inside::Flow, .. } => false,
+        Display::Pair { .. } | Display::Internal(Internal::TableCaption) => true,
+        Display::Internal(_) | Display::Contents | Display::None => false,
+    };
+    let zoom = style.effective_zoom();
+    if !contained || !zoom.is_finite() || zoom <= 0.0 {
+        return None;
+    }
+    size.map(|(width, height)| (width / zoom, height / zoom))
 }
 
 fn eligible(style: &ComputedStyle, names: &[&str]) -> bool {
@@ -101,7 +116,7 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
             let size = ctx.host.container_size(id);
             ctx.containers.insert(id, size);
             let Some(query) = &condition.query else { return Kleene::True };
-            let (Some((width, height)), Some(device)) = (size, ctx.device) else { return Kleene::Unknown };
+            let (Some((width, height)), Some(device)) = (measured(style, size), ctx.device) else { return Kleene::Unknown };
             let inline_only = style.groups.container_type().size == Some(true);
             let vertical = style.axes.vertical;
             let (inline, block) = if vertical { (height, width) } else { (width, height) };

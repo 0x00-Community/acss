@@ -389,7 +389,11 @@ fn container_changed(old: &ComputedStyle, new: &ComputedStyle) -> bool {
     old.groups.container_type() != new.groups.container_type()
         || old.groups.container_name() != new.groups.container_name()
         || ((container(old) || container(new))
-            && (old.axes != new.axes || old.font_size() != new.font_size() || old.groups.line_height() != new.groups.line_height()))
+            && (old.axes != new.axes
+                || old.font_size() != new.font_size()
+                || old.groups.line_height() != new.groups.line_height()
+                || old.groups.display() != new.groups.display()
+                || old.effective_zoom() != new.effective_zoom()))
 }
 
 fn only_reset_values_differ(old: &ComputedStyle, new: &ComputedStyle) -> bool {
