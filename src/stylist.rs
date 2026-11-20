@@ -326,6 +326,36 @@ struct Buckets {
     len: usize,
 }
 
+#[derive(Default)]
+struct Marks {
+    stamps: Vec<u32>,
+    now: u32,
+}
+
+impl Marks {
+    fn begin(&mut self, entries: usize) {
+        if self.stamps.len() != entries {
+            self.stamps = vec![0; entries];
+            self.now = 0;
+        }
+        self.now = self.now.wrapping_add(1);
+        if self.now == 0 {
+            self.stamps.fill(0);
+            self.now = 1;
+        }
+    }
+
+    fn first(&mut self, id: u32) -> bool {
+        match self.stamps.get_mut(id as usize) {
+            Some(stamp) if *stamp != self.now => {
+                *stamp = self.now;
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub(crate) struct Priority {
     pub level: u8,
@@ -415,6 +445,7 @@ pub(crate) struct Stylist {
     pub has_anchors: Vec<(NodeId, u8, usize)>,
     pub child_flags: Vec<(NodeId, u8)>,
     sharing: Option<Sharing>,
+    marks: Marks,
 }
 
 impl Default for Stylist {
@@ -430,6 +461,7 @@ impl Default for Stylist {
             has_anchors: Vec::new(),
             child_flags: Vec::new(),
             sharing: None,
+            marks: Marks::default(),
         }
     }
 }
@@ -766,7 +798,7 @@ impl Stylist {
 
     pub fn collect<H: Host>(&mut self, device: &Device, tree: &Tree, atoms: &Atoms, host: &H, nth: &mut NthCache, subject: Subject) -> Vec<Applied> {
         self.ensure_index(device);
-        let Stylist { index, filters, sharing, shortcuts, has_anchors, child_flags, .. } = self;
+        let Stylist { index, filters, sharing, shortcuts, has_anchors, child_flags, marks, .. } = self;
         let shortcuts = *shortcuts;
         let Some(index) = index.as_ref() else { return Vec::new() };
         let (node, pseudo) = match subject {
@@ -816,16 +848,22 @@ impl Stylist {
             Some(pseudo) => index.pseudo.get(pseudo.index()),
             None => Some(&index.elements),
         };
-        let candidates = if shortcuts {
-            buckets.map(|b| b.candidates(e)).unwrap_or_default()
+        let all: Vec<u32>;
+        let lists: Vec<&[u32]> = if shortcuts {
+            buckets.map(|b| b.lists(e)).unwrap_or_default()
         } else {
-            (0..index.entries.len() as u32)
+            all = (0..index.entries.len() as u32)
                 .filter(|id| index.entries.get(*id as usize).and_then(|entry| entry.selectors.0.get(entry.complex)).is_some_and(|c| c.pseudo == pseudo))
-                .collect()
+                .collect();
+            vec![&all]
         };
+        marks.begin(index.entries.len());
         let mut out = Vec::new();
         let mut revalidation = Vec::new();
-        for id in candidates {
+        for &id in lists.iter().flat_map(|l| l.iter()) {
+            if !marks.first(id) {
+                continue;
+            }
             let Some(entry) = index.entries.get(id as usize) else { continue };
             let matched = match_entry(entry, &mut ctx, &mut filters, tree, node, pseudo);
             if entry.revalidate != 0 && keep.is_some() {
@@ -849,6 +887,7 @@ impl Stylist {
                 });
             }
         }
+        out.sort_unstable_by_key(|a| (a.source.raw(), a.important));
         if ctx.exhausted {
             log::warn!("acss: selector matching ran out of steps on an element; some rules were treated as not matching");
         } else if let (Some((parent, signature)), Some(sharing)) = (keep, sharing.as_mut()) {
@@ -1186,11 +1225,12 @@ pub(crate) enum Subject {
 }
 
 impl Buckets {
-    fn candidates(&self, e: &crate::tree::Element) -> Vec<u32> {
-        let mut candidates: Vec<u32> = self.universal.clone();
-        let mut add = |list: Option<&Vec<u32>>| {
+    fn lists<'b>(&'b self, e: &crate::tree::Element) -> Vec<&'b [u32]> {
+        let mut lists: Vec<&'b [u32]> = Vec::with_capacity(e.classes.len() + e.attributes.len() + 3);
+        lists.push(&self.universal);
+        let mut add = |list: Option<&'b Vec<u32>>| {
             if let Some(list) = list {
-                candidates.extend_from_slice(list);
+                lists.push(list);
             }
         };
         if let Some(id) = e.dom_id {
@@ -1203,9 +1243,7 @@ impl Buckets {
             add(self.attrs.get(local));
         }
         add(self.tags.get(&e.local));
-        candidates.sort_unstable();
-        candidates.dedup();
-        candidates
+        lists
     }
 
     fn add(&mut self, complex: &Complex, id: u32) {
