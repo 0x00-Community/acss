@@ -5040,6 +5040,20 @@ mod animated_custom_properties {
     }
 
     #[test]
+    fn many_custom_properties_in_many_keyframes_stay_linear() {
+        let names = 3000;
+        let frames = 64;
+        let block: String = (0..names).map(|n| format!("--c{n}: {n}px; ")).collect();
+        let keyframes: String = (0..frames).map(|f| format!("{}% {{ {block} }} ", f * 100 / (frames - 1))).collect();
+        let css = format!("@keyframes many {{ {keyframes} }} div {{ animation: many 10s linear; width: var(--c7) }}");
+        let started = std::time::Instant::now();
+        let (mut p, div, _) = page(&css, &[]);
+        assert_eq!(at(&mut p, div, 5000.0, "--c7"), "7px");
+        assert_eq!(at(&mut p, div, 5016.0, "width"), "7px");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+    }
+
+    #[test]
     fn registered_values_interpolate_and_revert() {
         let (mut p, div, _) =
             page("@keyframes l { from { --n: 0px; } to { --n: 100px; } } div { animation: l 1s linear; width: var(--n) }", &[("--n", "<length>", "0px")]);

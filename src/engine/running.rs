@@ -202,7 +202,7 @@ struct Stack<'a> {
     set: &'a mut LonghandSet,
     budget: usize,
     uses: Uses,
-    customs: Vec<(Name, Option<Arc<str>>)>,
+    customs: std::collections::BTreeMap<Name, Option<Arc<str>>>,
 }
 
 impl Stack<'_> {
@@ -601,7 +601,8 @@ impl Engine {
         let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(&base));
         let mut out = (*base).clone();
         let mut set = LonghandSet::default();
-        let mut stack = Stack { out: &mut out, set: &mut set, budget: limits::ANIMATION_WORK, uses: Uses::default(), customs: Vec::new() };
+        let mut stack =
+            Stack { out: &mut out, set: &mut set, budget: limits::ANIMATION_WORK, uses: Uses::default(), customs: std::collections::BTreeMap::new() };
         let mut stopped = None;
         for (index, (animation, t)) in running.iter_mut().zip(&timings).enumerate() {
             let local = animation.paused_at.unwrap_or(now) - animation.start;
@@ -817,39 +818,36 @@ impl Engine {
         for d in &declared {
             all = all.union(d);
         }
+        let custom_count = frames.iter().map(|f| f.block.entries().iter().filter(|e| matches!(e.decl, Declaration::Custom(..))).count()).sum::<usize>();
+        if !stack.charge(custom_count) {
+            return false;
+        }
         let mut custom_names: Vec<&Name> = Vec::new();
-        let mut custom_declared: Vec<Vec<&Name>> = Vec::with_capacity(frames.len());
-        for frame in frames {
-            let names: Vec<&Name> = frame
-                .block
-                .entries()
-                .iter()
-                .filter_map(|e| match &e.decl {
-                    Declaration::Custom(name, _) => Some(name),
-                    _ => None,
-                })
-                .collect();
-            for name in &names {
-                if !custom_names.contains(name) {
+        let mut custom_frames: HashMap<&Name, Vec<usize>> = HashMap::new();
+        for (i, frame) in frames.iter().enumerate() {
+            for entry in frame.block.entries() {
+                let Declaration::Custom(name, _) = &entry.decl else { continue };
+                let list = custom_frames.entry(name).or_insert_with(|| {
                     custom_names.push(name);
+                    Vec::new()
+                });
+                if list.last() != Some(&i) {
+                    list.push(i);
                 }
             }
-            custom_declared.push(names);
         }
         let device = self.device;
         let root = crate::style::root_context(&device);
         let mut segments: HashMap<(Option<usize>, Option<usize>), Segment> = HashMap::new();
-        if !stack.charge(frames.len().saturating_mul(all.iter().count().saturating_add(custom_names.len()))) {
+        if !stack.charge(frames.len().saturating_mul(all.iter().count())) {
             return false;
         }
         let properties = all.iter().map(Ok).chain(custom_names.iter().map(|n| Err(*n)));
         for property in properties {
-            let with: Vec<usize> = (0..frames.len())
-                .filter(|i| match property {
-                    Ok(id) => declared.get(*i).is_some_and(|d| d.contains(id)),
-                    Err(name) => custom_declared.get(*i).is_some_and(|d| d.contains(&name)),
-                })
-                .collect();
+            let with: Vec<usize> = match property {
+                Ok(id) => (0..frames.len()).filter(|i| declared.get(*i).is_some_and(|d| d.contains(id))).collect(),
+                Err(name) => custom_frames.get(name).cloned().unwrap_or_default(),
+            };
             let offset = |i: Option<usize>, default: f64| i.and_then(|i| frames.get(i)).map_or(default, |f| f.offset);
             let mut points: Vec<(Option<usize>, f64)> = with.iter().map(|i| (Some(*i), offset(Some(*i), 0.0))).collect();
             if points.first().is_none_or(|p| p.1 > 0.0) {
@@ -903,10 +901,7 @@ impl Engine {
             let how = |i: Option<usize>| i.and_then(|i| frames.get(i)).and_then(|f| f.composition).unwrap_or(t.composition);
             for name in names {
                 let value = custom_at(base, (&from_style, from.is_none(), how(from)), (&to_style, to.is_none(), how(to)), name, progress, cx);
-                match stack.customs.iter_mut().find(|(n, _)| n == name) {
-                    Some(slot) => slot.1 = value,
-                    None => stack.customs.push((name.clone(), value)),
-                }
+                stack.customs.insert(name.clone(), value);
             }
             let from_style = composite_with(base, from_style, from.is_none(), how(from), &ids, cx);
             let to_style = composite_with(base, to_style, to.is_none(), how(to), &ids, cx);
@@ -945,7 +940,7 @@ fn custom_at(
     }
 }
 
-fn custom_block(customs: Vec<(Name, Option<Arc<str>>)>) -> Option<Arc<DeclarationBlock>> {
+fn custom_block(customs: std::collections::BTreeMap<Name, Option<Arc<str>>>) -> Option<Arc<DeclarationBlock>> {
     if customs.is_empty() {
         return None;
     }
