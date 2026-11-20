@@ -157,6 +157,9 @@ blitz-dom 的 `resolve_containers`, 最多 3 轮) 是容器尺寸一变就重算
 - 颜色给 `to_srgb(current_color)`; 使用方不用认颜色空间.
 - 变换给 `to_matrix(参考框)`.
 - 不会出现 NaN 和无穷 ([stability.md](stability.md)).
+- 化不掉的「长度或百分比」(`ComputedLp::Mixed`、`ComputedLp::Tree`) 带着算它的属性的范围 (`Range`, 2026-11-20): 不收负值的属性 `resolve` 夹到 0 (使用值上的范围检查),
+  序列化不受影响. `ComputedLp::zoomed(缩放)` 只乘长度部分, 给要乘有效缩放的使用方 (taffy 拿的是句柄, 要一份乘好的副本).
+- `zoom` 不改别的长度的计算值; 使用值要乘元素的有效缩放 `ComputedStyle::effective_zoom()` (祖先 `zoom` 的乘积, 2026-11-20), 见「阶段 6」的「要 acss 补的」.
 - 名字类的 (网格线名、动画名、字体族、计数器名) 是共享的字符串, 不是原子.
 - `display` 的 `Inside` 多了 `WebkitBox` (2026-11-20, 还没发版): `-webkit-box` / `-webkit-inline-box` 照 Chrome 和 Firefox 解析、写回 (钉住的 Chrome 157 读出 `-webkit-box`, 绝对定位或浮动的 `-webkit-inline-box` 读出 `-webkit-box`); 它的孩子不 blockify (Chrome 157 实测孩子的 `span` 读出 `inline`).
   宿主排版要把它当旧式弹性盒 (`-webkit-box-orient` 等), 竖排加 `-webkit-line-clamp` 时照 blitz `webkit_compat` 现在的做法. 对 `Inside` 穷举 `match` 的宿主代码要加这一支, 所以接它的那一版 acss 要升版本号.
@@ -479,11 +482,11 @@ taffy 排版时读的是 `TaffyStyloStyle` 上 taffy 的样式 trait (懒读); �
 ### 排版的影子裁判
 
 blitz 本地提交 `b6a670108` (新包)、`381524b67` (裁判)、`0e3f654ea` (缩放和浮动) (2026-11-20, 没推). 新包 `packages/acss_taffy` (和 `stylo_taffy` 并排, 只依赖 acss 和 taffy): `TaffyAcssStyle` 在 acss 的 `ComputedStyle` 上实现 taffy 的全部样式 trait, `to_taffy_style`
-建 `taffy::Style`, `resolve_calc_value` 解 `calc()` (taffy 拿到的句柄指向样式里的 `ComputedLp`). 每个函数照 `stylo_taffy::convert` 里同名的写, 形状不同的 (对齐的词、`will-change`
+建 `taffy::Style`, `resolve_calc_value` 解 `calc()` (taffy 拿到的句柄指向 `CalcHandles` 里乘过有效缩放的 `ComputedLp` 副本, 第一轮是直接指向样式里的值). 每个函数照 `stylo_taffy::convert` 里同名的写, 形状不同的 (对齐的词、`will-change`
 的名字、网格的线名和区域) 在转换里推出 stylo 预先算好的东西. 做成包而不是 blitz-dom 的模块: 和 `stylo_taffy` 对称, 换完直接顶替它 (上「计算值的类型归谁」本来就这么定的),
 不依赖 blitz-dom, 能单独编; 代价是 blitz 工作区多一个包、锁文件多一项、发布时多发一个. 书写模式只做了 libacde 用的那种 (`writing-mode` 特性关着, 都按自己的物理轴),
 `stylo_taffy` 开特性时的转置还没照写. 第一轮只用 0.0.8 的接口; 之后的 `calc()` 夹取和有效缩放 (下「要 acss 补的」) 要 0.0.9.
-之后的 blitz 本地提交: `61a5ae94a` (转换乘有效缩放, 去掉两个原因)、`bf12c9082` (`justify-items` 的 `legacy`)、`68bc11a96` (`calc()` 句柄登记)、`086a2b782` (`ACSS_LAYOUT`).
+之后的 blitz 本地提交: `61a5ae94a` (转换乘有效缩放, 去掉两个原因)、`c277461cc` (`calc()` 句柄登记)、`6675993f5` (`ACSS_LAYOUT`).
 
 blitz-dom 的 `acss` 特性带上它. 影子模式每比一个元素 (和它的 `::before` / `::after` / `::selection`) 的值, 就用两边各自的转换建 taffy 的样式, 用同一个泛型函数读 taffy 的每个
 getter (懒读的那套, 约 100 个字段) 和建好的 `taffy::Style` (表格那条路, 字段名带 `eager.`), 逐字段比. `calc()` 在 0、100、1280 三个百分比基准上各用自己引擎的解法求值再比
@@ -510,10 +513,11 @@ blitz-dom 的测试 (`--features acss`, 10 个; 加 `floats` 再多一个浮动�
 
 (acss 补了 `calc()` 夹取之后重跑, 第一轮的 `acss-calc-unclamped` 40 个 (A 18、B 22) 没了, 别的数不变.)
 
-比的是 acss 有样式的元素: `display: none` 的子树 acss 不算, 所以 MDN 5052 个元素里只比了 1055 个. 页面上没有 `zoom`, `acss-unzoomed` 是 0.
+比的是 acss 有样式的元素: `display: none` 的子树 acss 不算, 所以 MDN 5052 个元素里只比了 1055 个. 页面上没有 `zoom`.
 `value-unexplained` 的 64 个 (Stripe 60、Tailwind 4) 都来自值对比里阶段 3 就说不清的那些: Stripe 祖先字号量化带来的 `em` 长度 (`gap` acss 13.824px, stylo 13.8167px)、
-`@container` 里的规则 (轮播项 `flex-shrink`), Tailwind 的 `transform`. 测试里另外看到一处值的差 (不是转换): `justify-items: legacy center` 的孩子, acss 照规范继承
-`legacy center`, servo 模式的 stylo 是 `normal`; 已经列进 [roadmap.md](roadmap.md) 阶段 3 的表 (原因 `stylo-legacy-justify-items`).
+经 `var()` 进来的容器单位 (轮播项的 `flex`, stylo 不认 `cqi`, 整条声明无效), Tailwind 一个把手的 `is_containing_block` (来源的值在值对比里说不清). 测试里另外看到一处值的差 (不是转换): `justify-items: legacy center` 的孩子, acss 照规范继承
+`legacy center`, servo 模式的 stylo 是 `normal` (css-align-3, WPT `css-align/default-alignment/justify-items-legacy-001.html` 和 acss 一样); 列进阶段 3 的表和
+影子模式的分类规则由另一个会话做.
 
 ### 要 acss 补的
 
@@ -532,7 +536,7 @@ blitz-dom 的测试 (`--features acss`, 10 个; 加 `floats` 再多一个浮动�
 
 ### 切到 acss 的排版 (`ACSS_LAYOUT`)
 
-blitz `086a2b782` (本地): `acss` 特性加 `ACSS_LAYOUT=1` (带上影子模式, 每次都重算 acss) 时, acss 有样式的盒子 (元素、`::before` / `::after` 的盒子) 给 taffy 的样式来自
+blitz `6675993f5` (本地): `acss` 特性加 `ACSS_LAYOUT=1` (带上影子模式, 每次都重算 acss) 时, acss 有样式的盒子 (元素、`::before` / `::after` 的盒子) 给 taffy 的样式来自
 `acss_taffy`; 别的盒子 (匿名块) 和表格那条路仍用 stylo 的, 排版里直接读 stylo 的地方 (建盒、行内文字、表格、基线) 也不变. 用单独的变量而不是 `ACSS_ANSWER` (那个切的是
 `getComputedStyle` 和动画事件): 每个使用方能单独打开、单独判. 开 `writing-mode` 特性时不切 (acss_taffy 还没有按书写模式转置的 getter). 默认构建照旧用 stylo 排版.
 
@@ -544,19 +548,24 @@ stylo 的网格线名是借出来的 `Atom`, 所以 acss 那边的网格模板�
 
 - blitz-dom 测试 `--features acss,floats` 146 个, 不开和开 `ACSS_LAYOUT=1` 都过; 不带 acss 101 个过. `layout_switch_gives_the_same_boxes`: 一页弹性、网格、绝对定位、`zoom`、calc、
   表格、`::before`, 28 个盒子用 acss 的样式, 每个盒子的位置和大小和 stylo 排的一样.
-- 盒子 (Mac, 无头, `layout_switch_on_pages`, 22 个冻结页): 26,794 个盒子, 20 页完全一样; 不同的 426 个在两页: Stripe 300 (轮播项 `flex-shrink: 0`、`flex-basis: 332px`
-  来自 `@container` 规则, servo 模式的 stylo 没有 `@container`, Chrome 和 acss 一样)、Wikipedia 126 (标题的 `em` 外边距, stylo 的字号量化, 差 1px). 这两页排版裁判的转换差都是 0,
-  所以盒子的差来自值的差.
-- 像素 (`.110`, 同一个构建 (libacde `005eb99c` + 本地 blitz + 本地 acss, release), 每页从顶上往下每 800px 截一张 1280×800, 最多 10 张, 共 121 张; 两种排版各跑两遍, 同一种跑两遍的
-  差当噪声; 工具在 `scripts/judge/stage6/`):
+- 盒子 (Mac, 无头, `layout_switch_on_pages`, 22 个冻结页): 26,794 个盒子, 20 页完全一样; 不同的 426 个在两页: Stripe 300 (轮播项: 见下表)、Wikipedia 126
+  (`em` 长度在 stylo 字号量化下差一点, 盒子差 1px). 这两页排版裁判的转换差都是 0, 所以盒子的差来自值的差. 默认构建现在经 `LayoutStyle::Stylo` 转给 stylo 的包装: 上面那个单元测试的页上每个有样式的盒子两种读法的
+  taffy 字段全一样 (blitz `8ef13272d`; 22 页上还没跑这一项, Mac 磁盘不够重编).
+- 像素 (`.110`, 同一个构建 (libacde `005eb99c` + 本地 blitz + 本地 acss, release), 每页从顶上往下每 800px 截一张 1280×800, 最多 10 张; 两种排版各跑两遍. 截下 121 张,
+  四遍都有的 111 张拿来比 (有的页同一种排版两遍截的张数不一样, 多出来的不比). 只数「稳定的差」: 同一种排版两遍一样、两种之间不一样的像素):
 
-| 页 | 张 | stylo 对 stylo (噪声) | acss 对 acss (噪声) | stylo 对 acss | 原因 |
-| --- | --- | --- | --- | --- | --- |
-| 其余 18 页 | 85 | 0–65 / 张 | 0–7 / 张 | 0–65 / 张, 不超过噪声 | 没有差 |
-| GitHub | 6 | 0–1 | 0–2 | 第 2–4 张 1,887、1,378、2,630 | 行内 `code` 的 `em` 内边距 (stylo 字号量化) 带来的亚像素移动: 每个像素的通道差最多 14/255, 看不出来 |
-| Wikipedia | 10 | 0–2 | 0–1 | 第 1、2、7 张 1,429、575、202 | 同上 (最多 14/255), 加上标题 1px 的移动 |
-| Tailwind | 10 | 第 5 张 132 | 第 5 张 28 | 第 5 张 1,640 | 拖动把手上在跑的光晕, 通道差最多 1/255; 这个元素的 `transform` 在值对比里本来就说不清 |
-| Stripe | 10 | 0 | 0 | 第 5–9 张 19,460–703,710 | 上面的 `@container` 轮播: acss 排成一排宽卡片 (和网站本来的样子一样), stylo 挤成窄列 |
+| 页 | 稳定的差 (像素) | 在哪几张 | 原因 |
+| --- | --- | --- | --- |
+| 其余 13 页 | 0 | | |
+| BBC、时光、MDN、React、Vue | 10、7、4、1、1 | 每张最多 4 | 没查出; 这几页盒子都一样, 排版裁判也没有差 |
+| GitHub | 5,893 | 第 2–4 张 | 行内 `code` 的 `padding: .2em .4em`: acss 2.72px / 5.44px, stylo 2.71875px / 5.4375px (stylo 的字号量化, 排版裁判的例子行里就是这几个字段), 亚像素的移动, 每个像素的通道差最多 14/255 |
+| Wikipedia | 2,205 | 第 1、2、7 张 | 同一类: `div`、`td`、`th`、`table`、`ul`、`li` 上的 `em` 长度 (排版裁判记成 `stylo-font-quantize`), 盒子差 1px, 通道差最多 14/255 |
+| Tailwind | 1,503 | 第 5 张 1,500 | 没查出; 通道差都是 1/255, 同一种排版两遍在那一块也会不一样 (stylo 132、acss 28 个像素) |
+| Stripe | 1,071,273 | 第 5–9 张 | 轮播项 `flex: 0 0 var(--carousel-card-width)`, 这个变量是 `clamp(240px, var(…, 30.38cqi), …)`: servo 模式的 stylo 不认容器单位, 这条声明在计算时无效 (`flex-shrink: 1`、`flex-basis: auto`, 卡片挤成窄列); acss 认, 但宿主还不给容器尺寸, `cqi` 按视口宽算 (`flex-shrink: 0`、`flex-basis: 332px`, 一排宽卡片). Chrome 的 `flex-shrink` 是 0 (阶段 3 核对过); 宽度没和 Chrome 比, 也没比 Chrome 的截图 |
+
+- 要默认打开还差的 (这一轮看到的): 宿主给容器尺寸 (blitz 的 `Host` 还没实现 `container_size`, 排版之后也不调 `containers_changed`; `@container` 的条件现在都是假, 容器单位按视口算);
+  acss 的改动清单 (现在 `restyle` 还不返回) 要把「只有有效缩放变了」的孩子算成要重新排版; `writing-mode` 特性下的转置; WPT 整轮在 `ACSS_LAYOUT=1` 下跑一遍; acss 0.0.9 发版.
+  `is_acss_calc` 在没有登记的句柄时不加锁 (只开影子模式的运行不付这把锁的代价).
 
 截图的做法: `scripts/judge/stage6/` 拷成 acdev 的 `crates/stage6-pixels` (依赖 `../../../libacde` 带 `acss` 特性), `cargo build --release -p stage6-pixels`; 页面先把本地的
 `<link rel=stylesheet>` 换成 `<style>` 存成 `index.inlined.html`; `stage6-pixels 输出目录 页面目录…` 在 `ACSS_SHADOW=1` (stylo 排版) 和 `ACSS_LAYOUT=1` (acss 排版) 下各跑两遍,

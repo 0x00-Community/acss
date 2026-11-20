@@ -44,8 +44,8 @@
 - **阶段 6 (切换)**: 2026-11-20 开始, 先建裁判. 每个使用方读哪些属性 (去重 183 个 CSS 长写, acss 都算了, 34 个形状不同; 「形状」只有 taffy 那 72 个由裁判验过)、taffy 这条缝盖住多少、切换的顺序都在
   [host-interface.md](host-interface.md)「阶段 6: 使用方读什么」. blitz 加了 `acss_taffy` (acss 到 taffy 的转换) 和影子模式里排版的裁判 (两边建 taffy 的样式逐字段比):
   页面集 A、B 共 2.0 万个元素和伪元素、323 万个字段, 转换自己的差 0. 之后 acss 补了 `calc()` 的使用值夹取和有效缩放 (`8b75e8a`、`c1a4972`, 要发 0.0.9), blitz 加了第一个
-  切换 `ACSS_LAYOUT=1` (taffy 的样式来自 acss, 默认构建不变): 22 页里 20 页的盒子和像素都和 stylo 排的一样, Stripe (`@container`, acss 对) 和 Wikipedia / GitHub (stylo 字号量化,
-  亚像素) 的差都是列出的值的差, 数字在 host-interface.md「切到 acss 的排版」.
+  切换 `ACSS_LAYOUT=1` (taffy 的样式来自 acss, 默认构建不变): 22 页里 20 页盒子完全一样, 13 页像素没有稳定的差; 大的差在 Stripe (容器单位, stylo 不认)、
+  GitHub / Wikipedia (stylo 的字号量化, 亚像素), 小的几处没查出, 数字在 host-interface.md「切到 acss 的排版」.
 
 以下是阶段 3 的记录 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). acss 0.0.2 2026-11-19 发到 cargo 源 ac (用户同意), blitz 依赖 0.0.2, libacde 的子模块指到 blitz `c9f00ba9a` (`b22dc49`);
 之后的 acss 和 blitz 提交也都推了 (blitz `main` 到 `50080ef14`, libacde `dee1686` 的子模块指到它; acss 0.0.2 之后的修正要等下一次发版 blitz 才用得上). 做到了:
@@ -147,7 +147,6 @@
 | 很大的数的写法 (`3.40282e+38` 对 `3.40282e38`) | `stylo-exponent` | acss 和 Chrome (以及 JavaScript 的数) 一样写 `e+38`. blitz `1bea9b9b6` |
 | 同一个值只差最后几位 (`color-mix()` 在 oklab 里: acss `-0.00404578`、stylo `-0.00404582`; 白色 acss `-0.0000000000000004996`、stylo `5.96046e-8`) | `float-noise` | 两边的单精度运算顺序不同; 钉住的 Chrome 157 自己又是另一个数 (`-0.00404751`、`0.0000455678`). 只在去掉数字后写法相同、每个数相差不超过 1e-5 (大于 1 的按相对) 时归这一类. blitz `d55873a7e`、`08ede183e` |
 | `@media (prefers-reduced-motion: …)` 里的规则 (多是 `transition-*`、`animation-*`、`will-change`、`scroll-behavior: smooth`) | 没有 | servo 模式的 stylo 没有这个媒体特性, 查询整条不成立; acss 照规范 (`Device::reduced_motion` 默认关) 让 `no-preference` 成立, 和 Chrome 一样 (页面集 B 的 Stripe 按钮 `transition-property` Chrome 是 `background-color, color, outline-color, border`, Bootstrap 根元素 `scroll-behavior: smooth`). 要自动认出来得知道值来自哪条规则, acss 现在没有这个接口 |
-| `justify-items: legacy` 的孩子: acss `legacy center` (继承父元素带 `legacy` 的值), stylo `normal` | `stylo-legacy-justify-items` | css-align-3: `legacy` 计算成继承来的值 (如果那个值带 `legacy`); WPT `css-align/default-alignment/justify-items-legacy-001.html` 断言父元素 `legacy center` 时孩子读到 `legacy center`. blitz `bf12c9082` |
 | `@container` 里的规则 | 没有 | servo 模式的 stylo 没有 `@container`; acss 有 (容器的尺寸由宿主给). 页面集 B 的 Stripe 轮播项 `flex-shrink` acss 和 Chrome 是 0, stylo 是 1 |
 | 动画在跑的元素上的 `transform` / `opacity` (stylo 给的是关键帧的值) | 没有 | acss 的动画在阶段 5; 页面集 B 日志里抽到的例子 (React 的跑马灯 `translateX(0%)`、`translateX(200%)` 这类) 都是挂着动画的元素, 没有逐个核对全部 (日志只写前 40 个例子) |
 | `font-size: xxx-large` (acss 48px, stylo 39px) | 没有, 按测试名查 (`font-size-xxx-large.html`、`letter-spacing/*`) | `.234` 上钉住的 Chrome 157 实测 48px, 和 acss 一样 |
