@@ -54,8 +54,8 @@ blitz-dom, 换掉现在的 stylo 0.22 (crates.io 原版, servo 模式). 运行�
 
 - 闭源: 自己的代码是专有的 (根目录 `LICENSE`), Cargo.toml 不写 `license`, 只发到 cargo 源 ac (`publish = ["ac"]`, 源的配置在 `.cargo/config.toml`, 发法照 libacde
   `docs/dev/release.md`「cargo 源 ac」: 从已推送的提交导出干净副本再 `cargo publish --registry ac`, 令牌要有写包权限). 仓库不公开.
-  包里只有库编译要的文件 (`Cargo.toml` 的 `include`). blitz 写的是 `acss = "0.0.7"`: 改了 blitz 要用的接口就升版本号、发布, 再改 blitz 的版本号和锁文件
-  (0.0.1 发于 2026-11-18, 提交 `3481b6c`; 0.0.2 到 0.0.5 都发于 2026-11-19, 用户同意; 0.0.3 加了 `value_source`, 0.0.4 的 `FontMetrics` 多了 `line_spacing`, 0.0.5 是增量重算 (阶段 4 前四片) 和性能; 0.0.6 发于 2026-11-19 晚, 用户同意: 动画和过渡 (插值、`@keyframes`、时钟、事件)、`calc-size()`, 改了 blitz 要接的类型 (`ValueSource::Animation`、`SizeOf::CalcSize`); 0.0.7 发于 2026-11-20, 用户同意: 阶段 4 提速 (相似元素共用命中列表等)、每帧动画快路、动画和过渡的修正、`progress()` / `random()`, 对外类型没变; 提交见 `git log -- Cargo.toml`).
+  包里只有库编译要的文件 (`Cargo.toml` 的 `include`). blitz 写的是 `acss = "0.0.8"`: 改了 blitz 要用的接口就升版本号、发布, 再改 blitz 的版本号和锁文件
+  (0.0.1 发于 2026-11-18, 提交 `3481b6c`; 0.0.2 到 0.0.5 都发于 2026-11-19, 用户同意; 0.0.3 加了 `value_source`, 0.0.4 的 `FontMetrics` 多了 `line_spacing`, 0.0.5 是增量重算 (阶段 4 前四片) 和性能; 0.0.6 发于 2026-11-19 晚, 用户同意: 动画和过渡 (插值、`@keyframes`、时钟、事件)、`calc-size()`, 改了 blitz 要接的类型 (`ValueSource::Animation`、`SizeOf::CalcSize`); 0.0.7 发于 2026-11-20, 用户同意: 阶段 4 提速 (相似元素共用命中列表等)、每帧动画快路、动画和过渡的修正、`progress()` / `random()`, 对外类型没变; 0.0.8 发于 2026-11-20, 用户同意: `::before` / `::after` 的动画和过渡 (`AnimationEvent::pseudo`, blitz 要接)、自定义属性分层和 `var()` 替换缓存、选择器匹配提速、不渲染的元素取消动画; 提交见 `git log -- Cargo.toml`).
 - Rust 代码不写注释, 要说明的写进 `docs/` 里对应的文件. derive 要读的文字写成属性.
 - 提交在 `main` 上, 一个提交一件事. 提交信息英文, Conventional Commits, 每行不超过 72 字符, 正文写原因和验证情况, 不加 Co-Authored-By.
   几个会话共用工作区: 提交一律 `git commit -- <自己的路径>`. 不 force push, 不 amend / rebase 已推送的提交.
