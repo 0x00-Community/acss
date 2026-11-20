@@ -5076,3 +5076,18 @@ mod animated_custom_properties {
         assert_eq!(at(&mut p, div, 0.0, "--x"), "150px");
     }
 }
+
+#[test]
+fn a_long_font_size_cycle_through_custom_properties_stays_linear() {
+    let n = 60_000;
+    let chain: String = (0..n).map(|i| format!("--c{i}: var(--c{}); ", i + 1)).collect();
+    let css = format!("div {{ font-size: var(--c0); {chain} --c{n}: 1em; }}");
+    let started = std::time::Instant::now();
+    let mut p = Page::new();
+    p.engine.register_property(&format!("--c{n}"), "<length>", false, Some("3px")).unwrap();
+    p.sheet(&css);
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[])]);
+    assert_eq!(p.value(ids[1], "font-size"), "16px");
+    assert_eq!(p.value(ids[1], &format!("--c{n}")), "3px");
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+}

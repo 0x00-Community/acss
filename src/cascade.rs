@@ -672,7 +672,7 @@ fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Cu
     let scope = scope(inputs);
     let mut starts: HashMap<&Name, Pick> = HashMap::new();
     let mut rounds = 0;
-    let mut forced: Vec<Name> = Vec::new();
+    let mut forced: std::collections::HashSet<Name> = std::collections::HashSet::new();
     let mut cycles: Option<UnitCycles> = None;
     let start_budget = *budget;
     loop {
@@ -739,7 +739,7 @@ fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Cu
                 let found = unit_cycles(seq, &order, &picks, &map, &scope, inputs.is_root);
                 cycles = Some(found.as_ref().map(|(_, c)| *c).unwrap_or_default());
                 if let Some((names, _)) = found {
-                    forced = names;
+                    forced = names.into_iter().collect();
                     *budget = start_budget;
                     continue;
                 }
