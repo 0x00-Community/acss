@@ -759,7 +759,7 @@ impl Stylist {
                             return;
                         }
                         index.wide = index.wide
-                            || selectors.reaches_outside_parent()
+                            || selectors.reaches_outside_parent_in(rule.nest.as_deref())
                             || rule.nest.as_deref().is_some_and(Nest::reaches_outside_parent)
                             || rule.scope.as_deref().is_some_and(Scope::reaches_outside_parent);
                         index.deps.add_rule_list(selectors, ROLE_OWN, rule.nest.as_deref());

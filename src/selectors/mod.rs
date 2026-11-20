@@ -96,9 +96,38 @@ impl Nest {
 
 impl SelectorList {
     pub(crate) fn reaches_outside_parent(&self) -> bool {
+        self.reaches_outside_parent_in(None)
+    }
+
+    pub(crate) fn reaches_outside_parent_in(&self, nest: Option<&Nest>) -> bool {
+        self.reaches_in(nest, &mut std::collections::HashSet::new())
+    }
+
+    fn reaches_in(&self, nest: Option<&Nest>, expanded: &mut std::collections::HashSet<usize>) -> bool {
         self.0.iter().flat_map(|c| c.compounds.iter()).flat_map(|c| c.0.iter()).any(|s| match s {
             Simple::Nth(nth) => nth.of.is_some(),
-            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) | Simple::Has(list) => list.reaches_outside_parent(),
+            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => list.reaches_in(nest, expanded),
+            Simple::Has(list) => list.reaches_in(nest, expanded) || list.leaves_anchor(nest, 0, expanded),
+            _ => false,
+        })
+    }
+
+    fn has_combinators(&self) -> bool {
+        self.0.iter().any(|c| !c.combinators.is_empty())
+    }
+
+    fn leaves_anchor(&self, nest: Option<&Nest>, depth: u8, expanded: &mut std::collections::HashSet<usize>) -> bool {
+        if depth > crate::limits::PARSE_NESTING {
+            return true;
+        }
+        let next = depth.saturating_add(1);
+        self.0.iter().flat_map(|c| c.compounds.iter()).flat_map(|c| c.0.iter()).any(|s| match s {
+            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => list.has_combinators() || list.leaves_anchor(nest, next, expanded),
+            Simple::Nth(nth) => nth.of.is_some(),
+            Simple::Has(list) => list.leaves_anchor(nest, next, expanded),
+            Simple::Structural(Structural::Nesting) => nest.is_some_and(|n| {
+                expanded.insert(std::ptr::from_ref(n) as usize) && (n.list.has_combinators() || n.list.leaves_anchor(n.parent.as_deref(), next, expanded))
+            }),
             _ => false,
         })
     }
@@ -135,7 +164,7 @@ impl Nest {
         let mut cursor = Some(self);
         let mut depth = 0;
         while let Some(nest) = cursor {
-            if nest.list.reaches_outside_parent() || depth > crate::limits::PARSE_NESTING {
+            if nest.list.reaches_outside_parent_in(nest.parent.as_deref()) || depth > crate::limits::PARSE_NESTING {
                 return true;
             }
             depth += 1;

@@ -4888,7 +4888,7 @@ fn has_with_a_nesting_selector_invalidates_its_anchors() {
 
 #[test]
 fn nesting_selectors_in_has_expand_each_parent_once() {
-    let level = ".a:has(& + &, & ~ &, & &), :is(& &) .b";
+    let level = ".a:has(& + &, & ~ &, & &, :not(&)), :is(& &) .b";
     let depth = 40;
     let css = format!("{}color: green;{}", format!("{level} {{ ").repeat(depth), " }".repeat(depth));
     let mut p = Page::new();
@@ -4899,4 +4899,94 @@ fn nesting_selectors_in_has_expand_each_parent_once() {
     p.set_attr(ids[2], "class", Some("a"));
     let _ = p.value(ids[2], "color");
     assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+}
+
+#[test]
+fn has_arguments_that_reach_outside_the_anchor_follow_changes_there() {
+    let css = "div { color: grey } .green:has(#descendant:not(.p + .c_has_scope ~ .d .e)) { color: green } \
+               .purple:has(~ #indirect_next:not(.p + .j_has_scope ~ .k .l)) { color: purple } \
+               .darkred:has(#descendant:not(.a_indirect_next .b)) ~ #indirect_next { color: darkred }";
+    let mut p = Page::new();
+    p.sheet(css);
+    let spec: &[Spec] = &[
+        ("html", None, &[]),
+        ("div", Some(0), &[]),
+        ("div", Some(1), &[("class", "p")]),
+        ("div", Some(1), &[("id", "parent_previous")]),
+        ("div", Some(1), &[("id", "parent"), ("class", "d k")]),
+        ("div", Some(4), &[("class", "p")]),
+        ("div", Some(4), &[("id", "previous")]),
+        ("div", Some(4), &[("class", "p")]),
+        ("div", Some(4), &[("id", "has_scope"), ("class", "d")]),
+        ("div", Some(8), &[("class", "p")]),
+        ("div", Some(8), &[("id", "child_previous")]),
+        ("div", Some(8), &[("id", "child"), ("class", "d")]),
+        ("div", Some(11), &[("id", "descendant"), ("class", "b e o")]),
+        ("div", Some(4), &[("class", "p")]),
+        ("div", Some(4), &[("id", "direct_next")]),
+        ("div", Some(4), &[("id", "indirect_next"), ("class", "g i l")]),
+        ("div", Some(15), &[("id", "indirect_next_child")]),
+    ];
+    let ids = p.tree(spec);
+    let (parent_previous, parent, previous, has_scope, child_previous, child, indirect_next) = (ids[3], ids[4], ids[6], ids[8], ids[10], ids[11], ids[15]);
+    let classes = |p: &mut Page, n: NodeId, add: &str, remove: &str| {
+        let old = p.dom.attr(n, "class").unwrap_or("").to_owned();
+        let mut list: Vec<&str> = old.split_whitespace().filter(|c| *c != remove).collect();
+        if !add.is_empty() {
+            list.push(add);
+        }
+        p.set_attr(n, "class", Some(&list.join(" ")));
+    };
+    let insert_before = |p: &mut Page, before: NodeId, class: &str| -> NodeId {
+        let parent = p.dom.node(before).parent.unwrap();
+        let index = p.dom.node(parent).children.iter().position(|c| *c == before).unwrap();
+        let d = p.element("div");
+        p.set_attr(d, "class", Some(class));
+        p.insert(parent, d, index);
+        d
+    };
+    let (grey, green, purple, darkred) = ("rgb(128, 128, 128)", "rgb(0, 128, 0)", "rgb(128, 0, 128)", "rgb(139, 0, 0)");
+    let mut wrong = Vec::new();
+    let mut check = |p: &mut Page, step: &str, node: NodeId, want: &str| {
+        let got = p.value(node, "color");
+        if got != want {
+            wrong.push(format!("{step}: {got}, want {want}"));
+        }
+    };
+    check(&mut p, "start", has_scope, grey);
+    for (class, mark, colour) in [("green", "c_has_scope", green), ("purple", "j_has_scope", purple)] {
+        classes(&mut p, has_scope, class, "");
+        check(&mut p, &format!("add {class}"), has_scope, colour);
+        let targets: &[(NodeId, &str)] = if class == "green" {
+            &[(parent_previous, "parent_previous"), (previous, "previous"), (child_previous, "child_previous")]
+        } else {
+            &[(parent_previous, "parent_previous")]
+        };
+        for &(target, name) in targets {
+            classes(&mut p, target, mark, "");
+            check(&mut p, &format!("{class}: {mark} on #{name}"), has_scope, grey);
+            let d = insert_before(&mut p, target, "invalid");
+            check(&mut p, &format!("{class}: .invalid inserted before #{name}"), has_scope, colour);
+            p.drop_subtree(d);
+            check(&mut p, &format!("{class}: .invalid removed before #{name}"), has_scope, grey);
+            classes(&mut p, target, "", mark);
+            check(&mut p, &format!("{class}: {mark} off #{name}"), has_scope, colour);
+            let d = insert_before(&mut p, target, mark);
+            check(&mut p, &format!("{class}: .{mark} inserted before #{name}"), has_scope, grey);
+            p.drop_subtree(d);
+            check(&mut p, &format!("{class}: .{mark} removed before #{name}"), has_scope, colour);
+        }
+        classes(&mut p, has_scope, "", class);
+        check(&mut p, &format!("remove {class}"), has_scope, grey);
+    }
+    classes(&mut p, has_scope, "darkred", "");
+    check(&mut p, "add darkred", indirect_next, darkred);
+    for (target, name) in [(parent, "parent"), (has_scope, "has_scope"), (child, "child")] {
+        classes(&mut p, target, "a_indirect_next", "");
+        check(&mut p, &format!("a_indirect_next on #{name}"), indirect_next, grey);
+        classes(&mut p, target, "", "a_indirect_next");
+        check(&mut p, &format!("a_indirect_next off #{name}"), indirect_next, darkred);
+    }
+    p.assert_clean();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
