@@ -1,7 +1,7 @@
 use cssparser::{Parser, Token};
 
 use crate::limits;
-use crate::values::calc::{Accept, Node, Unit, is_math_function, parse_math_function};
+use crate::values::calc::{Accept, Calc, Node, Unit, is_math_function, parse_math_function};
 use crate::values::length::{LengthPercentage, Range};
 use crate::values::{Context, Device, PResult, ToCss, invalid, write_number};
 
@@ -136,8 +136,9 @@ const FEATURES: &[Feature] = &[
 pub enum Value {
     Length(LengthPercentage),
     Number(f64),
-    Ratio(f64, f64),
+    Ratio(Box<Value>, Box<Value>),
     Resolution(f64, Unit),
+    Calc(Box<Calc>),
     Ident(String),
 }
 
@@ -147,14 +148,15 @@ impl Value {
             Value::Length(l) => l.to_css(dest),
             Value::Number(n) => write_number(dest, *n as f32),
             Value::Ratio(a, b) => {
-                write_number(dest, *a as f32);
+                a.to_css(dest);
                 dest.push_str(" / ");
-                write_number(dest, *b as f32);
+                b.to_css(dest);
             }
             Value::Resolution(v, u) => {
                 write_number(dest, *v as f32);
                 dest.push_str(u.name());
             }
+            Value::Calc(c) => c.to_css(dest),
             Value::Ident(i) => dest.push_str(i),
         }
     }
@@ -213,27 +215,14 @@ fn parse_value(input: &mut Parser, kind: Kind) -> PResult<Value> {
             let token = input.next()?.clone();
             match token {
                 Token::Number { int_value: Some(v), .. } => Ok(Value::Number(f64::from(v))),
-                Token::Function(ref name) if is_math_function(name) => {
-                    let name = name.to_string();
-                    let c = parse_math_function(input, &name, Accept::Integer)?;
-                    if c.has_random() {
-                        return invalid();
-                    }
-                    match c.numeric() {
-                        Some(l) => Ok(Value::Number(f64::from(l.value).round())),
-                        None => invalid(),
-                    }
-                }
+                Token::Function(ref name) if is_math_function(name) => math(input, name, Accept::Integer),
                 _ => invalid(),
             }
         }
         Kind::Ratio => {
             let a = number(input)?;
-            let b = if input.try_parse(|i| i.expect_delim('/')).is_ok() { number(input)? } else { 1.0 };
-            if a < 0.0 || b < 0.0 {
-                return invalid();
-            }
-            Ok(Value::Ratio(a, b))
+            let b = if input.try_parse(|i| i.expect_delim('/')).is_ok() { number(input)? } else { Value::Number(1.0) };
+            Ok(Value::Ratio(Box::new(a), Box::new(b)))
         }
         Kind::Resolution => {
             let token = input.next()?.clone();
@@ -242,6 +231,7 @@ fn parse_value(input: &mut Parser, kind: Kind) -> PResult<Value> {
                     Some(u) if u.base() == Some(crate::values::calc::Base::Resolution) => Ok(Value::Resolution(f64::from(value), u)),
                     _ => invalid(),
                 },
+                Token::Function(ref name) if is_math_function(name) => math(input, name, Accept::Resolution),
                 _ => invalid(),
             }
         }
@@ -252,23 +242,21 @@ fn parse_value(input: &mut Parser, kind: Kind) -> PResult<Value> {
     }
 }
 
-fn number(input: &mut Parser) -> PResult<f64> {
+fn number(input: &mut Parser) -> PResult<Value> {
     let token = input.next()?.clone();
     match token {
-        Token::Number { value, .. } => Ok(f64::from(value)),
-        Token::Function(ref name) if is_math_function(name) => {
-            let name = name.to_string();
-            let c = parse_math_function(input, &name, Accept::Number)?;
-            if c.has_random() {
-                return invalid();
-            }
-            match c.node {
-                Node::Leaf(l) => Ok(f64::from(l.value)),
-                _ => invalid(),
-            }
-        }
+        Token::Number { value, .. } if value >= 0.0 => Ok(Value::Number(f64::from(value))),
+        Token::Function(ref name) if is_math_function(name) => math(input, name, Accept::Number),
         _ => invalid(),
     }
+}
+
+fn math(input: &mut Parser, name: &str, accept: Accept) -> PResult<Value> {
+    let c = parse_math_function(input, name, accept)?;
+    if c.has_random() {
+        return invalid();
+    }
+    Ok(Value::Calc(Box::new(c)))
 }
 
 fn comparison(input: &mut Parser) -> PResult<Cmp> {
@@ -537,7 +525,21 @@ impl MediaQuery {
 }
 
 fn length_px(l: &LengthPercentage, device: &Device) -> f64 {
-    let cx = Context {
+    f64::from(l.compute(&media_context(device), Range::All).resolve(0.0))
+}
+
+fn calc_value(c: &Calc, device: &Device) -> Option<f64> {
+    let Node::Leaf(l) = c.compute(&media_context(device)) else { return None };
+    let v = f64::from(l.value).max(0.0);
+    match c.accept {
+        Accept::Integer => Some(v.round()),
+        Accept::Number | Accept::Resolution => Some(v),
+        _ => None,
+    }
+}
+
+fn media_context(device: &Device) -> Context<'_> {
+    Context {
         device,
         font_size: crate::values::font::MEDIUM,
         parent_font_size: crate::values::font::MEDIUM,
@@ -556,15 +558,16 @@ fn length_px(l: &LengthPercentage, device: &Device) -> f64 {
         siblings: None,
         random: None,
         axes: Default::default(),
-    };
-    f64::from(l.compute(&cx, Range::All).resolve(0.0))
+    }
 }
 
 fn actual(name: &str, device: &Device) -> Option<Value> {
     Some(match name {
         "width" | "device-width" => Value::Number(f64::from(device.width)),
         "height" | "device-height" => Value::Number(f64::from(device.height)),
-        "aspect-ratio" | "device-aspect-ratio" => Value::Ratio(f64::from(device.width), f64::from(device.height)),
+        "aspect-ratio" | "device-aspect-ratio" => {
+            Value::Ratio(Box::new(Value::Number(f64::from(device.width))), Box::new(Value::Number(f64::from(device.height))))
+        }
         "resolution" => Value::Number(f64::from(device.dppx)),
         "color" => Value::Number(8.0),
         "color-index" | "monochrome" | "grid" => Value::Number(0.0),
@@ -591,7 +594,11 @@ fn numeric(v: &Value, device: &Device) -> Option<f64> {
     match v {
         Value::Length(l) => Some(length_px(l, device)),
         Value::Number(n) => Some(*n),
-        Value::Ratio(a, b) => Some(if *b == 0.0 { f64::INFINITY } else { a / b }),
+        Value::Ratio(a, b) => {
+            let (a, b) = (numeric(a, device)?, numeric(b, device)?);
+            Some(if b == 0.0 { f64::INFINITY } else { a / b })
+        }
+        Value::Calc(c) => calc_value(c, device),
         Value::Resolution(v, u) => Some(match u {
             Unit::Dpi => v / 96.0,
             Unit::Dpcm => v * 2.54 / 96.0,
@@ -734,6 +741,26 @@ mod tests {
         assert!(!holds("(width > 1px) and (height > 1px) or (color)", &d));
         assert!(holds("(aspect-ratio: 4/3)", &d));
         assert!(holds("(resolution: 96dpi)", &d));
+    }
+
+    #[test]
+    fn math_functions_in_numbers_ratios_and_resolutions() {
+        let d = Device { width: 800.0, height: 600.0, ..Device::default() };
+        assert!(holds("(resolution >= calc(2x - 96dpi))", &d));
+        assert!(!holds("(resolution > calc(2x - 96dpi))", &d));
+        assert!(holds("(resolution: calc(1x * sign(17px - 1rem)))", &d));
+        assert!(holds("(resolution > calc(-1dppx * sign(17px - 1rem)))", &d));
+        assert!(holds("(min-resolution: calc(48dpi + 48dpi))", &d));
+        assert!(holds("screen and (aspect-ratio > calc(sign(17px - 1rem) * 59) / calc(79 * sign(17px - 1rem)))", &d));
+        assert!(holds("(aspect-ratio: calc(2 * 2) / calc(1em / 16px * 3))", &d));
+        assert!(!holds("(aspect-ratio < calc(sign(17px - 1rem) * 59) / 79)", &d));
+        assert!(holds("(color: calc(sign(1em - 15px) * 8))", &d));
+        assert!(!holds("(resolution: calc(1s))", &d));
+        for text in ["(resolution >= calc(2x - 96dpi))", "(resolution: calc(1x * sign(17px - 1rem)))", "(aspect-ratio > calc(sign(17px - 1rem) * 59) / 79)"] {
+            let written = MediaList::parse_text(text).to_css();
+            assert!(!written.contains("not all"), "{written}");
+            assert_eq!(holds(&written, &d), holds(text, &d), "{written}");
+        }
     }
 
     #[test]

@@ -240,7 +240,8 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
   计在 `SheetStats::pseudo_element_selectors`; 影子模式的总数行把这两个数加起来报, 让「没比到的」看得见.
 - **媒体查询** (`media.rs`): Media Queries 4 的语法 (含范围写法、`not` / `only`、`and` / `or`), 三值逻辑 (认不得的特征是「不知道」, 整条不命中).
   `@media` 后面什么都不写是空列表, 和 `all` 一样命中 (WPT `mq-invalid-media-type-006.html`); 逗号之间空着的那一项才是 `not all`.
-  特征见代码里的 `FEATURES`; 长度里的 `em` 按初始字号 16px 算.
+  特征见代码里的 `FEATURES`; 长度里的 `em` 按初始字号 16px 算. 数、比和分辨率也收数学函数 (`(resolution >= calc(2x - 96dpi))`、
+  `(aspect-ratio > calc(sign(17px - 1rem) * 59) / 79)`): 解析时只查类型, 匹配时和长度一样按初始字号求值, 负数夹到 0 (2026-11-20, WPT `mq-calc-resolution.html`、`mq-calc-sign-function-003/004.html`).
 - **规则索引** (`src/stylist.rs`): 现在是每次样式表或设备变了就整个重建 (单条插删在阶段 4). 分桶: 最右一段有 id 的进 id 桶; 否则在它的 class / 属性名 / 标签里挑加入时最短的那个桶 (一样长时 class > 属性名 > 标签), 都没有的进通用桶. 挑最短的是为了不让一个常见的 class (`.x.c1` … `.x.c5000`) 把几千条规则堆进一个桶, 每个 `.x` 元素都要全试一遍;
   类型和属性选择器按小写和原样两个原子各放一份 (元素存的是宿主给的原样, HTML 文档里的 HTML 元素本来就是小写). 没有 bloom filter. 带 `::before` / `::after` 的选择器各进自己的一个桶, 不进元素的桶, 所以元素的匹配不受影响; 上面「伪元素」列的那 9 个之外的伪元素的选择器不进索引.
 
