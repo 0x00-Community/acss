@@ -458,11 +458,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         writeln!(s, "}}\n")?;
     }
-    writeln!(s, "#[derive(Clone, PartialEq, Debug)]\npub struct Groups {{")?;
+    writeln!(s, "#[derive(Clone, Debug)]\npub struct Groups {{")?;
     for g in groups.keys() {
         writeln!(s, "    pub {}: std::sync::Arc<{}>,", field(g), camel(g))?;
     }
     writeln!(s, "}}\n")?;
+    writeln!(
+        s,
+        "impl PartialEq for Groups {{\n    fn eq(&self, other: &Groups) -> bool {{\n        {}\n    }}\n}}\n",
+        groups
+            .keys()
+            .map(|g| format!("(std::sync::Arc::ptr_eq(&self.{0}, &other.{0}) || self.{0} == other.{0})", field(g)))
+            .collect::<Vec<_>>()
+            .join("\n            && ")
+    )?;
     writeln!(s, "impl Groups {{")?;
     writeln!(
         s,
