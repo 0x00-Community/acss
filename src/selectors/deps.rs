@@ -92,11 +92,34 @@ pub(crate) struct Subject<'a> {
     pub local: Atom,
 }
 
+pub(crate) enum Lookup<'a> {
+    Few(&'a [Atom]),
+    Sorted(Vec<Atom>),
+}
+
+impl<'a> Lookup<'a> {
+    pub fn new(items: &'a [Atom]) -> Lookup<'a> {
+        if items.len() <= limits::FACTS_LINEAR {
+            return Lookup::Few(items);
+        }
+        let mut sorted = items.to_vec();
+        sorted.sort_unstable();
+        Lookup::Sorted(sorted)
+    }
+
+    fn contains(&self, atom: &Atom) -> bool {
+        match self {
+            Lookup::Few(items) => items.contains(atom),
+            Lookup::Sorted(items) => items.binary_search(atom).is_ok(),
+        }
+    }
+}
+
 struct Facts<'a> {
-    classes: &'a [Atom],
-    changed_classes: &'a [Atom],
+    classes: Lookup<'a>,
+    changed_classes: Lookup<'a>,
     id: Option<Atom>,
-    changed_ids: &'a [Atom],
+    changed_ids: Lookup<'a>,
     state: u64,
     changed_states: u64,
     local: Atom,
@@ -110,7 +133,15 @@ impl<'a> Facts<'a> {
             Change::State(bits) => (&[], &[], *bits),
             Change::Attr(_) => (&[], &[], 0),
         };
-        Facts { classes: e.classes, changed_classes, id: e.id, changed_ids, state: e.state, changed_states, local: e.local }
+        Facts {
+            classes: Lookup::new(e.classes),
+            changed_classes: Lookup::new(changed_classes),
+            id: e.id,
+            changed_ids: Lookup::new(changed_ids),
+            state: e.state,
+            changed_states,
+            local: e.local,
+        }
     }
 }
 
@@ -154,13 +185,12 @@ impl Precise {
         }
     }
 
-    fn reached(&self, needs: &[Need], e: &Subject, change: &Change) -> bool {
+    fn reached(&self, needs: &[Need], facts: &Facts, change: &Change) -> bool {
         if self.0.is_empty() {
             return false;
         }
-        let facts = Facts::of(e, change);
         Precise::each_key(change, |key| {
-            self.0.get(&key).is_some_and(|k| k.any || k.needs.iter().any(|n| needs.get(*n as usize).is_none_or(|need| need.met(&facts))))
+            self.0.get(&key).is_some_and(|k| k.any || k.needs.iter().any(|n| needs.get(*n as usize).is_none_or(|need| need.met(facts))))
         })
     }
 }
@@ -264,7 +294,7 @@ impl HasDeps {
         self.structural
     }
 
-    pub fn may_match(&self, classes: &[Atom], id: Option<Atom>, state: u64) -> bool {
+    pub fn may_match(&self, classes: &Lookup, id: Option<Atom>, state: u64) -> bool {
         self.subjects.iter().any(|r| r.classes.iter().all(|c| classes.contains(c)) && r.ids.iter().all(|i| Some(*i) == id) && state & r.states == r.states)
     }
 }
@@ -546,17 +576,18 @@ impl Deps {
 
     pub fn reach(&self, change: &Change, lang_attr: Option<Atom>, subject: &Subject) -> u8 {
         let keys = &self.own;
+        let facts = Facts::of(subject, change);
         let own = match change {
             Change::Classes(changed) => changed.iter().any(|c| keys.classes.contains(c)),
             Change::Id(changed) => changed.iter().any(|c| keys.ids.contains(c)),
             Change::Attr(name) => keys.attrs.contains(name),
-            Change::State(_) => self.own_states.reached(&self.needs, subject, change),
+            Change::State(_) => self.own_states.reached(&self.needs, &facts, change),
         };
         let mut role = if own { ROLE_OWN } else { 0 };
-        if self.subtree.reached(&self.needs, subject, change) {
+        if self.subtree.reached(&self.needs, &facts, change) {
             role |= ROLE_SUBTREE;
         }
-        if self.siblings.reached(&self.needs, subject, change) {
+        if self.siblings.reached(&self.needs, &facts, change) {
             role |= ROLE_SIBLINGS;
         }
         if let Change::Attr(name) = change
@@ -601,6 +632,23 @@ mod tests {
             assert_ne!(role & ROLE_SUBTREE, 0);
         }
         assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn many_classes_times_many_needs_stay_fast() {
+        let mut atoms = Atoms::default();
+        let rules: Vec<String> = (0..64).map(|r| format!("{}:hover .x", (0..32).map(|c| format!(".g{r}-{c}")).collect::<String>())).collect();
+        let deps = deps_of(&mut atoms, &rules);
+        let mut classes: Vec<Atom> = (0..200_000).map(|i| atoms.intern(&format!("e{i}"))).collect();
+        classes.extend((0..64).flat_map(|r| (0..31).map(move |c| (r, c))).map(|(r, c)| atoms.intern(&format!("g{r}-{c}"))));
+        let local = atoms.intern("div");
+        let hover = crate::tree::State::HOVER.bits();
+        let subject = Subject { classes: &classes, id: None, state: hover, local };
+        let started = std::time::Instant::now();
+        for _ in 0..if cfg!(debug_assertions) { 3 } else { 30 } {
+            assert_eq!(deps.reach(&Change::State(hover), None, &subject) & ROLE_SUBTREE, 0);
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(2), "took {:?}", started.elapsed());
     }
 
     #[test]

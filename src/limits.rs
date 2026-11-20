@@ -53,6 +53,7 @@ pub const HAS_INVALIDATION_WORK: usize = 65_536;
 pub const DEP_NEED_ITEMS: usize = 32;
 pub const DEP_NEEDS_PER_KEY: usize = 64;
 pub const MARKED_STARTS: usize = 128;
+pub const FACTS_LINEAR: usize = 16;
 pub const WILL_CHANGE: usize = 1024;
 pub const FONT_SETTINGS: usize = 1024;
 pub const CONTENT_ITEMS: usize = 1024;

@@ -1733,7 +1733,11 @@ impl Engine {
                                 || *subtree_hits.entry(key).or_insert_with(|| {
                                     self.tree.subtree(*root).any(|n| {
                                         budget = budget.saturating_sub(1);
-                                        budget == 0 || self.tree.get(n).is_some_and(|e| deps.may_match(&e.classes, e.dom_id, e.state.bits()))
+                                        budget == 0
+                                            || self
+                                                .tree
+                                                .get(n)
+                                                .is_some_and(|e| deps.may_match(&crate::selectors::Lookup::new(&e.classes), e.dom_id, e.state.bits()))
                                     })
                                 })
                         }
