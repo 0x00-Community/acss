@@ -430,7 +430,7 @@ fn fixed(l: &ComputedLp) -> bool {
         ComputedLp::Px(_) => true,
         ComputedLp::Percent(p) => *p == 0.0,
         ComputedLp::Mixed { percent, .. } => *percent == 0.0,
-        ComputedLp::Tree(_) => false,
+        ComputedLp::Tree(..) => false,
     }
 }
 

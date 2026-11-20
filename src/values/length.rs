@@ -42,16 +42,12 @@ impl LengthPercentage {
     }
 
     pub fn compute(&self, cx: &Context, range: Range) -> ComputedLp {
-        let clamp = |v: f32| if range == Range::NonNegative { v.max(0.0) } else { v };
-        match self {
-            LengthPercentage::Length(v, u) => ComputedLp::Px(clamp(super::finite(LengthResolver { cx }.length(*v, *u).unwrap_or(0.0)))),
+        let computed = match self {
+            LengthPercentage::Length(v, u) => ComputedLp::Px(super::finite(LengthResolver { cx }.length(*v, *u).unwrap_or(0.0))),
             LengthPercentage::Percentage(p) => ComputedLp::Percent(*p),
-            LengthPercentage::Calc(c) => match ComputedLp::from_node(c.compute(cx)) {
-                ComputedLp::Px(v) => ComputedLp::Px(clamp(v)),
-                ComputedLp::Percent(v) => ComputedLp::Percent(clamp(v)),
-                other => other,
-            },
-        }
+            LengthPercentage::Calc(c) => ComputedLp::from_node(c.compute(cx)),
+        };
+        computed.within(range)
     }
 }
 

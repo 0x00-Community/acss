@@ -4695,3 +4695,43 @@ mod selector_limits {
         }
     }
 }
+
+#[test]
+fn unresolved_calc_is_clamped_at_use_where_negatives_are_invalid() {
+    use crate::values::calc::ComputedLp;
+    use crate::values::length::{ComputedMargin, Range, SizeOf};
+    let mut page = Page::new();
+    page.sheet(
+        "div { width: calc(100% - 32px); height: min(100% - 20px, 50px); padding-left: calc(10px - 50%); margin-left: calc(10px - 50%); \
+         row-gap: calc(2% - 4px); flex-basis: calc(50% - 8px); left: calc(10% - 20px); line-height: calc(4px - 50%); flex-grow: calc(1 - 3) } \
+         p { font-size: calc(10px - 100%) }",
+    );
+    let ids = page.tree(&[("div", None, &[]), ("p", Some(0), &[])]);
+    let (div, p) = (ids[0], ids[1]);
+    assert_eq!(page.value(p, "font-size"), "0px");
+    assert_eq!(page.value(div, "width"), "calc(100% - 32px)");
+    assert_eq!(page.value(div, "line-height"), "0px");
+    assert_eq!(page.value(div, "flex-grow"), "0");
+    assert_eq!(page.value(div, "padding-left"), "calc(-50% + 10px)");
+    let style = page.engine.style(div).unwrap();
+    let g = &style.groups;
+    let lp = |size: &SizeOf<ComputedLp>| match size {
+        SizeOf::Lp(lp) => lp.clone(),
+        other => panic!("{other:?}"),
+    };
+    let width = lp(g.width());
+    assert_eq!(width.range(), Range::NonNegative);
+    assert_eq!((width.resolve(0.0), width.resolve(16.0), width.resolve(100.0)), (0.0, 0.0, 68.0));
+    let height = lp(g.height());
+    assert!(matches!(height, ComputedLp::Tree(_, Range::NonNegative)), "{height:?}");
+    assert_eq!((height.resolve(0.0), height.resolve(40.0), height.resolve(1000.0)), (0.0, 20.0, 50.0));
+    assert_eq!((g.padding_left().resolve(0.0), g.padding_left().resolve(100.0), g.padding_left().resolve(10.0)), (10.0, 0.0, 5.0));
+    let ComputedMargin::Lp(margin) = g.margin_left() else { panic!("margin") };
+    assert_eq!((margin.range(), margin.resolve(100.0)), (Range::All, -40.0));
+    let ComputedMargin::Lp(left) = g.left() else { panic!("left") };
+    assert_eq!(left.resolve(0.0), -20.0);
+    let crate::values::flex::GapOf::Lp(gap) = g.row_gap() else { panic!("gap") };
+    assert_eq!((gap.resolve(0.0), gap.resolve(1000.0)), (0.0, 16.0));
+    let crate::values::flex::FlexBasisOf::Size(basis) = g.flex_basis() else { panic!("flex-basis") };
+    assert_eq!(lp(basis).resolve(0.0), 0.0);
+}

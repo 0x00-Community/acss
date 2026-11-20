@@ -1,5 +1,6 @@
 use cssparser::{Parser, Token};
 
+use super::length::Range;
 use super::random::{KeyForm, RandomName, Third};
 use super::{Context, PResult, ToCss, Uses, invalid, write_number};
 use crate::limits;
@@ -1539,8 +1540,8 @@ fn substitute_channels(node: &Node, value: &dyn Fn(&str) -> f32) -> Node {
 pub enum ComputedLp {
     Px(f32),
     Percent(f32),
-    Mixed { px: f32, percent: f32 },
-    Tree(Box<Node>),
+    Mixed { px: f32, percent: f32, range: Range },
+    Tree(Box<Node>, Range),
 }
 
 impl ComputedLp {
@@ -1553,24 +1554,42 @@ impl ComputedLp {
                 let pct = items.iter().filter_map(leaf_of).find(|l| l.unit == Unit::Percent);
                 match (px, pct) {
                     (Some(px), Some(pct)) if px.value == 0.0 => ComputedLp::Percent(super::finite(pct.value)),
-                    (Some(px), Some(pct)) => ComputedLp::Mixed { px: super::finite(px.value), percent: super::finite(pct.value) },
-                    _ => ComputedLp::Tree(Box::new(Node::Sum(items))),
+                    (Some(px), Some(pct)) => ComputedLp::Mixed { px: super::finite(px.value), percent: super::finite(pct.value), range: Range::All },
+                    _ => ComputedLp::Tree(Box::new(Node::Sum(items)), Range::All),
                 }
             }
-            other => ComputedLp::Tree(Box::new(other)),
+            other => ComputedLp::Tree(Box::new(other), Range::All),
+        }
+    }
+
+    pub fn within(self, range: Range) -> ComputedLp {
+        let clamp = |v: f32| if range == Range::NonNegative { v.max(0.0) } else { v };
+        match self {
+            ComputedLp::Px(v) => ComputedLp::Px(clamp(v)),
+            ComputedLp::Percent(v) => ComputedLp::Percent(clamp(v)),
+            ComputedLp::Mixed { px, percent, .. } => ComputedLp::Mixed { px, percent, range },
+            ComputedLp::Tree(node, _) => ComputedLp::Tree(node, range),
+        }
+    }
+
+    pub fn range(&self) -> Range {
+        match self {
+            ComputedLp::Mixed { range, .. } | ComputedLp::Tree(_, range) => *range,
+            ComputedLp::Px(_) | ComputedLp::Percent(_) => Range::All,
         }
     }
 
     pub fn resolve(&self, basis: f32) -> f32 {
-        match self {
+        let value = match self {
             ComputedLp::Px(v) => *v,
             ComputedLp::Percent(p) => basis * p / 100.0,
-            ComputedLp::Mixed { px, percent } => px + basis * percent / 100.0,
-            ComputedLp::Tree(node) => {
+            ComputedLp::Mixed { px, percent, .. } => px + basis * percent / 100.0,
+            ComputedLp::Tree(node, _) => {
                 let n = simplify((**node).clone(), &|l| if l.unit == Unit::Percent { Leaf { value: basis * l.value / 100.0, unit: Unit::Px } } else { l });
                 super::finite(leaf_of(&n).map_or(0.0, |l| l.value))
             }
-        }
+        };
+        if self.range() == Range::NonNegative { value.max(0.0) } else { value }
     }
 }
 
@@ -1585,11 +1604,11 @@ impl ToCss for ComputedLp {
                 write_number(dest, *v);
                 dest.push('%');
             }
-            ComputedLp::Mixed { px, percent } => {
+            ComputedLp::Mixed { px, percent, .. } => {
                 let node = Node::Sum(vec![Node::Leaf(Leaf { value: *percent, unit: Unit::Percent }), Node::Leaf(Leaf { value: *px, unit: Unit::Px })]);
                 write_math(&node, dest);
             }
-            ComputedLp::Tree(node) => write_math(node, dest),
+            ComputedLp::Tree(node, _) => write_math(node, dest),
         }
     }
 }

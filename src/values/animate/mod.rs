@@ -132,8 +132,8 @@ impl Lerp for ComputedLp {
         let parts = |v: &ComputedLp| match v {
             ComputedLp::Px(px) => Some((*px, 0.0)),
             ComputedLp::Percent(pct) => Some((0.0, *pct)),
-            ComputedLp::Mixed { px, percent } => Some((*px, *percent)),
-            ComputedLp::Tree(_) => None,
+            ComputedLp::Mixed { px, percent, .. } => Some((*px, *percent)),
+            ComputedLp::Tree(..) => None,
         };
         match (self, other) {
             (ComputedLp::Px(x), ComputedLp::Px(y)) => Ok(ComputedLp::Px(number(*x, *y, procedure, cx)?)),
@@ -142,7 +142,8 @@ impl Lerp for ComputedLp {
                 let ((ax, ap), (bx, bp)) = (parts(self).ok_or(NotAnimatable)?, parts(other).ok_or(NotAnimatable)?);
                 let free = cx.with(Bound::All);
                 let (px, percent) = (number(ax, bx, procedure, &free)?, number(ap, bp, procedure, &free)?);
-                Ok(if px == 0.0 { ComputedLp::Percent(percent) } else { ComputedLp::Mixed { px, percent } })
+                let range = if cx.bound == Bound::NonNegative { super::length::Range::NonNegative } else { super::length::Range::All };
+                Ok(if px == 0.0 { ComputedLp::Percent(percent) } else { ComputedLp::Mixed { px, percent, range: super::length::Range::All } }.within(range))
             }
         }
     }

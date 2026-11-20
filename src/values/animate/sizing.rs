@@ -8,10 +8,10 @@ fn lp_node(lp: &ComputedLp) -> Node {
     match lp {
         ComputedLp::Px(v) => Node::Leaf(Leaf { value: *v, unit: Unit::Px }),
         ComputedLp::Percent(v) => Node::Leaf(Leaf { value: *v, unit: Unit::Percent }),
-        ComputedLp::Mixed { px, percent } => {
+        ComputedLp::Mixed { px, percent, .. } => {
             Node::Sum(vec![Node::Leaf(Leaf { value: *percent, unit: Unit::Percent }), Node::Leaf(Leaf { value: *px, unit: Unit::Px })])
         }
-        ComputedLp::Tree(node) => (**node).clone(),
+        ComputedLp::Tree(node, _) => (**node).clone(),
     }
 }
 

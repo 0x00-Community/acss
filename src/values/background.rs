@@ -424,10 +424,10 @@ fn lp_node(lp: &ComputedLp) -> Node {
     match lp {
         ComputedLp::Px(v) => Node::Leaf(Leaf { value: *v, unit: Unit::Px }),
         ComputedLp::Percent(v) => Node::Leaf(Leaf { value: *v, unit: Unit::Percent }),
-        ComputedLp::Mixed { px, percent } => {
+        ComputedLp::Mixed { px, percent, .. } => {
             Node::Sum(vec![Node::Leaf(Leaf { value: *percent, unit: Unit::Percent }), Node::Leaf(Leaf { value: *px, unit: Unit::Px })])
         }
-        ComputedLp::Tree(node) => (**node).clone(),
+        ComputedLp::Tree(node, _) => (**node).clone(),
     }
 }
 
@@ -435,8 +435,8 @@ fn parts(lp: &ComputedLp) -> Option<(f32, Option<f32>)> {
     match lp {
         ComputedLp::Px(v) => Some((*v, None)),
         ComputedLp::Percent(p) => Some((0.0, Some(*p))),
-        ComputedLp::Mixed { px, percent } => Some((*px, Some(*percent))),
-        ComputedLp::Tree(_) => None,
+        ComputedLp::Mixed { px, percent, .. } => Some((*px, Some(*percent))),
+        ComputedLp::Tree(..) => None,
     }
 }
 
@@ -444,7 +444,7 @@ fn from_parts(px: f32, percent: Option<f32>) -> ComputedLp {
     match percent {
         None => ComputedLp::Px(super::finite(px)),
         Some(percent) if px == 0.0 => ComputedLp::Percent(super::finite(percent)),
-        Some(percent) => ComputedLp::Mixed { px: super::finite(px), percent: super::finite(percent) },
+        Some(percent) => ComputedLp::Mixed { px: super::finite(px), percent: super::finite(percent), range: super::length::Range::All },
     }
 }
 
