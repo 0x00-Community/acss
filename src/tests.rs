@@ -28,6 +28,7 @@ struct Dom {
     next_slot: u32,
     document: Option<NodeId>,
     font_metrics: bool,
+    xml: std::collections::HashSet<u64>,
 }
 
 impl Dom {
@@ -82,6 +83,10 @@ impl Host for Dom {
 
     fn document_element(&self) -> Option<NodeId> {
         self.document
+    }
+
+    fn in_xml_document(&self, node: NodeId) -> bool {
+        self.xml.contains(&node.as_u64())
     }
 
     fn elements(&self) -> Vec<NodeId> {
@@ -4255,5 +4260,105 @@ mod bucket_keys {
         assert_eq!(p.value(inside, "margin-top"), "2px");
         assert_eq!(p.value(ids[2], "margin-top"), "0px");
         assert_eq!(p.value(deep, "margin-right"), "3px");
+    }
+}
+
+mod xml_documents {
+    use super::*;
+
+    const GREEN: &str = "rgb(0, 128, 0)";
+    const RED: &str = "rgb(255, 0, 0)";
+
+    fn set_xml(p: &mut Page, node: NodeId, xml: bool) {
+        if xml {
+            p.dom.xml.insert(node.as_u64());
+        } else {
+            p.dom.xml.remove(&node.as_u64());
+        }
+        p.engine.set_xml_document(node, xml).unwrap();
+    }
+
+    fn page(xml: bool, flag_after_attributes: bool) -> (Page, Vec<NodeId>) {
+        let mut p = Page::new();
+        p.sheet(
+            ".t { color: rgb(255, 0, 0) } [fooBar] .a { color: rgb(0, 128, 0) } [foobar] .b { color: rgb(0, 128, 0) } \
+             P.c { color: rgb(0, 128, 0) } DIV.d { color: rgb(0, 128, 0) } [type=TEXT] { color: rgb(0, 128, 0) }",
+        );
+        let spec: [Spec; 9] = [
+            ("html", None, &[]),
+            ("body", Some(0), &[]),
+            ("div", Some(1), &[("fooBar", "1")]),
+            ("span", Some(2), &[("class", "t a")]),
+            ("span", Some(2), &[("class", "t b")]),
+            ("P", Some(1), &[("class", "t c")]),
+            ("div", Some(1), &[("class", "t d")]),
+            ("input", Some(1), &[("class", "t"), ("type", "text")]),
+            ("h1", Some(1), &[]),
+        ];
+        let mut ids = Vec::new();
+        for (local, parent, attrs) in spec {
+            let id = p.element(local);
+            if xml && !flag_after_attributes {
+                set_xml(&mut p, id, true);
+            }
+            for (k, v) in attrs {
+                p.set_attr(id, k, Some(v));
+            }
+            if xml && flag_after_attributes {
+                set_xml(&mut p, id, true);
+            }
+            match parent {
+                Some(i) => {
+                    let parent = ids[i];
+                    p.append(parent, id);
+                }
+                None => p.set_root(Some(id)),
+            }
+            ids.push(id);
+        }
+        (p, ids)
+    }
+
+    #[test]
+    fn names_are_case_sensitive_in_xml_documents() {
+        for flag_after_attributes in [false, true] {
+            let (mut p, ids) = page(true, flag_after_attributes);
+            assert_eq!(p.value(ids[3], "color"), GREEN, "[fooBar] matches fooBar in XHTML");
+            assert_eq!(p.value(ids[4], "color"), RED, "[foobar] does not match fooBar in XHTML");
+            assert_eq!(p.value(ids[5], "color"), GREEN, "P matches <P> in XHTML");
+            assert_eq!(p.value(ids[6], "color"), RED, "DIV does not match <div> in XHTML");
+            assert_eq!(p.value(ids[7], "color"), RED, "attribute values are case-sensitive in XHTML");
+            assert!(p.engine.matches(&p.dom, ids[2], "[fooBar]").unwrap());
+            assert!(!p.engine.matches(&p.dom, ids[2], "[foobar]").unwrap());
+            assert!(p.engine.matches(&p.dom, ids[8], ":heading(1)").unwrap(), ":heading is about the HTML namespace");
+            p.assert_clean();
+        }
+    }
+
+    #[test]
+    fn html_documents_fold_case() {
+        let (mut p, ids) = page(false, false);
+        assert_eq!(p.value(ids[3], "color"), RED, "fooBar is an attribute no HTML parser makes");
+        assert_eq!(p.value(ids[6], "color"), GREEN, "DIV matches <div> in HTML");
+        assert_eq!(p.value(ids[5], "color"), RED, "an HTML element named P is not p");
+        assert_eq!(p.value(ids[7], "color"), GREEN, "type values are case-insensitive in HTML");
+        p.assert_clean();
+    }
+
+    #[test]
+    fn moving_between_documents_restyles_and_audits_clean() {
+        let (mut p, ids) = page(false, false);
+        assert_eq!(p.value(ids[6], "color"), GREEN);
+        for id in ids.clone() {
+            set_xml(&mut p, id, true);
+        }
+        assert_eq!(p.value(ids[6], "color"), RED);
+        assert_eq!(p.value(ids[7], "color"), RED);
+        p.assert_clean();
+        p.dom.xml.remove(&ids[6].as_u64());
+        assert!(p.engine.audit(&p.dom).mismatches > 0, "a missed flag is a mismatch");
+        p.engine.rebuild(&p.dom);
+        assert_eq!(p.value(ids[6], "color"), GREEN);
+        p.assert_clean();
     }
 }

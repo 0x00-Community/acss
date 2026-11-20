@@ -56,6 +56,9 @@ pub trait Host {
     fn element(&self, node: NodeId) -> Option<ElementFacts<'_>>;
     fn children(&self, node: NodeId) -> Vec<NodeId>;
     fn attr(&self, node: NodeId, namespace: Option<&str>, local: &str) -> Option<&str>;
+    fn in_xml_document(&self, _node: NodeId) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1132,7 +1135,7 @@ impl Engine {
         }
         let html = namespace == HTML_NAMESPACE;
         let namespace = self.atoms.intern(namespace);
-        let local = self.intern_name(html, local);
+        let local = self.atoms.intern(local);
         self.tree.put(Element {
             id: node,
             parent: None,
@@ -1143,6 +1146,7 @@ impl Engine {
             namespace,
             local,
             html,
+            xml: false,
             dom_id: None,
             classes: Vec::new(),
             attributes: Vec::new(),
@@ -1272,8 +1276,10 @@ impl Engine {
     }
 
     pub fn attribute_changed(&mut self, node: NodeId, namespace: &str, local: &str, _old: Option<&str>, new: Option<&str>) -> Result<(), Error> {
-        let html = self.tree.get(node).ok_or(Error::UnknownNode)?.html;
-        let name = (self.atoms.intern(namespace), self.intern_name(html && namespace.is_empty(), local));
+        if self.tree.get(node).is_none() {
+            return Err(Error::UnknownNode);
+        }
+        let name = (self.atoms.intern(namespace), self.atoms.intern(local));
         self.key_counts = None;
         if let Some(element) = self.tree.get_mut(node) {
             match (element.attributes.binary_search(&name), new.is_some()) {
@@ -1285,6 +1291,20 @@ impl Engine {
             }
         }
         self.invalidate_change(node, &Change::Attr(name.1));
+        Ok(())
+    }
+
+    pub fn set_xml_document(&mut self, node: NodeId, xml: bool) -> Result<(), Error> {
+        let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
+        if element.xml == xml {
+            return Ok(());
+        }
+        element.xml = xml;
+        let in_document = element.in_document;
+        self.key_counts = None;
+        if in_document {
+            self.dirty = true;
+        }
         Ok(())
     }
 
@@ -1842,7 +1862,7 @@ impl Engine {
                 audit.record(Some(node), Field::Missing);
                 continue;
             };
-            for field in self.compare(element, &facts, tree.links(node)) {
+            for field in self.compare(element, &facts, tree.links(node), host.in_xml_document(node)) {
                 audit.record(Some(node), field);
             }
             if element.in_document != tree.in_document.contains(&node) {
@@ -1868,11 +1888,12 @@ impl Engine {
             let Some(facts) = host.element(node) else { continue };
             let links = tree.links(node);
             let html = facts.namespace == HTML_NAMESPACE;
+            let xml = host.in_xml_document(node);
             let namespace = self.atoms.intern(facts.namespace);
-            let local = self.intern_name(html, facts.local);
+            let local = self.atoms.intern(facts.local);
             let dom_id = facts.id.filter(|s| !s.is_empty()).map(|s| self.atoms.intern(s));
             let classes = class_atoms(&mut self.atoms, facts.class);
-            let attributes = self.attribute_atoms(html, &facts.attributes);
+            let attributes = self.attribute_atoms(&facts.attributes);
             self.tree.put(Element {
                 id: node,
                 parent: links.parent,
@@ -1883,6 +1904,7 @@ impl Engine {
                 namespace,
                 local,
                 html,
+                xml,
                 dom_id,
                 classes,
                 attributes,
@@ -1906,7 +1928,7 @@ impl Engine {
         log::info!("acss: rebuilt the element table from the host ({} elements)", self.tree.len());
     }
 
-    fn compare(&self, element: &Element, facts: &ElementFacts<'_>, links: Links) -> Vec<Field> {
+    fn compare(&self, element: &Element, facts: &ElementFacts<'_>, links: Links, xml: bool) -> Vec<Field> {
         let mut fields = Vec::new();
         if element.parent != links.parent {
             fields.push(Field::Parent);
@@ -1918,7 +1940,11 @@ impl Engine {
             fields.push(Field::Children);
         }
         let html = facts.namespace == HTML_NAMESPACE;
-        if Some(element.namespace) != self.atoms.get(facts.namespace) || element.html != html || Some(element.local) != self.lookup_name(html, facts.local) {
+        if Some(element.namespace) != self.atoms.get(facts.namespace)
+            || element.html != html
+            || element.xml != xml
+            || Some(element.local) != self.atoms.get(facts.local)
+        {
             fields.push(Field::Name);
         }
         let id = facts.id.filter(|s| !s.is_empty());
@@ -1930,7 +1956,7 @@ impl Engine {
             fields.push(Field::Classes);
         }
         let mut host_attributes: Vec<(Option<Atom>, Option<Atom>)> =
-            facts.attributes.iter().map(|(ns, local)| (self.atoms.get(ns), self.lookup_name(html && ns.is_empty(), local))).collect();
+            facts.attributes.iter().map(|(ns, local)| (self.atoms.get(ns), self.atoms.get(local))).collect();
         host_attributes.sort();
         host_attributes.dedup();
         let own: Vec<(Option<Atom>, Option<Atom>)> = element.attributes.iter().map(|(ns, local)| (Some(*ns), Some(*local))).collect();
@@ -2007,17 +2033,8 @@ impl Engine {
         }
     }
 
-    fn intern_name(&mut self, html: bool, name: &str) -> Atom {
-        if html && name.bytes().any(|b| b.is_ascii_uppercase()) { self.atoms.intern(&name.to_ascii_lowercase()) } else { self.atoms.intern(name) }
-    }
-
-    fn lookup_name(&self, html: bool, name: &str) -> Option<Atom> {
-        if html && name.bytes().any(|b| b.is_ascii_uppercase()) { self.atoms.get(&name.to_ascii_lowercase()) } else { self.atoms.get(name) }
-    }
-
-    fn attribute_atoms(&mut self, html: bool, attributes: &[(&str, &str)]) -> Vec<(Atom, Atom)> {
-        let mut names: Vec<(Atom, Atom)> =
-            attributes.iter().map(|(ns, local)| (self.atoms.intern(ns), self.intern_name(html && ns.is_empty(), local))).collect();
+    fn attribute_atoms(&mut self, attributes: &[(&str, &str)]) -> Vec<(Atom, Atom)> {
+        let mut names: Vec<(Atom, Atom)> = attributes.iter().map(|(ns, local)| (self.atoms.intern(ns), self.atoms.intern(local))).collect();
         names.sort();
         names.dedup();
         names

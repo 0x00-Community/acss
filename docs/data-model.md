@@ -32,7 +32,11 @@
   (含选择器 API 的解析缓存里的)、快照、依赖表.
 - **原子不出 acss.** 宿主给的是文字 (`set_classes(node, "a b")`), 拿到的计算值里没有原子. 所以清扫不用问宿主「你还拿着哪些」.
 - 两个文档的文档层代号互不相干, 不能拿去比.
-- HTML 文档里 HTML 元素的标签名和属性名不分大小写: 元素表里存的是小写的原子, 选择器里存原样和小写两个, 按元素是不是 HTML 元素挑一个比.
+- HTML 文档里 HTML 元素的标签名和属性名不分大小写, XML 文档 (XHTML、`DOMParser` 出来的 XML) 里区分 (HTML「Case-sensitivity of selectors」):
+  元素表照宿主给的原样存 (DOM 在 HTML 文档里已经把 HTML 元素的名字变成小写), 选择器里存原样和小写两个. 元素是「HTML 文档里的 HTML 元素」时
+  拿小写的比、属性值按 HTML 那张表不分大小写, 否则拿原样的比. 「是不是 XML 文档」是每个元素的 (宿主一棵树里可以有几个文档, 节点会被收养), 见
+  [host-interface.md](host-interface.md)「元素表」的 `set_xml_document`. `:heading` 这类只看「是不是 HTML 命名空间」的不受影响.
+  2026-11-20 之前元素表存的是小写, 又不知道 XML 文档: XHTML 里 `[fooBar]` 不匹配、`DIV` 匹配 `<div>` (WPT `xhtml-mixed-case-attribute-ancestor.xhtml`、`css3-modsel-181.xml`、`case-sensitive-007.xht`).
 - stylo 用的 `string_cache` 是进程级的: 4096 个带锁的桶, 长于 7 字节的字符串建、最后一次丢都要拿桶锁, 克隆是原子量加一. 几十个文档用同一批
   类名时在抢同一把锁. 这是换掉它的原因.
 

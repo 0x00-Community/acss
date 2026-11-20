@@ -241,7 +241,7 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
   `@media` 后面什么都不写是空列表, 和 `all` 一样命中 (WPT `mq-invalid-media-type-006.html`); 逗号之间空着的那一项才是 `not all`.
   特征见代码里的 `FEATURES`; 长度里的 `em` 按初始字号 16px 算.
 - **规则索引** (`src/stylist.rs`): 现在是每次样式表或设备变了就整个重建 (单条插删在阶段 4). 分桶: 最右一段有 id 的进 id 桶; 否则在它的 class / 属性名 / 标签里挑加入时最短的那个桶 (一样长时 class > 属性名 > 标签), 都没有的进通用桶. 挑最短的是为了不让一个常见的 class (`.x.c1` … `.x.c5000`) 把几千条规则堆进一个桶, 每个 `.x` 元素都要全试一遍;
-  类型和属性选择器按小写和原样两个原子各放一份 (HTML 元素存的是小写, 别的元素原样). 没有 bloom filter. 带 `::before` / `::after` 的选择器各进自己的一个桶, 不进元素的桶, 所以元素的匹配不受影响; 上面「伪元素」列的那 9 个之外的伪元素的选择器不进索引.
+  类型和属性选择器按小写和原样两个原子各放一份 (元素存的是宿主给的原样, HTML 文档里的 HTML 元素本来就是小写). 没有 bloom filter. 带 `::before` / `::after` 的选择器各进自己的一个桶, 不进元素的桶, 所以元素的匹配不受影响; 上面「伪元素」列的那 9 个之外的伪元素的选择器不进索引.
 
 **`@keyframes`** (2026-11-19, `src/stylesheets/keyframes.rs`). 照 css-animations-1 解析成规则 `Rule::Keyframes(Arc<KeyframesRule>)`, `@-webkit-keyframes` 一样.
 名字是 `<custom-ident>` (不能是 `none`、`default` 和 CSS 全局关键字, 不分大小写地比) 或非空的 `<string>`, 名字本身区分大小写; 不合法的整条规则丢掉, 计入 `invalid_rules`.

@@ -273,14 +273,20 @@ const REVALIDATE_FOR_COUSINS: u8 = 1 << 1;
 fn signature(e: &crate::tree::Element) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = crate::hash::FastHasher::default();
-    (e.local, e.namespace, e.dom_id, e.state.bits()).hash(&mut h);
+    (e.local, e.namespace, e.xml, e.dom_id, e.state.bits()).hash(&mut h);
     e.classes.hash(&mut h);
     e.attributes.hash(&mut h);
     h.finish()
 }
 
 fn look_alike(a: &crate::tree::Element, b: &crate::tree::Element) -> bool {
-    a.local == b.local && a.namespace == b.namespace && a.dom_id == b.dom_id && a.state == b.state && a.classes == b.classes && a.attributes == b.attributes
+    a.local == b.local
+        && a.namespace == b.namespace
+        && a.xml == b.xml
+        && a.dom_id == b.dom_id
+        && a.state == b.state
+        && a.classes == b.classes
+        && a.attributes == b.attributes
 }
 
 struct Sharable {

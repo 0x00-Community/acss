@@ -55,6 +55,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `set_hints(node, 声明文字)` | 呈现提示 (`width="…"`、`bgcolor`、`hidden`、SVG 的呈现属性): 哪个属性映射成什么仍由宿主定, 结果按 CSS 声明的文字给, 在层叠里是单独的一层. 提示是宿主生成的, 按 UA 模式解析 (认 UA 专用关键字, 比如 blitz 给 `align=center` 生成的 `-moz-center`) |
 | `register_property(名字, 语法, 是否继承, 初始值)` | JS 的 `CSS.registerProperty`. 不合法返回 `RegisterError::Syntax` (JS 抛 `SyntaxError`), 同名注册过返回 `AlreadyRegistered` (JS 抛 `InvalidModificationError`); 盖过同名的 `@property` |
 | `set_document_element(Option<node>)` | 文档的根元素 |
+| `set_xml_document(node, 是否)` (2026-11-20, 还没发版) | 元素所在的文档是不是 XML 文档 (XHTML、`DOMParser` / `createDocument` 建的 XML 文档). 建元素时当 HTML 文档; 宿主在元素的文档是 XML 时报一次, 节点被收养到另一种文档时再报. XML 文档里标签名、属性名、属性值都区分大小写 ([data-model.md](data-model.md)「原子」). 在文档里的元素改了这一项整页重算 (只在收养时发生). blitz 要做的: libacde 建节点后才设 `NodeFlags::IN_XML_DOCUMENT` (`engine_tree.rs` 的 `clone_into`、`adopt_into`), blitz 在设这一位的地方 (或给 libacde 一个设它的方法) 调这个; 影子模式之外也要, 不然 XHTML 页面上 acss 按 HTML 文档匹配 |
 
 通知只改表、记快照和提示, 不算样式, 代价是 O(改动); 算在 `restyle` 里.
 
@@ -68,6 +69,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `font_metrics(字体的计算值, 字号) -> FontMetrics` | 算 `ex`、`ch`、`cap`、`ic` 这些单位: x 高、「0」的宽、大写高、「水」的宽、上升; `line-height: normal` 时的 `lh` / `rlh` 用行距 (`line_spacing`, 0.0.4 起: 首选字体的上升 + 下降 + 行间距, 和排版用的 normal 行高一致); 拿不到的项用规范的退路 (行距是字号的 1.2 倍) |
 | `container_size(node) -> Option<(宽, 高)>` | `@container` 求值: 这个元素上一次排版的内容框. 还没排过是 `None` |
 | `element(node) -> 元素的全部事实`、`children(node)` | 只在对账和重建时调 |
+| `in_xml_document(node) -> bool` (默认 `false`, 2026-11-20) | 同上, 只在对账和重建时调: 对账时和 `set_xml_document` 报的不一样算 `Name` 不一致, 重建时照它设 |
 
 设备 (视口的 CSS 像素大小、设备像素比、配色方案、媒体类型、指针能力、`prefers-reduced-motion` 这类偏好) 和时钟 (秒, `f64`) 由宿主当参数给:
 `set_device(设备)`、`restyle(&host, now)`. 字体装好了调 `fonts_changed()` (用了字体度量单位的元素会重新层叠; 现在的 blitz-dom 不通知样式引擎).

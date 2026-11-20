@@ -381,7 +381,7 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
     let Some(e) = ctx.element(node) else { return false };
     match simple {
         Simple::Universal(ns) => namespace_ok(ctx, ns, e),
-        Simple::Type(ns, name) => namespace_ok(ctx, ns, e) && e.local == if e.html { name.lower } else { name.original },
+        Simple::Type(ns, name) => namespace_ok(ctx, ns, e) && e.local == if e.folds_case() { name.lower } else { name.original },
         Simple::Id(atom, _) => e.dom_id == Some(*atom),
         Simple::Class(atom, _) => e.classes.contains(atom),
         Simple::Attr(attr) => {
@@ -390,12 +390,12 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
                 NsMatch::Any => None,
                 NsMatch::Url { url, .. } => Some(&**url),
             };
-            let name: &str = if e.html { &attr.html_name } else { &attr.name.text };
+            let name: &str = if e.folds_case() { &attr.html_name } else { &attr.name.text };
             let Some(value) = ctx.host.attr(node, ns, name) else { return false };
             let insensitive = match attr.case {
                 CaseFlag::Insensitive => true,
                 CaseFlag::Sensitive => false,
-                CaseFlag::Default => e.html && ns == Some("") && attr.html_insensitive,
+                CaseFlag::Default => e.folds_case() && ns == Some("") && attr.html_insensitive,
             };
             attribute_value(attr.op, value, &attr.value, insensitive)
         }

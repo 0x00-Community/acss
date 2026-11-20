@@ -96,6 +96,7 @@ pub struct Element {
     pub namespace: Atom,
     pub local: Atom,
     pub html: bool,
+    pub xml: bool,
     pub dom_id: Option<Atom>,
     pub classes: Vec<Atom>,
     pub attributes: Vec<(Atom, Atom)>,
@@ -109,6 +110,12 @@ pub struct Element {
     pub restyle: u8,
     pub has_anchor: Vec<(usize, u8)>,
     pub child_flags: u8,
+}
+
+impl Element {
+    pub fn folds_case(&self) -> bool {
+        self.html && !self.xml
+    }
 }
 
 pub const RESTYLE_SELF: u8 = 1;
