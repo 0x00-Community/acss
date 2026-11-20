@@ -281,6 +281,7 @@ fn restyle_bench() {
 const FRAME_MS: f64 = 1000.0 / 60.0;
 const KEYFRAMES: &str = "@keyframes acss-bench-spin { from { transform: rotate(0deg); opacity: 1 } to { transform: rotate(360deg); opacity: 0.5 } }";
 const ANIMATED: &str = ".acss-bench-anim { animation: acss-bench-spin 1s linear infinite }";
+const PSEUDO_ANIMATED: &str = ".acss-bench-panim::before { content: ''; animation: acss-bench-spin 1s linear infinite }";
 const TRANSITION: &str = "body * { transition: background-color 10s linear, opacity 10s linear }";
 const TRANSITION_TO: &str = "body.acss-bench-t * { background-color: rgb(40, 40, 40); opacity: 0.2 }";
 const TRANSITION_CYCLE: usize = 20;
@@ -301,10 +302,18 @@ fn frame(dom: &mut Dom, clock: &mut Clock, stat: &mut Stat) {
 }
 
 fn opacity(dom: &Dom, i: usize) -> String {
-    dom.engine.style(id(i)).and_then(|s| s.value("opacity")).unwrap_or_default()
+    pseudo_opacity(dom, (i, None))
 }
 
-fn frames(dom: &mut Dom, clock: &mut Clock, page: &str, op: &str, runs: usize, warm: usize, probe: Option<usize>) {
+fn pseudo_opacity(dom: &Dom, (i, pseudo): (usize, Option<Pseudo>)) -> String {
+    let style = match pseudo {
+        Some(p) => dom.engine.pseudo_style(id(i), p),
+        None => dom.engine.style(id(i)),
+    };
+    style.and_then(|s| s.value("opacity")).unwrap_or_default()
+}
+
+fn frames(dom: &mut Dom, clock: &mut Clock, page: &str, op: &str, runs: usize, warm: usize, probe: Option<(usize, Option<Pseudo>)>) {
     let mut stat = Stat::new();
     let mut seen = Vec::new();
     for k in 0..runs + warm {
@@ -313,12 +322,12 @@ fn frames(dom: &mut Dom, clock: &mut Clock, page: &str, op: &str, runs: usize, w
         if let Some(p) = probe
             && matches!(k + 1, 1 | 2 | 30)
         {
-            seen.push(format!("f{}={}", k + 1, opacity(dom, p)));
+            seen.push(format!("f{}={}", k + 1, pseudo_opacity(dom, p)));
         }
     }
     if let Some(p) = probe {
         println!("PROBE acss {page} {op} opacity {}", seen.join(" "));
-        assert!(seen.windows(2).all(|w| w[0].split('=').nth(1) != w[1].split('=').nth(1)), "{op}: the probe did not animate on {page} ({p})");
+        assert!(seen.windows(2).all(|w| w[0].split('=').nth(1) != w[1].split('=').nth(1)), "{op}: the probe did not animate on {page} ({p:?})");
     }
     report(page, op, stat);
 }
@@ -356,7 +365,7 @@ fn animation_ops(dom: &mut Dom, page: &str, all: &[usize], runs: usize, warm: us
         dom.append(body, boxed);
         clock.advance(dom, FRAME_MS);
         settle(dom);
-        frames(dom, &mut clock, page, &format!("anim-leaf-{n}"), runs, warm, leaves.first().copied());
+        frames(dom, &mut clock, page, &format!("anim-leaf-{n}"), runs, warm, leaves.first().map(|l| (*l, None)));
         detach(dom, boxed);
         clock.advance(dom, FRAME_MS);
         settle(dom);
@@ -383,10 +392,28 @@ fn animation_ops(dom: &mut Dom, page: &str, all: &[usize], runs: usize, warm: us
         }
         clock.advance(dom, FRAME_MS);
         settle(dom);
-        frames(dom, &mut clock, page, &format!("anim-page-{n}"), runs, warm, chosen.first().copied());
+        frames(dom, &mut clock, page, &format!("anim-page-{n}"), runs, warm, chosen.first().map(|c| (*c, None)));
         for (i, c) in chosen.iter().zip(&classes) {
             dom.set_attr(*i, "", "class", c);
         }
+        clock.advance(dom, FRAME_MS);
+        settle(dom);
+    }
+    for n in [50usize, 500].into_iter().filter(|_| wants("pseudo")) {
+        dom.engine.set_sheet_text(sheet, &format!("{text}\n{KEYFRAMES}\n{ANIMATED}\n{PSEUDO_ANIMATED}"));
+        let chosen: Vec<usize> = (0..n.min(in_body.len())).map(|k| in_body[k * in_body.len() / n.min(in_body.len())]).collect();
+        let classes: Vec<String> = chosen.iter().map(|i| dom.attr_value(*i, "", "class").unwrap_or("").to_owned()).collect();
+        for (i, c) in chosen.iter().zip(&classes) {
+            dom.set_attr(*i, "", "class", format!("{c} acss-bench-panim").trim());
+        }
+        clock.advance(dom, FRAME_MS);
+        settle(dom);
+        let probe = chosen.iter().copied().find(|i| dom.engine.pseudo_style(id(*i), Pseudo::Before).is_some());
+        frames(dom, &mut clock, page, &format!("anim-pseudo-{n}"), runs, warm, probe.map(|p| (p, Some(Pseudo::Before))));
+        for (i, c) in chosen.iter().zip(&classes) {
+            dom.set_attr(*i, "", "class", c);
+        }
+        dom.engine.set_sheet_text(sheet, &format!("{text}\n{KEYFRAMES}\n{ANIMATED}"));
         clock.advance(dom, FRAME_MS);
         settle(dom);
     }
@@ -485,12 +512,13 @@ fn animation_frames_match_full_restyles() {
             same_styles(a, b, nodes, what);
             checked += nodes.len();
         };
-        let animated = format!("{css}\n{KEYFRAMES}\n{ANIMATED}");
+        let animated = format!("{css}\n{KEYFRAMES}\n{ANIMATED}\n{PSEUDO_ANIMATED}");
         both(&mut a, &mut b, |d| {
             d.engine.set_sheet_text(sheet, &animated);
         });
-        for &i in &chosen {
-            let class = format!("{} acss-bench-anim", a.attr_value(i, "", "class").unwrap_or(""));
+        for (k, &i) in chosen.iter().enumerate() {
+            let extra = if k % 3 == 0 { "acss-bench-anim acss-bench-panim" } else { "acss-bench-anim" };
+            let class = format!("{} {extra}", a.attr_value(i, "", "class").unwrap_or(""));
             both(&mut a, &mut b, |d| d.set_attr(i, "", "class", class.trim()));
         }
         for _ in 0..50 {
