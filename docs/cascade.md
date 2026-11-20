@@ -314,6 +314,12 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
   自定义属性先层叠, 然后在一个元素里按引用关系求 (Tarjan 找强连通分量, 显式栈; 成环的全部无效), 替换的长度受上限管. 注册过的名字:
   `initial` 回到注册的初始值, `unset` 按 `inherits` 当 `inherit` 或 `initial`, `inherit` 从父取 (父的不继承的值也取得到); 值不合注册的语法、
   `var()` 找不到、成环, 都是「计算值时无效」: 语法是 `*` 的变成明确无效 (读出来是空), 有类型的当 `unset` (WPT `invalid-at-computed-value-time.html`).
+  经字体相对单位成的环 (css-properties-values-api「dependency cycles via relative units」, 2026-11-21): 语法不是 `*` 的注册属性, 替换后的值里有 `em` / `ex` / `cap` / `ch` / `ic`
+  (在根元素上还有 `rem` / `rex` / `rcap` / `rch` / `ric`) 就依赖 `font-size`, 有 `lh` (根元素上还有 `rlh`) 就依赖 `line-height`. `font-size` / `line-height` 胜出的声明带 `var()` 时,
+  把这两个属性当成图上的点, 和本元素声明的自定义属性一起找: 从它出发能走到、又能走回它的自定义属性都在环上, 全部当「计算值时无效」重新解一遍 (注册的取初始值, 没注册的明确无效,
+  `var(--y, 5px)` 取后备), `font-size` / `line-height` 自己当 `unset` (`cascade::unit_cycles`). 钉住的 Chrome 157 在 `.234` 上实测: 语法是 `<number>` 的
+  `calc(1 * tan(atan2(1em, 1px)))` 也算, 非根元素上的 `rem` 不算, `line-height: var(--l)` 而 `--l: 2em` 不成环 (按元素的字号算); WPT `typed_arithmetic_cycle.html`、
+  `var-reference-unit-cycles.html` 三家浏览器都过. 只在 `font-size` / `line-height` 的声明引用了本元素声明的自定义属性时才建图, 别的元素不多花.
   不带 `var()` 的值在层叠时就查语法, 带的在解引用的那一步查, 依赖它的属性看到的是查过之后的值. 先算的属性按属性表的顺序算
   (表里的顺序就是依赖顺序: 书写模式、方向、字体族、字号、行高、颜色), 再按算出的书写模式把逻辑属性换成物理属性, 同一个物理属性先见到的赢.
   `font-*` 属性 (除 `font-size` 自己已经这样) 里的 `em` 这类字体相对单位按父元素的字号算 (WPT `using-font-relative-units-in-font-properties.html`).

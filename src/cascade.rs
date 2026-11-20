@@ -493,6 +493,131 @@ struct Customs<'s> {
     own: Option<Arc<CustomMap>>,
     taint: Option<Arc<Taint>>,
     typed: Vec<(Name, Option<&'s url::Url>)>,
+    cycles: UnitCycles,
+}
+
+#[derive(Clone, Copy, Default)]
+struct UnitCycles {
+    font_size: bool,
+    line_height: bool,
+}
+
+fn unit_edges(text: &str, is_root: bool) -> (bool, bool) {
+    fn scan(input: &mut cssparser::Parser, is_root: bool, depth: u8, found: &mut (bool, bool)) {
+        if depth > limits::PARSE_NESTING {
+            return;
+        }
+        while let Ok(token) = input.next_including_whitespace_and_comments() {
+            match token.clone() {
+                cssparser::Token::Dimension { unit, .. } => {
+                    let unit = unit.to_ascii_lowercase();
+                    let font = matches!(unit.as_str(), "em" | "ex" | "cap" | "ch" | "ic")
+                        || (is_root && matches!(unit.as_str(), "rem" | "rex" | "rcap" | "rch" | "ric"));
+                    let line = unit == "lh" || (is_root && unit == "rlh");
+                    found.0 |= font;
+                    found.1 |= line;
+                }
+                cssparser::Token::Function(_)
+                | cssparser::Token::ParenthesisBlock
+                | cssparser::Token::SquareBracketBlock
+                | cssparser::Token::CurlyBracketBlock => {
+                    let _ = input.parse_nested_block(|i| {
+                        scan(i, is_root, depth.saturating_add(1), found);
+                        Ok::<(), cssparser::ParseError<()>>(())
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut found = (false, false);
+    let mut parser = cssparser::Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    scan(&mut parser, is_root, 0, &mut found);
+    found
+}
+
+fn referenced(pick: Pick) -> Vec<Name> {
+    match pick.get() {
+        Some(Declaration::Unparsed(_, u)) => crate::properties::substitute::references(&u.css),
+        _ => Vec::new(),
+    }
+}
+
+fn unit_cycles<'s>(
+    seq: &'s Sequence<'s>,
+    order: &[&Name],
+    picks: &HashMap<&Name, Pick<'s>>,
+    map: &CustomMap,
+    scope: &Scope,
+    is_root: bool,
+) -> Option<(Vec<Name>, UnitCycles)> {
+    let (mut font, mut line) = (Pick::Undecided(Floor::Open), Pick::Undecided(Floor::Open));
+    for item in &seq.items {
+        match item.decl.longhand() {
+            Some(LonghandId::FontSize) => font.offer(item),
+            Some(LonghandId::LineHeight) => line.offer(item),
+            _ => {}
+        }
+    }
+    let (font_refs, line_refs) = (referenced(font), referenced(line));
+    if !font_refs.iter().chain(&line_refs).any(|n| picks.contains_key(n)) {
+        return None;
+    }
+    let index: HashMap<&Name, usize> = order.iter().enumerate().map(|(i, n)| (*n, i)).collect();
+    let declared = |names: &[Name]| -> Vec<usize> { names.iter().filter_map(|n| index.get(n).copied()).collect() };
+    let (font_node, line_node) = (order.len(), order.len() + 1);
+    let mut edges: Vec<Vec<usize>> = Vec::with_capacity(order.len() + 2);
+    for name in order {
+        let mut out = match picks.get(name).and_then(|p| p.get()) {
+            Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => declared(&v.names),
+            _ => Vec::new(),
+        };
+        if scope.registration(name).is_some_and(|r| !r.syntax.is_universal())
+            && let Some(Some(text)) = map.get(name)
+        {
+            let (to_font, to_line) = unit_edges(text, is_root);
+            if to_font {
+                out.push(font_node);
+            }
+            if to_line {
+                out.push(line_node);
+            }
+        }
+        edges.push(out);
+    }
+    edges.push(declared(&font_refs));
+    edges.push(declared(&line_refs));
+    let mut backward: Vec<Vec<usize>> = vec![Vec::new(); edges.len()];
+    for (from, targets) in edges.iter().enumerate() {
+        for &to in targets {
+            if let Some(list) = backward.get_mut(to) {
+                list.push(from);
+            }
+        }
+    }
+    let reach = |graph: &[Vec<usize>], start: usize| -> Vec<bool> {
+        let mut seen = vec![false; graph.len()];
+        let mut stack: Vec<usize> = graph.get(start).cloned().unwrap_or_default();
+        while let Some(v) = stack.pop() {
+            match seen.get_mut(v) {
+                Some(s) if !*s => *s = true,
+                _ => continue,
+            }
+            stack.extend(graph.get(v).into_iter().flatten().copied());
+        }
+        seen
+    };
+    let mut members = vec![false; edges.len()];
+    for node in [font_node, line_node] {
+        let (forward, back) = (reach(&edges, node), reach(&backward, node));
+        for (i, m) in members.iter_mut().enumerate() {
+            *m |= forward.get(i).copied().unwrap_or(false) && back.get(i).copied().unwrap_or(false);
+        }
+    }
+    let cycles = UnitCycles { font_size: members.get(font_node).copied().unwrap_or(false), line_height: members.get(line_node).copied().unwrap_or(false) };
+    let names: Vec<Name> = order.iter().enumerate().filter(|(i, _)| members.get(*i).copied().unwrap_or(false)).map(|(_, n)| (*n).clone()).collect();
+    (cycles.font_size || cycles.line_height).then_some((names, cycles))
 }
 
 fn compute_typed<'s: 'c, 'c>(custom: &mut Customs<'s>, inputs: &Inputs, cx: &Context<'c>, color: &crate::values::AbsoluteColor, budget: &mut usize) {
@@ -547,6 +672,9 @@ fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Cu
     let scope = scope(inputs);
     let mut starts: HashMap<&Name, Pick> = HashMap::new();
     let mut rounds = 0;
+    let mut forced: Vec<Name> = Vec::new();
+    let mut cycles: Option<UnitCycles> = None;
+    let start_budget = *budget;
     loop {
         let mut picks: HashMap<&Name, Pick> = HashMap::new();
         let mut order: Vec<&Name> = Vec::new();
@@ -569,7 +697,7 @@ fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Cu
             (_, false) => Some(Arc::new(taint)),
         };
         if order.is_empty() {
-            return Customs { inherited: parent_map, own: None, taint: shared(taint), typed: Vec::new() };
+            return Customs { inherited: parent_map, own: None, taint: shared(taint), typed: Vec::new(), cycles: UnitCycles::default() };
         }
         let mut map = CustomMap::over(&parent_map);
         let mut pending = Vec::new();
@@ -582,6 +710,10 @@ fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Cu
             };
             if !keeps_parent {
                 taint.remove(*name);
+            }
+            if forced.contains(*name) {
+                scope.invalid_at_computed_value_time(&mut map, name);
+                continue;
             }
             match pick.get() {
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) if v.references => {
@@ -603,6 +735,15 @@ fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Cu
         }
         let reverted = resolve_customs(&mut map, &scope, pending, budget, &mut taint);
         if reverted.is_empty() || rounds == limits::VAR_REVERTS {
+            if cycles.is_none() {
+                let found = unit_cycles(seq, &order, &picks, &map, &scope, inputs.is_root);
+                cycles = Some(found.as_ref().map(|(_, c)| *c).unwrap_or_default());
+                if let Some((names, _)) = found {
+                    forced = names;
+                    *budget = start_budget;
+                    continue;
+                }
+            }
             let mut own = CustomMap::new();
             for name in &order {
                 if scope.registration(name).is_some_and(|r| !r.inherits)
@@ -623,7 +764,13 @@ fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Cu
                 })
                 .collect();
             let inherited = if map.adds_nothing_to(&parent_map) { parent_map.clone() } else { Arc::new(map) };
-            return Customs { inherited, own: if own.is_empty() { None } else { Some(Arc::new(own)) }, taint: shared(taint), typed };
+            return Customs {
+                inherited,
+                own: if own.is_empty() { None } else { Some(Arc::new(own)) },
+                taint: shared(taint),
+                typed,
+                cycles: cycles.unwrap_or_default(),
+            };
         }
         rounds += 1;
         for (name, wide) in reverted {
@@ -701,6 +848,10 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             && animated.wins(id, &pick)
         {
             copy(&mut groups, id, animated.groups);
+            continue;
+        }
+        if (id == LonghandId::FontSize && custom.cycles.font_size) || (id == LonghandId::LineHeight && custom.cycles.line_height) {
+            applier.wide(&mut groups, id, CssWide::Unset);
             continue;
         }
         let source = Metrics::new(&inputs, &groups);

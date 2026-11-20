@@ -4790,3 +4790,60 @@ fn products_through_squared_units_compute_to_one_length() {
         assert_eq!(page.value(div, "text-indent"), *want, "{value}");
     }
 }
+
+#[test]
+fn registered_font_relative_units_in_font_size_or_line_height_are_cycles() {
+    let mut p = Page::new();
+    for (name, syntax, initial) in [("--n", "<number>", "7"), ("--l", "<length>", "3px"), ("--lh", "<length>", "4px"), ("--x", "<length>", "3px")] {
+        p.engine.register_property(name, syntax, false, Some(initial)).unwrap();
+    }
+    p.sheet(
+        "html { font-size: 20px } #p { font-size: 30px; line-height: 50px } \
+         #a { font-size: 10px; --n: calc(1 * tan(atan2(1em, 1px))); font-size: calc(var(--n) * 1px) } \
+         #b { --l: 2em; --u: var(--l); --w: var(--u, 9px); font-size: var(--u) } \
+         #c { --lh: 2lh; line-height: var(--lh) } \
+         #d { --l: 2rem; font-size: var(--l) } \
+         #e { --u: 2em; --l: var(--u); font-size: var(--l) } \
+         #f { --l: 2em; line-height: var(--l) } \
+         #g { --x: 3em; --y: var(--x); font-size: var(--y); --zx: var(--x, 5px); --zy: var(--y, 5px) } \
+         #h { --l: calc(10px * (2em / 1em)); font-size: var(--l) } \
+         #i { --l: 2em; width: var(--l); font-size: 12px }",
+    );
+    let spec: &[Spec] = &[
+        ("html", None, &[]),
+        ("div", Some(0), &[("id", "p")]),
+        ("div", Some(1), &[("id", "a")]),
+        ("div", Some(1), &[("id", "b")]),
+        ("div", Some(1), &[("id", "c")]),
+        ("div", Some(1), &[("id", "d")]),
+        ("div", Some(1), &[("id", "e")]),
+        ("div", Some(1), &[("id", "f")]),
+        ("div", Some(1), &[("id", "g")]),
+        ("div", Some(1), &[("id", "h")]),
+        ("div", Some(1), &[("id", "i")]),
+    ];
+    let ids = p.tree(spec);
+    let want: &[(usize, &[(&str, &str)])] = &[
+        (2, &[("font-size", "30px"), ("--n", "7")]),
+        (3, &[("font-size", "30px"), ("--l", "3px"), ("--w", "9px")]),
+        (4, &[("line-height", "50px"), ("--lh", "4px")]),
+        (5, &[("font-size", "40px"), ("--l", "40px")]),
+        (6, &[("font-size", "30px"), ("--l", "3px")]),
+        (7, &[("line-height", "60px"), ("--l", "60px")]),
+        (8, &[("font-size", "30px"), ("--x", "3px"), ("--zx", "3px"), ("--zy", "5px")]),
+        (9, &[("font-size", "30px"), ("--l", "3px")]),
+        (10, &[("font-size", "12px"), ("--l", "24px"), ("width", "24px")]),
+    ];
+    for (i, props) in want {
+        for (name, value) in *props {
+            assert_eq!(p.value(ids[*i], name), *value, "#{} {name}", ["", "", "a", "b", "c", "d", "e", "f", "g", "h", "i"][*i]);
+        }
+    }
+    assert_eq!(p.engine.computed_value(&p.dom, ids[3], "--u"), p.engine.computed_value(&p.dom, ids[1], "--unset"), "#b --u is guaranteed-invalid");
+
+    let mut root = Page::new();
+    root.engine.register_property("--l", "<length>", false, Some("3px")).unwrap();
+    root.sheet("html { font-size: 20px; --l: 2rem; font-size: var(--l) }");
+    let ids = root.tree(&[("html", None, &[])]);
+    assert_eq!((root.value(ids[0], "font-size"), root.value(ids[0], "--l")), ("16px".to_owned(), "3px".to_owned()));
+}
