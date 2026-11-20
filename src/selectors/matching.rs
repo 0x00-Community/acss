@@ -390,14 +390,25 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
                 NsMatch::Any => None,
                 NsMatch::Url { url, .. } => Some(&**url),
             };
-            let name: &str = if e.folds_case() { &attr.html_name } else { &attr.name.text };
-            let Some(value) = ctx.host.attr(node, ns, name) else { return false };
-            let insensitive = match attr.case {
+            let folds = e.folds_case();
+            let name: &str = if folds { &attr.html_name } else { &attr.name.text };
+            let insensitive = |ns: &str| match attr.case {
                 CaseFlag::Insensitive => true,
                 CaseFlag::Sensitive => false,
-                CaseFlag::Default => e.folds_case() && ns == Some("") && attr.html_insensitive,
+                CaseFlag::Default => folds && ns.is_empty() && attr.html_insensitive,
             };
-            attribute_value(attr.op, value, &attr.value, insensitive)
+            match ns {
+                Some(ns) => ctx.host.attr(node, Some(ns), name).is_some_and(|value| attribute_value(attr.op, value, &attr.value, insensitive(ns))),
+                None if attr.op == AttrOp::Exists => ctx.host.attr(node, None, name).is_some(),
+                None => {
+                    let local = if folds { attr.name.lower } else { attr.name.original };
+                    e.attributes
+                        .iter()
+                        .filter(|(_, l)| *l == local)
+                        .filter_map(|(ns, _)| ctx.atoms.name(*ns))
+                        .any(|ns| ctx.host.attr(node, Some(ns), name).is_some_and(|value| attribute_value(attr.op, value, &attr.value, insensitive(ns))))
+                }
+            }
         }
         Simple::State(_, bits) => e.state.contains(*bits),
         Simple::Structural(s) => {

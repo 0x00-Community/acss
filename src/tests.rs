@@ -4362,3 +4362,40 @@ mod xml_documents {
         p.assert_clean();
     }
 }
+
+mod any_namespace_attributes {
+    use super::*;
+
+    const NS: &str = "http://css.example.net/";
+
+    fn set_ns_attr(p: &mut Page, node: NodeId, namespace: &str, name: &str, value: &str) {
+        p.dom.node_mut(node).attributes.push((namespace.into(), name.into(), value.into()));
+        p.engine.attribute_changed(node, namespace, name, None, Some(value)).unwrap();
+    }
+
+    #[test]
+    fn any_namespace_selector_tries_every_namespace() {
+        let mut p = Page::new();
+        p.sheet(
+            "* { color: rgb(255, 0, 0) } [*|attribute=\"pass\"] { color: rgb(0, 128, 0) } \
+             .b:not([*|attribute=\"pass\"]) { color: rgb(0, 0, 255) }",
+        );
+        let root = p.element_ns(NS, "tests");
+        p.set_root(Some(root));
+        let a = p.element_ns(NS, "testA");
+        let b = p.element_ns(NS, "testB");
+        p.append(root, a);
+        p.append(root, b);
+        set_ns_attr(&mut p, a, "", "attribute", "fail");
+        set_ns_attr(&mut p, a, NS, "attribute", "pass");
+        set_ns_attr(&mut p, b, NS, "attribute", "fail");
+        set_ns_attr(&mut p, b, "", "attribute", "pass");
+        p.set_attr(b, "class", Some("b"));
+        assert_eq!(p.value(a, "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(b, "color"), "rgb(0, 128, 0)");
+        assert!(p.engine.matches(&p.dom, a, "[*|attribute=pass]").unwrap());
+        assert!(!p.engine.matches(&p.dom, a, "[*|attribute=nope]").unwrap());
+        assert!(p.engine.matches(&p.dom, b, "[*|attribute]").unwrap());
+        p.assert_clean();
+    }
+}

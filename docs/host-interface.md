@@ -65,7 +65,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 
 | 方法 | 什么时候调 |
 | --- | --- |
-| `attr(node, 命名空间, 名字) -> Option<&str>` | 匹配属性选择器 (`[href^=…]`)、`:lang()`、`attr()`. 命名空间给 `None` 是「任意命名空间」(`[*|title]`) |
+| `attr(node, 命名空间, 名字) -> Option<&str>` | 匹配属性选择器 (`[href^=…]`)、`:lang()`、`attr()`. 命名空间给 `None` 是「任意命名空间」(`[*|title]`), acss 只拿它问有没有; 要比值时 (`[*|title=x]`) acss 照元素表里这个名字的每个命名空间逐个问, 因为同名的属性可以有几个, 宿主只回一个 (2026-11-20 之前只比了宿主回的第一个, WPT `css3-modsel-174a.xml` / `174b.xml`) |
 | `font_metrics(字体的计算值, 字号) -> FontMetrics` | 算 `ex`、`ch`、`cap`、`ic` 这些单位: x 高、「0」的宽、大写高、「水」的宽、上升; `line-height: normal` 时的 `lh` / `rlh` 用行距 (`line_spacing`, 0.0.4 起: 首选字体的上升 + 下降 + 行间距, 和排版用的 normal 行高一致); 拿不到的项用规范的退路 (行距是字号的 1.2 倍) |
 | `container_size(node) -> Option<(宽, 高)>` | `@container` 求值: 这个元素上一次排版的内容框. 还没排过是 `None` |
 | `element(node) -> 元素的全部事实`、`children(node)` | 只在对账和重建时调 |
