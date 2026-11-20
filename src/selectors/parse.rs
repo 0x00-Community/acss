@@ -234,6 +234,9 @@ fn leading_combinator(p: &mut Parser<'_>) -> Combinator {
 
 fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> Result<Complex, Error> {
     p.skip_whitespace();
+    if flags.depth == 0 {
+        ctx.components = 0;
+    }
     let nested_rule = flags.depth == 0 && ctx.nesting.is_some();
     let seen_before = ctx.nesting_seen;
     let led = if nested_rule {

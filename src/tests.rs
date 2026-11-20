@@ -4399,3 +4399,21 @@ mod any_namespace_attributes {
         p.assert_clean();
     }
 }
+
+mod selector_limits {
+    use super::*;
+
+    fn color_with(rule: &str) -> String {
+        let mut p = Page::new();
+        p.sheet(&format!("span {{ color: rgb(255, 0, 0) }} {rule} {{ color: rgb(0, 128, 0) }}"));
+        let ids = p.tree(&[("html", None, &[]), ("p", Some(0), &[("class", "span")]), ("span", Some(1), &[("class", "span")])]);
+        p.value(ids[2], "color")
+    }
+
+    #[test]
+    fn the_component_limit_is_per_complex_selector() {
+        assert_eq!(color_with(&vec!["span"; 2049].join(", ")), "rgb(0, 128, 0)", "a long list of short selectors");
+        assert_eq!(color_with(&vec![".span"; 2049].join(", ")), "rgb(0, 128, 0)");
+        assert_eq!(color_with(&vec![":is(.span)"; 600].join(", ")), "rgb(0, 128, 0)");
+    }
+}
