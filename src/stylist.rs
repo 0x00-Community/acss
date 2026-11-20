@@ -582,6 +582,7 @@ pub(crate) struct Stylist {
     pub queried_containers: Vec<(NodeId, Option<(f32, f32)>)>,
     sharing: Option<Sharing>,
     marks: Marks,
+    last_registry: Option<Arc<Registry>>,
 }
 
 impl Default for Stylist {
@@ -599,6 +600,7 @@ impl Default for Stylist {
             child_flags: Vec::new(),
             sharing: None,
             marks: Marks::default(),
+            last_registry: None,
         }
     }
 }
@@ -909,7 +911,12 @@ impl Stylist {
         for (name, registration) in &self.registered {
             index.registry.insert(name.clone(), registration.clone());
         }
-        index.shared = if index.registry.is_empty() { None } else { Some(Arc::new(index.registry.clone())) };
+        index.shared = match self.last_registry.take() {
+            _ if index.registry.is_empty() => None,
+            Some(last) if *last == index.registry => Some(last),
+            _ => Some(Arc::new(index.registry.clone())),
+        };
+        self.last_registry = index.shared.clone();
         self.index = Some(index);
     }
 

@@ -152,7 +152,7 @@ pub(crate) fn custom_lookup_ref<'m>(inherited: &'m CustomMap, own: Option<&'m Cu
     }
 }
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, Debug)]
 pub struct ComputedStyle {
     pub groups: Groups,
     pub custom: Arc<CustomMap>,
@@ -163,6 +163,29 @@ pub struct ComputedStyle {
     pub uses: Uses,
     pub parent_zoom: f32,
     pub original_display: crate::values::display::Display,
+}
+
+pub(crate) fn same_shared<T: PartialEq + ?Sized>(a: &Option<Arc<T>>, b: &Option<Arc<T>>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b) || **a == **b,
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+impl PartialEq for ComputedStyle {
+    fn eq(&self, other: &ComputedStyle) -> bool {
+        let ComputedStyle { groups, custom, custom_own, custom_taint, registry, axes, uses, parent_zoom, original_display } = self;
+        *axes == other.axes
+            && *uses == other.uses
+            && *parent_zoom == other.parent_zoom
+            && *original_display == other.original_display
+            && same_shared(registry, &other.registry)
+            && (Arc::ptr_eq(custom, &other.custom) || **custom == *other.custom)
+            && same_shared(custom_own, &other.custom_own)
+            && same_shared(custom_taint, &other.custom_taint)
+            && *groups == other.groups
+    }
 }
 
 pub(crate) fn root_context(device: &Device) -> Context<'_> {

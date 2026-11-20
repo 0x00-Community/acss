@@ -411,9 +411,9 @@ fn only_reset_values_differ(old: &ComputedStyle, new: &ComputedStyle) -> bool {
         && old.effective_zoom() == new.effective_zoom()
         && old.groups.same_inherited(&new.groups)
         && (Arc::ptr_eq(&old.custom, &new.custom) || old.custom == new.custom)
-        && old.custom_own == new.custom_own
-        && old.custom_taint == new.custom_taint
-        && old.registry == new.registry
+        && crate::style::same_shared(&old.custom_own, &new.custom_own)
+        && crate::style::same_shared(&old.custom_taint, &new.custom_taint)
+        && crate::style::same_shared(&old.registry, &new.registry)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
