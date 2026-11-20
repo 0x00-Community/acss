@@ -188,9 +188,9 @@ impl Audit {
 
 pub struct Engine {
     now: f64,
-    running: HashMap<Key, running::Running>,
+    running: crate::hash::FastMap<Key, running::Running>,
     derived: HashMap<NodeId, LonghandSet>,
-    before_change: HashMap<Key, Arc<ComputedStyle>>,
+    before_change: crate::hash::FastMap<Key, Arc<ComputedStyle>>,
     events: VecDeque<crate::animation::AnimationEvent>,
     events_dropped: bool,
     atoms: Atoms,
@@ -216,9 +216,9 @@ impl Default for Engine {
         let device = Device::default();
         Engine {
             now: 0.0,
-            running: HashMap::new(),
+            running: Default::default(),
             derived: HashMap::new(),
-            before_change: HashMap::new(),
+            before_change: Default::default(),
             events: VecDeque::new(),
             events_dropped: false,
             atoms: Atoms::default(),
@@ -926,6 +926,9 @@ impl Engine {
         let parent_display = if display == Display::Contents { self.parent_display(self.tree.get(node).and_then(|e| e.parent)) } else { Some(display) };
         let around = Around { parent: Some(style), root, parent_display };
         let tick = tick.filter(|old| !old.is_display_none());
+        if tick.is_some() && self.tree.get(node).is_some_and(|e| e.pseudo_styles.is_none()) {
+            return None;
+        }
         let mut out: Option<Box<PseudoStyles>> = None;
         for pseudo in Pseudo::EAGER {
             if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
@@ -1747,8 +1750,8 @@ impl Engine {
                 let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_display };
                 self.stats.elements += 1;
                 let tick = need == Force::Animations && self.stylist.shortcuts;
-                let idle = tick && !self.is_animating(Key::element(node)) && old.as_deref().is_some_and(|o| !o.is_display_none());
                 let kept = if tick { self.animation_base(Key::element(node)) } else { None };
+                let idle = tick && kept.is_none() && old.as_deref().is_some_and(|o| !o.is_display_none());
                 let computed = match (idle, kept, old.clone()) {
                     (true, _, Some(old)) => old,
                     (_, Some(base), _) => self.animate_style(host, Key::element(node), around, base, true),

@@ -27,7 +27,9 @@ pub(crate) struct Key {
 impl std::hash::Hash for Key {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.node.hash(state);
-        self.pseudo.map(Pseudo::index).hash(state);
+        if let Some(p) = self.pseudo {
+            state.write_usize(p.index());
+        }
     }
 }
 
@@ -429,7 +431,7 @@ impl Engine {
     }
 
     pub(super) fn keep_before_change_styles(&mut self) {
-        let mut kept = HashMap::new();
+        let mut kept = crate::hash::FastMap::default();
         for e in self.tree.iter() {
             let Some(style) = &e.style else { continue };
             kept.insert(Key::element(e.id), style.clone());
@@ -444,10 +446,6 @@ impl Engine {
 
     pub(super) fn animation_base(&self, key: Key) -> Option<Arc<ComputedStyle>> {
         self.running.get(&key).and_then(|r| r.base.clone())
-    }
-
-    pub(super) fn is_animating(&self, key: Key) -> bool {
-        self.running.contains_key(&key)
     }
 
     pub(super) fn animate_style(&mut self, host: &impl Host, key: Key, around: Around, base: Arc<ComputedStyle>, ticking: bool) -> Arc<ComputedStyle> {
