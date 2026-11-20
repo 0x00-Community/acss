@@ -1364,6 +1364,16 @@ impl Engine {
         Ok(result)
     }
 
+    #[cfg(test)]
+    pub(crate) fn match_steps(&mut self, host: &impl Host, node: NodeId, selectors: &str) -> Result<(bool, u32, u32), InvalidSelector> {
+        let list = self.selector(selectors)?;
+        let mut nth = NthCache::default();
+        let mut ctx = Ctx::new(&self.tree, &self.atoms, host, Some(node), &mut nth);
+        let result = matches_element(&mut ctx, &list, node);
+        let (steps, has_steps) = ctx.steps();
+        Ok((result, steps, has_steps))
+    }
+
     pub fn closest(&mut self, host: &impl Host, node: NodeId, selectors: &str) -> Result<Option<NodeId>, InvalidSelector> {
         let list = self.selector(selectors)?;
         let mut nth = NthCache::default();

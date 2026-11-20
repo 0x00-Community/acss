@@ -4426,4 +4426,151 @@ mod selector_limits {
         assert_eq!(color_with(&vec![".span"; 2049].join(", ")), "rgb(0, 128, 0)");
         assert_eq!(color_with(&vec![":is(.span)"; 600].join(", ")), "rgb(0, 128, 0)");
     }
+
+    #[test]
+    fn every_simple_selector_test_is_one_step() {
+        let mut p = Page::new();
+        let ids = p.tree(&[("div", None, &[("class", "p")]), ("p", Some(0), &[("class", "a")]), ("i", Some(0), &[]), ("i", Some(0), &[("class", "z")])]);
+        let mut steps = |node: NodeId, selector: &str| p.engine.match_steps(&p.dom, node, selector).unwrap();
+        assert_eq!(steps(ids[1], ".a.a.a"), (true, 3, 0));
+        assert_eq!(steps(ids[1], ".a.b.a"), (false, 2, 0), "a compound stops at the first test that fails");
+        assert_eq!(steps(ids[1], ":not(.z, .y)"), (true, 3, 0), "the pseudo-class and each test inside it");
+        assert_eq!(steps(ids[1], ":is(.z, .a)"), (true, 3, 0));
+        assert_eq!(steps(ids[1], ":where(.a, .z)"), (true, 2, 0));
+        assert_eq!(steps(ids[1], ".p .a"), (true, 3, 0), "the subject, one step up the tree, the ancestor's test");
+        assert_eq!(steps(ids[1], ".q .a"), (false, 3, 0), "the root has no parent to try next");
+        assert_eq!(
+            steps(ids[0], ".p:has(.z)"),
+            (true, 3, 6),
+            "inside :has(), each candidate and each test count against the :has() budget, steps along combinators as before"
+        );
+        assert_eq!(steps(ids[0], ":has(> .z.y)"), (false, 1, 7));
+        let long = "x".repeat(130);
+        let h2 = p.element("h2");
+        p.set_attr(h2, "lang", Some("fr"));
+        p.set_attr(h2, "title", Some(&long));
+        p.append(ids[0], h2);
+        let mut steps = |selector: &str| p.engine.match_steps(&p.dom, h2, selector).unwrap();
+        assert_eq!(steps(":lang(en, fr)"), (true, 4, 0), "the test, one step up to find the language, one per range compared");
+        assert_eq!(steps(":heading(1, 3, 2)"), (true, 4, 0), "the test and one per level");
+        assert_eq!(steps(&format!("[title={long}]")), (true, 3, 0), "one more step per 64 bytes of the value");
+    }
+
+    #[test]
+    fn the_match_budgets_trip_at_their_limits() {
+        let per_match = crate::limits::MATCH_STEPS as usize;
+        let per_element = crate::limits::ELEMENT_MATCH_STEPS as usize;
+        let siblings = per_match / 2;
+        let mut p = Page::new();
+        let mut css = String::new();
+        for i in 0..=per_element / per_match {
+            css.push_str(&format!(".z ~ .a.a {{ --r{i}: 1 }}\n"));
+        }
+        p.sheet(&css);
+        let root = p.element("ul");
+        p.set_root(Some(root));
+        let mut items = Vec::new();
+        for _ in 0..siblings {
+            let li = p.element("li");
+            p.append(root, li);
+            items.push(li);
+        }
+        p.set_attr(items[0], "class", Some("z"));
+        p.set_attr(items[1], "class", Some("z"));
+        let subject = p.element("li");
+        p.set_attr(subject, "class", Some("a"));
+        p.append(root, subject);
+        assert_eq!(2 + 2 * (siblings - 1), per_match);
+        assert_eq!(p.engine.match_steps(&p.dom, subject, ".z ~ .a.a").unwrap(), (true, per_match as u32, 0), "exactly the per-match budget");
+        assert_eq!(p.engine.match_steps(&p.dom, subject, ".z ~ .a").unwrap(), (true, per_match as u32 - 1, 0));
+        let last = per_element / per_match;
+        assert_eq!(p.value(subject, &format!("--r{}", last - 1)), "1", "rules up to exactly the per-element budget match");
+        assert_eq!(p.value(subject, &format!("--r{last}")), "", "the next rule runs out");
+        p.set_attr(items[1], "class", None);
+        assert!(!p.engine.match_steps(&p.dom, subject, ".z ~ .a").unwrap().0, "one step over the per-match budget");
+        assert!(!p.engine.match_steps(&p.dom, subject, ".z ~ .a.a").unwrap().0);
+        assert_eq!(p.value(subject, "--r0"), "", "each rule now needs more than the per-match budget");
+    }
+
+    #[test]
+    fn has_over_a_large_subtree_is_not_cut_by_the_per_match_budget() {
+        let mut p = Page::new();
+        let ids = p.tree(&[("div", None, &[])]);
+        let mut last = ids[0];
+        for _ in 0..crate::limits::MATCH_STEPS {
+            last = p.element("span");
+            p.append(ids[0], last);
+        }
+        p.set_attr(last, "class", Some("y z"));
+        assert!(p.engine.matches(&p.dom, ids[0], ":has(.y.z)").unwrap());
+        assert!(!p.engine.matches(&p.dom, ids[0], ":not(:has(.y.z))").unwrap());
+    }
+
+    fn hostile_sheet(limit: usize) -> String {
+        let k = limit / 8;
+        let chain = format!("{}:not(.h) ~ {}{}", ".h".repeat(k - 2), format!("{} ~ ", ".h".repeat(k)).repeat(6), ".leaf".repeat(k));
+        let has = format!(".anchor:has({}:not(.h))", ".h".repeat(limit - 4));
+        let mut css = String::new();
+        for i in 0..110 {
+            css.push_str(&format!("{chain} {{ --chain{i}: 1 }}\n"));
+        }
+        for i in 0..40 {
+            css.push_str(&format!("{has} {{ --has{i}: 1 }}\n"));
+        }
+        css
+    }
+
+    #[test]
+    fn a_hostile_sheet_stays_within_the_budgets() {
+        let mut p = Page::new();
+        p.sheet(".leaf, .anchor { color: rgb(0, 128, 0) }");
+        let hostile = p.sheet(&hostile_sheet(crate::limits::SELECTOR_COMPONENTS));
+        p.sheet(".leaf, .anchor { background-color: rgb(0, 128, 0) } .anchor:has(span) { opacity: 0.5 } .other { color: rgb(0, 0, 255) }");
+        let ids = p.tree(&[("html", None, &[]), ("body", Some(0), &[])]);
+        let parent = ids[1];
+        for _ in 0..30 {
+            let div = p.element("div");
+            p.set_attr(div, "class", Some("h"));
+            p.append(parent, div);
+        }
+        let mut leaves = Vec::new();
+        for i in 0..4 {
+            let leaf = p.element("p");
+            p.set_attr(leaf, "id", Some(&format!("leaf{i}")));
+            p.set_attr(leaf, "class", Some("leaf"));
+            p.append(parent, leaf);
+            leaves.push(leaf);
+        }
+        let anchor = p.element("div");
+        p.set_attr(anchor, "id", Some("anchor"));
+        p.set_attr(anchor, "class", Some("anchor"));
+        p.append(ids[1], anchor);
+        for _ in 0..3000 {
+            let span = p.element("span");
+            p.set_attr(span, "class", Some("h"));
+            p.append(anchor, span);
+        }
+        let other = p.element("p");
+        p.set_attr(other, "class", Some("other"));
+        p.append(ids[1], other);
+        let started = std::time::Instant::now();
+        p.engine.restyle(&p.dom);
+        let took = started.elapsed();
+        eprintln!("hostile restyle at {} components: {took:?}", crate::limits::SELECTOR_COMPONENTS);
+        assert!(took.as_secs() < 30, "took {took:?}");
+        assert_eq!(p.value(other, "color"), "rgb(0, 0, 255)");
+        for &leaf in &leaves {
+            assert_eq!(p.value(leaf, "color"), "rgb(0, 128, 0)", "matched before the element ran out of steps");
+            assert_eq!(p.value(leaf, "background-color"), "rgba(0, 0, 0, 0)", "candidates after running out count as not matching");
+        }
+        assert_eq!(p.value(anchor, "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(anchor, "background-color"), "rgb(0, 128, 0)", "the :has() budget only stops :has()");
+        assert_eq!(p.value(anchor, "opacity"), "1", "later :has() counts as not matching");
+        assert!(p.engine.remove_sheet(hostile));
+        for &leaf in &leaves {
+            assert_eq!(p.value(leaf, "background-color"), "rgb(0, 128, 0)");
+        }
+        assert_eq!(p.value(anchor, "opacity"), "0.5");
+        p.assert_clean();
+    }
 }

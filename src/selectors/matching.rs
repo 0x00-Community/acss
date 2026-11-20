@@ -28,9 +28,10 @@ pub(crate) struct Ctx<'a, H: Host> {
     pub host: &'a H,
     pub scope: Option<NodeId>,
     nth: &'a mut NthCache,
-    steps: u32,
-    has_steps: u32,
     element_steps: u32,
+    step_limit: u32,
+    has_steps: u32,
+    has_limit: u32,
     over_budget: bool,
     pub exhausted: bool,
     pseudo: bool,
@@ -50,9 +51,10 @@ impl<'a, H: Host> Ctx<'a, H> {
             host,
             scope,
             nth,
-            steps: 0,
-            has_steps: 0,
             element_steps: 0,
+            step_limit: limits::MATCH_STEPS,
+            has_steps: 0,
+            has_limit: limits::HAS_STEPS,
             over_budget: false,
             exhausted: false,
             pseudo: false,
@@ -65,27 +67,45 @@ impl<'a, H: Host> Ctx<'a, H> {
         }
     }
 
+    #[cfg(test)]
+    pub fn steps(&self) -> (u32, u32) {
+        (self.element_steps, self.has_steps)
+    }
+
+    fn begin_match(&mut self) {
+        self.over_budget = false;
+        self.step_limit = self.element_steps.saturating_add(limits::MATCH_STEPS).min(limits::ELEMENT_MATCH_STEPS);
+        self.has_limit = limits::HAS_STEPS;
+    }
+
+    #[cold]
     fn give_up(&mut self) -> bool {
         self.over_budget = true;
         self.exhausted = true;
+        self.step_limit = 0;
+        self.has_limit = 0;
         false
     }
 
     fn tick(&mut self) -> bool {
-        if self.over_budget {
-            return false;
-        }
-        self.steps = self.steps.saturating_add(1);
         self.element_steps = self.element_steps.saturating_add(1);
-        if self.steps > limits::MATCH_STEPS || self.element_steps > limits::ELEMENT_MATCH_STEPS { self.give_up() } else { true }
+        self.element_steps <= self.step_limit || self.give_up()
     }
 
     fn tick_has(&mut self) -> bool {
-        if self.over_budget {
-            return false;
-        }
         self.has_steps = self.has_steps.saturating_add(1);
-        if self.has_steps > limits::HAS_STEPS { self.give_up() } else { true }
+        self.has_steps <= self.has_limit || self.give_up()
+    }
+
+    fn charge(&mut self, steps: usize) -> bool {
+        let steps = u32::try_from(steps).unwrap_or(u32::MAX);
+        if self.in_has {
+            self.has_steps = self.has_steps.saturating_add(steps);
+            self.has_steps <= self.has_limit || self.give_up()
+        } else {
+            self.element_steps = self.element_steps.saturating_add(steps);
+            self.element_steps <= self.step_limit || self.give_up()
+        }
     }
 
     fn element(&self, node: NodeId) -> Option<&'a Element> {
@@ -104,8 +124,7 @@ impl<'a, H: Host> Ctx<'a, H> {
 
 pub(crate) fn matches_element<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, node: NodeId) -> bool {
     ctx.element_steps = 0;
-    ctx.steps = 0;
-    ctx.over_budget = false;
+    ctx.begin_match();
     let matched = matches_list(ctx, list, node);
     matched && !ctx.over_budget
 }
@@ -119,8 +138,7 @@ pub(crate) fn matches_one<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node
         ctx.exhausted = true;
         return false;
     }
-    ctx.steps = 0;
-    ctx.over_budget = false;
+    ctx.begin_match();
     let matched = !complex.has_pseudo_element && matches_complex(ctx, complex, node, None);
     matched && !ctx.over_budget
 }
@@ -133,8 +151,7 @@ pub(crate) fn matches_pseudo<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, n
         ctx.exhausted = true;
         return false;
     }
-    ctx.steps = 0;
-    ctx.over_budget = false;
+    ctx.begin_match();
     ctx.pseudo = true;
     let matched = matches_complex(ctx, complex, node, None);
     ctx.pseudo = false;
@@ -375,7 +392,7 @@ fn namespace_ok(ctx: &Ctx<'_, impl Host>, ns: &NsMatch, e: &Element) -> bool {
 }
 
 fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) -> bool {
-    if ctx.over_budget {
+    if !ctx.charge(1) {
         return false;
     }
     let Some(e) = ctx.element(node) else { return false };
@@ -390,6 +407,9 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
                 NsMatch::Any => None,
                 NsMatch::Url { url, .. } => Some(&**url),
             };
+            if !ctx.charge(attr.value.len() / limits::MATCH_BYTES_PER_STEP) {
+                return false;
+            }
             let folds = e.folds_case();
             let name: &str = if folds { &attr.html_name } else { &attr.name.text };
             let insensitive = |ns: &str| match attr.case {
@@ -443,6 +463,9 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
         }
         Simple::Lang(ranges) => matches_lang(ctx, ranges, node),
         Simple::Heading(levels) => {
+            if !ctx.charge(levels.len()) {
+                return false;
+            }
             let level = ctx.atoms.name(e.local).and_then(|n| n.strip_prefix('h')).and_then(|d| d.parse::<i32>().ok()).filter(|l| (1..=6).contains(l));
             e.html && level.is_some_and(|l| levels.is_empty() || levels.contains(&l))
         }
@@ -678,7 +701,15 @@ fn lang_of<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId) -> Option<std::sync::Arc
 
 fn matches_lang<H: Host>(ctx: &mut Ctx<'_, H>, ranges: &[Box<str>], node: NodeId) -> bool {
     let Some(lang) = lang_of(ctx, node) else { return false };
-    ranges.iter().any(|range| extended_filter(range, &lang))
+    for range in ranges {
+        if !ctx.charge(1 + range.len() / limits::MATCH_BYTES_PER_STEP) {
+            return false;
+        }
+        if extended_filter(range, &lang) {
+            return true;
+        }
+    }
+    false
 }
 
 fn extended_filter(range: &str, lang: &str) -> bool {
