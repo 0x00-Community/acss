@@ -127,6 +127,21 @@ impl AncestorFilter {
         if memo.len() >= limits::ANCESTOR_FILTER_MEMO {
             memo.clear();
         }
+        let parent = tree.get(node).and_then(|e| e.parent);
+        let from_parent = match parent {
+            None => Some(Some(AncestorFilter([0; 16]))),
+            Some(p) => memo.get(&p).map(|found| {
+                let mut filter = found.clone();
+                if let (Some(f), Some(element)) = (filter.as_mut(), tree.get(p)) {
+                    f.add_keys(element);
+                }
+                filter
+            }),
+        };
+        if let Some(filter) = from_parent {
+            memo.insert(node, filter.clone());
+            return filter;
+        }
         let mut chain = vec![node];
         let mut cursor = tree.get(node).and_then(|e| e.parent);
         let mut above: Option<Option<AncestorFilter>> = None;
@@ -860,44 +875,53 @@ impl Stylist {
             Some(pseudo) => index.pseudo.get(pseudo.index()),
             None => Some(&index.elements),
         };
-        let all: Vec<u32>;
-        let lists: Vec<&[u32]> = if shortcuts {
-            buckets.map(|b| b.lists(e, tree.document_element == Some(node))).unwrap_or_default()
-        } else {
-            all = (0..index.entries.len() as u32)
-                .filter(|id| index.entries.get(*id as usize).and_then(|entry| entry.selectors.0.get(entry.complex)).is_some_and(|c| c.pseudo == pseudo))
-                .collect();
-            vec![&all]
-        };
         marks.begin(index.entries.len());
         let mut out = Vec::new();
         let mut revalidation = Vec::new();
-        for &id in lists.iter().flat_map(|l| l.iter()) {
-            if !marks.first(id) {
-                continue;
-            }
-            let Some(entry) = index.entries.get(id as usize) else { continue };
-            let matched = match_entry(entry, &mut ctx, &mut filters, tree, node, pseudo);
-            if entry.revalidate != 0 && keep.is_some() {
-                revalidation.push((id, matched, entry.revalidate));
-            }
-            let Some(proximity) = matched else { continue };
-            out.push(Applied {
-                priority: Priority { level: entry.normal, layer: entry.layer, specificity: entry.specificity, proximity, order: entry.order },
-                important: false,
-                block: entry.block.clone(),
-                base: entry.base.clone(),
-                source: AppliedSource::rule(id),
-            });
-            if entry.block.has_important() {
+        let mut visit = |list: &[u32]| {
+            for &id in list {
+                if !marks.first(id) {
+                    continue;
+                }
+                let Some(entry) = index.entries.get(id as usize) else { continue };
+                let matched = match_entry(entry, &mut ctx, &mut filters, tree, node, pseudo);
+                if entry.revalidate != 0 && keep.is_some() {
+                    revalidation.push((id, matched, entry.revalidate));
+                }
+                let Some(proximity) = matched else { continue };
                 out.push(Applied {
-                    priority: Priority { level: entry.important, layer: u32::MAX - entry.layer, specificity: entry.specificity, proximity, order: entry.order },
-                    important: true,
+                    priority: Priority { level: entry.normal, layer: entry.layer, specificity: entry.specificity, proximity, order: entry.order },
+                    important: false,
                     block: entry.block.clone(),
                     base: entry.base.clone(),
                     source: AppliedSource::rule(id),
                 });
+                if entry.block.has_important() {
+                    out.push(Applied {
+                        priority: Priority {
+                            level: entry.important,
+                            layer: u32::MAX - entry.layer,
+                            specificity: entry.specificity,
+                            proximity,
+                            order: entry.order,
+                        },
+                        important: true,
+                        block: entry.block.clone(),
+                        base: entry.base.clone(),
+                        source: AppliedSource::rule(id),
+                    });
+                }
             }
+        };
+        if shortcuts {
+            if let Some(buckets) = buckets {
+                buckets.each_list(e, tree.document_element == Some(node), &mut visit);
+            }
+        } else {
+            let all: Vec<u32> = (0..index.entries.len() as u32)
+                .filter(|id| index.entries.get(*id as usize).and_then(|entry| entry.selectors.0.get(entry.complex)).is_some_and(|c| c.pseudo == pseudo))
+                .collect();
+            visit(&all);
         }
         out.sort_unstable_by_key(|a| (a.source.raw(), a.important));
         if ctx.exhausted {
@@ -1237,34 +1261,31 @@ pub(crate) enum Subject {
 }
 
 impl Buckets {
-    fn lists<'b>(&'b self, e: &crate::tree::Element, is_root: bool) -> Vec<&'b [u32]> {
-        let mut lists: Vec<&'b [u32]> = Vec::with_capacity(e.classes.len() + e.attributes.len() + 5);
-        lists.push(&self.universal);
-        let mut add = |list: Option<&'b Vec<u32>>| {
-            if let Some(list) = list {
-                lists.push(list);
-            }
-        };
-        if let Some(id) = e.dom_id {
-            add(self.ids.get(&id));
+    fn each_list(&self, e: &crate::tree::Element, is_root: bool, visit: &mut impl FnMut(&[u32])) {
+        visit(&self.universal);
+        if let Some(list) = e.dom_id.and_then(|id| self.ids.get(&id)) {
+            visit(list);
         }
-        for class in &e.classes {
-            add(self.classes.get(class));
+        for list in e.classes.iter().filter_map(|class| self.classes.get(class)) {
+            visit(list);
         }
-        for (_, local) in &e.attributes {
-            add(self.attrs.get(local));
+        for list in e.attributes.iter().filter_map(|(_, local)| self.attrs.get(local)) {
+            visit(list);
         }
-        add(self.tags.get(&e.local));
-        add(self.namespaces.get(&e.namespace));
+        if let Some(list) = self.tags.get(&e.local) {
+            visit(list);
+        }
+        if let Some(list) = self.namespaces.get(&e.namespace) {
+            visit(list);
+        }
         if is_root {
-            add(Some(&self.root));
+            visit(&self.root);
         }
         for (state, list) in &self.states {
             if e.state.contains(*state) {
-                add(Some(list));
+                visit(list);
             }
         }
-        lists
     }
 
     fn strong_key(&self, compound: &Compound) -> Option<BucketKey> {
