@@ -206,3 +206,323 @@ stylo 把这个简写的其余长写都写成空值 (`font-size: ;`), 所以样�
 
 比字符串有比不到的地方, 换使用方时要另外留意: 序列化会抹掉细微的差别 (颜色按 8 位、小数按有限位数); stylo 没有的属性没得比
 (`accent-color`、`field-sizing`…), 它们只有 WPT 和 Chrome 两个裁判.
+
+## 阶段 6: 使用方读什么
+
+2026-11-20 读 blitz `8a116ce18` (`AC/blitz` main, 依赖 acss 0.0.8) 和 libacde `005eb99c` 的 `src/`. 数的是对 stylo 计算值的读 (样式结构的字段、`clone_*()`、经辅助函数的),
+测试代码和 `acss_sync*` 不算; 次数误差一成左右, 属性名逐个对过 stylo 0.22 servo 模式生成的属性表, 抽查了 `layout/list.rs`、`render/border.rs`、`node/scrollbar.rs`.
+使用方都不写计算值 (没有 `set_*` / `mutate_*`), 只往 stylo 里写指定值 (呈现提示、`style` 属性、CSSOM).
+
+| | 使用方 | 在哪 |
+| --- | --- | --- |
+| A | taffy 的转换 | blitz `packages/stylo_taffy` |
+| B | 排版和建盒 | blitz-dom `layout/**` (除 `inline/`)、`node/` 里排版用的、`font_metrics.rs`、`scrolling.rs` |
+| B2 | parley 的文字 | blitz-dom `stylo_to_parley.rs`、`layout/inline/**` |
+| C | `getComputedStyle` | blitz-dom `resolved_style.rs` (`cssom.rs` 不读计算值) |
+| D | blitz-dom 其他 | `stylo.rs`、`document.rs`、`stylo_to_kurbo.rs`、`node/serialize.rs` (SVG 交给 usvg)、`node/scrollbar.rs`、命中测试 |
+| E | 绘制 | blitz `packages/blitz-paint` |
+| F | libacde | `src/render` 里直接读的 (另经 C 的字符串读 `overflow`、`cursor`、`white-space-collapse` 和整份 `getComputedStyle`) |
+
+| 使用方 | 读的属性 | acss 一样 | 形状不同 | acss 没有 |
+| --- | --- | --- | --- | --- |
+| A | 72 | 45 | 27 | 0 |
+| B | 69 | 58 | 10 | 1 |
+| B2 | 35 | 31 | 2 | 2 |
+| C | 16, 另有通用的一条路: 每个长写都经 `computed_value_to_string` | 10 | 6 | 0 |
+| D | 42 | 37 | 5 | 0 |
+| E | 71 | 59 | 12 | 0 |
+| F | 4 | 3 | 1 | 0 |
+| 去重合计 | 185 (183 个 CSS 长写, 加 stylo 的两个内部字段) | 149 | 34 | 2 |
+
+「一样」是 acss 算了同样的信息, 换的时候只改类型名和枚举名 (长度是 `f32` 像素和 `ComputedLp`, 颜色 `to_srgb`); 「形状不同」是 acss 算了, 但使用方要多做一步;
+「没有」是 acss 不给. 阶段 2 时估的「约 205 个属性」含 C 的通用路径, 显式读的是这 183 个. 没有使用方读的: `counter-*`、`quotes`、`text-shadow`、`user-select`、
+`mix-blend-mode`、`border-image-*`、`transition-*` / `animation-*` (stylo 自己的动画用)、`cursor` (只经 F 的字符串).
+
+形状不同的几类:
+
+- 对齐 (`align-*`、`justify-*` 共 6 个): acss 存词 (`AlignValue { overflow, value }`), stylo 存 `AlignFlags` 位; `flex-start` / `flex-end` acss 算成 `flow-start` / `flow-end`
+  (排版那层当 `FLEX_START` / `FLEX_END`); `justify-items: legacy` acss 在层叠里按父元素解开了.
+- `will-change`: acss 存属性名, stylo 存算好的位. 使用方照 css-will-change-1 自己从名字推 (哪些属性的非初始值会让盒子成为包含块).
+- 网格: `grid-template-*` acss 的 `[名字]` 项夹在轨道中间, stylo 是轨道表加 (轨道数 + 1) 组线名; `grid-template-areas` acss 存格子的行, stylo 存算好的命名区域;
+  `grid-auto-*` 的初值 acss 是 `[auto]`, stylo 是空表 (taffy 里一样: 空表就是重复 `auto`).
+- 尺寸 (`width` / `height`、`min-*`、`max-*`、`flex-basis` 共 7 个) 多一支 `SizeOf::CalcSize` (上面「计算值的类型归谁」). 它们和 `padding-*`、`gap` 一起还有一处:
+  **`calc()` 化不掉时 (`ComputedLp::Mixed` / `Tree`), acss 的计算值不记得这个属性不收负值**, 解出来是负的照给; stylo 的 `CalcLengthPercentage` 带 `clamping_mode`, 夹到 0
+  (css-values-4 的范围检查: 计算值化不掉的, 在使用值上夹). 见下「要 acss 补的」.
+- `display`: acss 是 `Pair { outside, inside, list_item }` / `Internal` / `Contents` / `None`, stylo 是内外两段位; stylo 的 `table-caption` 是「外 caption、内 flow」,
+  acss 是 `Internal(TableCaption)`.
+- 图和形状: `background-image`、`mask-image`、`list-style-image` 里的渐变和 `clip-path` 的形状都是 acss 自己的模型, blitz-paint 的 `gradient.rs`、`render/clip_path.rs` 要照着改写.
+- `outline-color` 多一个 `auto`; `mask-position` acss 是一个长写, stylo 拆成 `-x` / `-y`; `text-align` 的 `-webkit-*` 对 stylo 的 `-moz-*`.
+
+acss 没有的两个不是 CSS 属性: stylo 的 `-x-lang` (B 的 `text-transform`、B2 给 parley 的语言) 由宿主按 `lang` 属性给, acss 不放进计算值; `original-display` (块化之前的 display,
+B2 用来认行内块) acss 不留.
+
+每个属性 (格里是读的次数; C 列只算显式读的):
+
+| 属性 | A | B | B2 | C | D | E | F | acss |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `align-content` | 4 | 1 |  |  |  |  |  | 形不同: 对齐: 词对位 |
+| `align-items` | 3 |  |  |  |  |  |  | 形不同: 对齐: 词对位 |
+| `align-self` | 5 |  |  |  |  |  |  | 形不同: 对齐: 词对位 |
+| `alignment-baseline` | 1 |  | 1 |  |  |  |  | 同 |
+| `appearance` |  | 3 |  |  |  |  |  | 同 |
+| `aspect-ratio` | 2 |  |  | 1 |  |  |  | 同 |
+| `backdrop-filter` | 2 |  |  |  |  | 1 |  | 同 |
+| `background-attachment` |  |  |  |  |  | 1 |  | 同 |
+| `background-clip` |  |  |  |  |  | 2 |  | 同 |
+| `background-color` |  | 1 |  |  |  | 5 |  | 同 |
+| `background-image` |  | 1 |  |  | 1 | 3 |  | 形不同: 渐变和图是 acss 自己的模型 |
+| `background-origin` |  |  |  |  |  | 1 |  | 同 |
+| `background-position-x` |  |  |  |  |  | 1 |  | 同 |
+| `background-position-y` |  |  |  |  |  | 1 |  | 同 |
+| `background-repeat` |  |  |  |  |  | 1 |  | 同 |
+| `background-size` |  |  |  |  |  | 1 |  | 同 |
+| `baseline-shift` | 1 |  | 1 |  |  |  |  | 同 |
+| `baseline-source` |  |  | 1 |  |  |  |  | 同 |
+| `border-bottom-color` |  |  |  |  |  | 2 |  | 同 |
+| `border-bottom-left-radius` |  | 1 |  |  |  | 2 |  | 同 |
+| `border-bottom-right-radius` |  | 1 |  |  |  | 2 |  | 同 |
+| `border-bottom-style` | 2 | 2 |  |  |  | 4 |  | 同 |
+| `border-bottom-width` | 2 | 2 |  |  |  | 1 |  | 同 |
+| `border-collapse` |  | 1 |  |  |  |  |  | 同 |
+| `border-left-color` |  |  |  |  |  | 2 |  | 同 |
+| `border-left-style` | 2 | 2 |  |  |  | 4 |  | 同 |
+| `border-left-width` | 2 | 2 |  |  |  | 1 |  | 同 |
+| `border-right-color` |  |  |  |  |  | 2 |  | 同 |
+| `border-right-style` | 2 | 2 |  |  |  | 4 |  | 同 |
+| `border-right-width` | 2 | 2 |  |  |  | 1 |  | 同 |
+| `border-spacing` |  | 1 |  |  |  |  |  | 同 |
+| `border-top-color` |  |  |  |  |  | 3 |  | 同 |
+| `border-top-left-radius` |  | 1 |  |  |  | 2 |  | 同 |
+| `border-top-right-radius` |  | 1 |  |  |  | 2 |  | 同 |
+| `border-top-style` | 2 | 2 |  |  |  | 5 |  | 同 |
+| `border-top-width` | 2 | 2 |  |  |  | 1 |  | 同 |
+| `bottom` | 1 |  |  | 2 |  |  |  | 同 |
+| `box-shadow` |  |  |  |  |  | 2 |  | 同 |
+| `box-sizing` | 3 |  |  | 1 |  |  |  | 同 |
+| `caret-color` |  |  |  |  |  | 1 |  | 同 |
+| `clear` | 2 |  |  |  |  |  |  | 同 |
+| `clip` |  |  |  |  |  | 1 |  | 同 |
+| `clip-path` |  | 1 |  |  |  | 1 |  | 形不同: 形状是 acss 自己的模型 |
+| `color` |  | 1 |  |  | 6 | 18 |  | 同 |
+| `column-gap` | 3 |  |  |  |  |  |  | 形不同: calc 不带夹取 |
+| `column-span` |  | 2 |  |  |  |  |  | 同 |
+| `contain` | 3 | 3 | 1 |  |  | 1 |  | 同 |
+| `container-type` | 1 |  |  |  |  |  |  | 同 |
+| `content` |  | 3 |  |  |  |  |  | 同 |
+| `cx` |  |  |  |  | 2 |  |  | 同 |
+| `cy` |  |  |  |  | 2 |  |  | 同 |
+| `direction` | 4 | 3 | 1 |  |  | 1 |  | 同 |
+| `display` | 8 | 14 | 1 | 2 | 1 | 4 | 4 | 形不同: 外/内/内部三种, 没有 stylo 的 inside()/outside() 位 |
+| `fill` |  |  |  |  | 2 |  |  | 同 |
+| `fill-opacity` |  |  |  |  | 1 |  |  | 同 |
+| `fill-rule` |  |  |  |  | 1 |  |  | 同 |
+| `filter` | 2 | 1 |  |  |  | 1 |  | 同 |
+| `flex-basis` | 2 |  |  |  |  |  |  | 形不同: `calc-size()` 分支; calc 不带夹取 |
+| `flex-direction` | 5 | 1 |  |  |  |  |  | 同 |
+| `flex-grow` | 2 |  |  |  |  |  |  | 同 |
+| `flex-line-count` | 2 |  |  |  |  |  |  | 同 |
+| `flex-shrink` | 2 |  |  |  |  |  |  | 同 |
+| `flex-wrap` | 2 |  |  |  |  |  |  | 同 |
+| `float` | 2 | 6 | 1 |  |  |  |  | 同 |
+| `font-family` |  | 1 | 1 |  | 1 |  |  | 同 |
+| `font-feature-settings` |  |  | 1 |  |  |  |  | 同 |
+| `font-size` |  | 2 | 2 |  | 2 |  |  | 同 |
+| `font-style` |  | 1 | 1 |  | 1 |  |  | 同 |
+| `font-variant-caps` |  |  | 1 |  |  |  |  | 同 |
+| `font-variant-east-asian` |  |  | 1 |  |  |  |  | 同 |
+| `font-variant-ligatures` |  |  | 1 |  |  |  |  | 同 |
+| `font-variant-numeric` |  |  | 1 |  |  |  |  | 同 |
+| `font-variant-position` |  |  | 1 |  |  |  |  | 同 |
+| `font-variation-settings` |  | 1 | 1 |  |  |  |  | 同 |
+| `font-weight` |  | 1 | 1 |  | 1 |  |  | 同 |
+| `font-width` |  | 1 | 1 |  |  |  |  | 同 |
+| `grid-auto-columns` | 2 |  |  |  |  |  |  | 形不同: 初值 `[auto]` 对 `[]` |
+| `grid-auto-flow` | 2 |  |  |  |  |  |  | 同 |
+| `grid-auto-rows` | 2 |  |  |  |  |  |  | 形不同: 初值 `[auto]` 对 `[]` |
+| `grid-column-end` | 2 |  |  |  |  |  |  | 同 |
+| `grid-column-start` | 2 |  |  |  |  |  |  | 同 |
+| `grid-row-end` | 2 |  |  |  |  |  |  | 同 |
+| `grid-row-start` | 2 |  |  |  |  |  |  | 同 |
+| `grid-template-areas` | 4 |  |  | 1 |  |  |  | 形不同: 格子的行, 区域要现算 |
+| `grid-template-columns` | 3 |  |  | 2 |  |  |  | 形不同: 名字项夹在轨道中间 |
+| `grid-template-rows` | 3 |  |  | 2 |  |  |  | 形不同: 名字项夹在轨道中间 |
+| `height` | 2 | 1 |  |  | 1 |  |  | 形不同: `calc-size()` 分支; calc 不带夹取 |
+| `image-rendering` |  |  |  |  |  | 2 |  | 同 |
+| `isolation` |  | 1 |  |  |  |  |  | 同 |
+| `justify-content` | 3 |  |  |  |  |  |  | 形不同: 对齐: 词对位 |
+| `justify-items` | 3 |  |  |  |  |  |  | 形不同: 对齐: 词对位; `legacy` 已按父解开 |
+| `justify-self` | 4 |  |  |  |  |  |  | 形不同: 对齐: 词对位 |
+| `left` | 1 |  |  | 2 |  |  |  | 同 |
+| `letter-spacing` |  | 2 | 1 |  |  |  |  | 同 |
+| `line-break` |  | 2 | 1 |  |  |  |  | 同 |
+| `line-height` |  | 2 | 2 |  |  |  |  | 同 |
+| `list-style-image` |  | 3 |  |  |  |  |  | 形不同: 渐变和图是 acss 自己的模型 |
+| `list-style-position` |  | 3 |  |  |  |  |  | 同 |
+| `list-style-type` |  | 3 |  |  |  |  |  | 同 |
+| `margin-bottom` | 2 |  |  |  |  |  |  | 同 |
+| `margin-left` | 2 | 1 |  |  |  | 1 |  | 同 |
+| `margin-right` | 2 | 1 |  |  |  | 1 |  | 同 |
+| `margin-top` | 2 |  |  |  |  |  |  | 同 |
+| `mask-clip` |  |  |  |  |  | 1 |  | 同 |
+| `mask-composite` |  |  |  |  |  | 1 |  | 同 |
+| `mask-image` |  | 2 |  |  | 1 | 3 |  | 形不同: 渐变和图是 acss 自己的模型 |
+| `mask-mode` |  |  |  |  |  | 1 |  | 同 |
+| `mask-origin` |  |  |  |  |  | 1 |  | 同 |
+| `mask-position-x` |  |  |  |  |  | 1 |  | 形不同: acss 是一个长写 `mask-position` |
+| `mask-position-y` |  |  |  |  |  | 1 |  | 形不同: acss 是一个长写 `mask-position` |
+| `mask-repeat` |  |  |  |  |  | 1 |  | 同 |
+| `mask-size` |  |  |  |  |  | 1 |  | 同 |
+| `mask-type` |  |  |  |  | 1 |  |  | 同 |
+| `max-height` | 2 |  |  |  |  |  |  | 形不同: `calc-size()` 分支; calc 不带夹取 |
+| `max-width` | 2 |  |  |  |  |  |  | 形不同: `calc-size()` 分支; calc 不带夹取 |
+| `min-height` | 2 |  |  | 1 |  |  |  | 形不同: `calc-size()` 分支; calc 不带夹取 |
+| `min-width` | 2 |  |  | 1 |  |  |  | 形不同: `calc-size()` 分支; calc 不带夹取 |
+| `object-fit` |  |  |  |  |  | 3 |  | 同 |
+| `object-position` |  |  |  |  |  | 3 |  | 同 |
+| `opacity` |  | 2 |  |  | 1 | 4 | 1 | 同 |
+| `order` |  | 5 |  |  |  |  |  | 同 |
+| `original-display` |  |  | 1 |  |  |  |  | 无: 块化之前的 display, acss 不留 |
+| `outline-color` |  |  |  |  |  | 1 |  | 形不同: 多一个 `auto` |
+| `outline-offset` |  |  |  |  |  | 1 |  | 同 |
+| `outline-style` |  |  |  |  |  | 1 |  | 同 |
+| `outline-width` |  |  |  |  |  | 1 |  | 同 |
+| `overflow-wrap` |  | 2 | 1 |  |  |  |  | 同 |
+| `overflow-x` | 2 | 3 |  |  | 1 | 3 |  | 同 |
+| `overflow-y` | 2 | 1 |  |  | 1 | 2 |  | 同 |
+| `padding-bottom` | 3 |  |  |  |  | 1 |  | 形不同: calc 不带夹取 |
+| `padding-left` | 3 | 1 |  |  |  | 1 |  | 形不同: calc 不带夹取 |
+| `padding-right` | 3 | 1 |  |  |  | 1 |  | 形不同: calc 不带夹取 |
+| `padding-top` | 3 |  |  |  |  | 1 |  | 形不同: calc 不带夹取 |
+| `perspective` | 1 |  |  |  |  |  |  | 同 |
+| `perspective-origin` |  |  |  | 1 |  |  |  | 同 |
+| `pointer-events` |  |  |  |  | 2 |  |  | 同 |
+| `position` | 5 | 15 | 1 | 1 | 1 | 1 | 2 | 同 |
+| `r` |  |  |  |  | 2 |  |  | 同 |
+| `right` | 1 |  |  | 2 |  |  |  | 同 |
+| `rotate` | 1 | 1 |  |  | 1 |  |  | 同 |
+| `row-gap` | 3 |  |  |  |  |  |  | 形不同: calc 不带夹取 |
+| `rx` |  |  |  |  | 1 |  |  | 同 |
+| `ry` |  |  |  |  | 1 |  |  | 同 |
+| `scale` | 1 | 1 |  |  | 1 |  |  | 同 |
+| `scroll-behavior` |  | 1 |  |  |  |  |  | 同 |
+| `scrollbar-color` |  |  |  |  | 1 |  |  | 同 |
+| `scrollbar-width` |  |  |  |  | 1 |  |  | 同 |
+| `stroke` |  |  |  |  | 2 |  |  | 同 |
+| `stroke-dasharray` |  |  |  |  | 1 |  |  | 同 |
+| `stroke-dashoffset` |  |  |  |  | 1 |  |  | 同 |
+| `stroke-linecap` |  |  |  |  | 1 |  |  | 同 |
+| `stroke-linejoin` |  |  |  |  | 1 |  |  | 同 |
+| `stroke-miterlimit` |  |  |  |  | 1 |  |  | 同 |
+| `stroke-opacity` |  |  |  |  | 1 |  |  | 同 |
+| `stroke-width` |  |  |  |  | 1 |  |  | 同 |
+| `table-layout` |  | 1 |  |  |  |  |  | 同 |
+| `text-align` | 2 | 1 | 1 |  |  | 1 |  | 形不同: `-webkit-*` 对 stylo 的 `-moz-*` |
+| `text-align-last` |  |  | 1 |  |  |  |  | 同 |
+| `text-decoration-color` |  |  |  |  |  | 1 |  | 同 |
+| `text-decoration-inset` |  |  |  |  |  | 1 |  | 同 |
+| `text-decoration-line` |  |  |  |  |  | 1 |  | 同 |
+| `text-decoration-style` |  |  |  |  |  | 1 |  | 同 |
+| `text-decoration-thickness` |  |  |  |  |  | 1 |  | 同 |
+| `text-indent` |  |  | 1 |  |  |  |  | 同 |
+| `text-overflow` |  |  | 1 |  |  | 1 |  | 同 |
+| `text-rendering` |  | 2 |  |  |  |  |  | 同 |
+| `text-transform` |  | 3 |  |  |  |  |  | 同 |
+| `text-underline-offset` |  |  |  |  |  | 1 |  | 同 |
+| `text-underline-position` |  |  |  |  |  | 2 |  | 同 |
+| `text-wrap-mode` |  |  | 2 |  |  |  |  | 同 |
+| `top` | 1 |  |  | 2 |  |  |  | 同 |
+| `transform` | 1 | 1 |  | 1 | 2 |  |  | 同 |
+| `transform-origin` |  |  |  | 1 | 1 |  |  | 同 |
+| `translate` | 1 | 1 |  |  | 1 |  |  | 同 |
+| `unicode-bidi` |  | 3 | 1 |  |  |  |  | 同 |
+| `visibility` |  | 2 |  |  | 2 | 1 | 2 | 同 |
+| `white-space-collapse` |  | 4 | 2 |  |  |  |  | 同 |
+| `width` | 2 |  |  |  | 1 |  |  | 形不同: `calc-size()` 分支; calc 不带夹取 |
+| `will-change` | 3 |  |  |  |  |  |  | 形不同: 属性名对位 |
+| `word-break` |  | 2 | 1 |  |  |  |  | 同 |
+| `word-spacing` |  | 2 | 1 |  |  |  |  | 同 |
+| `x` |  |  |  |  | 2 |  |  | 同 |
+| `-x-lang` |  | 1 | 1 |  |  |  |  | 无: 元素语言不进计算值, 宿主自己有 |
+| `y` |  |  |  |  | 2 |  |  | 同 |
+| `z-index` |  | 2 |  |  |  |  |  | 同 |
+
+不是属性的依赖:
+
+- 书写模式: A 的 `writing_mode.rs` 在 stylo 的 `WritingMode` 位上实现轴的映射, B 存在节点上, C 用它把逻辑属性换成物理的. acss 有 `ComputedStyle::axes` (`WritingAxes`).
+  blitz 只在开 `writing-mode` 特性时按书写模式转置 (libacde 不开).
+- 缩放: stylo 的计算值里长度已经乘了 `zoom`, 排版和绘制直接用, C 和 D 再用 `effective_zoom` 除回去; acss 的计算值不乘 (和 Chrome 一样, [data-model.md](data-model.md)「第二批补的属性」),
+  换了之后要在用的地方乘有效缩放 (祖先 `zoom` 的乘积).
+- 字号: B / B2 读 `used_size`, D 读 `computed_size` (根字号); acss 一个数 (`ComputedFontSize::px`), 没有 stylo 的量化 (影子模式的 `stylo-font-quantize`). 字体度量 stylo 经
+  `FontMetricsProvider` 问 blitz, acss 经 `Host::font_metrics`, 两边已经是同一套量法.
+- 伪元素: `::before` / `::after` 来自 stylo 元素数据的 `pseudos` 数组 (下标 0 是 after, 1 是 before), B 的 `construct.rs` 建匿名块, D 同步它们的样式; acss 是 `pseudo_style`.
+  `::placeholder` stylo 按需算 (`lazily_compute_pseudo_element_style`), E 读它的颜色和透明度; acss 是 `pseudo_style_of`. 匿名盒 (`style_for_anonymous`) 对应 `anonymous_style`.
+  `::marker` 没用伪元素: 标记由 `<li>` 自己的 `list-style-*` 合成. `::selection` stylo 算了没人读 (绘制用常量色). `::backdrop`、`::file-selector-button` 没用到.
+- 生成内容: 只用 `content` 的字符串项; 计数器、`quotes`、`attr()`、`url()` 都没做.
+- 影响范围: `RestyleDamage::compute_style_difference` 跑 stylo 生成的逐属性规则, 再调 blitz 的 `compute_layout_damage` (B 的 `damage.rs`: 整个字体结构比一遍、`ptr::eq` 比
+  InheritedText); blitz 在同一组位上加了高位 (`CONSTRUCT_BOX` 这些). acss 的改动清单带通用的影响范围, blitz 自己的那层在新旧 `ComputedStyle` 上照写.
+- 样式的身份: E 的绘制缓存用 `Arc::ptr_eq(旧样式, 新样式)`; acss 值没变时留着旧的 `Arc` (上「重算和读样式」), 组也是 `Arc`.
+- 文字节点没有样式, parley 的样式段来自元素; 没用 stylo 的样式共享.
+- 颜色: E 到处用 `resolve_to_absolute(currentcolor)`, acss 是 `to_srgb(current_color)`. 变换: D 的 `stylo_to_kurbo.rs` 和 C 用 stylo 的 `to_transform_3d_matrix`, acss 有 `to_matrix`.
+- 设备、`Stylist`、锁、`ElementState`、动画集合、选择器的 trait、快照、遍历都在 D 的 `stylo.rs`, 去掉 stylo 时整块删, 不是换读法.
+
+### taffy::Style 不是唯一的接缝
+
+taffy 排版时读的是 `TaffyStyloStyle` 上 taffy 的样式 trait (懒读); 只有表格 (`table.rs:159`) 用 `to_taffy_style_in` 建 `taffy::Style`. 排版代码还直接调 `stylo_taffy::convert`
+(`table.rs`、`inline/layout.rs`、`node.rs` 的 display / position / 按钮的 display), 也直接读 stylo: B 和 B2 的 16 个文件里约 160 行直接读, 经 taffy 包装的约 100 处 (集中在
+`layout/mod.rs`、`inline/layout.rs`、`replaced.rs`、`fieldset.rs`). 直接读的是: parley 的文字样式、影响范围、建盒 (display、float、position、伪元素的 `content`、匿名盒)、
+表格 (`table-layout`、`border-collapse`、`border-spacing`、缓存下来的边框结构)、列表标记、`text-transform`、书写模式、层叠上下文和绘制顺序、行内盒的边、滚动.
+所以 taffy 这条缝只盖住块 / 弹性 / 网格的尺寸、定位和对齐 (A 的 72 个属性), 别的要一处处换.
+
+### 排版的影子裁判
+
+blitz 新包 `packages/acss_taffy` (和 `stylo_taffy` 并排, 只依赖 acss 和 taffy): `TaffyAcssStyle` 在 acss 的 `ComputedStyle` 上实现 taffy 的全部样式 trait, `to_taffy_style`
+建 `taffy::Style`, `resolve_calc_value` 解 `calc()` (taffy 拿到的句柄指向样式里的 `ComputedLp`). 每个函数照 `stylo_taffy::convert` 里同名的写, 形状不同的 (对齐的词、`will-change`
+的名字、网格的线名和区域) 在转换里推出 stylo 预先算好的东西. 做成包而不是 blitz-dom 的模块: 和 `stylo_taffy` 对称, 换完直接顶替它 (上「计算值的类型归谁」本来就这么定的),
+不依赖 blitz-dom, 能单独编; 代价是 blitz 工作区多一个包、锁文件多一项、发布时多发一个. 书写模式只做了 libacde 用的那种 (`writing-mode` 特性关着, 都按自己的物理轴),
+`stylo_taffy` 开特性时的转置还没照写. 用的 acss 接口 0.0.8 都有 (不用 0.0.9).
+
+blitz-dom 的 `acss` 特性带上它. 影子模式每比一个元素 (和它的 `::before` / `::after` / `::selection`) 的值, 就用两边各自的转换建 taffy 的样式, 用同一个泛型函数读 taffy 的每个
+getter (懒读的那套, 约 100 个字段) 和建好的 `taffy::Style` (表格那条路, 字段名带 `eager.`), 逐字段比. `calc()` 在 0、100、1280 三个百分比基准上各用自己引擎的解法求值再比
+(句柄是指针, 不能直接比). 节点的标志 (替换元素、按钮、fieldset) 两边用同一份.
+
+差异的分类: 字段来自的长写 (每个字段列了来源) 在值的对比里已经不同的, 用那条差异的原因 (说不清的值记 `value-unexplained`); 来源的值都一样的是转换自己的差:
+`float-noise` (同一个 calc 运算顺序不同, 只差末位: acss 1px + 12.8px 得 13.8, stylo 13.799999)、`acss-calc-unclamped` (见下「要 acss 补的」), 其余记 `conversion`, 要求是 0.
+文档销毁时在值的总数行后面写 `acss layout shadow totals:`, 例子行 `acss layout shadow:` 最多 200 条.
+
+blitz-dom 的测试 (`--features acss`, 9 个): 弹性; 网格 (带名字的线、带名字的 `repeat()`、`auto-fill` / `auto-fit`、区域、带名字的 span); 定位 (含 transform、filter、
+`will-change`、`contain`、`container-type`、`translate`、`backdrop-filter`、`perspective` 建的包含块); box-sizing 和边框; 百分比和 calc (`min()` / `clamp()` / `max()`、网格轨道和
+`fit-content()` 里的 calc); min / max 和 aspect-ratio; overflow、表格、按钮 / fieldset / 图片的标志; 字号量化和作者写的 `-webkit-center`. 每个断言比了东西、没有 `conversion`
+和 `value-unexplained`、acss 那边 taffy 值的字面量 (stylo 那边也一样); 一个反例拿一个元素的 stylo 样式对另一个元素的 acss 样式, 断言报出 `conversion`.
+
+页面 (2026-11-20, Mac, debug 构建, 不要运行时: html5ever 读 `.110` 上 `~/acde-test/acss-judge/pages*` 冻结的页面, 页面集 A 的 `/assets/*.css` 换成 `<style>`, 视口 1280×800;
+`ACSS_JUDGE_PAGES="目录 …" cargo test -p blitz-dom --features acss layout_judge_on_pages -- --ignored --nocapture`):
+
+| | 比的元素和伪元素 | 字段 | 不同 | `conversion` | 其余 |
+| --- | --- | --- | --- | --- | --- |
+| 页面集 A (10 页) | 879 | 135,366 | 26 | 0 | `acss-calc-unclamped` 18、`float-noise` 8 |
+| 页面集 B (12 页) | 19,542 | 3,009,468 | 2,132 | 0 | `stylo-font-quantize` 2,012、`value-unexplained` 64、`float-noise` 28、`acss-calc-unclamped` 22、`stylo-media-query` 6 |
+
+`value-unexplained` 的 64 个 (Stripe 60、Tailwind 4) 都来自值对比里阶段 3 就说不清的那些: Stripe 祖先字号量化带来的 `em` 长度 (`gap` acss 13.824px, stylo 13.8167px)、
+`@container` 里的规则 (轮播项 `flex-shrink`), Tailwind 的 `transform`. 测试里另外看到一处值的差 (不是转换): `justify-items: legacy center` 的孩子, acss 照规范继承
+`legacy center`, servo 模式的 stylo 是 `normal`, 值对比记成说不清, 还没列进上面阶段 3 的表.
+
+### 要 acss 补的
+
+1. `calc()` 的使用值夹取 (要 0.0.9): `ComputedLp` 化不掉的 (`Mixed`、`Tree`) 不知道属性收不收负值, `resolve` 照算出负数. taffy 只拿到句柄和基准, 句柄指向 acss 的值,
+   所以这件事得记在计算值里. 页面上 40 处 (A 18、B 22), 都是 `calc(100% - 32px)` 这类在基准小的时候变负 (例子里有 `width`、`max-width`、`flex-basis`).
+   提议: 不收负值的属性的 `ComputedLp` 带上范围 (一个变体或字段), `resolve` 夹到 0, 序列化和插值不变. 改了计算值的类型, 发版要升号.
+2. 有效缩放: acss 的计算值不乘 `zoom`, 使用方要祖先 `zoom` 的乘积; 宿主可以自己沿父链乘, 也可以由 acss 给 (还没定).
+3. 换 parley 那层时: `original-display` (块化之前的 display) 和元素语言 (宿主给).
+
+### 切换的顺序 (提议)
+
+每一步都在 `acss` 特性加 `ACSS_ANSWER=1` 下切, 默认构建不动; 先有这一步的影子裁判, 差异是 0 (或列出) 再切.
+
+1. **taffy (A)**: 转换和裁判已有, 页面上 `conversion` 是 0; 先补 `calc()` 的夹取 (acss 0.0.9). 切法: `ACSS_ANSWER` 下 `layout_style()` 给 `TaffyAcssStyle`, blitz 的
+   `resolve_calc_value` 跟着换. 盖住的属性最多 (72), 接缝最窄, 先做.
+2. **getComputedStyle (C)**: acss 已经答不要排版的值 (`acss_answer`), 剩下要排版结果盖的那些 (`width`、inset、`transform` 的矩阵、网格轨道) 改成在 acss 的值上盖.
+   F 读的字符串跟着走.
+3. **parley (B2)**: 35 个属性, 只有 2 个形状不同, 但缺 `original-display` 和元素语言; 要先有文字样式的裁判 (两边建 parley 的 `TextStyle` 逐字段比, 做法同上).
+4. **排版的直接读 (B)**: 建盒、表格、列表、影响范围、层叠上下文; 改动分散, 放在 taffy 和 parley 之后, 那时剩下的读法少.
+5. **绘制 (E)**: 71 个属性, 渐变、形状、`background-clip: text` (上面「阶段 6 要带上的」) 在这里; 裁判比 blitz-paint 的绘制命令或截图.
+6. D 剩下的 (SVG 序列化、滚动条、命中测试) 跟着换, 最后删 `stylo.rs`、`stylo_taffy` 和 stylo 依赖.
