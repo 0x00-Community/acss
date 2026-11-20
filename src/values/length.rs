@@ -160,7 +160,7 @@ fn parse_size(input: &mut Parser, empty: &str) -> PResult<SizeOf<LengthPercentag
             "min-content" => SizeOf::MinContent,
             "max-content" => SizeOf::MaxContent,
             "fit-content" => SizeOf::FitContent,
-            "stretch" => SizeOf::Stretch,
+            "stretch" | "-webkit-fill-available" => SizeOf::Stretch,
             _ => return invalid(),
         }),
         Token::Function(ref name) if name.eq_ignore_ascii_case("fit-content") => {

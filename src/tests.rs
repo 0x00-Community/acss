@@ -2695,6 +2695,21 @@ mod cascade {
     }
 
     #[test]
+    fn webkit_fill_available_is_stretch_for_sizes_only() {
+        let (mut p, ids) = page(
+            "#a { width: -webkit-fill-available; min-height: -WEBKIT-FILL-AVAILABLE; max-width: -webkit-fill-available; block-size: -webkit-fill-available } \
+             #b { flex-basis: 10px; flex-basis: -webkit-fill-available; height: -moz-available }",
+            &[("div", None, &[]), ("div", Some(0), &[("id", "a")]), ("div", Some(0), &[("id", "b")])],
+        );
+        assert_eq!(p.value(ids[1], "width"), "stretch");
+        assert_eq!(p.value(ids[1], "min-height"), "stretch");
+        assert_eq!(p.value(ids[1], "max-width"), "stretch");
+        assert_eq!(p.value(ids[1], "height"), "stretch");
+        assert_eq!(p.value(ids[2], "flex-basis"), "10px");
+        assert_eq!(p.value(ids[2], "height"), "auto");
+    }
+
+    #[test]
     fn cursor_hotspots_take_math_resolved_at_computed_time() {
         let (mut p, ids) = page(
             "div { font-size: 20px } #a { cursor: url(data:image/x-icon,) calc(7 * sign(1em - 18px)) 0, auto } \

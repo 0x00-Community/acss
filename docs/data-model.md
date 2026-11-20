@@ -252,6 +252,7 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
   每个方向相同的两个值写一个, 两个方向一样时不写 `/`) 和角的简写 `corner`、`corner-<角>` (八个)、`corner-<边>` (八个) (写法 `corner`: 形状部分 `||` 半径部分,
   各自交给对应的 `corner-*-shape` 和 `border-*-radius` 解析; 序列化时形状是 `round` 不写、半径是 0 不写, 两个都是初始值写半径 `0px`).
 - 尺寸简写 `size`、`min-size`、`max-size` (css-sizing-4, 写法 `pair`). 声明块同时有 `width` 和 `height` 时 `cssText` 会写成 `size: …` (CSSOM 的规则, 还不支持它的浏览器写两个长写).
+- `-webkit-fill-available` (2026-11-20) 在 `width` / `height` / `min-*` / `max-*` 和逻辑尺寸里是 `stretch` 的旧名, 读出来是 `stretch`; `flex-basis` 和 `calc-size()` 的基准里不收 (钉住的 Chrome 157 在 `.234` 上实测: `min-width` 读出 `stretch`, `flex-basis: -webkit-fill-available` 无效). 影子模式里 stylo 读出 `-webkit-fill-available`.
 - `dynamic-range-limit` (计算值把嵌套的 `dynamic-range-limit-mix()` 展平成 `standard` / `constrained` / `no-limit` 三个归一化的权重, 只剩一个时写关键字)、`text-fit`
   (百分比不设上限, 计算值省掉默认的 `consistent`)、`image-resolution` (`snap` 只能在头或尾)、`fit-tolerance`、`border-*-clip` 四个 (逻辑组 `border-clip`, 长度和 `fr` 的列表, 上限
   `BORDER_CLIP_VALUES`) 和简写 `border-clip`、`border-shape` (一个形状时隐含的框是 `half-border-box`, 两个时是 `border-box`、`padding-box`; 计算值合并两个相同的,
