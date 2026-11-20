@@ -18,6 +18,7 @@ pub enum Inside {
     Grid,
     Ruby,
     Math,
+    WebkitBox,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -102,6 +103,8 @@ impl Parse for Display {
             "inline-table" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::Table, list_item: false }),
             "inline-flex" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::Flex, list_item: false }),
             "inline-grid" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::Grid, list_item: false }),
+            "-webkit-box" => Some(Display::Pair { outside: Outside::Block, inside: Inside::WebkitBox, list_item: false }),
+            "-webkit-inline-box" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::WebkitBox, list_item: false }),
             other => INTERNAL.iter().find(|(_, n)| *n == other).map(|(i, _)| Display::Internal(*i)),
         };
         if let Some(d) = single {
@@ -178,6 +181,8 @@ impl ToCss for Display {
                     (Outside::Block, Inside::Ruby) => "block ruby",
                     (Outside::Inline, Inside::Math) => "math",
                     (Outside::Block, Inside::Math) => "block math",
+                    (Outside::Block, Inside::WebkitBox) => "-webkit-box",
+                    (Outside::Inline, Inside::WebkitBox) => "-webkit-inline-box",
                     (Outside::RunIn, other) => {
                         dest.push_str("run-in ");
                         dest.push_str(inside_name(other));

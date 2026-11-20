@@ -2695,6 +2695,29 @@ mod cascade {
     }
 
     #[test]
+    fn webkit_box_display_values() {
+        let (mut p, ids) = page(
+            "#a { display: -webkit-box } #b { display: -WEBKIT-INLINE-BOX } #c { display: -webkit-inline-box; position: absolute } #d { display: -webkit-inline-box; float: left } \
+             #e { display: block -webkit-box } #f { display: inline-block }",
+            &[
+                ("div", None, &[]),
+                ("div", Some(0), &[("id", "a")]),
+                ("span", Some(1), &[("id", "f")]),
+                ("span", Some(0), &[("id", "b")]),
+                ("span", Some(0), &[("id", "c")]),
+                ("span", Some(0), &[("id", "d")]),
+                ("span", Some(0), &[("id", "e")]),
+            ],
+        );
+        assert_eq!(p.value(ids[1], "display"), "-webkit-box");
+        assert_eq!(p.value(ids[2], "display"), "inline-block", "Chrome does not blockify children of -webkit-box");
+        assert_eq!(p.value(ids[3], "display"), "-webkit-inline-box");
+        assert_eq!(p.value(ids[4], "display"), "-webkit-box");
+        assert_eq!(p.value(ids[5], "display"), "-webkit-box");
+        assert_eq!(p.value(ids[6], "display"), "inline");
+    }
+
+    #[test]
     fn webkit_fill_available_is_stretch_for_sizes_only() {
         let (mut p, ids) = page(
             "#a { width: -webkit-fill-available; min-height: -WEBKIT-FILL-AVAILABLE; max-width: -webkit-fill-available; block-size: -webkit-fill-available } \

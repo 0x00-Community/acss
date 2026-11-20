@@ -158,6 +158,8 @@ blitz-dom 的 `resolve_containers`, 最多 3 轮) 是容器尺寸一变就重算
 - 变换给 `to_matrix(参考框)`.
 - 不会出现 NaN 和无穷 ([stability.md](stability.md)).
 - 名字类的 (网格线名、动画名、字体族、计数器名) 是共享的字符串, 不是原子.
+- `display` 的 `Inside` 多了 `WebkitBox` (2026-11-20, 还没发版): `-webkit-box` / `-webkit-inline-box` 照 Chrome 和 Firefox 解析、写回 (钉住的 Chrome 157 读出 `-webkit-box`, 绝对定位或浮动的 `-webkit-inline-box` 读出 `-webkit-box`); 它的孩子不 blockify (Chrome 157 实测孩子的 `span` 读出 `inline`).
+  宿主排版要把它当旧式弹性盒 (`-webkit-box-orient` 等), 竖排加 `-webkit-line-clamp` 时照 blitz `webkit_compat` 现在的做法. 对 `Inside` 穷举 `match` 的宿主代码要加这一支, 所以接它的那一版 acss 要升版本号.
 - 尺寸 (`width` / `height`、`min-*`、`max-*` 和逻辑的那些、`flex-basis` 里的尺寸) 的 `SizeOf` 多了 `CalcSize(Box<CalcSize>)` (2026-11-19, css-sizing-4 的
   `calc-size()`, 也是 `interpolate-size: allow-keywords` 下关键字和长度插值的中间值). 对 `SizeOf` 穷举 `match` 的宿主代码要加这一支, 所以接它的那一版
   acss 要升版本号. 宿主要做的 (照 css-sizing-4「Resolving calc-size()」):
