@@ -737,6 +737,9 @@ fn check_changes(doc: &Doc, engine: &mut Engine, before: &[Option<std::sync::Arc
                 {
                     floor = floor.max(Affects::Layout);
                 }
+                if o.original_display != new.original_display {
+                    floor = Affects::Rebuild;
+                }
                 Some(floor)
             }
         };

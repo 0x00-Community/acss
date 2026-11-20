@@ -162,6 +162,7 @@ pub struct ComputedStyle {
     pub axes: WritingAxes,
     pub uses: Uses,
     pub parent_zoom: f32,
+    pub original_display: crate::values::display::Display,
 }
 
 pub(crate) fn root_context(device: &Device) -> Context<'_> {
@@ -197,6 +198,7 @@ impl ComputedStyle {
         };
         let groups = build_initial(&mut values, &cx)?;
         let axes = WritingAxes::new(*groups.writing_mode(), *groups.direction());
+        let original_display = *groups.display();
         Some(ComputedStyle {
             groups,
             custom: Arc::new(CustomMap::new()),
@@ -206,6 +208,7 @@ impl ComputedStyle {
             axes,
             uses: Uses::default(),
             parent_zoom: 1.0,
+            original_display,
         })
     }
 

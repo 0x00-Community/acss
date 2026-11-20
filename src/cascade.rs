@@ -930,7 +930,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     }
     let uses = applier.uses;
 
-    fixup(&mut groups, &inputs);
+    let original_display = fixup(&mut groups, &inputs);
     let parent_zoom = inputs.parent.map_or(1.0, ComputedStyle::effective_zoom);
     ComputedStyle {
         groups,
@@ -941,6 +941,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         axes,
         uses,
         parent_zoom,
+        original_display,
     }
 }
 
@@ -1019,7 +1020,7 @@ fn fixup_outline(groups: &mut Groups) {
     outline.outline_color = AutoOr::Color(crate::values::ComputedColor::CurrentColor);
 }
 
-fn fixup(groups: &mut Groups, inputs: &Inputs) {
+fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     if inputs.pseudo.is_some_and(|p| p.generated()) && *groups.content() == crate::values::content::ContentOf::Normal {
         Arc::make_mut(&mut groups.content).content = crate::values::content::ContentOf::None;
     }
@@ -1048,6 +1049,7 @@ fn fixup(groups: &mut Groups, inputs: &Inputs) {
     if inputs.html_table {
         fixup_table_text_align(groups);
     }
+    display
 }
 
 fn fixup_table_text_align(groups: &mut Groups) {

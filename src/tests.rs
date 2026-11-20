@@ -5316,6 +5316,24 @@ fn becoming_a_containing_block_is_layout() {
 }
 
 #[test]
+fn display_before_blockification_is_kept_and_its_change_rebuilds() {
+    use crate::properties::Affects;
+    use crate::values::display::Display;
+    let mut page = Page::new();
+    page.sheet("div { position: absolute; display: inline } div.b { display: block }");
+    let ids = page.tree(&[("div", None, &[])]);
+    let div = ids[0];
+    assert_eq!(page.value(div, "display"), "block");
+    assert_eq!(page.engine.style(div).unwrap().original_display, Display::INLINE);
+    page.engine.take_changes();
+    page.set_attr(div, "class", Some("b"));
+    page.engine.restyle(&page.dom);
+    let (list, _) = page.engine.take_changes();
+    assert_eq!(list.iter().find(|c| c.node == div).map(|c| c.impact), Some(Affects::Rebuild));
+    assert_eq!(page.engine.style(div).unwrap().original_display, Display::BLOCK);
+}
+
+#[test]
 fn container_queries_are_charged_to_the_match_budget() {
     let mut page = Page::new();
     let depth = 3000;
