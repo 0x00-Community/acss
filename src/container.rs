@@ -11,7 +11,7 @@ pub(crate) fn chain_holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: b
     let mut depth = 0;
     while let Some(c) = link {
         depth += 1;
-        if depth > limits::PARSE_NESTING as usize {
+        if depth > limits::PARSE_NESTING as usize || !ctx.charge(c.rule.conditions.len()) {
             return false;
         }
         if !c.rule.conditions.iter().any(|condition| holds(ctx, node, pseudo, condition) == Kleene::True) {
@@ -50,7 +50,7 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
     let mut steps = 0usize;
     while let Some(id) = current {
         steps += 1;
-        if steps > tree.len() {
+        if steps > tree.len() || !ctx.charge(1) {
             return Kleene::Unknown;
         }
         let Some(element) = tree.get(id) else { return Kleene::Unknown };
@@ -59,7 +59,7 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
             && eligible(style, &names)
         {
             let size = ctx.host.container_size(id);
-            ctx.containers.push((id, size));
+            ctx.containers.insert(id, size);
             let Some(query) = &condition.query else { return Kleene::True };
             let (Some((width, height)), Some(device)) = (size, ctx.device) else { return Kleene::Unknown };
             let inline_only = style.groups.container_type().size == Some(true);

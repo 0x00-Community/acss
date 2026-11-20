@@ -877,7 +877,7 @@ impl Stylist {
                 if same && !ctx.exhausted {
                     has_anchors.append(&mut ctx.anchors);
                     child_flags.append(&mut ctx.child_flags);
-                    queried_containers.append(&mut ctx.containers);
+                    queried_containers.extend(ctx.containers.drain());
                     return candidate.applied.clone();
                 }
             }
@@ -962,7 +962,7 @@ impl Stylist {
         }
         has_anchors.append(&mut ctx.anchors);
         child_flags.append(&mut ctx.child_flags);
-        queried_containers.append(&mut ctx.containers);
+        queried_containers.extend(ctx.containers.drain());
         out
     }
 

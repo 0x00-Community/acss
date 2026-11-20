@@ -42,7 +42,7 @@ pub(crate) struct Ctx<'a, H: Host> {
     pub anchors: Vec<(NodeId, u8, usize)>,
     pub child_flags: Vec<(NodeId, u8)>,
     pub device: Option<&'a crate::values::Device>,
-    pub containers: Vec<(NodeId, Option<(f32, f32)>)>,
+    pub containers: crate::hash::FastMap<NodeId, Option<(f32, f32)>>,
 }
 
 impl<'a, H: Host> Ctx<'a, H> {
@@ -67,7 +67,7 @@ impl<'a, H: Host> Ctx<'a, H> {
             anchors: Vec::new(),
             child_flags: Vec::new(),
             device: None,
-            containers: Vec::new(),
+            containers: Default::default(),
         }
     }
 
@@ -101,7 +101,7 @@ impl<'a, H: Host> Ctx<'a, H> {
         self.has_steps <= self.has_limit || self.give_up()
     }
 
-    fn charge(&mut self, steps: usize) -> bool {
+    pub(crate) fn charge(&mut self, steps: usize) -> bool {
         let steps = u32::try_from(steps).unwrap_or(u32::MAX);
         if self.in_has {
             self.has_steps = self.has_steps.saturating_add(steps);

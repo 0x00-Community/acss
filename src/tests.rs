@@ -5179,3 +5179,28 @@ fn container_queries_follow_the_nearest_eligible_container() {
     assert_eq!(page.value(span, "color"), "rgb(0, 128, 0)");
     assert_eq!(page.value(i, "color"), "rgb(0, 0, 0)");
 }
+
+#[test]
+fn container_queries_are_charged_to_the_match_budget() {
+    let mut page = Page::new();
+    let depth = 3000;
+    let rules = 3000;
+    let mut css = String::from("html { container: c / size } ");
+    for i in 0..rules {
+        css.push_str(&format!("@container x (width > 1px), y (height > 1px), c (inline-size > 1px) {{ #deep {{ order: {i} }} }} "));
+    }
+    page.sheet(&css);
+    let mut spec: Vec<Spec> = vec![("html", None, &[])];
+    for i in 0..depth {
+        spec.push(("div", Some(i), &[]));
+    }
+    spec.push(("span", Some(depth), &[("id", "deep")]));
+    let ids = page.tree(&spec);
+    page.dom.sizes.insert(ids[0].as_u64(), (800.0, 600.0));
+    page.value(ids[0], "order");
+    page.engine.containers_changed(&page.dom);
+    let order: i32 = page.value(ids[depth + 1], "order").parse().unwrap();
+    assert!(order < rules - 1, "every query walked {depth} ancestors without running out: order {order}");
+    assert!(order > 0, "no query was answered: order {order}");
+    assert_eq!(page.value(ids[depth], "order"), "0");
+}
