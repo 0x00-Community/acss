@@ -4025,17 +4025,19 @@ mod substitution_cache {
     }
 
     #[test]
-    fn inline_styles_are_not_cached() {
+    fn inline_styles_with_the_same_text_share_entries() {
         let mut p = Page::new();
         p.sheet(":root { --a: 1px }");
-        let ids = p.tree(&[("div", None, &[]), ("i", Some(0), &[]), ("i", Some(0), &[])]);
-        for id in &ids[1..] {
+        let ids = p.tree(&[("div", None, &[]), ("i", Some(0), &[]), ("i", Some(0), &[]), ("i", Some(0), &[])]);
+        for id in &ids[1..3] {
             p.engine.set_inline_style(*id, Some("margin-left: var(--a)")).unwrap();
         }
+        p.engine.set_inline_style(ids[3], Some("margin-left: calc(var(--a) * 2)")).unwrap();
         let stats = restyled(&mut p);
         assert_eq!(p.value(ids[1], "margin-left"), "1px");
         assert_eq!(p.value(ids[2], "margin-left"), "1px");
-        assert_eq!(stats.stored, 0, "{stats:?}");
+        assert_eq!(p.value(ids[3], "margin-left"), "2px");
+        assert!(stats.stored == 2 && stats.hits == 1, "{stats:?}");
     }
 
     #[test]

@@ -70,6 +70,7 @@ pub(crate) struct ParseCache {
     map: HashMap<(PropertyId, crate::properties::ParseMode, Box<str>), Parsed>,
     substituted: crate::hash::FastMap<SubstitutionKey, Vec<Substituted>>,
     substituted_len: usize,
+    owned: crate::hash::FastMap<u64, Arc<Unparsed>>,
     #[cfg(test)]
     pub stats: SubstitutionStats,
 }
@@ -96,6 +97,33 @@ impl ParseCache {
         self.map.clear();
         self.substituted.clear();
         self.substituted_len = 0;
+        self.owned.clear();
+    }
+
+    fn representative(&mut self, unparsed: &Arc<Unparsed>) -> Arc<Unparsed> {
+        use std::hash::{Hash, Hasher};
+        let namespaces = unparsed.namespaces.as_ref().map_or(0, |n| Arc::as_ptr(n) as usize);
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (&unparsed.css, unparsed.shorthand, unparsed.mode, namespaces).hash(&mut hasher);
+        let key = hasher.finish();
+        match self.owned.get(&key) {
+            Some(found)
+                if found.css == unparsed.css
+                    && found.shorthand == unparsed.shorthand
+                    && found.mode == unparsed.mode
+                    && found.namespaces.as_ref().map_or(0, |n| Arc::as_ptr(n) as usize) == namespaces =>
+            {
+                found.clone()
+            }
+            Some(_) => unparsed.clone(),
+            None => {
+                if self.owned.len() >= limits::PARSE_CACHE {
+                    self.owned.clear();
+                }
+                self.owned.insert(key, unparsed.clone());
+                unparsed.clone()
+            }
+        }
     }
 
     fn store(&mut self, key: SubstitutionKey, entry: Option<Substituted>) {
@@ -376,8 +404,12 @@ impl Applier<'_> {
             .with_namespaces(unparsed.namespaces.as_deref())
             .with_resolver(&resolve)
             .recording();
-        let key = (Arc::as_ptr(unparsed) as usize, unparsed.shorthand.is_none().then_some(declared));
         let cache = self.inputs.parsed;
+        let representative = match cache.map(|c| c.try_borrow_mut()) {
+            Some(Ok(mut cache)) if self.element_owned => cache.representative(unparsed),
+            _ => unparsed.clone(),
+        };
+        let key = (Arc::as_ptr(&representative) as usize, unparsed.shorthand.is_none().then_some(declared));
         if let Some(cache) = cache
             && let Ok(mut cache) = cache.try_borrow_mut()
             && let Some((cost, decls)) = cache.find(&key, self.budget, |lookups| sub.agrees_with(lookups))
@@ -393,9 +425,8 @@ impl Applier<'_> {
         if let Some(cache) = cache
             && let Ok(mut cache) = cache.try_borrow_mut()
         {
-            let cacheable = !self.element_owned && sub.cacheable() && text.len() <= limits::PARSE_CACHE_TEXT;
-            let entry =
-                sub.lookups.take().filter(|_| cacheable).map(|lookups| Substituted { _unparsed: unparsed.clone(), lookups, cost, decls: decls.clone() });
+            let cacheable = sub.cacheable() && text.len() <= limits::PARSE_CACHE_TEXT;
+            let entry = sub.lookups.take().filter(|_| cacheable).map(|lookups| Substituted { _unparsed: representative, lookups, cost, decls: decls.clone() });
             cache.store(key, entry);
         }
         decls

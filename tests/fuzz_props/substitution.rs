@@ -46,6 +46,7 @@ const CUSTOM_VALUES: &[&str] = &[
 
 const DECLARATIONS: &[&str] = &[
     "margin-left: var(--a, 1px)",
+    "margin-left: calc(var(--a, 1px) * 2)",
     "padding: var(--b, 0px) var(--a, 2px)",
     "background-image: image-set(var(--u) 1x)",
     "background-image: image-set(var(--u, \"y.png\") 1x)",

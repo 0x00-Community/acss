@@ -112,6 +112,7 @@ const DECLARATIONS: &[&str] = &[
     "--b: var(--a)",
     "--c: inherit",
     "margin-left: var(--a, 3px)",
+    "margin-left: calc(var(--a, 3px) + 1px)",
     "padding-top: var(--b, 1px)",
     "text-align: match-parent",
     "text-align: center",
