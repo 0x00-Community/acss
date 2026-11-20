@@ -4847,3 +4847,41 @@ fn registered_font_relative_units_in_font_size_or_line_height_are_cycles() {
     let ids = root.tree(&[("html", None, &[])]);
     assert_eq!((root.value(ids[0], "font-size"), root.value(ids[0], "--l")), ("16px".to_owned(), "3px".to_owned()));
 }
+
+#[test]
+fn has_with_a_nesting_selector_invalidates_its_anchors() {
+    let mut p = Page::new();
+    p.sheet(".a { color: red; :has(&) { color: green; } } dd, dt { background-color: white } dd:hover { dt:has(~ &) { background-color: lime; } }");
+    let ids = p.tree(&[
+        ("html", None, &[]),
+        ("body", Some(0), &[]),
+        ("div", Some(1), &[("id", "container")]),
+        ("div", Some(2), &[]),
+        ("div", Some(3), &[("id", "child")]),
+        ("dt", Some(1), &[]),
+        ("dd", Some(1), &[]),
+        ("dt", Some(1), &[]),
+        ("dd", Some(1), &[]),
+    ]);
+    let (container, middle, child) = (ids[2], ids[3], ids[4]);
+    assert_eq!([p.value(container, "color"), p.value(child, "color")], ["rgb(0, 0, 0)", "rgb(0, 0, 0)"]);
+    p.set_attr(child, "class", Some("a"));
+    assert_eq!([p.value(container, "color"), p.value(middle, "color"), p.value(child, "color")], ["rgb(0, 128, 0)", "rgb(0, 128, 0)", "rgb(255, 0, 0)"]);
+    p.set_attr(child, "class", None);
+    assert_eq!(p.value(container, "color"), "rgb(0, 0, 0)");
+
+    let (dt1, dd1, dt2, dd2) = (ids[5], ids[6], ids[7], ids[8]);
+    let white = "rgb(255, 255, 255)";
+    let lime = "rgb(0, 255, 0)";
+    let backgrounds = |p: &mut Page| [dt1, dd1, dt2, dd2].map(|n| p.value(n, "background-color"));
+    assert_eq!(backgrounds(&mut p), [white; 4]);
+    for (hovered, want) in [(dd1, [lime, white, white, white]), (dt1, [white; 4]), (dd2, [lime, white, lime, white])] {
+        for n in [dt1, dd1, dt2, dd2] {
+            let on = n == hovered;
+            p.dom.node_mut(n).state = if on { State::HOVER } else { State::empty() };
+            p.engine.set_state(n, State::HOVER, on).unwrap();
+        }
+        assert_eq!(backgrounds(&mut p), want);
+    }
+    p.assert_clean();
+}

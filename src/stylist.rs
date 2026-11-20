@@ -762,7 +762,7 @@ impl Stylist {
                             || selectors.reaches_outside_parent()
                             || rule.nest.as_deref().is_some_and(Nest::reaches_outside_parent)
                             || rule.scope.as_deref().is_some_and(Scope::reaches_outside_parent);
-                        index.deps.add_list(selectors, ROLE_OWN, 0);
+                        index.deps.add_rule_list(selectors, ROLE_OWN, rule.nest.as_deref());
                         if let Some(nest) = rule.nest.as_deref() {
                             index.deps.add_nest(nest);
                         }

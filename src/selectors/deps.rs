@@ -169,9 +169,9 @@ pub(crate) struct HasDeps {
 }
 
 impl HasDeps {
-    fn new(list: &SelectorList) -> HasDeps {
+    fn new(list: &SelectorList, nest: Option<&Nest>) -> HasDeps {
         let mut deps = HasDeps::default();
-        deps.add(list, 0);
+        deps.add(list, 0, nest);
         for complex in &list.0 {
             let mut required = Required::default();
             for simple in complex.compounds.first().map(|c| c.0.as_slice()).unwrap_or_default() {
@@ -190,7 +190,7 @@ impl HasDeps {
         deps
     }
 
-    fn add(&mut self, list: &SelectorList, depth: usize) {
+    fn add(&mut self, list: &SelectorList, depth: usize, nest: Option<&Nest>) {
         if depth > usize::from(limits::SELECTOR_NESTING) {
             self.every_key = true;
             self.structural = true;
@@ -214,12 +214,17 @@ impl HasDeps {
                     }
                     Simple::State(_, state) => self.keys.states |= state.bits(),
                     Simple::Lang(_) => self.lang = true,
+                    Simple::Structural(Structural::Nesting) => {
+                        if let Some(parent) = nest {
+                            self.add(&parent.list, depth + 1, parent.parent.as_deref());
+                        }
+                    }
                     Simple::Structural(_) => self.structural = true,
-                    Simple::Is(inner) | Simple::Where(inner) | Simple::Not(inner) | Simple::Has(inner) => self.add(inner, depth + 1),
+                    Simple::Is(inner) | Simple::Where(inner) | Simple::Not(inner) | Simple::Has(inner) => self.add(inner, depth + 1, nest),
                     Simple::Nth(nth) => {
                         self.structural = true;
                         if let Some(inner) = &nth.of {
-                            self.add(inner, depth + 1);
+                            self.add(inner, depth + 1, nest);
                         }
                     }
                     _ => {}
@@ -317,10 +322,14 @@ impl Deps {
     }
 
     pub fn add_list(&mut self, list: &SelectorList, rightmost: u8, depth: usize) {
-        self.add_list_at(list, rightmost, 0, depth);
+        self.add_list_at(list, rightmost, 0, depth, None);
     }
 
-    fn add_list_at(&mut self, list: &SelectorList, rightmost: u8, distance: u32, depth: usize) {
+    pub fn add_rule_list(&mut self, list: &SelectorList, rightmost: u8, nest: Option<&Nest>) {
+        self.add_list_at(list, rightmost, 0, 0, nest);
+    }
+
+    fn add_list_at(&mut self, list: &SelectorList, rightmost: u8, distance: u32, depth: usize, nest: Option<&Nest>) {
         if depth > usize::from(limits::SELECTOR_NESTING) {
             self.later = true;
             self.has_unlisted = true;
@@ -330,11 +339,11 @@ impl Deps {
             self.later = true;
         }
         for complex in &list.0 {
-            self.add_complex(complex, rightmost, distance, depth);
+            self.add_complex(complex, rightmost, distance, depth, nest);
         }
     }
 
-    fn add_complex(&mut self, complex: &Complex, rightmost: u8, distance: u32, depth: usize) {
+    fn add_complex(&mut self, complex: &Complex, rightmost: u8, distance: u32, depth: usize, nest: Option<&Nest>) {
         let mut previous = (rightmost, distance);
         for (i, compound) in complex.compounds.iter().enumerate() {
             let (role, distance) = match i.checked_sub(1).and_then(|j| complex.combinators.get(j)) {
@@ -352,13 +361,13 @@ impl Deps {
             };
             let need = if role & !ROLE_OWN != 0 { self.intern(compound) } else { u32::MAX };
             for simple in &compound.0 {
-                self.add_simple(simple, role, distance, depth, need);
+                self.add_simple(simple, role, distance, depth, need, nest);
             }
             previous = (role, distance);
         }
     }
 
-    fn add_simple(&mut self, simple: &Simple, role: u8, distance: u32, depth: usize, need: u32) {
+    fn add_simple(&mut self, simple: &Simple, role: u8, distance: u32, depth: usize, need: u32, nest: Option<&Nest>) {
         match simple {
             Simple::Id(atom, _) => self.key(role, Key::Id(*atom), need),
             Simple::Class(atom, _) => self.key(role, Key::Class(*atom), need),
@@ -384,22 +393,22 @@ impl Deps {
             ) => self.positional = true,
             Simple::Has(list) => {
                 self.has_any = true;
-                self.has_lists.entry(has_key(list)).or_insert_with(|| HasDeps::new(list));
-                self.add_has_list(list, depth + 1);
-                self.add_list_at(list, role, distance, depth + 1);
+                self.has_lists.entry(has_key(list)).or_insert_with(|| HasDeps::new(list, nest));
+                self.add_has_list(list, depth + 1, nest);
+                self.add_list_at(list, role, distance, depth + 1, nest);
             }
-            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => self.add_list_at(list, role, distance, depth + 1),
+            Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => self.add_list_at(list, role, distance, depth + 1, nest),
             Simple::Nth(nth) => {
                 self.positional = true;
                 if let Some(list) = &nth.of {
-                    self.add_list_at(list, role, distance, depth + 1);
+                    self.add_list_at(list, role, distance, depth + 1, nest);
                 }
             }
             _ => {}
         }
     }
 
-    fn add_has_list(&mut self, list: &SelectorList, depth: usize) {
+    fn add_has_list(&mut self, list: &SelectorList, depth: usize, nest: Option<&Nest>) {
         if depth > usize::from(limits::SELECTOR_NESTING) {
             self.has_sibling = true;
             self.has_every_key = true;
@@ -423,10 +432,15 @@ impl Deps {
                     }
                     Simple::State(_, state) => self.has_keys.states |= state.bits(),
                     Simple::Lang(_) => self.has_lang = true,
-                    Simple::Is(inner) | Simple::Where(inner) | Simple::Not(inner) | Simple::Has(inner) => self.add_has_list(inner, depth + 1),
+                    Simple::Structural(Structural::Nesting) => {
+                        if let Some(parent) = nest {
+                            self.add_has_list(&parent.list, depth + 1, parent.parent.as_deref());
+                        }
+                    }
+                    Simple::Is(inner) | Simple::Where(inner) | Simple::Not(inner) | Simple::Has(inner) => self.add_has_list(inner, depth + 1, nest),
                     Simple::Nth(nth) => {
                         if let Some(inner) = &nth.of {
-                            self.add_has_list(inner, depth + 1);
+                            self.add_has_list(inner, depth + 1, nest);
                         }
                     }
                     _ => {}
@@ -471,7 +485,7 @@ impl Deps {
             if depth > limits::PARSE_NESTING {
                 break;
             }
-            self.add_list(&n.list, ROLE_ALL, 0);
+            self.add_list_at(&n.list, ROLE_ALL, 0, 0, n.parent.as_deref());
             depth += 1;
             cursor = n.parent.as_deref();
         }
