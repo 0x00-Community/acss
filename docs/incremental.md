@@ -532,7 +532,7 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
     动画到 `display: none` 后留着; 快路上没变的伪元素样式原样留着).
 - **还没做**: 自定义属性的动画值和过渡进层叠 (所以裁判里自定义属性的 CSS 动画和过渡还走 `sample_animation`)、
   合成时下层用前面动画的结果; 「有 `!important` 声明的长写」在正常路上还不知道, 所以 CSS 动画在正常路上 (比如开始的那一帧) 照旧层叠.
-- **模糊测试** (2026-11-19): 增量重算的裁判 (`tests/fuzz_props/incremental.rs`) 有一半输入带动画 (`@keyframes`、`animation-*`、`transition-*`、拨钟),
+- **模糊测试** (2026-11-19): 增量重算的裁判 (`tests/fuzz_props/incremental.rs`) 有一半输入带动画 (`@keyframes`、`animation-*`、`transition-*`、拨钟; 2026-11-20 起也有 `::before` / `::after` 上的, 事件也比),
   参照是收到同样调用和时间、每次都关掉捷径整页重算的第二个引擎, 见 [stability.md](stability.md)「模糊测试」; 它报出来、还开着的「样式改动是整页一个开关」一类也写在那里.
 
 ## 影响范围

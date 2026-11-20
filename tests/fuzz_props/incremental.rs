@@ -202,6 +202,7 @@ const KEYFRAME_EXTRAS: &[&str] = &[
 ];
 const CLOCK_STEPS: &[f64] = &[0.0, 16.0, 100.0, 250.0, 700.0, 1000.0, 4000.0, -300.0];
 const PSEUDOS: &[&str] = &["", "", "", "", "::before", "::after", "::selection", "::marker"];
+const PSEUDO_GENERATION: &[&str] = &["content: 'x'", "content: 'x'", "content: 'x'", "content: none", "content: normal", "display: none", "display: block"];
 
 pub struct Node {
     local: &'static str,
@@ -225,6 +226,7 @@ pub struct Doc {
 pub struct Engines {
     main: Engine,
     reference: Option<Engine>,
+    pseudo_events: usize,
 }
 
 impl Engines {
@@ -438,6 +440,13 @@ impl Doc {
                 let target = b.pick(&["*", "div", "span", ".a", ".b", ":hover", "#x"]);
                 let block: Vec<&str> = (0..b.below(3) + 1).map(|_| b.pick(ANIMATION_DECLARATIONS)).collect();
                 css.push_str(&format!("{target} {{ {} }} ", block.join("; ")));
+            }
+            for _ in 0..b.below(2) + 1 {
+                let target = b.pick(&["*", "div", "span", ".a", ".b", ":hover", "#x"]);
+                let pseudo = b.pick(&["::before", "::after"]);
+                let mut block: Vec<&str> = vec![b.pick(PSEUDO_GENERATION)];
+                block.extend((0..b.below(3)).map(|_| b.pick(ANIMATION_DECLARATIONS)));
+                css.push_str(&format!("{target}{pseudo} {{ {} }} ", block.join("; ")));
             }
             for _ in 0..b.below(3) + 1 {
                 let keyframes = Doc::keyframes(b);
@@ -666,6 +675,14 @@ fn check(doc: &Doc, engines: &mut Engines, b: &mut Bytes, log: &[String]) {
         Some(reference) => {
             compare(doc, &mut engines.main, reference, "reference", b, log);
             assert_eq!(engines.main.needs_tick(), reference.needs_tick(), "needs_tick differs from the reference\nsteps:\n{}", log.join("\n"));
+            let events = |e: &mut Engine| {
+                let mut out: Vec<String> = e.take_events().iter().map(|e| format!("{e:?}")).collect();
+                out.sort();
+                out
+            };
+            let (ours, theirs) = (events(&mut engines.main), events(reference));
+            assert_eq!(ours, theirs, "events differ from the reference\nsteps:\n{}", log.join("\n"));
+            engines.pseudo_events += ours.iter().filter(|e| !e.contains("pseudo: None")).count();
         }
         None => {
             let mut fresh = Engine::new();
@@ -735,7 +752,7 @@ pub fn incremental(data: &[u8]) {
     let profile = data.first().map_or(0, |x| x % 3);
     let mut b = Bytes { data, at: 0, has_on_subjects: profile == 0, plain_rules: profile != 1, animated };
     let mut doc = Doc { nodes: vec![], root: None, sheets: vec![], device: Device::default(), now: 0.0 };
-    let mut engines = Engines { main: Engine::new(), reference: animated.then(Engine::new) };
+    let mut engines = Engines { main: Engine::new(), reference: animated.then(Engine::new), pseudo_events: 0 };
     engines.each(|e| e.set_random_seed(RANDOM_SEED));
     let html = doc.new_element(&mut engines, &mut Bytes { data: &[0], at: 0, has_on_subjects: false, plain_rules: false, animated: false });
     doc.nodes[html].local = "div";
@@ -784,6 +801,14 @@ pub fn incremental(data: &[u8]) {
         let transitioning =
             doc.connected().iter().filter(|i| engine.style(id(**i)).is_some_and(|s| s.longhand_css(LonghandId::TransitionDuration) != "0s")).count();
         eprintln!("ANIM named {named} transitioning {transitioning} of {styled}");
+        let pseudo_animated = doc
+            .connected()
+            .iter()
+            .flat_map(|i| [Pseudo::Before, Pseudo::After].map(|p| engine.pseudo_style(id(*i), p)))
+            .flatten()
+            .filter(|s| s.longhand_css(LonghandId::AnimationName) != "none" || s.longhand_css(LonghandId::TransitionDuration) != "0s")
+            .count();
+        eprintln!("PSEUDO animated or transitioning {pseudo_animated} events {}", engines.pseudo_events);
         eprintln!(
             "STATS animated {animated} nodes {} connected {} sheets {} steps {} restyles {} full {} marked {} elements {} now {} ticking restyles {}",
             doc.nodes.len(),
