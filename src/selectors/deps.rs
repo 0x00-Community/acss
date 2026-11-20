@@ -542,11 +542,11 @@ impl Deps {
         if self.siblings.reached(&self.needs, subject, change) {
             role |= ROLE_SIBLINGS;
         }
-        if let Change::Attr(name) = change {
-            role |= ROLE_OWN;
-            if self.lang_roles != 0 && Some(*name) == lang_attr {
-                role |= ROLE_SUBTREE | (self.lang_roles & ROLE_SIBLINGS);
-            }
+        if let Change::Attr(name) = change
+            && self.lang_roles != 0
+            && Some(*name) == lang_attr
+        {
+            role |= ROLE_SUBTREE | (self.lang_roles & ROLE_SIBLINGS);
         }
         role
     }

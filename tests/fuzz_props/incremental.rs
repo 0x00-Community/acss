@@ -135,6 +135,9 @@ const DECLARATIONS: &[&str] = &[
     "width: inherit",
     "justify-items: legacy right",
     "justify-items: center",
+    "width: attr(data-k px, 3px)",
+    "--b: attr(data-k)",
+    "content: attr(data-k)",
 ];
 const ANIMATION_DECLARATIONS: &[&str] = &[
     "animation: k0 1s linear",
@@ -216,7 +219,8 @@ const KEYFRAME_EXTRAS: &[&str] = &[
 ];
 const CLOCK_STEPS: &[f64] = &[0.0, 16.0, 100.0, 250.0, 700.0, 1000.0, 4000.0, -300.0];
 const PSEUDOS: &[&str] = &["", "", "", "", "::before", "::after", "::selection", "::marker"];
-const PSEUDO_GENERATION: &[&str] = &["content: 'x'", "content: 'x'", "content: 'x'", "content: none", "content: normal", "display: none", "display: block"];
+const PSEUDO_GENERATION: &[&str] =
+    &["content: 'x'", "content: 'x'", "content: 'x'", "content: none", "content: normal", "display: none", "display: block", "content: attr(data-k)"];
 
 pub struct Node {
     local: &'static str,

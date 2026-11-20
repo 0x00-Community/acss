@@ -908,8 +908,10 @@ impl Engine {
             return Some(found.style.clone());
         }
         let element_read = std::cell::Cell::new(false);
+        let attr_read = std::cell::Cell::new(false);
         let attr = |namespace: &str, name: &str| {
             element_read.set(true);
+            attr_read.set(true);
             host.attr(node, Some(namespace), name).map(str::to_owned)
         };
         let metrics = |face: &FontFace, size: f32| host.font_metrics(face, size);
@@ -943,7 +945,7 @@ impl Engine {
             }
             set
         });
-        let style = Arc::new(cascade(Inputs {
+        let mut style = cascade(Inputs {
             applied,
             inline: inline.as_ref(),
             animation,
@@ -966,7 +968,11 @@ impl Engine {
             trace,
             parsed: if self.cache.on { Some(&self.cache.parsed) } else { None },
             container: Some(&container),
-        }));
+        });
+        if attr_read.get() {
+            style.uses = style.uses.union(Uses::ATTR);
+        }
+        let style = Arc::new(style);
         for (container, size) in units.queried.into_inner() {
             if self.containers.len() < limits::WATCHED_CONTAINERS || self.containers.contains_key(&container) {
                 self.containers.insert(container, size);
@@ -1765,7 +1771,13 @@ impl Engine {
         let lang = self.atoms.get("lang");
         let Some(e) = self.tree.get(node) else { return };
         let subject = crate::selectors::DepSubject { classes: &e.classes, id: e.dom_id, state: e.state.bits(), local: e.local };
-        let role = self.stylist.reach(&self.device, change, lang, &subject);
+        let reads_attributes = matches!(change, Change::Attr(_))
+            && (e.style.as_deref().is_some_and(|s| s.uses.contains(Uses::ATTR))
+                || e.pseudo_styles.iter().flat_map(|p| p.iter()).flatten().any(|s| s.uses.contains(Uses::ATTR)));
+        let mut role = self.stylist.reach(&self.device, change, lang, &subject);
+        if reads_attributes {
+            role |= ROLE_OWN;
+        }
         if role & ROLE_SUBTREE != 0 {
             self.mark(node, RESTYLE_SUBTREE);
         } else if role & ROLE_OWN != 0 {
