@@ -60,14 +60,78 @@ impl Animated<'_> {
     }
 }
 
+type Parsed = Option<Arc<[Declaration]>>;
+
+type SubstitutionKey = (usize, Option<LonghandId>);
+
 #[derive(Default)]
 pub(crate) struct ParseCache {
-    map: HashMap<(PropertyId, crate::properties::ParseMode, Box<str>), Option<Vec<Declaration>>>,
+    map: HashMap<(PropertyId, crate::properties::ParseMode, Box<str>), Parsed>,
+    substituted: crate::hash::FastMap<SubstitutionKey, Vec<Substituted>>,
+    substituted_len: usize,
+    #[cfg(test)]
+    pub stats: SubstitutionStats,
+}
+
+#[cfg(test)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SubstitutionStats {
+    pub hits: u64,
+    pub misses: u64,
+    pub rejected: u64,
+    pub stored: u64,
+    pub uncacheable: u64,
+}
+
+struct Substituted {
+    _unparsed: Arc<Unparsed>,
+    lookups: Vec<crate::properties::substitute::Lookup>,
+    cost: usize,
+    decls: Parsed,
 }
 
 impl ParseCache {
     pub fn clear(&mut self) {
         self.map.clear();
+        self.substituted.clear();
+        self.substituted_len = 0;
+    }
+
+    fn store(&mut self, key: SubstitutionKey, entry: Option<Substituted>) {
+        let Some(entry) = entry else {
+            #[cfg(test)]
+            {
+                self.stats.uncacheable += 1;
+            }
+            return;
+        };
+        if self.substituted_len >= limits::SUBSTITUTION_CACHE {
+            self.substituted.clear();
+            self.substituted_len = 0;
+        }
+        let variants = self.substituted.entry(key).or_default();
+        if variants.len() >= limits::SUBSTITUTION_VARIANTS {
+            variants.remove(0);
+        } else {
+            self.substituted_len += 1;
+        }
+        variants.push(entry);
+        #[cfg(test)]
+        {
+            self.stats.stored += 1;
+        }
+    }
+
+    fn find(&mut self, key: &SubstitutionKey, budget: usize, agrees: impl Fn(&[crate::properties::substitute::Lookup]) -> bool) -> Option<(usize, Parsed)> {
+        let variants = self.substituted.get(key);
+        let hit = variants.and_then(|variants| variants.iter().find(|v| v.cost <= budget && agrees(&v.lookups))).map(|v| (v.cost, v.decls.clone()));
+        #[cfg(test)]
+        {
+            self.stats.hits += u64::from(hit.is_some());
+            self.stats.misses += u64::from(hit.is_none());
+            self.stats.rejected += u64::from(variants.is_some() && hit.is_none());
+        }
+        hit
     }
 }
 
@@ -271,7 +335,8 @@ struct Applier<'a> {
     budget: usize,
     revert_steps: usize,
     uses: Uses,
-    substituted: Option<(*const Unparsed, Option<Vec<Declaration>>)>,
+    substituted: Option<(*const Unparsed, Parsed)>,
+    element_owned: bool,
 }
 
 impl Applier<'_> {
@@ -288,19 +353,18 @@ impl Applier<'_> {
         copy(groups, target, &from.groups);
     }
 
-    fn substitute(&mut self, unparsed: &Unparsed, declared: LonghandId, cx: &Context) -> Option<Declaration> {
+    fn substitute(&mut self, unparsed: &Arc<Unparsed>, declared: LonghandId, cx: &Context) -> Parsed {
         if let Some((key, decls)) = &self.substituted
-            && std::ptr::eq(*key, unparsed)
+            && std::ptr::eq(*key, &**unparsed)
         {
-            return decls.as_ref()?.iter().find(|d| d.longhand() == Some(declared)).cloned();
+            return decls.clone();
         }
         let decls = self.substitute_all(unparsed, declared, cx);
-        let found = decls.as_ref().and_then(|decls| decls.iter().find(|d| d.longhand() == Some(declared)).cloned());
-        self.substituted = Some((unparsed as *const Unparsed, decls));
-        found
+        self.substituted = Some((Arc::as_ptr(unparsed), decls.clone()));
+        decls
     }
 
-    fn substitute_all(&mut self, unparsed: &Unparsed, declared: LonghandId, cx: &Context) -> Option<Vec<Declaration>> {
+    fn substitute_all(&mut self, unparsed: &Arc<Unparsed>, declared: LonghandId, cx: &Context) -> Parsed {
         let scope = scope(self.inputs);
         let resolve = |calc: &crate::values::calc::Calc| match calc.compute(cx) {
             crate::values::calc::Node::Leaf(leaf) if leaf.unit == crate::values::calc::Unit::Number => Some(leaf.value),
@@ -308,26 +372,50 @@ impl Applier<'_> {
         };
         let mut sub = Substitution::new(&self.customs.inherited, self.customs.own.as_deref(), &scope, self.budget, self.customs.taint.as_deref())
             .with_namespaces(unparsed.namespaces.as_deref())
-            .with_resolver(&resolve);
+            .with_resolver(&resolve)
+            .recording();
+        let key = (Arc::as_ptr(unparsed) as usize, unparsed.shorthand.is_none().then_some(declared));
+        let cache = self.inputs.parsed;
+        if let Some(cache) = cache
+            && let Ok(mut cache) = cache.try_borrow_mut()
+            && let Some((cost, decls)) = cache.find(&key, self.budget, |lookups| sub.agrees_with(lookups))
+        {
+            self.budget -= cost;
+            return decls;
+        }
         let text = sub.run(&unparsed.css);
+        let cost = self.budget.saturating_sub(sub.budget);
         self.budget = sub.budget;
         let text = text?;
+        let decls = self.parse_substituted(unparsed, declared, &text);
+        if let Some(cache) = cache
+            && let Ok(mut cache) = cache.try_borrow_mut()
+        {
+            let cacheable = !self.element_owned && sub.cacheable() && text.len() <= limits::PARSE_CACHE_TEXT;
+            let entry =
+                sub.lookups.take().filter(|_| cacheable).map(|lookups| Substituted { _unparsed: unparsed.clone(), lookups, cost, decls: decls.clone() });
+            cache.store(key, entry);
+        }
+        decls
+    }
+
+    fn parse_substituted(&self, unparsed: &Unparsed, declared: LonghandId, text: &str) -> Parsed {
         let id = match unparsed.shorthand {
             Some(s) => PropertyId::Shorthand(s),
             None => PropertyId::Longhand(declared),
         };
-        let parse = |text: &str| {
+        let parse = |text: &str| -> Parsed {
             let mut parser = cssparser::Parser::new(text);
             parser.set_nested_block_limit(limits::PARSE_NESTING);
-            parser.parse_entirely(|p| parse_property_value(&id, p, unparsed.mode)).ok()
+            parser.parse_entirely(|p| parse_property_value(&id, p, unparsed.mode)).ok().map(Arc::from)
         };
-        let Some(cache) = self.inputs.parsed.filter(|_| text.len() <= limits::PARSE_CACHE_TEXT) else { return parse(&text) };
-        let Ok(mut cache) = cache.try_borrow_mut() else { return parse(&text) };
-        let key = (id.clone(), unparsed.mode, Box::<str>::from(text.as_str()));
+        let Some(cache) = self.inputs.parsed.filter(|_| text.len() <= limits::PARSE_CACHE_TEXT) else { return parse(text) };
+        let Ok(mut cache) = cache.try_borrow_mut() else { return parse(text) };
+        let key = (id.clone(), unparsed.mode, Box::<str>::from(text));
         if let Some(found) = cache.map.get(&key) {
             return found.clone();
         }
-        let parsed = parse(&text);
+        let parsed = parse(text);
         if cache.map.len() >= limits::PARSE_CACHE {
             cache.map.clear();
         }
@@ -338,12 +426,15 @@ impl Applier<'_> {
     fn apply(&mut self, groups: &mut Groups, target: LonghandId, decl: &Declaration, cx: &Context) -> Option<CssWide> {
         match decl {
             Declaration::Wide(_, w) => self.wide(groups, target, *w),
-            Declaration::Unparsed(declared, u) => match self.substitute(u, *declared, cx) {
-                Some(Declaration::Wide(_, w @ (CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule))) => return Some(w),
-                Some(Declaration::Wide(_, w)) => self.wide(groups, target, w),
-                Some(Declaration::Unparsed(..)) | None => self.wide(groups, target, CssWide::Unset),
-                Some(d) => apply(groups, target, &d, cx),
-            },
+            Declaration::Unparsed(declared, u) => {
+                let decls = self.substitute(u, *declared, cx);
+                match decls.as_deref().and_then(|decls| decls.iter().find(|d| d.longhand() == Some(*declared))) {
+                    Some(Declaration::Wide(_, w @ (CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule))) => return Some(*w),
+                    Some(Declaration::Wide(_, w)) => self.wide(groups, target, *w),
+                    Some(Declaration::Unparsed(..)) | None => self.wide(groups, target, CssWide::Unset),
+                    Some(d) => apply(groups, target, d, cx),
+                }
+            }
             Declaration::Custom(..) => {}
             typed => apply(groups, target, typed, cx),
         }
@@ -365,6 +456,7 @@ impl Applier<'_> {
             match pick {
                 Pick::Decided(item) => {
                     cx.base.set(item.base);
+                    self.element_owned = seq.applied.get(item.from as usize).is_none_or(|a| a.source == AppliedSource::INLINE);
                     let Some(wide) = self.apply(groups, target, item.decl, cx) else {
                         if let Some(trace) = self.inputs.trace
                             && let Some(applied) = seq.applied.get(item.from as usize)
@@ -601,7 +693,8 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         }
     }
     let mut state = (budget, limits::VAR_REVERT_STEPS, Uses::default());
-    let mut applier = Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2, substituted: None };
+    let mut applier =
+        Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2, substituted: None, element_owned: true };
     for id in LonghandId::ALL.into_iter().filter(|id| LonghandSet::EARLY.contains(*id)) {
         let pick = early.get(id.index()).copied().unwrap_or(Pick::Unset);
         if let Some(animated) = inputs.animated
@@ -642,7 +735,8 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         compute_typed(&mut custom, &inputs, &cx, &color, &mut state.0);
         state.2 = state.2.union(cx.uses.get());
     }
-    let mut applier = Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2, substituted: None };
+    let mut applier =
+        Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2, substituted: None, element_owned: true };
 
     let mut rest: [Pick; LonghandId::COUNT] = [Pick::Undecided(Floor::Open); LonghandId::COUNT];
     let mut touched = LonghandSet::default();

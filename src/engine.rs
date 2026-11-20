@@ -325,7 +325,12 @@ struct CascadeCache {
 impl CascadeCache {
     fn begin(&mut self) {
         self.map.clear();
-        self.parsed.get_mut().clear();
+        let parsed = self.parsed.get_mut();
+        parsed.clear();
+        #[cfg(test)]
+        {
+            parsed.stats = Default::default();
+        }
         self.on = true;
     }
 
@@ -1356,6 +1361,11 @@ impl Engine {
 
     pub fn restyle_stats(&self) -> RestyleStats {
         self.stats
+    }
+
+    #[cfg(test)]
+    pub(crate) fn substitution_stats(&self) -> crate::cascade::SubstitutionStats {
+        self.cache.parsed.try_borrow().map(|c| c.stats).unwrap_or_default()
     }
 
     pub fn set_shortcuts(&mut self, on: bool) {

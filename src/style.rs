@@ -137,14 +137,18 @@ impl FromIterator<(Name, Option<Arc<str>>)> for CustomMap {
 }
 
 pub fn custom_lookup(inherited: &CustomMap, own: Option<&CustomMap>, registry: Option<&Registry>, name: &Name) -> Option<Arc<str>> {
+    custom_lookup_ref(inherited, own, registry, name).cloned()
+}
+
+pub(crate) fn custom_lookup_ref<'m>(inherited: &'m CustomMap, own: Option<&'m CustomMap>, registry: Option<&'m Registry>, name: &Name) -> Option<&'m Arc<str>> {
     let registration = registry.and_then(|r| r.get(name));
     let found = match registration {
         Some(r) if !r.inherits => own.and_then(|m| m.get(name)),
         _ => inherited.get(name),
     };
     match found {
-        Some(slot) => slot.clone(),
-        None => registration.and_then(|r| r.initial.clone()),
+        Some(slot) => slot.as_ref(),
+        None => registration.and_then(|r| r.initial.as_ref()),
     }
 }
 

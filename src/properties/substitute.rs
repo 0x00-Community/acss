@@ -8,7 +8,7 @@ use super::custom::{Name, trim_css};
 use super::registry::{Registration, Registry};
 use crate::limits;
 use crate::selectors::Namespaces;
-use crate::style::{CustomMap, custom_lookup};
+use crate::style::{CustomMap, custom_lookup, custom_lookup_ref};
 
 pub struct Scope<'a> {
     pub parent: Option<&'a CustomMap>,
@@ -93,11 +93,66 @@ pub struct Substitution<'a> {
     pub tainted: bool,
     pub url_depth: u32,
     pub(crate) resolve: Option<CalcResolver<'a>>,
+    pub(crate) lookups: Option<Vec<Lookup>>,
+    pub(crate) element_dependent: bool,
 }
+
+pub(crate) type Lookup = (Name, Option<Arc<str>>, bool);
 
 impl<'a> Substitution<'a> {
     pub fn new(customs: &'a CustomMap, own: Option<&'a CustomMap>, scope: &'a Scope<'a>, budget: usize, taint: Option<&'a Taint>) -> Self {
-        Substitution { namespaces: None, customs, own, scope, budget, taint, tainted: false, url_depth: 0, resolve: None }
+        Substitution {
+            namespaces: None,
+            customs,
+            own,
+            scope,
+            budget,
+            taint,
+            tainted: false,
+            url_depth: 0,
+            resolve: None,
+            lookups: None,
+            element_dependent: false,
+        }
+    }
+
+    pub(crate) fn recording(mut self) -> Self {
+        self.lookups = Some(Vec::new());
+        self
+    }
+
+    fn lookup(&self, name: &Name) -> (Option<&'a Arc<str>>, bool) {
+        let found = custom_lookup_ref(self.customs, self.own.or(Some(self.customs)), self.scope.registry, name);
+        let tainted = found.is_some() && self.taint.is_some_and(|t| t.contains(name));
+        (found, tainted)
+    }
+
+    fn note(&mut self, name: &Name, found: Option<&Arc<str>>, tainted: bool) {
+        let Some(lookups) = self.lookups.as_mut() else { return };
+        if lookups.iter().any(|(n, _, _)| n == name) {
+            return;
+        }
+        if lookups.len() >= limits::SUBSTITUTION_LOOKUPS {
+            self.lookups = None;
+            return;
+        }
+        lookups.push((name.clone(), found.cloned(), tainted));
+    }
+
+    pub(crate) fn agrees_with(&self, lookups: &[Lookup]) -> bool {
+        lookups.iter().all(|(name, value, tainted)| {
+            let (found, now_tainted) = self.lookup(name);
+            now_tainted == *tainted
+                && match (found, value) {
+                    (Some(a), Some(b)) => Arc::ptr_eq(a, b) || **a == **b,
+                    (None, None) => true,
+                    _ => false,
+                }
+        })
+    }
+
+    pub(crate) fn cacheable(&self) -> bool {
+        !self.element_dependent && self.lookups.is_some()
     }
 
     pub(crate) fn with_resolver(mut self, resolve: CalcResolver<'a>) -> Self {
@@ -232,6 +287,7 @@ impl Substitution<'_> {
 
     fn reference(&mut self, input: &mut Parser, function: &str, depth: u8) -> Result<String, ()> {
         if function == "ident" {
+            self.element_dependent = true;
             let text = self.argument(input, depth)?;
             return ident_from(&text, self.resolve).ok_or(());
         }
@@ -250,15 +306,21 @@ impl Substitution<'_> {
         let found: Option<String> = match function {
             "var" => {
                 let custom = custom_name(name)?;
-                let found = custom
-                    .as_ref()
-                    .and_then(|custom| custom_lookup(self.customs, self.own.or(Some(self.customs)), self.scope.registry, custom).map(|v| v.to_string()));
-                if found.is_some() && custom.as_ref().is_some_and(|c| self.taint.is_some_and(|t| t.contains(c))) {
+                let (found, tainted) = match custom.as_ref() {
+                    Some(custom) => {
+                        let (found, tainted) = self.lookup(custom);
+                        self.note(custom, found, tainted);
+                        (found, tainted)
+                    }
+                    None => (None, false),
+                };
+                if tainted {
                     self.taint_from_attribute()?;
                 }
-                found
+                found.map(|v| v.to_string())
             }
             "inherit" => {
+                self.element_dependent = true;
                 let custom = custom_name(name)?;
                 let found = custom.as_ref().and_then(|custom| self.scope.parent_value(custom).map(|v| v.to_string()));
                 if found.is_some() && custom.as_ref().is_some_and(|c| self.scope.parent_taint.is_some_and(|t| t.contains(c))) {
@@ -274,6 +336,7 @@ impl Substitution<'_> {
                 }
             }
             "attr" => {
+                self.element_dependent = true;
                 let Some((prefix, attribute, kind)) = attr_spec(name) else { return Err(()) };
                 let namespace = match prefix.as_deref() {
                     None | Some("") => Some(""),

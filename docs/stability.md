@@ -90,6 +90,7 @@
 | 层叠结果缓存的项数 (`CASCADE_CACHE`, 一次重算之内) | 4096 | 整个清空, 接着缓存 |
 | 命中列表共用的项数 (`SHARING_CACHE`, 一次重算之内; 每个父的计算值一组, 一组 `SHARING_PER_PARENT` 个) 和比祖先的层数 (`SHARING_ANCESTRY`) | 4096、8、32 | 满了整个清空 (记「这组特征出现过」的表同样按 4096 清空) / 挤掉一组里最早的 / 比不完就不共用 |
 | `var()` 替换后解析结果的缓存项数 (`PARSE_CACHE`) 和单项文字长度 (`PARSE_CACHE_TEXT`) | 4096 项, 4096 字节 | 项满了清空; 太长的不进缓存, 照常解析 |
+| `var()` 替换结果的缓存 ([cascade.md](cascade.md)「现在做到的」, 一次重算之内): 项数 (`SUBSTITUTION_CACHE`)、同一条声明的变体数 (`SUBSTITUTION_VARIANTS`)、一项记的自定义属性名数 (`SUBSTITUTION_LOOKUPS`); 替换后的文字长度同 `PARSE_CACHE_TEXT` | 4096、8、32; 4096 字节 | 项满了清空 / 挤掉这条声明最早的变体 / 名字太多或文字太长的不进缓存, 照常替换 |
 | 祖先过滤沿父链走的层数 (`ANCESTOR_FILTER_DEPTH`) | 4096 | 这个元素不用过滤, 照常逐条匹配 |
 | 一次重算里记住的祖先过滤器个数 (`ANCESTOR_FILTER_MEMO`) | 65,536 | 清空, 接着记 |
 | 一个网格轨道列表的项数 (轨道、线名组、`repeat()` 里的都算)、`grid-template-areas` 的行数和列数 | 4096 | 这条声明当无效 |

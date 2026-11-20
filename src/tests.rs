@@ -3786,3 +3786,169 @@ mod style_sharing {
         assert_eq!(p.value(ids[6], "color"), "rgb(255, 0, 0)");
     }
 }
+
+mod substitution_cache {
+    use super::*;
+    use crate::cascade::SubstitutionStats;
+
+    fn restyled(p: &mut Page) -> SubstitutionStats {
+        p.engine.restyle(&p.dom);
+        p.engine.substitution_stats()
+    }
+
+    #[test]
+    fn entries_are_checked_against_the_custom_values() {
+        let mut p = Page::new();
+        p.sheet(".p1 { --a: 1px } .p2 { --a: 2px } .p3 { --a: 1px; color: red } .t { margin-left: var(--a) }");
+        let ids = p.tree(&[
+            ("div", None, &[]),
+            ("p", Some(0), &[("class", "p1")]),
+            ("p", Some(0), &[("class", "p2")]),
+            ("p", Some(0), &[("class", "p3")]),
+            ("i", Some(1), &[("class", "t")]),
+            ("i", Some(2), &[("class", "t")]),
+            ("i", Some(3), &[("class", "t")]),
+        ]);
+        let stats = restyled(&mut p);
+        assert_eq!(p.value(ids[4], "margin-left"), "1px");
+        assert_eq!(p.value(ids[5], "margin-left"), "2px");
+        assert_eq!(p.value(ids[6], "margin-left"), "1px");
+        assert!(stats.stored >= 2 && stats.rejected >= 1 && stats.hits >= 1, "{stats:?}");
+    }
+
+    #[test]
+    fn a_value_from_an_attribute_is_not_served_from_an_untainted_entry() {
+        let mut p = Page::new();
+        p.sheet(".p1 { --u: attr(data-u) } .p2 { --u: \"x.png\" } .t { background-image: image-set(var(--u) 1x) }");
+        let ids = p.tree(&[
+            ("div", None, &[]),
+            ("p", Some(0), &[("class", "p2")]),
+            ("p", Some(0), &[("class", "p1"), ("data-u", "x.png")]),
+            ("i", Some(1), &[("class", "t")]),
+            ("i", Some(2), &[("class", "t")]),
+        ]);
+        let stats = restyled(&mut p);
+        assert_ne!(p.value(ids[3], "background-image"), "none");
+        assert_eq!(p.value(ids[4], "background-image"), "none");
+        assert!(stats.stored >= 1 && stats.rejected >= 1, "{stats:?}");
+    }
+
+    #[test]
+    fn registered_values_are_compared_after_they_are_computed() {
+        let mut p = Page::new();
+        p.sheet(
+            "@property --len { syntax: \"<length>\"; inherits: true; initial-value: 0px } \
+             @property --own { syntax: \"<length>\"; inherits: false; initial-value: 5px } \
+             .p1 { font-size: 10px; --len: 2em; --own: 3px } .p2 { font-size: 20px; --len: 2em; --own: 3px } \
+             .t { margin-left: var(--len); margin-right: var(--own) } .t.mine { --own: 3px }",
+        );
+        let ids = p.tree(&[
+            ("div", None, &[]),
+            ("p", Some(0), &[("class", "p1")]),
+            ("p", Some(0), &[("class", "p2")]),
+            ("i", Some(1), &[("class", "t mine")]),
+            ("i", Some(2), &[("class", "t")]),
+        ]);
+        let stats = restyled(&mut p);
+        assert_eq!(p.value(ids[3], "margin-left"), "20px");
+        assert_eq!(p.value(ids[4], "margin-left"), "40px");
+        assert_eq!(p.value(ids[3], "margin-right"), "3px");
+        assert_eq!(p.value(ids[4], "margin-right"), "5px");
+        assert!(stats.rejected >= 2, "{stats:?}");
+    }
+
+    #[test]
+    fn element_dependent_functions_are_never_cached() {
+        for (rule, attrs, want) in [
+            (".t { margin-left: attr(data-m px) }", [("data-m", "3"), ("data-m", "4")], ["3px", "4px"]),
+            (".p1 { --a: 1px } .p2 { --a: 2px } .t { margin-left: inherit(--a) }", [("data-m", ""), ("data-m", "")], ["1px", "2px"]),
+            (
+                ".p1 { font-size: 10px } .p2 { font-size: 20px } .t { container-name: ident(\"n\" calc(1em / 1px)) }",
+                [("data-m", ""), ("data-m", "")],
+                ["n10", "n20"],
+            ),
+        ] {
+            let mut p = Page::new();
+            p.sheet(rule);
+            let ids = p.tree(&[
+                ("div", None, &[]),
+                ("p", Some(0), &[("class", "p1")]),
+                ("p", Some(0), &[("class", "p2")]),
+                ("i", Some(1), &[("class", "t"), attrs[0]]),
+                ("i", Some(2), &[("class", "t"), attrs[1]]),
+            ]);
+            let stats = restyled(&mut p);
+            let property = if rule.contains("container-name") { "container-name" } else { "margin-left" };
+            assert_eq!(p.value(ids[3], property), want[0], "{rule}");
+            assert_eq!(p.value(ids[4], property), want[1], "{rule}");
+            assert!(stats.uncacheable >= 2 && stats.stored == 0, "{rule}: {stats:?}");
+        }
+    }
+
+    #[test]
+    fn sibling_index_in_ident_is_never_cached() {
+        let mut p = Page::new();
+        p.sheet(".t { container-name: ident(\"s\" sibling-index()) }");
+        let ids = p.tree(&[("div", None, &[]), ("i", Some(0), &[("class", "t")]), ("i", Some(0), &[("class", "t")])]);
+        let stats = restyled(&mut p);
+        assert_eq!(p.value(ids[1], "container-name"), "s1");
+        assert_eq!(p.value(ids[2], "container-name"), "s2");
+        assert_eq!(stats.stored, 0, "{stats:?}");
+    }
+
+    #[test]
+    fn a_fallback_taken_on_one_element_is_not_served_to_another() {
+        let mut p = Page::new();
+        p.sheet(".p1 { --a: 1px } .t { margin-left: var(--a, attr(data-m px)) }");
+        let ids = p.tree(&[
+            ("div", None, &[]),
+            ("p", Some(0), &[("class", "p1")]),
+            ("p", Some(0), &[]),
+            ("i", Some(1), &[("class", "t"), ("data-m", "7")]),
+            ("i", Some(2), &[("class", "t"), ("data-m", "8")]),
+        ]);
+        let stats = restyled(&mut p);
+        assert_eq!(p.value(ids[3], "margin-left"), "1px");
+        assert_eq!(p.value(ids[4], "margin-left"), "8px");
+        assert!(stats.stored >= 1 && stats.rejected >= 1, "{stats:?}");
+    }
+
+    #[test]
+    fn an_entry_needs_the_budget_it_cost() {
+        let big = "x".repeat(crate::limits::VAR_VALUE);
+        let burn: String = (1..=8).map(|i| format!("--c{i}: var(--big);")).collect();
+        let mut p = Page::new();
+        p.sheet(&format!(":root {{ --big: {big}; --a: 10px }} .burn {{ {burn} }} .t {{ margin-left: var(--a) }}"));
+        let ids = p.tree(&[("div", None, &[]), ("i", Some(0), &[("class", "t")]), ("i", Some(0), &[("class", "t burn")])]);
+        let stats = restyled(&mut p);
+        assert_eq!(p.value(ids[1], "margin-left"), "10px");
+        assert_eq!(p.value(ids[2], "margin-left"), "0px");
+        assert!(stats.stored >= 1 && stats.rejected >= 1, "{stats:?}");
+    }
+
+    #[test]
+    fn inline_styles_are_not_cached() {
+        let mut p = Page::new();
+        p.sheet(":root { --a: 1px }");
+        let ids = p.tree(&[("div", None, &[]), ("i", Some(0), &[]), ("i", Some(0), &[])]);
+        for id in &ids[1..] {
+            p.engine.set_inline_style(*id, Some("margin-left: var(--a)")).unwrap();
+        }
+        let stats = restyled(&mut p);
+        assert_eq!(p.value(ids[1], "margin-left"), "1px");
+        assert_eq!(p.value(ids[2], "margin-left"), "1px");
+        assert_eq!(stats.stored, 0, "{stats:?}");
+    }
+
+    #[test]
+    fn values_with_many_references_are_not_cached() {
+        let refs: Vec<String> = (0..=crate::limits::SUBSTITUTION_LOOKUPS).map(|i| format!("var(--v{i}, )")).collect();
+        let mut p = Page::new();
+        p.sheet(&format!(":root {{ --v0: 1px }} .t {{ margin-left: {} }}", refs.join("")));
+        let ids = p.tree(&[("div", None, &[]), ("i", Some(0), &[("class", "t")]), ("b", Some(0), &[("class", "t")])]);
+        let stats = restyled(&mut p);
+        assert_eq!(p.value(ids[1], "margin-left"), "1px");
+        assert_eq!(p.value(ids[2], "margin-left"), "1px");
+        assert!(stats.stored == 0 && stats.uncacheable >= 1, "{stats:?}");
+    }
+}
