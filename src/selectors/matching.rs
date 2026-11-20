@@ -12,11 +12,13 @@ const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 #[derive(Default)]
 pub(crate) struct NthCache {
     indices: crate::hash::FastMap<(NodeId, u8), i64>,
+    langs: crate::hash::FastMap<NodeId, Option<std::sync::Arc<str>>>,
 }
 
 impl NthCache {
     pub fn clear(&mut self) {
         self.indices.clear();
+        self.langs.clear();
     }
 }
 
@@ -640,18 +642,27 @@ fn matches_has<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, anchor: NodeI
     false
 }
 
-fn lang_of<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId) -> Option<String> {
+fn lang_of<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId) -> Option<std::sync::Arc<str>> {
+    let mut walked = Vec::new();
     let mut cursor = Some(node);
-    while let Some(current) = cursor {
+    let found = loop {
+        let Some(current) = cursor else { break None };
+        if let Some(known) = ctx.nth.langs.get(&current) {
+            break known.clone();
+        }
         if !ctx.tick() {
             return None;
         }
+        walked.push(current);
         if let Some(lang) = ctx.host.attr(current, Some(XML_NAMESPACE), "lang").or_else(|| ctx.host.attr(current, Some(""), "lang")) {
-            return Some(lang.to_owned());
+            break Some(std::sync::Arc::from(lang));
         }
         cursor = ctx.element(current).and_then(|e| e.parent);
+    };
+    for n in walked {
+        ctx.nth.langs.insert(n, found.clone());
     }
-    None
+    found
 }
 
 fn matches_lang<H: Host>(ctx: &mut Ctx<'_, H>, ranges: &[Box<str>], node: NodeId) -> bool {
@@ -663,27 +674,25 @@ fn extended_filter(range: &str, lang: &str) -> bool {
     if lang.is_empty() {
         return false;
     }
-    let range: Vec<&str> = range.split('-').collect();
-    let tags: Vec<&str> = lang.split('-').collect();
-    match (range.first(), tags.first()) {
-        (Some(&"*"), Some(_)) => {}
+    let mut range = range.split('-');
+    let mut tags = lang.split('-');
+    match (range.next(), tags.next()) {
+        (Some("*"), Some(_)) => {}
         (Some(r), Some(t)) if r.eq_ignore_ascii_case(t) => {}
         _ => return false,
     }
-    let (mut i, mut j) = (1, 1);
-    while let Some(r) = range.get(i) {
-        if *r == "*" {
-            i += 1;
+    for r in range {
+        if r == "*" {
             continue;
         }
-        let Some(t) = tags.get(j) else { return false };
-        if r.eq_ignore_ascii_case(t) {
-            i += 1;
-            j += 1;
-        } else if t.len() == 1 {
-            return false;
-        } else {
-            j += 1;
+        loop {
+            let Some(t) = tags.next() else { return false };
+            if r.eq_ignore_ascii_case(t) {
+                break;
+            }
+            if t.len() == 1 {
+                return false;
+            }
         }
     }
     true
