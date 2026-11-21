@@ -266,6 +266,7 @@ impl CssType {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Accept {
     Number,
+    NumberOfLengthPercentages,
     Integer,
     Percentage,
     NumberOrPercentage,
@@ -287,19 +288,19 @@ impl Accept {
 
     fn percent_basis(self) -> Option<Base> {
         match self {
-            Accept::LengthPercentage => Some(Base::Length),
+            Accept::LengthPercentage | Accept::NumberOfLengthPercentages => Some(Base::Length),
             Accept::AnglePercentage => Some(Base::Angle),
             _ => None,
         }
     }
 
     fn allows_percent(self) -> bool {
-        matches!(self, Accept::Percentage | Accept::NumberOrPercentage | Accept::LengthPercentage | Accept::AnglePercentage)
+        matches!(self, Accept::Percentage | Accept::NumberOrPercentage | Accept::LengthPercentage | Accept::AnglePercentage | Accept::NumberOfLengthPercentages)
     }
 
     fn matches(self, t: &CssType) -> bool {
         match self {
-            Accept::Number | Accept::Integer => t.is_number(),
+            Accept::Number | Accept::Integer | Accept::NumberOfLengthPercentages => t.is_number(),
             Accept::Percentage => t.only(Base::Percent),
             Accept::NumberOrPercentage => t.is_number() || t.only(Base::Percent),
             Accept::NumberOrAngle => t.is_number() || (t.only(Base::Angle) && t.hint.is_none()),
@@ -873,6 +874,16 @@ fn type_of(node: &Node, state: &ParseState) -> Option<CssType> {
     }
 }
 
+pub(crate) fn has_percent(node: &Node) -> bool {
+    match node {
+        Node::Leaf(l) => l.unit == Unit::Percent,
+        Node::Sum(items) | Node::Product(items) | Node::Func(_, items) => items.iter().any(has_percent),
+        Node::Negate(n) | Node::Invert(n) => has_percent(n),
+        Node::Random(r) => r.any(&has_percent),
+        Node::NoneArg | Node::Channel(_) | Node::Size => false,
+    }
+}
+
 fn leaf_of(node: &Node) -> Option<Leaf> {
     if let Node::Leaf(l) = node { Some(*l) } else { None }
 }
@@ -892,17 +903,6 @@ fn same_unit_leaves(args: &[Node]) -> Option<(Vec<f32>, Unit)> {
     Some((values, unit?))
 }
 
-fn round(strategy: RoundingStrategy, a: f32, b: f32) -> f32 {
-    if b == 0.0 || (a.is_infinite() && b.is_infinite()) || a.is_nan() || b.is_nan() {
-        return f32::NAN;
-    }
-    if a.is_infinite() {
-        return a;
-    }
-    if b.is_infinite() {
-        return match strategy {
-            RoundingStrategy::Nearest | RoundingStrategy::ToZero => {
-                if a.is_sign_negative() {
 fn signed_min(a: f32, b: f32) -> f32 {
     if a.is_nan() || b.is_nan() {
         f32::NAN
@@ -923,6 +923,17 @@ fn signed_max(a: f32, b: f32) -> f32 {
     }
 }
 
+fn round(strategy: RoundingStrategy, a: f32, b: f32) -> f32 {
+    if b == 0.0 || (a.is_infinite() && b.is_infinite()) || a.is_nan() || b.is_nan() {
+        return f32::NAN;
+    }
+    if a.is_infinite() {
+        return a;
+    }
+    if b.is_infinite() {
+        return match strategy {
+            RoundingStrategy::Nearest | RoundingStrategy::ToZero => {
+                if a.is_sign_negative() {
                     -0.0
                 } else {
                     0.0
@@ -1545,6 +1556,21 @@ impl Calc {
             Node::Leaf(l) if l.unit == Unit::Number => l.value,
             _ => f32::NAN,
         }
+    }
+
+    pub fn compute_number_against(&self, cx: &Context, percent_basis: f32) -> f32 {
+        let resolver = LengthResolver { cx };
+        let resolve = |l: Leaf| {
+            if l.unit == Unit::Percent { Leaf { value: l.value / 100.0 * percent_basis, unit: Unit::Px } } else { resolver.resolve_leaf(l, false) }
+        };
+        match simplify_computed(with_random_bases(with_tree_counts(&self.node, cx), cx), &resolve, false) {
+            Node::Leaf(l) if l.unit == Unit::Number => l.value,
+            _ => f32::NAN,
+        }
+    }
+
+    pub fn has_percentage(&self) -> bool {
+        has_percent(&self.node)
     }
 
     pub fn numeric(&self) -> Option<Leaf> {

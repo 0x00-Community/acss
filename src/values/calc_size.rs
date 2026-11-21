@@ -1,6 +1,6 @@
 use cssparser::Parser;
 
-use super::calc::{Leaf, Node, Unit, compute_length_sum, parse_length_sum, simplify, write_sum};
+use super::calc::{Leaf, Node, Unit, compute_length_sum, has_percent, parse_length_sum, simplify, write_sum};
 use super::{Context, PResult, ToCss, invalid};
 use crate::limits;
 
@@ -253,16 +253,6 @@ fn replace_size(node: &Node, value: &Node) -> Node {
         Node::Invert(n) => Node::Invert(Box::new(replace_size(n, value))),
         Node::Func(f, args) => Node::Func(*f, each(args)),
         Node::Random(r) => Node::Random(Box::new(r.map(&|n| replace_size(n, value)))),
-    }
-}
-
-fn has_percent(node: &Node) -> bool {
-    match node {
-        Node::Leaf(l) => l.unit == Unit::Percent,
-        Node::Sum(items) | Node::Product(items) | Node::Func(_, items) => items.iter().any(has_percent),
-        Node::Negate(n) | Node::Invert(n) => has_percent(n),
-        Node::Random(r) => r.any(&has_percent),
-        Node::NoneArg | Node::Channel(_) | Node::Size => false,
     }
 }
 

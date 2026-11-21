@@ -5683,3 +5683,30 @@ fn only_references_that_are_taken_make_cycles() {
     assert_eq!(values(ids[3], &["--x", "--a", "--b", "--c", "--y"]), ["valid", "valid", "valid", "valid", "valid"]);
     assert_eq!(values(ids[4], &["--a", "--b", "--d"]), ["", "", "z"]);
 }
+
+#[test]
+fn line_height_numbers_take_percentages_of_the_font_size() {
+    let mut page = Page::new();
+    page.sheet(
+        "div { font-size: 10px } .a { line-height: calc(10% / 1px) } .b { line-height: calc(10% / 10%) } \
+         .c { line-height: calc(10% * 10% / 1px * 10deg / 1deg / 10px) } .d { line-height: calc(10% * 10% / 1px * 1deg / 1deg) } \
+         .e { line-height: calc(1% * 100% / 10%) } .f { z-index: calc(10% / 20%) } .g { opacity: calc(10% / 20%) } .h { line-height: 1 }",
+    );
+    let ids = page.tree(&[
+        ("main", None, &[]),
+        ("div", Some(0), &[("class", "a")]),
+        ("div", Some(0), &[("class", "b")]),
+        ("div", Some(0), &[("class", "c")]),
+        ("div", Some(0), &[("class", "d")]),
+        ("div", Some(0), &[("class", "e")]),
+        ("div", Some(0), &[("class", "f")]),
+        ("div", Some(0), &[("class", "g")]),
+        ("div", Some(0), &[("class", "h")]),
+    ]);
+    let one = page.value(ids[8], "line-height");
+    let got: Vec<String> = ids[1..6].iter().map(|id| page.value(*id, "line-height")).collect();
+    assert_eq!(got, [one.as_str(), &one, &one, "1px", "1px"]);
+    assert_eq!(page.value(ids[6], "z-index"), "auto");
+    assert_eq!(page.value(ids[7], "opacity"), "0.5");
+    assert_eq!(crate::properties::block::DeclarationBlock::parse("line-height: calc(10% / 1px)").property_value("line-height"), "calc(10% / 1px)");
+}

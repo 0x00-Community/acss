@@ -216,7 +216,7 @@ impl Parse for LineHeight {
         input.reset(&start);
         if let Ok(Token::Function(name)) = input.next().cloned()
             && is_math_function(&name)
-            && let Ok(calc) = input.try_parse(|i| parse_math_function(i, &name, Accept::Number))
+            && let Ok(calc) = input.try_parse(|i| parse_math_function(i, &name, Accept::NumberOfLengthPercentages))
         {
             return Ok(LineHeight::Number(NumberOrCalc::Calc(Box::new(calc))));
         }
@@ -259,6 +259,10 @@ impl ToComputed for LineHeight {
     fn to_computed(&self, cx: &Context) -> ComputedLineHeight {
         match self {
             LineHeight::Normal => ComputedLineHeight::Normal,
+            LineHeight::Number(NumberOrCalc::Calc(calc)) if calc.has_percentage() => {
+                cx.note(super::Uses::FONT);
+                ComputedLineHeight::Number(super::finite(calc.compute_number_against(cx, cx.font_size)).max(0.0))
+            }
             LineHeight::Number(n) => ComputedLineHeight::Number(super::finite(n.compute(cx)).max(0.0)),
             LineHeight::Lp(lp) => {
                 let v = match lp.compute(cx, Range::NonNegative) {
