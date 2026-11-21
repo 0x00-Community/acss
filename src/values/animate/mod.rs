@@ -47,11 +47,16 @@ pub struct AnimateContext<'a> {
     pub device: &'a Device,
     pub bound: Bound,
     pub keywords: bool,
+    pub font_size: f32,
 }
 
 impl<'a> AnimateContext<'a> {
     pub fn new(device: &'a Device) -> AnimateContext<'a> {
-        AnimateContext { device, bound: Bound::All, keywords: false }
+        AnimateContext { device, bound: Bound::All, keywords: false, font_size: crate::values::font::MEDIUM }
+    }
+
+    pub fn with_font_size(self, font_size: f32) -> AnimateContext<'a> {
+        AnimateContext { font_size, ..self }
     }
 
     pub fn allowing_keywords(self, keywords: bool) -> AnimateContext<'a> {

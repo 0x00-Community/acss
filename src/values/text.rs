@@ -543,6 +543,26 @@ pub enum TextDecorationInsetOf<L> {
 pub type TextDecorationInset = TextDecorationInsetOf<LengthPercentage>;
 pub type ComputedTextDecorationInset = TextDecorationInsetOf<ComputedLp>;
 
+pub const AUTO_INSET_EM: f32 = 0.05;
+pub const AUTO_INSET_MIN_PX: f32 = 1.0;
+
+impl ComputedTextDecorationInset {
+    pub fn auto_length(font_size: f32) -> f32 {
+        let px = font_size * AUTO_INSET_EM;
+        if px.is_finite() { px.max(AUTO_INSET_MIN_PX) } else { AUTO_INSET_MIN_PX }
+    }
+
+    pub fn as_lengths(&self, font_size: f32) -> (ComputedLp, ComputedLp) {
+        match self {
+            TextDecorationInsetOf::Auto => {
+                let px = Self::auto_length(font_size);
+                (ComputedLp::Px(px), ComputedLp::Px(px))
+            }
+            TextDecorationInsetOf::Sides(start, end) => (start.clone(), end.clone()),
+        }
+    }
+}
+
 impl Parse for TextDecorationInset {
     fn parse(input: &mut Parser) -> PResult<Self> {
         if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {

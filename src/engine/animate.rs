@@ -25,7 +25,7 @@ impl Engine {
         };
         let from = self.keyframe_style(host, node, &sample.property, &sample.from, &base)?;
         let to = self.keyframe_style(host, node, &sample.property, &sample.to, &base)?;
-        let cx = AnimateContext::new(&self.device).allowing_keywords(allows_keywords(&to));
+        let cx = AnimateContext::new(&self.device).allowing_keywords(allows_keywords(&to)).with_font_size(base.font_size());
         if let Some(name) = custom {
             return Some(Arc::new(sample_custom(&base, &from, &to, &name, sample, &cx)));
         }

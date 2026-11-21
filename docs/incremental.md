@@ -464,8 +464,12 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   `initial-letter` 大小 (至少 1) 和行数 (整数, 至少 1) 插, `drop` / `raise` / 不写要一样; `initial-letter-wrap`、`baseline-shift`、`text-decoration-inset`
   (两个值都插) 是长度百分比, 关键字两边一样才行; `hyphenate-limit-chars` 三个位置逐个插整数, `auto` 要对 `auto`, 结果非负 (和计算值一样);
   `fit-tolerance` 非负长度百分比; `border-*-clip` 两个列表一样长、每项同是长度百分比或同是 `fr` 才逐项插, 否则不能插值 (不补齐长度, 所以不用上限).
-  还没做的: `text-decoration-inset: auto` 对长度 (WPT 要 `auto` 先变成一个和字体有关的长度, 期望里那个长度是脚本读出来的, 裁判里是 `NaN`);
-  `overflow-clip-margin` 还在 `discrete_for_now!`: 规范 (css-overflow-4: `<visual-box>` 一样时按计算值插值) 和属性表说插, Firefox 也插 (0.3 处 `36.9px`),
+  `text-decoration-inset: auto` 对长度 (2026-11-21, 照 csswg-drafts#13036 的决议和 Chrome): 两边都是 `auto` 时结果还是 `auto` (插值和相加都是);
+  只有一边是 `auto` 时, 每次采样都拿元素现在的字号把 `auto` 现算成两头一样的长度 `max(1px, 0.05em)` (`AUTO_INSET_EM` / `AUTO_INSET_MIN_PX`,
+  `src/values/text.rs`), 再按长度百分比插, 结果是长度. 规范把 `auto` 的大小留给实现; 这个公式是从 Chrome 160 的 WPT 结果反推的 (字号 10px、16px 给 1px,
+  40px 给 2px; stylo 用 0.08em, 16px 给 1.28px, 40px 给 3.2px). 字号从动画上下文 `AnimateContext::font_size` 来, 引擎在采样关键帧动画、跑过渡、
+  判过渡能不能开始时用元素当时的计算值设它, 所以字号变了 `auto` 那头跟着变; 过渡被改目标时起点是当时已经插出来的长度, 不再带 `auto`.
+  还没做的: `overflow-clip-margin` 还在 `discrete_for_now!`: 规范 (css-overflow-4: `<visual-box>` 一样时按计算值插值) 和属性表说插, Firefox 也插 (0.3 处 `36.9px`),
   Safari 不认这个属性, 但 `overflow-no-interpolation.html` 照 Chrome 要求不插,
   这 42 条现在过, 插了就倒退, 等定下来再说.
 - **网格轨道** (`src/values/animate/grid.rs`): `grid-template-columns/-rows`. 规范 (css-grid-2 的属性表和 7.2.3.3「Interpolation/Combination of repeat()」):

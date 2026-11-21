@@ -248,14 +248,12 @@ impl Animated for crate::values::TextDecorationInset {
         procedure: Procedure,
         cx: &AnimateContext,
     ) -> Animation<ComputedTextDecorationInset> {
-        match (a, b) {
-            (TextDecorationInsetOf::Sides(xs, xe), TextDecorationInsetOf::Sides(ys, ye)) => {
-                let cx = cx.with(Bound::All);
-                Ok(TextDecorationInsetOf::Sides(xs.lerp(ys, procedure, &cx)?, xe.lerp(ye, procedure, &cx)?))
-            }
-            (TextDecorationInsetOf::Auto, TextDecorationInsetOf::Auto) => Ok(TextDecorationInsetOf::Auto),
-            _ => Err(NotAnimatable),
+        if let (TextDecorationInsetOf::Auto, TextDecorationInsetOf::Auto) = (a, b) {
+            return Ok(TextDecorationInsetOf::Auto);
         }
+        let ((xs, xe), (ys, ye)) = (a.as_lengths(cx.font_size), b.as_lengths(cx.font_size));
+        let cx = cx.with(Bound::All);
+        Ok(TextDecorationInsetOf::Sides(xs.lerp(&ys, procedure, &cx)?, xe.lerp(&ye, procedure, &cx)?))
     }
 }
 
@@ -398,5 +396,35 @@ mod tests {
         let limits = |v: [Option<i32>; 3]| HyphenateLimitCharsOf(v);
         assert_eq!(run::<H>(&limits([Some(5), Some(1), None]), &limits([Some(17), Some(5), None]), at(0.25)), Ok(limits([Some(8), Some(2), None])));
         assert_eq!(run::<H>(&limits([None, Some(1), Some(2)]), &limits([Some(3), Some(5), Some(10)]), at(0.5)), Err(NotAnimatable));
+    }
+
+    #[test]
+    fn text_decoration_inset_auto_resolves_against_the_font_size_when_mixed_with_lengths() {
+        use crate::values::TextDecorationInset as I;
+        let device = Device::default();
+        let run_at = |a: &ComputedTextDecorationInset, b: &ComputedTextDecorationInset, procedure: Procedure, font_size: f32| {
+            I::animate(a, b, procedure, &AnimateContext::new(&device).with_font_size(font_size))
+        };
+        let auto = TextDecorationInsetOf::Auto;
+        let sides = |s: f32, e: f32| TextDecorationInsetOf::Sides(ComputedLp::Px(s), ComputedLp::Px(e));
+        let ten = sides(10.0, -20.0);
+        assert_eq!(run_at(&auto, &ten, at(0.0), 16.0), Ok(sides(1.0, 1.0)));
+        assert_eq!(run_at(&auto, &ten, at(0.5), 16.0), Ok(sides(5.5, -9.5)));
+        assert_eq!(run_at(&auto, &ten, at(-1.0), 16.0), Ok(sides(-8.0, 22.0)));
+        assert_eq!(run_at(&auto, &sides(10.0, 10.0), at(0.5), 10.0), Ok(sides(5.5, 5.5)));
+        assert_eq!(run_at(&auto, &sides(10.0, 10.0), at(0.5), 40.0), Ok(sides(6.0, 6.0)));
+        assert_eq!(run_at(&auto, &sides(10.0, 10.0), Procedure::Add, 16.0), Ok(sides(11.0, 11.0)));
+        assert_eq!(run_at(&auto, &auto, at(0.3), 16.0), Ok(auto.clone()));
+        assert_eq!(run_at(&auto, &auto, Procedure::Add, 16.0), Ok(auto.clone()));
+        assert_eq!(run_at(&auto, &ten, at(0.0), f32::INFINITY), Ok(sides(1.0, 1.0)));
+        let percent = TextDecorationInsetOf::Sides(ComputedLp::Percent(10.0), ComputedLp::Percent(10.0));
+        let mixed = run_at(&percent, &auto, at(0.5), 16.0);
+        assert_eq!(
+            mixed,
+            Ok(TextDecorationInsetOf::Sides(
+                ComputedLp::Mixed { px: 0.5, percent: 5.0, range: crate::values::length::Range::All },
+                ComputedLp::Mixed { px: 0.5, percent: 5.0, range: crate::values::length::Range::All }
+            ))
+        );
     }
 }

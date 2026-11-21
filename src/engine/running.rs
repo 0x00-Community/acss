@@ -598,7 +598,7 @@ impl Engine {
             self.cancel_animation(key, &gone);
         }
         let device = self.device;
-        let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(&base));
+        let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(&base)).with_font_size(base.font_size());
         let mut out = (*base).clone();
         let mut set = LonghandSet::default();
         let mut stack =
@@ -667,7 +667,7 @@ impl Engine {
         }
         let now = self.now;
         let device = self.device;
-        let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(after));
+        let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(after)).with_font_size(after.font_size());
         let wanted = transition_params(after);
         let mut scratch = None;
         let (keep, dropped): (Vec<Transition>, Vec<Transition>) = std::mem::take(running).into_iter().partition(|t| wanted.iter().any(|w| w.id == t.id));
@@ -774,7 +774,7 @@ impl Engine {
             return (after, LonghandSet::default());
         }
         let device = self.device;
-        let cx = AnimateContext::new(&device);
+        let cx = AnimateContext::new(&device).with_font_size(after.font_size());
         let mut out = (*after).clone();
         let mut set = LonghandSet::default();
         for t in running.iter() {
