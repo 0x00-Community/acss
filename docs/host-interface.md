@@ -685,10 +685,22 @@ stylo 的网格线名是借出来的 `Atom`, 所以 acss 那边的网格模板�
   关开各跑 3 遍, 真的少过的剩 20 条: 子网格 9 (taffy 没有 subgrid)、依赖基准的 `calc-size()` 3、`attr-all-types` 2、隐式 `@scope` 1、
   Web Animations 的值只在 stylo 那边 1、`random-computed` 1 (同一个文件多过 11)、`viewport-units-writing-mode-font-size` (`vi` / `vb` 没按书写方向, acss `a48dd7b` 修了)、
   `margin-right-052.xht` (`-0mm`: acss 存 `-0.0`, 没查下去)、`transition-zero-duration-with-delay` (没查). `interpolate-size-*` 从少过 58 条到 2 条.
-- 默认打开 (blitz `329755f12`): 带 `acss` 特性的构建里 `ACSS_LAYOUT` 没设就打开, acss 跟着 DOM、taffy 用 acss 的样式, 但不做影子模式的逐值比较
-  (每次重算都比会拖慢每一页); `ACSS_LAYOUT=0` (或空) 关掉; `ACSS_LAYOUT=1`、`ACSS_SHADOW=1`、`ACSS_ANSWER=1` 和原来一样 (也比较). 默认构建不变.
-  跑裁判的脚本要按需要写明 `ACSS_LAYOUT=0` (stylo 排版) 或 `1`. 核对 (`.110`, 6 个 worker, `css-conditional/container-queries`、`css-writing-modes`、
+- 默认打开 (blitz `9df0e592a`, 变基后): 带 `acss` 特性的构建里 `ACSS_LAYOUT`、`ACSS_SHADOW`、`ACSS_ANSWER` 都没设时打开, acss 跟着 DOM、taffy 用 acss 的样式,
+  但不做影子模式的逐值比较 (每次重算都比会拖慢每一页); `ACSS_LAYOUT=0` (或空) 关掉; 设了任何一个的跑法和原来一样 (只设 `ACSS_SHADOW` / `ACSS_ANSWER` 时仍是 stylo 排版,
+  也比较). 默认构建不变. 容器查询 (`.234`, 最终的树): 不带 acss 250、`ACSS_LAYOUT=1` 268、再加 `ACSS_ANSWER` 431、什么都不设 268 (线 250 / 266 / 429). 核对 (`.110`, 6 个 worker, `css-conditional/container-queries`、`css-writing-modes`、
   `css-values/calc-size` 共 1642 个文件): 新构建什么都不设, 对上面两遍 `ACSS_LAYOUT=1` 子测试 +0 −0.
+- `writing-mode` 特性自己带来的 (不带 acss 的默认构建对「带 acss 和这个特性、`ACSS_LAYOUT=0`」, stylo 排版; 默认构建没有这个特性, 不受影响):
+  整轮子测试 +3085 −38. 少过的那些用 3 个 worker 各跑 3 遍 (`.234`, 最终的树) 之后剩: 子测试 28 (`css-break` 12、`fieldset-intrinsic-size-percent` 3、
+  `flex` / `grid-align-baseline-overflow` 4、`CSS-supports-CSSStyleDeclaration` 2、`button-appearance-native-computed-style` 2、`scroll-overflow-padding-block-001` 2、
+  `anchor-center-vrl-htb`、`getclientrects-004`、`wm-propagation-body-scroll-offset-vertical-rl`), 参照测试 32 (竖排的绝对定位 `abs-pos-non-replaced-v*` 8、
+  竖排边框 / 内边距 6、`text-combine-upright-*` 3、多列里的静态位置 2 等). 都是上游竖排实现的缺口: 不开这个特性时它们过, 是因为横排的排版和参照页凑巧一致.
+  中途找出并修了一处 fork 的漏移植: 开这个特性时 CSSOM 几何 (`getBoundingClientRect`、`scrollIntoView`) 走 `layout/writing_mode.rs` 里上游的那份
+  `physical_unrounded_geometry`, 减了元素自己的滚动偏移 (横排的滚动容器也错), blitz `e40e9a285` 改成和不开特性的那份一样, 那 7 条不再少过.
+- 开了 `writing-mode` 特性后整个 `css/` 的影子模式 (`ACSS_LAYOUT=0`, stylo 也认竖排): 「stylo 不认竖排」那一类从 2133 降到 238, 但说不清的值先是 3484 (296 个文件).
+  查出 acss 的错: 书写方向和父盒子不同的 `inline` 要算成 `inline-block` (acss `5be60c6`, 见 [cascade.md](cascade.md)); 修后 3084 (217 个文件, `.234`).
+  剩下新多的大多是 `sideways-rl` / `sideways-lr`: servo 模式的 stylo 开了竖排也不认, 元素和后代的 `writing-mode` 对不上, blitz `ba3ed04dc` 认成 `stylo-no-sideways`
+  (这一轮还没带上它; 按统计行估, 有 `writing-mode` 差异的文档里说不清的最多 1015 个, 其余约 2069, 低于线 2231; 带上这条原因的整轮没再跑).
+  `properties-value-inherit-001` 8 个 worker 下也只剩 7 个.
 
 截图的做法: `scripts/judge/stage6/` 拷成 acdev 的 `crates/stage6-pixels` (依赖 `../../../libacde` 带 `acss` 特性), `cargo build --release -p stage6-pixels`; 页面先把本地的
 `<link rel=stylesheet>` 换成 `<style>` 存成 `index.inlined.html`; `stage6-pixels 输出目录 页面目录…` 在 `ACSS_SHADOW=1` (stylo 排版) 和 `ACSS_LAYOUT=1` (acss 排版) 下各跑两遍,
