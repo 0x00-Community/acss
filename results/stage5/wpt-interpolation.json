@@ -37,7 +37,7 @@
       332
     ],
     "css/css-color-adjust": [
-      70,
+      84,
       84
     ],
     "css/css-color-hdr": [
@@ -187,7 +187,7 @@
       26815
     ],
     "test_no_interpolation": [
-      20230,
+      20244,
       20244
     ],
     "test_not_animatable": [
@@ -197,7 +197,7 @@
   },
   "by_method": {
     "CSS Animations": [
-      13225,
+      13229,
       13273
     ],
     "CSS Transitions": [
@@ -205,11 +205,11 @@
       10128
     ],
     "CSS Transitions with transition-behavior:allow-discrete": [
-      3406,
+      3409,
       3409
     ],
     "CSS Transitions with transition-property:all and transition-behavor:allow-discrete": [
-      3406,
+      3409,
       3409
     ],
     "CSS Transitions with transition: all": [
@@ -217,7 +217,7 @@
       10086
     ],
     "Web Animations": [
-      13213,
+      13217,
       13261
     ]
   },
@@ -711,7 +711,7 @@
       40
     ],
     "forced-color-adjust": [
-      28,
+      42,
       42
     ],
     "grid-auto-columns": [
@@ -1237,7 +1237,7 @@
   },
   "failed_by_reason": {
     "CSS.supports is false for from / to / underlying": 24,
-    "sampled value differs from the expected one": 314
+    "sampled value differs from the expected one": 300
   },
   "files": {
     "files with a script error (calls before it still count)": 3
@@ -1251,7 +1251,7 @@
     "script changed the page before the call (not replayed)": 570,
     "transforms differ and their matrices depend on the box size (not judged)": 4
   },
-  "passed": 53228,
+  "passed": 53242,
   "recorded_calls": 2432,
   "recorded_subtests": 57646
 }

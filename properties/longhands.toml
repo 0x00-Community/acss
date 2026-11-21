@@ -2965,7 +2965,7 @@ keywords = ["auto", "none", "preserve-parent-color"]
 initial = "auto"
 inherited = true
 group = "inherited_ui"
-animation = "none"
+animation = "discrete"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-color-adjust-1/#propdef-forced-color-adjust"
 
