@@ -343,6 +343,9 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
   `font-*` 属性 (除 `font-size` 自己已经这样) 里的 `em` 这类字体相对单位按父元素的字号算 (WPT `using-font-relative-units-in-font-properties.html`).
   带 `var()` 的值替换后按属性的语法再解析, 不合法就当 `unset`. 最后修正: 根元素、绝对 / 固定定位、浮动、弹性和网格的子项 blockify (`-webkit-box` 的孩子不, 照 Chrome) (`inline-block` 变 `block`),
   绝对定位时 `float` 变 `none`; `overflow` 的一个轴是 `hidden` / `scroll` / `auto` 时另一个轴的 `visible` 变 `auto` (`clip` 不变, 照 WPT 现在的期望).
+  `writing-mode` 的值和父盒子 (最近的不是 `display: contents` 的祖先) 不同的 `display: inline` 变 `inline-block` (css-writing-modes-4「正交流」那一节,
+  2026-11-21, Chrome 158 实测: `vertical-rl` 里的 `sideways-rl` 也算不同, 父元素是 `contents` 时看再上面的盒子, 表格单元格保持 `table-cell`).
+  所以引擎往下传的是「父盒子」(`ParentBox`: display 和 `writing-mode`), 不只是 display; 相似元素共用样式的缓存键里也有它.
 - **UA 样式表** 由宿主给文字 (`Shared::new(文字)`), 每个文档用自己的原子表解析一遍 (原子还没有「进程共享」那一层). 解析按来源分两种模式
   (`ParseMode`): UA 来源的表多认属性表里的 UA 专用关键字 ([data-model.md](data-model.md)「属性表」), 别的来源不认. 带 `var()` 的值记着自己的模式,
   替换后照它再解析; 换掉一张表的文字 (`set_sheet_text`) 照这张表的来源. 影子模式里 acss 拿到的必须是 blitz 给

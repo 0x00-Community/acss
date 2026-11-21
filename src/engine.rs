@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use crate::atom::{Atom, Atoms};
-use crate::cascade::{Animated, Inputs, cascade};
+use crate::cascade::{Animated, Inputs, ParentBox, cascade};
 use crate::limits;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration};
@@ -310,8 +310,12 @@ fn parse_mode(origin: Origin) -> ParseMode {
     }
 }
 
-fn effective_display(own: Display, parent: Option<Display>) -> Display {
-    if own == Display::Contents { parent.unwrap_or(own) } else { own }
+fn effective_box(style: &ComputedStyle, parent: Option<ParentBox>) -> Option<ParentBox> {
+    if *style.groups.display() == Display::Contents { parent.or(Some(ParentBox::of(style))) } else { Some(ParentBox::of(style)) }
+}
+
+fn own_box(style: &ComputedStyle, above: impl FnOnce() -> Option<ParentBox>) -> Option<ParentBox> {
+    if *style.groups.display() == Display::Contents { above() } else { Some(ParentBox::of(style)) }
 }
 
 pub struct Shared {
@@ -349,7 +353,7 @@ struct CacheKey {
     root: usize,
     rules: Vec<(u32, bool, u32)>,
     pseudo: Option<usize>,
-    parent_display: Option<Display>,
+    parent_box: Option<ParentBox>,
     is_root: bool,
     html_table: bool,
 }
@@ -436,7 +440,7 @@ enum AnimationLayer<'a> {
 struct Around<'a> {
     parent: Option<&'a Arc<ComputedStyle>>,
     root: Option<&'a Arc<ComputedStyle>>,
-    parent_display: Option<Display>,
+    parent_box: Option<ParentBox>,
 }
 
 impl Engine {
@@ -765,10 +769,10 @@ impl Engine {
         }
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
         let mut parent = base;
-        let mut parent_display = parent.as_ref().map(|p| *p.groups.display());
+        let mut parent_box = parent.as_ref().map(|p| ParentBox::of(p));
         while let Some(current) = chain.pop() {
-            let style = self.compute(host, current, Around { parent: parent.as_ref(), root: root.as_ref(), parent_display }, None, None)?;
-            parent_display = Some(effective_display(*style.groups.display(), parent_display));
+            let style = self.compute(host, current, Around { parent: parent.as_ref(), root: root.as_ref(), parent_box }, None, None)?;
+            parent_box = effective_box(&style, parent_box);
             parent = Some(style);
         }
         parent
@@ -859,7 +863,7 @@ impl Engine {
             Some(AnimationLayer::Both(block, values)) => (Some(block), Some(values)),
             None => (None, None),
         };
-        let Around { parent, root, parent_display } = around;
+        let Around { parent, root, parent_box } = around;
         let eager = matches!(pseudo, Some((_, Eagerness::Stored)));
         let pseudo = pseudo.map(|(p, _)| p);
         if self.initial.is_none() {
@@ -904,7 +908,7 @@ impl Engine {
             root: if is_root { 0 } else { root.map_or(0, |r| Arc::as_ptr(r) as usize) },
             rules: applied.iter().map(|a| (a.source.raw(), a.important, a.priority.proximity)).collect(),
             pseudo: pseudo.map(Pseudo::index),
-            parent_display,
+            parent_box,
             is_root,
             html_table,
         });
@@ -961,7 +965,7 @@ impl Engine {
             device: &self.device,
             is_root,
             html_table,
-            parent_display,
+            parent_box,
             attr: &attr,
             registry: registry.as_ref(),
             base: self.base.as_ref(),
@@ -1008,9 +1012,8 @@ impl Engine {
         if style.is_display_none() {
             return None;
         }
-        let display = *style.groups.display();
-        let parent_display = if display == Display::Contents { self.parent_display(self.tree.get(node).and_then(|e| e.parent)) } else { Some(display) };
-        let around = Around { parent: Some(style), root, parent_display };
+        let parent_box = own_box(style, || self.parent_box(self.tree.get(node).and_then(|e| e.parent)));
+        let around = Around { parent: Some(style), root, parent_box };
         let tick = tick.filter(|old| !old.is_display_none());
         if tick.is_some() && self.tree.get(node).is_some_and(|e| e.pseudo_styles.is_none()) {
             return None;
@@ -1065,22 +1068,20 @@ impl Engine {
         }
         self.nth_cache.clear();
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
-        let display = *style.groups.display();
-        let parent_display = if display == Display::Contents { self.parent_display(parent) } else { Some(display) };
-        self.compute(host, node, Around { parent: Some(&style), root: root.as_ref(), parent_display }, Some((pseudo, Eagerness::OnDemand)), None)
+        let parent_box = own_box(&style, || self.parent_box(parent));
+        self.compute(host, node, Around { parent: Some(&style), root: root.as_ref(), parent_box }, Some((pseudo, Eagerness::OnDemand)), None)
     }
 
     pub fn value_source(&mut self, host: &impl Host, node: NodeId, pseudo: Option<Pseudo>, name: &str) -> Option<ValueSource> {
         let Some(PropertyId::Longhand(id)) = PropertyId::parse(name) else { return None };
         let element = self.tree.get(node)?;
         let parent_node = element.parent;
-        let (style, parent, parent_display) = match pseudo {
+        let (style, parent, parent_box) = match pseudo {
             Some(p) => {
                 let element_style = self.style_of_undisplayed(host, node)?;
                 let style = self.pseudo_style_of(host, node, p)?;
-                let display = *element_style.groups.display();
-                let parent_display = if display == Display::Contents { self.parent_display(parent_node) } else { Some(display) };
-                (style, Some(element_style), parent_display)
+                let parent_box = own_box(&element_style, || self.parent_box(parent_node));
+                (style, Some(element_style), parent_box)
             }
             None => {
                 let style = self.style_of_undisplayed(host, node)?;
@@ -1088,7 +1089,7 @@ impl Engine {
                     Some(p) => self.style_of_undisplayed(host, p),
                     None => None,
                 };
-                (style, parent, self.parent_display(parent_node))
+                (style, parent, self.parent_box(parent_node))
             }
         };
         let id = style.axes.to_physical(id);
@@ -1096,7 +1097,7 @@ impl Engine {
         let trace = Trace::new(id);
         self.nth_cache.clear();
         let eagerness = pseudo.map(|p| (p, Eagerness::OnDemand));
-        self.compute(host, node, Around { parent: parent.as_ref(), root: root.as_ref(), parent_display }, eagerness, Some(&trace))?;
+        self.compute(host, node, Around { parent: parent.as_ref(), root: root.as_ref(), parent_box }, eagerness, Some(&trace))?;
         Some(match trace.take() {
             Some(Won { source, important, value }) => match source.kind() {
                 SourceKind::Rule(rule) => ValueSource::Rule(self.stylist.rule_source(rule, important, value)?),
@@ -1145,9 +1146,9 @@ impl Engine {
         while let Some(node) = cursor {
             let parent = self.tree.get(node).and_then(|e| e.parent);
             let parent_style = parent.and_then(|p| self.tree.get(p)).and_then(|e| e.style.clone());
-            let parent_display = self.parent_display(parent);
+            let parent_box = self.parent_box(parent);
             self.stats.elements += 1;
-            let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_display };
+            let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_box };
             let Some(style) = self.compute(host, node, around, None, None) else {
                 return;
             };
@@ -1169,12 +1170,12 @@ impl Engine {
         }
     }
 
-    fn parent_display(&self, mut parent: Option<NodeId>) -> Option<Display> {
+    fn parent_box(&self, mut parent: Option<NodeId>) -> Option<ParentBox> {
         while let Some(p) = parent {
             let e = self.tree.get(p)?;
-            let d = *e.style.as_ref()?.groups.display();
-            if d != Display::Contents {
-                return Some(d);
+            let style = e.style.as_ref()?;
+            if *style.groups.display() != Display::Contents {
+                return Some(ParentBox::of(style));
             }
             parent = e.parent;
         }
@@ -1972,8 +1973,8 @@ impl Engine {
                     self.clear_styles(node, true);
                     continue;
                 }
-                let parent_display = self.parent_display(parent);
-                let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_display };
+                let parent_box = self.parent_box(parent);
+                let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_box };
                 self.stats.elements += 1;
                 let tick = need == Force::Animations && self.stylist.shortcuts;
                 let kept = if tick { self.animation_base(Key::element(node)) } else { None };

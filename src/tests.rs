@@ -5414,3 +5414,34 @@ fn viewport_inline_and_block_units_follow_the_elements_writing_mode() {
     assert_eq!(page.value(vertical, "font-size"), "9px");
     assert_eq!(page.value(late, "font-size"), "12px");
 }
+
+#[test]
+fn inline_boxes_in_another_writing_mode_become_inline_blocks() {
+    let mut page = Page::new();
+    page.sheet(
+        "div { display: block } span { display: inline } table { display: table } tr { display: table-row } td { display: table-cell } \
+         .v { writing-mode: vertical-rl } .s { writing-mode: sideways-rl } .c { display: contents }",
+    );
+    let ids = page.tree(&[
+        ("div", None, &[]),
+        ("span", Some(0), &[("class", "v")]),
+        ("span", Some(0), &[]),
+        ("div", Some(0), &[("class", "v")]),
+        ("span", Some(3), &[]),
+        ("span", Some(3), &[("class", "s")]),
+        ("span", Some(0), &[("class", "v c")]),
+        ("span", Some(6), &[]),
+        ("table", Some(0), &[]),
+        ("tr", Some(8), &[]),
+        ("td", Some(9), &[("class", "v")]),
+    ]);
+    let display = |page: &mut Page, i: usize| page.value(ids[i], "display");
+    assert_eq!(display(&mut page, 1), "inline-block");
+    assert_eq!(display(&mut page, 2), "inline");
+    assert_eq!(display(&mut page, 3), "block");
+    assert_eq!(display(&mut page, 4), "inline");
+    assert_eq!(display(&mut page, 5), "inline-block");
+    assert_eq!(display(&mut page, 6), "contents");
+    assert_eq!(display(&mut page, 7), "inline-block");
+    assert_eq!(display(&mut page, 10), "table-cell");
+}

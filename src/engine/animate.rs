@@ -57,19 +57,19 @@ impl Engine {
         let parent_id = self.tree.get(node)?.parent;
         let parent = parent_id.and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|r| r.style.clone());
-        Some(OwnedAround { parent, root, parent_display: self.parent_display(parent_id) })
+        Some(OwnedAround { parent, root, parent_box: self.parent_box(parent_id) })
     }
 }
 
 struct OwnedAround {
     parent: Option<Arc<ComputedStyle>>,
     root: Option<Arc<ComputedStyle>>,
-    parent_display: Option<crate::values::Display>,
+    parent_box: Option<crate::cascade::ParentBox>,
 }
 
 impl OwnedAround {
     fn borrow(&self) -> Around<'_> {
-        Around { parent: self.parent.as_ref(), root: self.root.as_ref(), parent_display: self.parent_display }
+        Around { parent: self.parent.as_ref(), root: self.root.as_ref(), parent_box: self.parent_box }
     }
 }
 

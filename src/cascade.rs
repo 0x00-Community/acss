@@ -32,7 +32,7 @@ pub(crate) struct Inputs<'a> {
     pub device: &'a Device,
     pub is_root: bool,
     pub html_table: bool,
-    pub parent_display: Option<Display>,
+    pub parent_box: Option<ParentBox>,
     pub attr: &'a dyn Fn(&str, &str) -> Option<String>,
     pub registry: Option<&'a Arc<Registry>>,
     pub base: Option<&'a Arc<url::Url>>,
@@ -1054,6 +1054,18 @@ fn fixup_outline(groups: &mut Groups) {
     outline.outline_color = AutoOr::Color(crate::values::ComputedColor::CurrentColor);
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct ParentBox {
+    pub display: Display,
+    pub writing_mode: crate::properties::keywords::WritingMode,
+}
+
+impl ParentBox {
+    pub fn of(style: &ComputedStyle) -> ParentBox {
+        ParentBox { display: *style.groups.display(), writing_mode: *style.groups.writing_mode() }
+    }
+}
+
 fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     if inputs.pseudo.is_some_and(|p| p.generated()) && *groups.content() == crate::values::content::ContentOf::Normal {
         Arc::make_mut(&mut groups.content).content = crate::values::content::ContentOf::None;
@@ -1072,13 +1084,18 @@ fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     if out_of_flow && float != Float::None {
         Arc::make_mut(&mut groups.flow).r#float = Float::None;
     }
-    let item = matches!(inputs.parent_display, Some(Display::Pair { inside: Inside::Flex | Inside::Grid, .. }));
+    let item = matches!(inputs.parent_box.map(|b| b.display), Some(Display::Pair { inside: Inside::Flex | Inside::Grid, .. }));
     let blockify = inputs.is_root || out_of_flow || (float != Float::None && !out_of_flow) || item;
     if blockify {
         let new = display.blockified(inputs.is_root);
         if new != display {
             Arc::make_mut(&mut groups.flow).display = new;
         }
+    }
+    let own = *groups.writing_mode();
+    if *groups.display() == Display::INLINE && inputs.parent_box.is_some_and(|b| b.writing_mode != own) {
+        Arc::make_mut(&mut groups.flow).display =
+            Display::Pair { outside: crate::values::display::Outside::Inline, inside: Inside::FlowRoot, list_item: false };
     }
     if inputs.html_table {
         fixup_table_text_align(groups);
