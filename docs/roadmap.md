@@ -18,25 +18,19 @@
 
 ## 现在
 
-2026-11-19 晚 (acss `main` `9bfea8b`, 发版到 0.0.5): 阶段 3 的工作做完, 剩下的小项列在本节末尾; 阶段 4 做完了, 验收还差两项; 阶段 5 开始, 裁判先建好了.
+2026-11-21 (acss 本地 `10665b8`, 发版到 0.0.8, 0.0.9 待用户同意): 阶段 3 的工作做完, 剩下的小项列在本节末尾; 阶段 4 验收还差三小项; 阶段 5 验收过了; 阶段 6 在做.
 
-- **阶段 4 (增量)**: 五片都在 `main` (标记 + 值截断、依赖表、样式表按规则主语、插删节点、`:has()`), 说明在 [incremental.md](incremental.md)「现在的做法」.
-  裁判 `restyle_incremental` (冒烟版每次 `cargo test`, cargo-fuzz 版在 `.234` 长跑) 拿一个关掉所有捷径的引擎从头算来比, 约 59% 的重算走标记.
-  性能 (整页重算, Mac, [cascade.md](cascade.md)「现在做到的」): Wikipedia 74 → 14.5 ms (stylo 11.9)、Stripe 41 → 18.6 (stylo 28.1)、Tailwind 53 → 16.7 (stylo 10.1)、MDN 1.2 (stylo 0.63).
-  加一张 5000 条规则的表 (`.234`): 157–519 → 10–18 ms. 没做: `@container` (挪到以后, 等宿主给容器尺寸).
-  验收差两项: 影子模式整轮 (`shadow-css12`、`shadow-css13` 都因为 `.234` 的显卡中途被虚拟机占了作废, `shadow-css14` 在 `.110` 上跑);
-  和 stylo 同机比增量 (2026-11-19 晚在 `.243` 上比了, **没过**, 数字在 [incremental.md](incremental.md)「数字」): 第一次比时 `:hover`、插删子树在真实网页上慢几十到几百倍.
-  之后修了四处 (`:has()` 按锚失效、依赖表按「别的要求」过滤、插删孩子看父上的标记、换文字按差量失效): `:hover`、插删子树、换文字都降到和 stylo 同一个量级, 大多比 stylo 快.
-  还差: 同样多的元素每个慢 1.3–3.6 倍 (整页重算慢 1.4–1.8 倍)、改表时整个重建规则索引的固定开销. 这些修完、重比过了阶段 4 才算完.
-- **阶段 5 (动画)**: 采样入口 `Engine::sample_animation` 和第一批插值 (数、长度百分比、颜色和 36 种值类型) 做了, WPT 插值裁判 0 → 28507 / 41154 (进了 `gate.sh`);
-  之后五组 (列表和位置、阴影和滤镜、变换、形状、字体和其他) 加网格、自定义属性、`visibility` / `display` 做完, 86 种值类型只剩 `overflow-clip-margin` 照 Chrome 不插值;
-  裁判也扩到按计算值判排版后的值: 判 52216 条, 过 49438 (94.7%). 动画值作为计算值进层叠、缓动函数、`@keyframes` 的解析和名字表也做了. 之后: 引擎时钟和跑着的动画 → 过渡 → 事件.
-  验收的后一半「动画页面每帧样式时间不比 stylo 差」2026-11-20 在 `.243` 上同机比了 (5 页 × 7 种操作, 数字在 [incremental.md](incremental.md)「数字」):
-  跑着的动画和过渡的每一帧都比 stylo 快 (0.06–0.71 倍; 改前慢 4–9 倍, 修法见 incremental.md「每帧的快路」「孩子」). 还差一项: 给 `body` 加 class
-  开始全页过渡的那一帧 (等于整页重新匹配和层叠) Wikipedia 慢 16%、Tailwind 慢 11%, 和阶段 4 的「同样多的元素每个更慢」是同一件事.
-  WPT `css-animations` / `css-transitions` 在宿主里的那一半 (`docs/verification.md`) 是这些改动之前跑的, 改动之后没重跑.
-  `::before` / `::after` 上的 CSS 动画和过渡、事件的 `pseudoElement` 2026-11-20 做了 (还没发版; blitz 的 `acss_take_events` 要跟着填伪元素, 见 [host-interface.md](host-interface.md)),
-  说明在 [incremental.md](incremental.md)「伪元素」; `::marker` 上的还没做.
+- **阶段 4 (增量)**: 五片都在 `main` (标记 + 值截断、依赖表、样式表按规则主语、插删节点、`:has()`), 说明在 [incremental.md](incremental.md)「现在的做法」;
+  `@container` 2026-11-21 随阶段 6 接通. 裁判 `restyle_incremental` (冒烟版每次 `cargo test`, cargo-fuzz 版在 `.234` 长跑) 拿一个关掉所有捷径的引擎从头算来比, 现在也核对改动清单.
+  和 stylo 同机比 (`.243`, 单核 `taskset -c 6`, 三边交替 3 遍取中位数, 数字在 incremental.md「数字」的 2026-11-21 一条; acss / stylo 的倍数, 大于 1 是 acss 慢):
+  插一条命中约 600 个元素的规则 Wikipedia 0.66、Stripe 0.36、MDN 0.20、合成页 0.80, **Tailwind 1.12**; 改一个元素的 class 合成页 0.54、MDN 0.78; 整页重算 Wikipedia 0.92、MDN 1.00 (区间重叠, 算持平);
+  删子树 Tailwind 0.40; `:hover` Tailwind 0.75, MDN 上不碰规则的 `:hover` 0.57. 还差三小项: Tailwind 插规则 (改动清单和 `@container` 给每个重算的元素加的开销)、
+  MDN 改整张表的文字 1.03 (整张重新切词, stylo 的 `insertRule` 只解析一条)、MDN 在 `display: none` 里改 class 0.0004 对 0.0002 ms (宿主报两次, `:has()` 每次往上找锚).
+  删表和在中间插表仍整个重建规则索引. 0.0.8 时的数字 (插规则 1.20–1.77、改 class 1.32–1.47、整页 1.10–1.36) 在 incremental.md 2026-11-20 晚那一条.
+- **阶段 5 (动画)**: 插值、`@keyframes`、时钟、跑着的动画和过渡、事件、`::before` / `::after` 上的动画都做了, 关键帧里的自定义属性 2026-11-21 进了层叠.
+  验收两半都过了 (2026-11-20 晚, acss 0.0.8): 宿主里 WPT `css-animations` stylo 580 / acss 604、`css-transitions` 1908 / 1913 ([verification.md](verification.md) 阶段 5 运行时一节;
+  阶段 6 的树上开 `ACSS_ANSWER` 是 609 / 1936); 每帧样式时间跑着的动画和过渡五页都比 stylo 快 (0.06–0.40 倍), 全页过渡开始那一帧 Wikipedia 0.96 (之前 1.08).
+  acss 还少过的: `text-decoration-inset` 24 条 (`auto` 和长度之间插值没先换成长度, 得 `NaN`)、自定义属性的过渡、`animation-iteration-event-001` 的时机; `::marker` 上的动画没做.
 - **阶段 6 要带上的**: `background-clip: text` (含 `-webkit-` 别名) 和 `-webkit-text-fill-color` acss 已经解析、算计算值, 但 stylo (servo 模式) 不认,
   blitz-paint 读的是 stylo 的值, 所以画不出来 (acdemo 游戏厅 kart-royale 的倒计时、标题, server-survival 的标题; 2026-11-19 另一个会话报的,
   用户同意做). blitz-paint 换成读 acss 之后: `clip` 是 `text` 的盒子不画背景矩形, 背景层用这个盒子自己和后代行内文字的字形做遮罩;
