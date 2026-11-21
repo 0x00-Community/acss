@@ -422,7 +422,7 @@ impl Applier<'_> {
         let cost = self.budget.saturating_sub(sub.budget);
         self.budget = sub.budget;
         let text = text?;
-        let decls = self.parse_substituted(unparsed, declared, &text);
+        let decls = if sub.taints_a_url(&text) { None } else { self.parse_substituted(unparsed, declared, &text) };
         if let Some(cache) = cache
             && let Ok(mut cache) = cache.try_borrow_mut()
         {

@@ -91,7 +91,10 @@ pub struct Substitution<'a> {
     pub budget: usize,
     pub taint: Option<&'a Taint>,
     pub tainted: bool,
-    pub url_depth: u32,
+    pub(crate) ranges: Vec<(usize, usize)>,
+    taint_events: usize,
+    attributes: Vec<(String, String)>,
+    attribute_cycle: Option<(String, String)>,
     pub(crate) resolve: Option<CalcResolver<'a>>,
     pub(crate) lookups: Option<Vec<Lookup>>,
     pub(crate) element_dependent: bool,
@@ -111,7 +114,10 @@ impl<'a> Substitution<'a> {
             budget,
             taint,
             tainted: false,
-            url_depth: 0,
+            ranges: Vec::new(),
+            taint_events: 0,
+            attributes: Vec::new(),
+            attribute_cycle: None,
             resolve: None,
             lookups: None,
             element_dependent: false,
@@ -169,21 +175,22 @@ impl<'a> Substitution<'a> {
         self
     }
 
-    fn taint_from_attribute(&mut self) -> Result<(), ()> {
-        if self.url_depth > 0 {
-            return Err(());
-        }
-        self.tainted = true;
-        Ok(())
+    pub(crate) fn taints_a_url(&self, text: &str) -> bool {
+        taints_a_url(text, &self.ranges)
     }
 }
 
 struct Out {
     text: String,
     last: TokenSerializationType,
+    ranges: Vec<(usize, usize)>,
 }
 
 impl Out {
+    fn new() -> Out {
+        Out { text: String::new(), last: TokenSerializationType::Nothing, ranges: Vec::new() }
+    }
+
     fn push_token_text(&mut self, text: &str, first: TokenSerializationType, last: TokenSerializationType) {
         if self.last.needs_separator_when_before(first) {
             self.text.push_str("/**/");
@@ -247,8 +254,14 @@ impl Substitution<'_> {
                 Token::Function(ref name) if super::custom::is_reference_function(name) => {
                     let lower = name.to_ascii_lowercase();
                     let replaced = input.parse_nested_block(|i| self.reference(i, &lower, depth + 1).map_err(|()| cssparser::ParseError::<()>::custom(())));
-                    let Ok(value) = replaced else { return Err(()) };
+                    let Ok((value, tainted)) = replaced else { return Err(()) };
+                    let start = out.text.len();
                     self.insert(out, &value)?;
+                    if tainted {
+                        out.ranges.push((start, out.text.len()));
+                        self.taint_events += 1;
+                        self.tainted = true;
+                    }
                 }
                 Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock => {
                     let close = match token {
@@ -257,14 +270,7 @@ impl Substitution<'_> {
                         _ => ")",
                     };
                     out.push_token_text(input.slice_from(start), ty, TokenSerializationType::Nothing);
-                    let takes_url = matches!(&token, Token::Function(name) if URL_FUNCTIONS.iter().any(|f| name.eq_ignore_ascii_case(f)));
-                    if takes_url {
-                        self.url_depth = self.url_depth.saturating_add(1);
-                    }
                     let inner = input.parse_nested_block(|i| self.walk(i, out, depth + 1).map_err(|()| cssparser::ParseError::<()>::custom(())));
-                    if takes_url {
-                        self.url_depth = self.url_depth.saturating_sub(1);
-                    }
                     if inner.is_err() {
                         return Err(());
                     }
@@ -280,29 +286,32 @@ impl Substitution<'_> {
     }
 
     fn argument(&mut self, input: &mut Parser, depth: u8) -> Result<String, ()> {
-        let mut out = Out { text: String::new(), last: TokenSerializationType::Nothing };
+        let mut out = Out::new();
         self.walk(input, &mut out, depth)?;
         Ok(out.text)
     }
 
-    fn reference(&mut self, input: &mut Parser, function: &str, depth: u8) -> Result<String, ()> {
+    fn reference(&mut self, input: &mut Parser, function: &str, depth: u8) -> Result<(String, bool), ()> {
+        let events = self.taint_events;
         if function == "ident" {
             self.element_dependent = true;
             let text = self.argument(input, depth)?;
-            return ident_from(&text, self.resolve).ok_or(());
+            return ident_from(&text, self.resolve).map(|ident| (ident, self.taint_events > events)).ok_or(());
         }
         if !super::custom::has_reference_arguments(function) {
             return Err(());
         }
         let name = input
             .parse_until_before(cssparser::Delimiter::Comma, |i| {
-                let mut out = Out { text: String::new(), last: TokenSerializationType::Nothing };
+                let mut out = Out::new();
                 self.walk(i, &mut out, depth).map_err(|()| cssparser::ParseError::<()>::custom(()))?;
                 Ok::<_, cssparser::ParseError<()>>(out.text)
             })
             .map_err(|_| ())?;
+        let name_tainted = self.taint_events > events;
         let name = strip_braces(trim_css(&name));
         let has_fallback = input.try_parse(|i| i.expect_comma()).is_ok();
+        let mut found_tainted = name_tainted;
         let found: Option<String> = match function {
             "var" => {
                 let custom = custom_name(name)?;
@@ -320,18 +329,14 @@ impl Substitution<'_> {
                     }
                     None => (None, false),
                 };
-                if tainted {
-                    self.taint_from_attribute()?;
-                }
+                found_tainted |= found.is_some() && tainted;
                 found.map(|v| v.to_string())
             }
             "inherit" => {
                 self.element_dependent = true;
                 let custom = custom_name(name)?;
                 let found = custom.as_ref().and_then(|custom| self.scope.parent_value(custom).map(|v| v.to_string()));
-                if found.is_some() && custom.as_ref().is_some_and(|c| self.scope.parent_taint.is_some_and(|t| t.contains(c))) {
-                    self.taint_from_attribute()?;
-                }
+                found_tainted |= found.is_some() && custom.as_ref().is_some_and(|c| self.scope.parent_taint.is_some_and(|t| t.contains(c)));
                 found
             }
             "env" => {
@@ -348,30 +353,25 @@ impl Substitution<'_> {
                     None | Some("") => Some(""),
                     Some(p) => self.namespaces.and_then(|n| n.prefixes.get(p)).map(|(_, url)| &**url),
                 };
+                let key = (namespace.unwrap_or_default().to_owned(), attribute.clone());
+                if namespace.is_some() && self.attributes.contains(&key) {
+                    self.attribute_cycle = Some(key);
+                    return Err(());
+                }
                 let value = namespace.and_then(|ns| (self.scope.attr)(ns, &attribute)).filter(|v| v.len() <= limits::VAR_VALUE);
                 let substituted = match (kind, value) {
-                    (AttrKind::Raw, Some(v)) => Some(quoted(&v)),
-                    (AttrKind::Raw, None) if !has_fallback => Some(quoted("")),
+                    (AttrKind::Raw { .. }, Some(v)) => Some(quoted(&v)),
+                    (AttrKind::Raw { explicit: false }, None) if !has_fallback => Some(quoted("")),
                     (AttrKind::Number(unit), Some(v)) => v.trim().parse::<f32>().ok().filter(|n| n.is_finite()).map(|n| {
                         let mut s = String::new();
                         crate::values::write_number(&mut s, n);
                         s.push_str(&unit);
                         s
                     }),
-                    (AttrKind::Syntax(Some(syntax)), Some(v)) => {
-                        let text = trim_css(&v);
-                        let cost = syntax.match_cost(text);
-                        if cost > self.budget {
-                            return Err(());
-                        }
-                        self.budget -= cost;
-                        (!unsafe_in_attribute(text) && syntax.matches(text)).then(|| text.to_owned())
-                    }
+                    (AttrKind::Syntax(Some(syntax)), Some(v)) => self.attribute_value(key, &syntax, &v, depth)?,
                     _ => None,
                 };
-                if substituted.is_some() {
-                    self.taint_from_attribute()?;
-                }
+                found_tainted |= substituted.is_some();
                 substituted
             }
             _ => None,
@@ -379,27 +379,65 @@ impl Substitution<'_> {
         match found {
             Some(v) => {
                 while input.next_including_whitespace_and_comments().is_ok() {}
-                Ok(v)
+                Ok((v, found_tainted))
             }
             None if has_fallback => {
                 skip_leading_blanks(input);
-                Ok(strip_braces(trim_css(&self.argument(input, depth)?)).to_owned())
+                let events = self.taint_events;
+                let text = strip_braces(trim_css(&self.argument(input, depth)?)).to_owned();
+                Ok((text, name_tainted || self.taint_events > events))
             }
             None => Err(()),
         }
     }
 
+    fn attribute_value(&mut self, key: (String, String), syntax: &super::registry::Syntax, value: &str, depth: u8) -> Result<Option<String>, ()> {
+        let text = trim_css(value);
+        if !is_declaration_value(text) {
+            return Ok(None);
+        }
+        self.attributes.push(key);
+        let substituted = {
+            let mut parser = Parser::new(text);
+            parser.set_nested_block_limit(limits::PARSE_NESTING);
+            let mut out = Out::new();
+            self.walk(&mut parser, &mut out, depth.saturating_add(1)).map(|()| out.text)
+        };
+        let key = self.attributes.pop();
+        let substituted = match substituted {
+            Ok(text) => text,
+            Err(()) if self.needs.is_some() => return Err(()),
+            Err(()) if self.attribute_cycle.is_some() && self.attribute_cycle != key => return Err(()),
+            Err(()) => {
+                self.attribute_cycle = None;
+                return Ok(None);
+            }
+        };
+        let substituted = trim_css(&substituted);
+        if syntax.is_universal() {
+            return Ok(Some(substituted.to_owned()));
+        }
+        let cost = syntax.match_cost(substituted);
+        if cost > self.budget {
+            return Err(());
+        }
+        self.budget -= cost;
+        Ok(syntax.specified(substituted))
+    }
+
     pub fn run(&mut self, text: &str) -> Option<String> {
         let mut parser = Parser::new(text);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
-        let mut out = Out { text: String::new(), last: TokenSerializationType::Nothing };
-        self.walk(&mut parser, &mut out, 0).ok()?;
+        let mut out = Out::new();
+        let walked = self.walk(&mut parser, &mut out, 0);
+        self.ranges = out.ranges;
+        walked.ok()?;
         Some(out.text)
     }
 }
 
 enum AttrKind {
-    Raw,
+    Raw { explicit: bool },
     Number(String),
     Syntax(Option<super::registry::Syntax>),
 }
@@ -438,11 +476,11 @@ fn attr_spec(text: &str) -> Option<(Option<String>, String, AttrKind)> {
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     let (prefix, name) = attr_name(&mut parser)?;
     if parser.is_exhausted() {
-        return Some((prefix, name, AttrKind::Raw));
+        return Some((prefix, name, AttrKind::Raw { explicit: false }));
     }
     let token = parser.next().ok()?.clone();
     let kind = match token {
-        cssparser::Token::Ident(word) if word.eq_ignore_ascii_case("raw-string") => AttrKind::Raw,
+        cssparser::Token::Ident(word) if word.eq_ignore_ascii_case("raw-string") => AttrKind::Raw { explicit: true },
         cssparser::Token::Ident(word) if word.eq_ignore_ascii_case("number") => AttrKind::Number(String::new()),
         cssparser::Token::Ident(word) if crate::values::calc::Unit::from_name(&word).is_some() => AttrKind::Number(word.to_ascii_lowercase()),
         cssparser::Token::Delim('%') => AttrKind::Number("%".to_owned()),
@@ -462,39 +500,75 @@ fn attr_spec(text: &str) -> Option<(Option<String>, String, AttrKind)> {
     parser.is_exhausted().then_some((prefix, name, kind))
 }
 
-fn unsafe_in_attribute(text: &str) -> bool {
+fn is_declaration_value(text: &str) -> bool {
     fn walk(parser: &mut Parser, depth: u8) -> bool {
         if depth > limits::PARSE_NESTING {
-            return true;
+            return false;
         }
-        loop {
-            let token = match parser.next() {
-                Ok(t) => t.clone(),
-                Err(_) => return false,
-            };
-            match token {
-                cssparser::Token::Function(name) => {
-                    let reference = ["var", "attr", "env", "inherit", "if"].iter().any(|f| name.eq_ignore_ascii_case(f)) || name.starts_with("--");
-                    if reference || URL_FUNCTIONS.iter().any(|f| name.eq_ignore_ascii_case(f)) {
-                        return true;
-                    }
-                    if parser.parse_nested_block(|i| Ok::<_, cssparser::ParseError<()>>(walk(i, depth.saturating_add(1)))).unwrap_or(true) {
-                        return true;
+        while let Ok(token) = parser.next() {
+            match token.clone() {
+                Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock => {
+                    if !parser.parse_nested_block(|i| Ok::<_, cssparser::ParseError<()>>(walk(i, depth.saturating_add(1)))).unwrap_or(false) {
+                        return false;
                     }
                 }
-                cssparser::Token::ParenthesisBlock | cssparser::Token::SquareBracketBlock | cssparser::Token::CurlyBracketBlock => {
-                    if parser.parse_nested_block(|i| Ok::<_, cssparser::ParseError<()>>(walk(i, depth.saturating_add(1)))).unwrap_or(true) {
-                        return true;
-                    }
-                }
-                cssparser::Token::BadString(_) | cssparser::Token::BadUrl(_) | cssparser::Token::UnquotedUrl(_) => return true,
+                Token::BadString(_) | Token::BadUrl(_) | Token::CloseParenthesis | Token::CloseSquareBracket | Token::CloseCurlyBracket => return false,
                 _ => {}
             }
         }
+        true
     }
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     walk(&mut parser, 0)
+}
+
+pub(crate) fn taints_a_url(text: &str, ranges: &[(usize, usize)]) -> bool {
+    fn overlaps(ranges: &[(usize, usize)], start: usize, end: usize) -> bool {
+        ranges.iter().any(|&(a, b)| a < end && start < b)
+    }
+    fn walk(parser: &mut Parser, ranges: &[(usize, usize)], in_url: bool, depth: u8) -> bool {
+        if depth > limits::PARSE_NESTING {
+            return true;
+        }
+        loop {
+            let start = parser.position().byte_index();
+            let token = match parser.next_including_whitespace_and_comments() {
+                Ok(t) => t.clone(),
+                Err(_) => return false,
+            };
+            match token {
+                Token::UnquotedUrl(_) | Token::BadUrl(_) => {
+                    if overlaps(ranges, start, parser.position().byte_index()) {
+                        return true;
+                    }
+                }
+                Token::Function(ref name) => {
+                    let url = URL_FUNCTIONS.iter().any(|f| name.eq_ignore_ascii_case(f));
+                    if url && overlaps(ranges, start, parser.position().byte_index()) {
+                        return true;
+                    }
+                    let nested = in_url || url;
+                    if parser.parse_nested_block(|i| Ok::<_, cssparser::ParseError<()>>(walk(i, ranges, nested, depth.saturating_add(1)))).unwrap_or(true) {
+                        return true;
+                    }
+                }
+                Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock => {
+                    if parser.parse_nested_block(|i| Ok::<_, cssparser::ParseError<()>>(walk(i, ranges, in_url, depth.saturating_add(1)))).unwrap_or(true) {
+                        return true;
+                    }
+                }
+                _ if in_url && overlaps(ranges, start, parser.position().byte_index()) => return true,
+                _ => {}
+            }
+        }
+    }
+    if ranges.is_empty() {
+        return false;
+    }
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    walk(&mut parser, ranges, false, 0)
 }
 
 fn ident_from(text: &str, resolve: Option<CalcResolver>) -> Option<String> {
@@ -677,7 +751,9 @@ pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<P
             match result.as_deref().map(|text| (text, lone_wide_keyword(text))) {
                 Some((text, None)) => {
                     let text = trim_css(text);
-                    if scope.accepts(name, text, budget) {
+                    let url_from_attribute =
+                        tainted && scope.registration(name).is_some_and(|r| !r.syntax.is_universal()) && taints_a_url(text, &[(0, text.len())]);
+                    if !url_from_attribute && scope.accepts(name, text, budget) {
                         map.insert(name.clone(), Some(Arc::from(text)));
                         if tainted {
                             taint.insert(name.clone());

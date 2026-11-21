@@ -210,13 +210,21 @@ WPT 剩的: `scroll-snap-stop: before` (1 条, webref 没有这个值).
 颜色和图里的颜色读出时 `currentcolor` 换成当前颜色; 可以嵌套. 没做 `image()` 的其他写法 (方向标记 `ltr` / `rtl`、网址加后备颜色): WPT 不测, 浏览器也都没做.
 `cursor` 的热点 (2026-11-20) 收任何数学函数, 计算值时求值 (`calc(7 * sign(1em - 18px))`、`calc(4 * sibling-index())`; 原来化不成一个数的整条丢掉), WPT `css-ui/cursor-calc-hotspot.html`, Firefox 和 Safari 都过.
 
-`attr()` 的类型 (2026-11-19, css-values-5): `attr(名字 类型?, 后备?)`. 不写类型或 `raw-string` 给属性值的字符串, 属性不存在又没后备时是空串 (`content: attr(x)` 这种, 整轮 `css/` 对照里看出来的: 以前当无效);
+`attr()` 的类型 (2026-11-19, css-values-5): `attr(名字 类型?, 后备?)`. 不写类型或 `raw-string` 给属性值的字符串; 属性不存在又没后备时, 不写类型的是空串
+(`content: attr(x)` 这种, 整轮 `css/` 对照里看出来的: 以前当无效), 明写 `raw-string` 的在计算值时无效 (WPT `attr-all-types.html`, Chrome、Firefox 都这样; 2026-11-22);
 名字可以带命名空间前缀 (`attr(color|myAttr)`, 2026-11-19): 前缀按声明所在样式表的 `@namespace` 查 (解析样式表时, 值里有 `attr(` 的声明带上这张表:
 `Unparsed::namespaces` / `CustomValue::namespaces`), 查不到的前缀当属性不存在 (用后备, WPT `attr-namespace-non-existing.html`), `|名字` 是不带命名空间, `*|` 不合法; 内联样式没有前缀表.
-`number` 和单位 (`px`、`%` …) 把属性值当数字再接上单位; `type(<语法>)` 用 `@property` 的语法检查属性值 (里面有 `var()` / `attr()` 这类的不收), 合语法就原样换进去, 否则用后备, 没后备就在计算值时无效.
-来自属性的值不能变成地址 (css-values-5 的 attr 污染): (1) 带类型的 `attr()`, 属性值里有 `url()`、`src()`、`image-set()`、`image()`、`cross-fade()` 的不收; (2) `attr()` 出现在这些函数里面时整条声明在计算值时无效
-(`image-set(attr(data-u))`); (3) 自定义属性的值是经 `attr()` 来的 (含经 `var()` / `inherit()` 传下去的), 它的名字记进元素的污染名单 (`ComputedStyle::custom_taint`, 随继承走, 重新声明成普通值就摘掉),
-名单里的名字在上述函数里被 `var()` / `inherit()` 引用时同样无效. 不这样的话页面能用 `image-set(attr(...))` 把元素属性里的数据拼进请求地址发出去.
+`number` 和单位 (`px`、`%` …) 把属性值当数字再接上单位. `type(<语法>)` (2026-11-22 起): 属性值先当 `<declaration-value>` 解析 (有坏记号或多出的右括号就算不合法, 用后备),
+里面的 `var()` / `attr()` / `env()` / `ident()` 照样替换, 再用 `@property` 的语法检查, 合语法的按指定值重新写一遍 (`3EM` 写成 `3em`, `Syntax::specified`), `type(*)` 原样;
+不合法、不合语法都用后备, 没后备就在计算值时无效. 属性值里又引用了正在替换的属性 (`data-a` 里写 `attr(data-a type(*))`, 或绕几层回来) 是属性环: 错一路传回闭环的那个 `attr()`,
+用它的后备 (中间几层的后备不用); 经 `var()` 绕回正在求的自定义属性的是普通的 `var()` 环 (见 cascade.md), 在计算值时无效. 不写类型的 `attr()` 不替换属性值里的东西, 但引用正在替换的属性也算环
+(WPT `attr-cycle.html`).
+来自属性的值不能变成地址 (css-values-5 的 attr 污染, 2026-11-22 重做): 每一次替换 (`var()`、`attr()`、`inherit()`、`env()`、`ident()`) 的结果整个算一段, 只要它用到了带污染的值
+(`attr()` 本身; 名单里的自定义属性; 名字参数 `var(attr(...))` 是带污染算出来的; 用上的后备里有带污染的) 这一段就带污染. 普通属性替换完以后看输出: 带污染的段落在
+`url()`、`src()`、`image-set()`、`image()`、`cross-fade()` 里面 (含没加引号的 `url(...)` 记号) 时整条声明在计算值时无效 (`substitute::taints_a_url`), 别处的不管
+(`background-image: var(--带污染的none), url(干净的)` 照常). 自定义属性不是地址的位置, 带污染的值照样存下 (`--x: image-set(attr(data-u))` 读出来是 `image-set("...")`), 只把名字记进元素的污染名单
+(`ComputedStyle::custom_taint`, 随继承走, 重新声明成普通值就摘掉), 之后被引用时这一段带污染; 注册成非 `*` 语法的自定义属性, 带污染的值里有上面那些函数时在计算值时无效 (取初始值).
+不这样的话页面能用 `image-set(attr(...))` 把元素属性里的数据拼进请求地址发出去. 还没做: 过渡和动画里自定义属性的值不带污染 (WPT `attr-security-transition-2.html`).
 
 `text-justify` (`distribute` 算成 `inter-character`)、`text-decoration-inset`、`view-transition-name`、`view-transition-class` (2026-11-19): 只有值. 整轮 `css/` 对照里 stylo 有而表里没有的属性剩下: `offset-path`、四个 `corner-*-shape`、锚点定位的两个 (`position-area`、`position-try-fallbacks`)、`math-depth`、`animation-range-start` / `-end`、blitz 自己的 `flex-line-count`、`-moz-min-font-size-ratio`、`-webkit-text-security`.
 

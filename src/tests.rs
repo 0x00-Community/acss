@@ -5734,3 +5734,78 @@ fn registered_properties_used_by_font_properties_take_the_parent_font() {
     assert_eq!(page.value(u, "--n"), "10");
     assert_eq!(page.value(u, "order"), "10");
 }
+
+#[test]
+fn attribute_taint_only_blocks_urls_and_follows_each_substitution() {
+    let mut page = Page::new();
+    page.sheet(
+        "@property --registered-url { syntax: '<url>'; inherits: false; initial-value: url(initial.png) } \
+         #a { --x: image-set(attr(data-foo)); background-image: image-set(attr(data-foo)) } \
+         #b { --image: url(\"https://x.test/404.png\"); background-image: var(attr(data-image-name type(*))); width: var(attr(data-length-name type(*))); \
+              --length: 10px; --result: var(attr(data-image-name type(*))); --registered-url: var(attr(data-image-name type(*))) } \
+         #c { --image: url(\"https://x.test/404.png\"); --name: attr(data-image-name type(*)); --tainted-none: attr(data-none type(*)); \
+              background-image: var(--tainted-none), var(var(--name)) } \
+         #d { --image: url(\"https://x.test/404.png\"); --name: --image; background-image: var(var(--name)) } \
+         #e { --myname: url(\"https://x.test/404.png\"); background-image: var(ident(\"--\" attr(data-name type(*)))) } \
+         #f { --tainted-none: attr(data-none type(*)); background-image: var(--tainted-none), url(\"https://x.test/ok.png\") }",
+    );
+    let url = "https://x.test/404.png";
+    let ids = page.tree(&[
+        ("main", None, &[]),
+        ("div", Some(0), &[("id", "a"), ("data-foo", url)]),
+        ("div", Some(0), &[("id", "b"), ("data-image-name", "--image"), ("data-length-name", "--length")]),
+        ("div", Some(0), &[("id", "c"), ("data-image-name", "--image"), ("data-none", "none")]),
+        ("div", Some(0), &[("id", "d")]),
+        ("div", Some(0), &[("id", "e"), ("data-name", "myname")]),
+        ("div", Some(0), &[("id", "f"), ("data-none", "none")]),
+    ]);
+    assert_eq!(page.value(ids[1], "--x"), format!("image-set(\"{url}\")"));
+    assert_eq!(page.value(ids[1], "background-image"), "none");
+    assert_eq!(page.value(ids[2], "background-image"), "none");
+    assert_eq!(page.value(ids[2], "width"), "10px");
+    assert_eq!(page.value(ids[2], "--result"), format!("url(\"{url}\")"));
+    assert!(page.value(ids[2], "--registered-url").ends_with("initial.png\")"));
+    assert_eq!(page.value(ids[3], "background-image"), "none");
+    assert_eq!(page.value(ids[4], "background-image"), format!("url(\"{url}\")"));
+    assert_eq!(page.value(ids[5], "background-image"), "none");
+    assert_eq!(page.value(ids[6], "background-image"), "none, url(\"https://x.test/ok.png\")");
+}
+
+#[test]
+fn typed_attribute_values_substitute_what_they_contain() {
+    let mut page = Page::new();
+    page.sheet(
+        "main { --q: 4px } \
+         #a { --x: 1px; --y: attr(data-foo type(*)); font-size: attr(data-px type(*)); --len: attr(data-em type(<length>)) } \
+         #b { --x: attr(data-foo type(<length>), 11px); --y: attr(data-bar type(*), 1px); --w: attr(data-css type(*)) } \
+         #c { --raw: attr(non-existent raw-string); --bare: attr(non-existent); --p: 5px; --q: attr(data-wide type(*)) } \
+         #d { --x: attr(data-foo type(<length>), 3px) }",
+    );
+    let ids = page.tree(&[
+        ("main", None, &[]),
+        ("div", Some(0), &[("id", "a"), ("data-foo", "var(--x, 3)"), ("data-px", "attr(data-three px)"), ("data-three", "3"), ("data-em", "3EM")]),
+        (
+            "div",
+            Some(0),
+            &[
+                ("id", "b"),
+                ("data-foo", "attr(data-foo type(<length>), 3px)"),
+                ("data-bar", "attr(data-baz type(*), 2px)"),
+                ("data-baz", "attr(data-bar type(*), 3px)"),
+                ("data-css", "attr(data-css"),
+            ],
+        ),
+        ("div", Some(0), &[("id", "c"), ("data-wide", "attr(invalid, inherit)")]),
+        ("div", Some(0), &[("id", "d"), ("data-foo", "var(--x)")]),
+    ]);
+    assert_eq!(page.value(ids[1], "--y"), "1px");
+    assert_eq!(page.value(ids[1], "font-size"), "3px");
+    assert_eq!(page.value(ids[1], "--len"), "3em");
+    assert_eq!(page.value(ids[2], "--x"), "11px");
+    assert_eq!(page.value(ids[2], "--y"), "1px");
+    assert_eq!(page.value(ids[2], "--w"), "");
+    assert_eq!(page.value(ids[3], "--raw"), "");
+    assert_eq!(page.value(ids[3], "--bare"), "\"\"");
+    assert_eq!(page.value(ids[3], "--q"), "4px");
+    assert_eq!(page.value(ids[4], "--x"), "");
+}

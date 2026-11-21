@@ -139,7 +139,18 @@ impl Syntax {
         components.iter().any(|c| {
             let mut parser = Parser::new(value);
             parser.set_nested_block_limit(limits::PARSE_NESTING);
-            parser.parse_entirely(|i| component_value(i, c)).is_ok()
+            parser.parse_entirely(|i| component_value(i, c, None)).is_ok()
+        })
+    }
+
+    pub fn specified(&self, value: &str) -> Option<String> {
+        let Syntax::Components(components) = self else { return Some(value.to_owned()) };
+        components.iter().find_map(|c| {
+            let mut parser = Parser::new(value);
+            parser.set_nested_block_limit(limits::PARSE_NESTING);
+            let mut out = String::new();
+            let parsed = parser.parse_entirely(|i| component_value(i, c, Some(&mut out)));
+            (parsed.is_ok() && out.len() <= limits::VAR_VALUE).then_some(out)
         })
     }
 }
@@ -282,76 +293,143 @@ fn computed_term(input: &mut Parser, term: &Term, cx: &crate::values::Context, c
     Ok(())
 }
 
-fn component_value(input: &mut Parser, component: &Component) -> PResult<()> {
+fn component_value(input: &mut Parser, component: &Component, mut out: Option<&mut String>) -> PResult<()> {
     match component.multiplier {
-        Multiplier::One => term(input, &component.term),
+        Multiplier::One => term(input, &component.term, out),
         Multiplier::Space => {
-            term(input, &component.term)?;
+            term(input, &component.term, out.as_deref_mut())?;
             while !input.is_exhausted() {
-                term(input, &component.term)?;
+                if let Some(out) = out.as_deref_mut() {
+                    if out.len() > limits::VAR_VALUE {
+                        return invalid();
+                    }
+                    out.push(' ');
+                }
+                term(input, &component.term, out.as_deref_mut())?;
             }
             Ok(())
         }
-        Multiplier::Comma => input.parse_comma_separated(|i| term(i, &component.term)).map(|_| ()),
+        Multiplier::Comma => {
+            let mut first = true;
+            input
+                .parse_comma_separated(|i| {
+                    if let Some(out) = out.as_deref_mut() {
+                        if !std::mem::replace(&mut first, false) {
+                            out.push_str(", ");
+                        }
+                        if out.len() > limits::VAR_VALUE {
+                            return invalid();
+                        }
+                    }
+                    term(i, &component.term, out.as_deref_mut())
+                })
+                .map(|_| ())
+        }
     }
 }
 
-fn dimension(input: &mut Parser, base: Base, accept: Accept) -> PResult<()> {
+fn dimension(input: &mut Parser, base: Base, accept: Accept, out: Option<&mut String>) -> PResult<()> {
+    use crate::values::ToCss;
     let token = input.next()?.clone();
     match token {
-        Token::Dimension { value, ref unit, .. } if Unit::from_name(unit).and_then(Unit::base) == Some(base) => {
-            if base == Base::Resolution && value < 0.0 {
-                invalid()
-            } else {
+        Token::Dimension { value, ref unit, .. } => match Unit::from_name(unit) {
+            Some(u) if u.base() == Some(base) && !(base == Base::Resolution && value < 0.0) => {
+                if let Some(out) = out {
+                    crate::values::write_number(out, value);
+                    out.push_str(u.name());
+                }
                 Ok(())
             }
-        }
+            _ => invalid(),
+        },
         Token::Function(ref name) if is_math_function(name) => {
             let name = name.to_string();
-            parse_math_function(input, &name, accept).map(|_| ())
+            let calc = parse_math_function(input, &name, accept)?;
+            if let Some(out) = out {
+                calc.to_css(out);
+            }
+            Ok(())
         }
         _ => invalid(),
     }
 }
 
-fn term(input: &mut Parser, term: &Term) -> PResult<()> {
+fn term(input: &mut Parser, term: &Term, out: Option<&mut String>) -> PResult<()> {
+    use crate::values::ToCss;
     let kind = match term {
         Term::Ident(wanted) => {
             let ident = input.expect_ident()?;
-            return if ident.as_ref() == wanted.as_ref() { Ok(()) } else { invalid() };
+            if ident.as_ref() != wanted.as_ref() {
+                return invalid();
+            }
+            if let Some(out) = out {
+                out.push_str(wanted);
+            }
+            return Ok(());
         }
         Term::Type(kind) => *kind,
     };
+    let write = |out: Option<&mut String>, value: &dyn ToCss| {
+        if let Some(out) = out {
+            value.to_css(out);
+        }
+    };
     match kind {
-        Kind::Length => LengthPercentage::parse_with(input, Range::All, false).map(|_| ()),
-        Kind::LengthPercentage => LengthPercentage::parse_with(input, Range::All, true).map(|_| ()),
-        Kind::Number => NumberOrCalc::parse_with(input, Accept::Number).map(|_| ()),
-        Kind::Integer => IntegerOrCalc::parse(input).map(|_| ()),
+        Kind::Length => write(out, &LengthPercentage::parse_with(input, Range::All, false)?),
+        Kind::LengthPercentage => write(out, &LengthPercentage::parse_with(input, Range::All, true)?),
+        Kind::Number => write(out, &NumberOrCalc::parse_with(input, Accept::Number)?),
+        Kind::Integer => write(out, &IntegerOrCalc::parse(input)?),
         Kind::Percentage => {
             let token = input.next()?.clone();
             match token {
-                Token::Percentage { .. } => Ok(()),
+                Token::Percentage { unit_value, .. } => {
+                    if let Some(out) = out {
+                        crate::values::write_number(out, unit_value * 100.0);
+                        out.push('%');
+                    }
+                }
                 Token::Function(ref name) if is_math_function(name) => {
                     let name = name.to_string();
-                    parse_math_function(input, &name, Accept::Percentage).map(|_| ())
+                    write(out, &parse_math_function(input, &name, Accept::Percentage)?);
                 }
-                _ => invalid(),
+                _ => return invalid(),
             }
         }
-        Kind::Angle => dimension(input, Base::Angle, Accept::Angle),
-        Kind::Time => dimension(input, Base::Time, Accept::Time),
-        Kind::Resolution => dimension(input, Base::Resolution, Accept::Resolution),
-        Kind::Color => Color::parse(input).map(|_| ()),
-        Kind::Url => url(input),
-        Kind::Image => image(input).map(|_| ()),
-        Kind::TransformFunction => crate::values::Transform::parse_one(input).map(|_| ()),
-        Kind::TransformList => crate::values::Transform::parse_list(input).map(|_| ()),
-        Kind::CustomIdent => {
-            let ident = input.expect_ident()?;
-            if is_reserved_ident(ident) { invalid() } else { Ok(()) }
+        Kind::Angle => dimension(input, Base::Angle, Accept::Angle, out)?,
+        Kind::Time => dimension(input, Base::Time, Accept::Time, out)?,
+        Kind::Resolution => dimension(input, Base::Resolution, Accept::Resolution, out)?,
+        Kind::Color => write(out, &Color::parse(input)?),
+        Kind::Url => {
+            let start = input.state();
+            url(input)?;
+            if let Some(out) = out {
+                let end = input.state();
+                input.reset(&start);
+                let parsed = crate::values::image::parse_url(input);
+                input.reset(&end);
+                crate::values::image::write_url(out, &parsed?);
+            }
         }
-        Kind::String => input.expect_string().map(|_| ()).map_err(Into::into),
+        Kind::Image => write(out, &image(input)?),
+        Kind::TransformFunction => write(out, &crate::values::Transform::parse_one(input)?),
+        Kind::TransformList => write(out, &crate::values::Transform::parse_list(input)?),
+        Kind::CustomIdent => {
+            let ident = input.expect_ident()?.clone();
+            if is_reserved_ident(&ident) {
+                return invalid();
+            }
+            if let Some(out) = out {
+                let _ = cssparser::serialize_identifier(&ident, out);
+            }
+        }
+        Kind::String => {
+            let string = input.expect_string()?.clone();
+            if let Some(out) = out {
+                crate::values::write_string(out, &string);
+            }
+        }
     }
+    Ok(())
 }
 
 fn image(input: &mut Parser) -> PResult<crate::values::Image> {
