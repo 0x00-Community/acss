@@ -5574,3 +5574,24 @@ fn svg1_writing_mode_keywords_are_aliases() {
     let got: Vec<String> = ids[1..].iter().map(|id| page.value(*id, "writing-mode")).collect();
     assert_eq!(got, ["vertical-rl", "vertical-rl", "horizontal-tb", "horizontal-tb"]);
 }
+
+#[test]
+fn min_max_and_clamp_order_negative_zero_below_zero() {
+    let mut page = Page::new();
+    page.sheet(
+        ".a { order: clamp(-1, 1 / sign(min(-0, 0)), 1) } .b { order: clamp(-1, 1 / sign(max(0, -0)), 1) } \
+         .c { order: clamp(-1, 1 / sign(clamp(-0, 0, 0)), 1) } .d { order: clamp(-1, 1 / sign(clamp(-0, 1, 0)), 1) } \
+         .e { order: clamp(-1, 1 / sign(min(0, -0)), 1) } .f { order: clamp(-1, 1 / sign(max(-0, 0)), 1) }",
+    );
+    let ids = page.tree(&[
+        ("body", None, &[]),
+        ("div", Some(0), &[("class", "a")]),
+        ("div", Some(0), &[("class", "b")]),
+        ("div", Some(0), &[("class", "c")]),
+        ("div", Some(0), &[("class", "d")]),
+        ("div", Some(0), &[("class", "e")]),
+        ("div", Some(0), &[("class", "f")]),
+    ]);
+    let got: Vec<String> = ids[1..].iter().map(|id| page.value(*id, "order")).collect();
+    assert_eq!(got, ["-1", "1", "1", "1", "-1", "1"]);
+}

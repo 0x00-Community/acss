@@ -903,6 +903,26 @@ fn round(strategy: RoundingStrategy, a: f32, b: f32) -> f32 {
         return match strategy {
             RoundingStrategy::Nearest | RoundingStrategy::ToZero => {
                 if a.is_sign_negative() {
+fn signed_min(a: f32, b: f32) -> f32 {
+    if a.is_nan() || b.is_nan() {
+        f32::NAN
+    } else if a < b || (a == b && a.is_sign_negative()) {
+        a
+    } else {
+        b
+    }
+}
+
+fn signed_max(a: f32, b: f32) -> f32 {
+    if a.is_nan() || b.is_nan() {
+        f32::NAN
+    } else if a > b || (a == b && a.is_sign_positive()) {
+        a
+    } else {
+        b
+    }
+}
+
                     -0.0
                 } else {
                     0.0
@@ -983,8 +1003,8 @@ fn evaluate(func: Func, args: &[Node], percent_comparable: bool) -> Option<Leaf>
     let degrees = |value: f32| Some(Leaf { value: value.to_degrees(), unit: Unit::Deg });
     match func {
         Func::SiblingIndex | Func::SiblingCount => None,
-        Func::Min => leaf(values.iter().copied().fold(f32::INFINITY, |m, v| if v.is_nan() || m.is_nan() { f32::NAN } else { m.min(v) })),
-        Func::Max => leaf(values.iter().copied().fold(f32::NEG_INFINITY, |m, v| if v.is_nan() || m.is_nan() { f32::NAN } else { m.max(v) })),
+        Func::Min => leaf(values.iter().copied().fold(f32::INFINITY, signed_min)),
+        Func::Max => leaf(values.iter().copied().fold(f32::NEG_INFINITY, signed_max)),
         Func::Clamp => {
             let lo = if matches!(args.first(), Some(Node::NoneArg)) { None } else { Some(first) };
             let mut it = values.iter().copied().skip(usize::from(lo.is_some()));
@@ -995,10 +1015,10 @@ fn evaluate(func: Func, args: &[Node], percent_comparable: bool) -> Option<Leaf>
             }
             let mut v = val;
             if let Some(h) = hi {
-                v = v.min(h);
+                v = signed_min(v, h);
             }
             if let Some(l) = lo {
-                v = v.max(l);
+                v = signed_max(v, l);
             }
             leaf(v)
         }
