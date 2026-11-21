@@ -5505,3 +5505,57 @@ fn outline_width_stays_with_outline_style_none() {
     assert_eq!(page.value(ids[0], "outline-width"), "3px");
     assert_eq!(page.value(ids[1], "outline-width"), "5px");
 }
+
+#[test]
+fn webkit_box_with_a_vertical_line_clamp_computes_to_a_block_container() {
+    let mut page = Page::new();
+    page.sheet(
+        ".a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3 } \
+         .b { display: -webkit-inline-box; -webkit-box-orient: vertical; line-clamp: 2 } \
+         .c { display: -webkit-box; -webkit-line-clamp: 3 } \
+         .d { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: none } \
+         .e { display: -webkit-flex; -webkit-box-orient: vertical; -webkit-line-clamp: 3 } \
+         .f { display: -webkit-inline-flex } \
+         .g { display: -webkit-inline-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; float: left }",
+    );
+    let ids = page.tree(&[
+        ("body", None, &[]),
+        ("div", Some(0), &[("class", "a")]),
+        ("div", Some(0), &[("class", "b")]),
+        ("div", Some(0), &[("class", "c")]),
+        ("div", Some(0), &[("class", "d")]),
+        ("div", Some(0), &[("class", "e")]),
+        ("div", Some(0), &[("class", "f")]),
+        ("div", Some(0), &[("class", "g")]),
+    ]);
+    let ids = &ids[1..];
+    let got: Vec<String> = ids.iter().map(|id| page.value(*id, "display")).collect();
+    assert_eq!(got, ["flow-root", "inline-block", "-webkit-box", "-webkit-box", "flex", "inline-flex", "block"]);
+    assert_eq!(page.value(ids[0], "-webkit-box-orient"), "vertical");
+    assert_eq!(page.value(ids[2], "-webkit-box-orient"), "horizontal");
+}
+
+#[test]
+fn display_math_computes_to_flow_outside_mathml_elements() {
+    let mut page = Page::new();
+    page.sheet(".m { display: math } .b { display: block math } p::before { content: ''; display: inline math }");
+    let body = page.element("body");
+    page.set_root(Some(body));
+    let div = page.element("div");
+    let block = page.element("div");
+    let svg = page.element_ns(SVG, "svg");
+    let math = page.element_ns(crate::engine::MATHML_NAMESPACE, "math");
+    let mrow = page.element_ns(crate::engine::MATHML_NAMESPACE, "mrow");
+    let p = page.element("p");
+    for (id, class) in [(div, "m"), (block, "b"), (svg, "m"), (math, "b"), (mrow, "m")] {
+        page.set_attr(id, "class", Some(class));
+    }
+    for id in [div, block, svg, math, p] {
+        page.append(body, id);
+    }
+    page.append(math, mrow);
+    page.engine.restyle(&page.dom);
+    let got: Vec<String> = [div, block, svg, math, mrow].iter().map(|id| page.value(*id, "display")).collect();
+    assert_eq!(got, ["inline", "block", "inline", "block math", "math"]);
+    assert_eq!(page.engine.pseudo_computed_value(&page.dom, p, crate::Pseudo::Before, "display").as_deref(), Some("inline"));
+}

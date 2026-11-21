@@ -32,6 +32,7 @@ pub(crate) struct Inputs<'a> {
     pub device: &'a Device,
     pub is_root: bool,
     pub html_table: bool,
+    pub mathml: bool,
     pub parent_box: Option<ParentBox>,
     pub attr: &'a dyn Fn(&str, &str) -> Option<String>,
     pub registry: Option<&'a Arc<Registry>>,
@@ -1077,6 +1078,13 @@ fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     fixup_outline(groups);
     fixup_text_align(groups, inputs);
     fixup_justify_items(groups, inputs);
+    let specified = *groups.display();
+    fixup_line_clamp(groups, specified);
+    if !inputs.mathml
+        && let Display::Pair { outside, inside: Inside::Math, list_item } = specified
+    {
+        Arc::make_mut(&mut groups.flow).display = Display::Pair { outside, inside: Inside::Flow, list_item };
+    }
     let display = *groups.display();
     let position = *groups.position();
     let float = *groups.r#float();
@@ -1101,6 +1109,17 @@ fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
         fixup_table_text_align(groups);
     }
     display
+}
+
+fn fixup_line_clamp(groups: &mut Groups, display: Display) {
+    use crate::properties::keywords::{Continue, WebkitBoxOrient};
+    let Display::Pair { outside, inside: Inside::WebkitBox, list_item } = display else { return };
+    if *groups._webkit_box_orient() != WebkitBoxOrient::Vertical
+        || !matches!(groups.r#continue(), Continue::Collapse | Continue::WebkitLegacy | Continue::Discard)
+    {
+        return;
+    }
+    Arc::make_mut(&mut groups.flow).display = Display::Pair { outside, inside: Inside::FlowRoot, list_item };
 }
 
 fn fixup_table_text_align(groups: &mut Groups) {

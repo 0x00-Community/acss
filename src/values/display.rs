@@ -102,6 +102,8 @@ impl Parse for Display {
             "inline-block" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::FlowRoot, list_item: false }),
             "inline-table" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::Table, list_item: false }),
             "inline-flex" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::Flex, list_item: false }),
+            "-webkit-flex" => Some(Display::Pair { outside: Outside::Block, inside: Inside::Flex, list_item: false }),
+            "-webkit-inline-flex" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::Flex, list_item: false }),
             "inline-grid" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::Grid, list_item: false }),
             "-webkit-box" => Some(Display::Pair { outside: Outside::Block, inside: Inside::WebkitBox, list_item: false }),
             "-webkit-inline-box" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::WebkitBox, list_item: false }),

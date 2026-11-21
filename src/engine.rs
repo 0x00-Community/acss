@@ -26,6 +26,7 @@ use crate::values::font::{FontFace, FontMetrics};
 use crate::values::{Device, Display, Uses};
 
 pub const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
+pub const MATHML_NAMESPACE: &str = "http://www.w3.org/1998/Math/MathML";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Error {
@@ -356,6 +357,7 @@ struct CacheKey {
     parent_box: Option<ParentBox>,
     is_root: bool,
     html_table: bool,
+    mathml: bool,
 }
 
 struct CacheEntry {
@@ -903,6 +905,7 @@ impl Engine {
         let hints = element.and_then(|e| e.hints.clone());
         let is_root = pseudo.is_none() && self.tree.document_element == Some(node);
         let html_table = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(HTML_NAMESPACE) && self.atoms.name(e.local) == Some("table"));
+        let mathml = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(MATHML_NAMESPACE));
         let key = (self.cache.on && trace.is_none() && inline.is_none() && hints.is_none() && animation.is_none() && animated.is_none()).then(|| CacheKey {
             parent: parent.map_or(0, |p| Arc::as_ptr(p) as usize),
             root: if is_root { 0 } else { root.map_or(0, |r| Arc::as_ptr(r) as usize) },
@@ -911,6 +914,7 @@ impl Engine {
             parent_box,
             is_root,
             html_table,
+            mathml,
         });
         if let Some(found) = key.as_ref().and_then(|k| self.cache.map.get(k)) {
             return Some(found.style.clone());
@@ -965,6 +969,7 @@ impl Engine {
             device: &self.device,
             is_root,
             html_table,
+            mathml,
             parent_box,
             attr: &attr,
             registry: registry.as_ref(),

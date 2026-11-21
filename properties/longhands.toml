@@ -4542,6 +4542,16 @@ affects = "layout"
 spec = "https://drafts.csswg.org/css-overflow-4/#propdef-continue"
 
 [[longhand]]
+name = "-webkit-box-orient"
+keywords = ["horizontal", "vertical", "inline-axis", "block-axis"]
+initial = "horizontal"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://compat.spec.whatwg.org/#propdef--webkit-box-orient"
+
+[[longhand]]
 name = "scroll-initial-target"
 keywords = ["none", "nearest"]
 initial = "none"
