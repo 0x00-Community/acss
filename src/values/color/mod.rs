@@ -620,7 +620,9 @@ impl ColorFunction {
             Syntax::Oklch => (Space::Oklch, finite(a).clamp(0.0, 1.0), finite(b).max(0.0), hue(c)),
             Syntax::Predefined(s) => (s, finite(a), finite(b), finite(c)),
         };
-        Some(AbsoluteColor { space, c0: a, c1: b, c2: c, alpha: finite(alpha), missing })
+        let byte_alpha = self.legacy && missing == 0 && matches!(self.syntax, Syntax::Hex | Syntax::Rgb);
+        let alpha = if byte_alpha { quantize_alpha(finite(alpha)) } else { finite(alpha) };
+        Some(AbsoluteColor { space, c0: a, c1: b, c2: c, alpha, missing })
     }
 
     fn uses_calc(&self) -> bool {
@@ -828,21 +830,22 @@ impl ToComputed for ForegroundColor {
     }
 }
 
+fn quantize_alpha(alpha: f32) -> f32 {
+    (alpha.clamp(0.0, 1.0) * 255.0).round() / 255.0
+}
+
 fn write_alpha(dest: &mut String, alpha: f32) {
-    let byte = (alpha * 255.0).round();
-    if (byte / 255.0 - alpha).abs() > f32::EPSILON {
-        write_decimal(dest, alpha);
-        return;
-    }
+    let quantized = quantize_alpha(alpha);
+    let byte = (quantized * 255.0).round();
     for places in 2..=3 {
         let scale = 10f32.powi(places);
-        let short = (alpha * scale).round() / scale;
+        let short = (quantized * scale).round() / scale;
         if (short * 255.0).round() == byte {
             write_decimal(dest, short);
             return;
         }
     }
-    write_decimal(dest, alpha);
+    write_decimal(dest, quantized);
 }
 
 impl ToCss for AbsoluteColor {
@@ -892,6 +895,26 @@ mod tests {
     }
 
     #[test]
+    fn comma_rgb_alpha_is_a_byte_like_chrome() {
+        let device = Device::default();
+        let cx = cx(&device);
+        let cases: &[(&str, &str)] = &[
+            ("color-mix(in srgb, rgba(0,0,0,0.5), rgba(0,0,0,0.5))", "color(srgb 0 0 0 / 0.501961)"),
+            ("color-mix(in srgb, rgba(0,0,0,0.3), rgba(0,0,0,0.3))", "color(srgb 0 0 0 / 0.301961)"),
+            ("color-mix(in srgb, rgb(0,0,0,0.74409), rgb(0,0,0,0.74409))", "color(srgb 0 0 0 / 0.745098)"),
+            ("color-mix(in srgb, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5))", "color(srgb 0 0 0 / 0.5)"),
+            ("color-mix(in srgb, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.3))", "color(srgb 0 0 0 / 0.3)"),
+            ("color-mix(in srgb, hsla(120, 100%, 25%, 0.3), hsla(120, 100%, 25%, 0.3))", "color(srgb 0 0.5 0 / 0.3)"),
+            ("color-mix(in srgb, rgb(79.4, 0, 0), rgb(79.4, 0, 0))", "color(srgb 0.311373 0 0)"),
+            ("color-mix(in srgb, #4f4f4fbe, #4f4f4fbe)", "color(srgb 0.309804 0.309804 0.309804 / 0.745098)"),
+        ];
+        for (text, computed) in cases {
+            let c = parse(text).unwrap_or_else(|| panic!("{text} did not parse"));
+            assert_eq!(c.to_computed(&cx).css(), *computed, "{text}");
+        }
+    }
+
+    #[test]
     fn specified_and_computed() {
         let device = Device::default();
         let cx = cx(&device);
@@ -905,7 +928,13 @@ mod tests {
             ("#00000080", "rgba(0, 0, 0, 0.5)", "rgba(0, 0, 0, 0.5)"),
             ("#0000001f", "rgba(0, 0, 0, 0.12)", "rgba(0, 0, 0, 0.12)"),
             ("#00000001", "rgba(0, 0, 0, 0.004)", "rgba(0, 0, 0, 0.004)"),
-            ("rgba(1, 2, 3, 0.123)", "rgba(1, 2, 3, 0.123)", "rgba(1, 2, 3, 0.123)"),
+            ("rgba(1, 2, 3, 0.123)", "rgba(1, 2, 3, 0.12)", "rgba(1, 2, 3, 0.12)"),
+            ("rgba(79, 79, 79, 0.74409)", "rgba(79, 79, 79, 0.745)", "rgba(79, 79, 79, 0.745)"),
+            ("hsl(0 0% 31% / 0.74409)", "rgba(79, 79, 79, 0.745)", "rgba(79, 79, 79, 0.745)"),
+            ("rgba(0, 0, 0, 0.002)", "rgba(0, 0, 0, 0.004)", "rgba(0, 0, 0, 0.004)"),
+            ("rgba(0, 0, 0, 0.998)", "rgba(0, 0, 0, 0.996)", "rgba(0, 0, 0, 0.996)"),
+            ("rgba(0, 0, 0, 0.0001)", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"),
+            ("color(srgb 0.3 0.3 0.3 / 0.74409)", "color(srgb 0.3 0.3 0.3 / 0.74409)", "color(srgb 0.3 0.3 0.3 / 0.74409)"),
             ("hsl(120, 100%, 50%)", "rgb(0, 255, 0)", "rgb(0, 255, 0)"),
             ("rgb(-2, 3, 4)", "rgb(0, 3, 4)", "rgb(0, 3, 4)"),
             ("rgb(20, 10, 0, -10)", "rgba(20, 10, 0, 0)", "rgba(20, 10, 0, 0)"),
