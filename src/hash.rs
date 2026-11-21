@@ -6,7 +6,10 @@ const SEED: u64 = 0xf135_7aea_2e62_a9c5;
 
 fn process_seed() -> u64 {
     static PROCESS_SEED: OnceLock<u64> = OnceLock::new();
-    *PROCESS_SEED.get_or_init(|| std::collections::hash_map::RandomState::new().hash_one(SEED) | 1)
+    *PROCESS_SEED.get_or_init(|| {
+        let pinned = std::env::var("ACSS_HASH_SEED").ok().and_then(|text| text.trim().parse::<u64>().ok());
+        pinned.unwrap_or_else(|| std::collections::hash_map::RandomState::new().hash_one(SEED)) | 1
+    })
 }
 
 #[derive(Clone, Copy)]
