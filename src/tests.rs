@@ -5472,6 +5472,32 @@ fn used_transforms_resolve_against_the_box_like_chrome() {
 }
 
 #[test]
+fn quarter_turns_are_exact_like_chrome() {
+    let mut page = Page::new();
+    page.sheet(
+        "div { display: block } .a { transform: rotate(-90deg) } .b { transform: rotate(180deg) } .c { transform: rotate(450deg) } \
+         .d { transform: rotateX(90deg) } .e { transform: rotate(30deg) } .f { transform: rotate3d(1, 1, 0, 90deg) }",
+    );
+    let ids = page.tree(&[
+        ("div", None, &[]),
+        ("div", Some(0), &[("class", "a")]),
+        ("div", Some(0), &[("class", "b")]),
+        ("div", Some(0), &[("class", "c")]),
+        ("div", Some(0), &[("class", "d")]),
+        ("div", Some(0), &[("class", "e")]),
+        ("div", Some(0), &[("class", "f")]),
+    ]);
+    page.value(ids[0], "display");
+    let used = |i: usize| page.engine.style(ids[i]).unwrap().groups.transform().used_css(10.0, 10.0);
+    assert_eq!(used(1).as_deref(), Some("matrix(0, -1, 1, 0, 0, 0)"));
+    assert_eq!(used(2).as_deref(), Some("matrix(-1, 0, 0, -1, 0, 0)"));
+    assert_eq!(used(3).as_deref(), Some("matrix(0, 1, -1, 0, 0, 0)"));
+    assert_eq!(used(4).as_deref(), Some("matrix3d(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1)"));
+    assert_eq!(used(5).as_deref(), Some("matrix(0.866025, 0.5, -0.5, 0.866025, 0, 0)"));
+    assert_eq!(used(6).as_deref(), Some("matrix3d(0.5, 0.5, -0.707107, 0, 0.5, 0.5, 0.707107, 0, 0.707107, -0.707107, 0, 0, 0, 0, 0, 1)"));
+}
+
+#[test]
 fn outline_width_stays_with_outline_style_none() {
     let mut page = Page::new();
     page.sheet("div { display: block } .t { outline: thick none }");

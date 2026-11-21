@@ -451,11 +451,35 @@ fn scaling(x: f64, y: f64, z: f64) -> Mat {
     [[x, 0.0, 0.0, 0.0], [0.0, y, 0.0, 0.0], [0.0, 0.0, z, 0.0], [0.0, 0.0, 0.0, 1.0]]
 }
 
-fn rotation3d(axis: Vec3, degrees: f64) -> Mat {
-    match normalize3(axis) {
-        Some(axis) => rotation_matrix(quaternion(axis, degrees)),
-        None => IDENTITY,
+const MATRIX_NOISE: f64 = 1e-12;
+
+fn sin_cos_degrees(degrees: f64) -> (f64, f64) {
+    let turn = degrees % 360.0;
+    let quarters = turn / 90.0;
+    if quarters.fract() == 0.0 {
+        return match (quarters as i64).rem_euclid(4) {
+            0 => (0.0, 1.0),
+            1 => (1.0, 0.0),
+            2 => (0.0, -1.0),
+            _ => (-1.0, 0.0),
+        };
     }
+    let radians = turn.to_radians();
+    (radians.sin(), radians.cos())
+}
+
+fn rotation3d(axis: Vec3, degrees: f64) -> Mat {
+    let Some([x, y, z]) = normalize3(axis) else {
+        return IDENTITY;
+    };
+    let (s, c) = sin_cos_degrees(degrees);
+    let t = 1.0 - c;
+    [
+        [1.0 - (y * y + z * z) * t, x * y * t + z * s, x * z * t - y * s, 0.0],
+        [x * y * t - z * s, 1.0 - (x * x + z * z) * t, y * z * t + x * s, 0.0],
+        [x * z * t + y * s, y * z * t - x * s, 1.0 - (x * x + y * y) * t, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
 }
 
 fn function_matrix(f: &ComputedFunction, frame: Frame) -> Option<Mat> {
@@ -514,11 +538,12 @@ fn mix_matrix(mix: &MatrixMix, frame: Frame) -> Option<Mat> {
 }
 
 fn matrix_function(m: &Mat) -> Animation<ComputedFunction> {
+    let component = |v: &f64| finite(if v.abs() < MATRIX_NOISE { 0.0 } else { *v });
     if is_2d(m) {
         let [[a, b, _, _], [c, d, _, _], _, [e, f, _, _]] = *m;
-        return Ok(ComputedFunction::Matrix([a, b, c, d, e, f].iter().map(|v| finite(*v)).collect::<Animation<_>>()?));
+        return Ok(ComputedFunction::Matrix([a, b, c, d, e, f].iter().map(component).collect::<Animation<_>>()?));
     }
-    Ok(ComputedFunction::Matrix3d(m.iter().flatten().map(|v| finite(*v)).collect::<Animation<_>>()?))
+    Ok(ComputedFunction::Matrix3d(m.iter().flatten().map(component).collect::<Animation<_>>()?))
 }
 
 impl ToCss for MatrixMix {

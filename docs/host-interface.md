@@ -715,6 +715,8 @@ stylo 的网格线名是借出来的 `Atom`, 所以 acss 那边的网格模板�
 2. **getComputedStyle (C)**: acss 已经答不要排版的值 (`acss_answer`), 剩下要排版结果盖的那些 (`width`、inset、`transform` 的矩阵、网格轨道) 改成在 acss 的值上盖.
    `ComputedTransform::used_css(宽, 高)` (2026-11-21): 用给的盒子 (CSS 像素, 不带缩放) 解出 `transform` 的矩阵并写成 `matrix(…)` / `matrix3d(…)`,
    能写成 2D 就写 2D (照 Chrome 158: `translateZ(0)` 是 `matrix(1, 0, 0, 1, 0, 0)`、`perspective(100px)` 是 `matrix3d`, 带缩放的元素平移和百分比都不带缩放); `none` 给 `None`.
+   旋转用整角的 sin / cos 直接构造 (90° 的整数倍取精确值, 像 Blink / Gecko 的图形库那样), 写出矩阵时绝对值小于 1e-12 的分量当 f64 的残差写成 0
+   (Chrome 用 f32 算矩阵, 这类残差本来就不出现): `rotate(-90deg)` 是 `matrix(0, -1, 1, 0, 0, 0)`, `rotate3d(1, 1, 0, 90deg)` 的第 11 项是 0.
    F 读的字符串跟着走.
 3. **parley (B2)**: 35 个属性, 只有 2 个形状不同, 但缺 `original-display` 和元素语言; 要先有文字样式的裁判 (两边建 parley 的 `TextStyle` 逐字段比, 做法同上).
 4. **排版的直接读 (B)**: 建盒、表格、列表、影响范围、层叠上下文; 改动分散, 放在 taffy 和 parley 之后, 那时剩下的读法少.
