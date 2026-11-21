@@ -371,7 +371,10 @@ impl Substitution<'_> {
                 while input.next_including_whitespace_and_comments().is_ok() {}
                 Ok(v)
             }
-            None if has_fallback => Ok(strip_braces(trim_css(&self.argument(input, depth)?)).to_owned()),
+            None if has_fallback => {
+                skip_leading_blanks(input);
+                Ok(strip_braces(trim_css(&self.argument(input, depth)?)).to_owned())
+            }
             None => Err(()),
         }
     }
@@ -538,6 +541,16 @@ fn strip_braces(text: &str) -> &str {
 pub fn references(text: &str) -> Vec<Name> {
     let mut found = Vec::new();
     let mut parser = Parser::new(text);
+fn skip_leading_blanks(input: &mut Parser) {
+    while input
+        .try_parse(|i| match i.next_including_whitespace_and_comments() {
+            Ok(Token::WhiteSpace(_) | Token::Comment(_)) => Ok(()),
+            _ => Err(()),
+        })
+        .is_ok()
+    {}
+}
+
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     collect(&mut parser, &mut found, 0);
     found

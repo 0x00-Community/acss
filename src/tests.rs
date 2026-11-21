@@ -5620,3 +5620,16 @@ fn grid_repeat_counts_take_calc_and_round_at_computed_time() {
     let block = crate::properties::block::DeclarationBlock::parse("grid-template-rows: repeat(calc(10.1), 10px)");
     assert_eq!(block.property_value("grid-template-rows"), "repeat(calc(10.1), 10px)");
 }
+
+#[test]
+fn fallbacks_start_after_leading_whitespace_and_comments() {
+    let mut page = Page::new();
+    page.sheet(
+        "div { --env: env(unknown-env-name, /* comment */ 10px); --var: var(--undefined, /**/ /* x */ 10px); \
+         --nested: env(unknown-env-name, env(other-unknown-env-name, 10px)) }",
+    );
+    let ids = page.tree(&[("div", None, &[])]);
+    assert_eq!(page.value(ids[0], "--env"), "10px");
+    assert_eq!(page.value(ids[0], "--var"), "10px");
+    assert_eq!(page.value(ids[0], "--nested"), "10px");
+}
