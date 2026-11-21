@@ -531,6 +531,16 @@ impl ToCss for MatrixMix {
 }
 
 impl ComputedTransform {
+    pub fn used_css(&self, width: f32, height: f32) -> Option<String> {
+        if self.0.is_empty() {
+            return None;
+        }
+        let m = list_matrix(&self.0, Some((f64::from(width), f64::from(height))))?;
+        let mut dest = String::new();
+        matrix_function(&m).ok()?.to_css(&mut dest);
+        Some(dest)
+    }
+
     pub fn to_matrix(&self, width: f32, height: f32) -> Option<[f32; 16]> {
         let m = list_matrix(&self.0, Some((f64::from(width), f64::from(height))))?;
         let mut out = [0.0; 16];

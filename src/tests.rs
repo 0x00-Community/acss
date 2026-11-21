@@ -5445,3 +5445,28 @@ fn inline_boxes_in_another_writing_mode_become_inline_blocks() {
     assert_eq!(display(&mut page, 7), "inline-block");
     assert_eq!(display(&mut page, 10), "table-cell");
 }
+
+#[test]
+fn used_transforms_resolve_against_the_box_like_chrome() {
+    let mut page = Page::new();
+    page.sheet(
+        "div { display: block } .a { transform: translateZ(0) } .b { transform: translateX(50%) } .c { transform: rotate(45deg) } \
+         .d { transform: perspective(100px) } .e { transform: translate3d(1px, 2px, 3px) }",
+    );
+    let ids = page.tree(&[
+        ("div", None, &[]),
+        ("div", Some(0), &[("class", "a")]),
+        ("div", Some(0), &[("class", "b")]),
+        ("div", Some(0), &[("class", "c")]),
+        ("div", Some(0), &[("class", "d")]),
+        ("div", Some(0), &[("class", "e")]),
+    ]);
+    page.value(ids[0], "display");
+    let used = |i: usize| page.engine.style(ids[i]).unwrap().groups.transform().used_css(100.0, 50.0);
+    assert_eq!(used(0), None);
+    assert_eq!(used(1).as_deref(), Some("matrix(1, 0, 0, 1, 0, 0)"));
+    assert_eq!(used(2).as_deref(), Some("matrix(1, 0, 0, 1, 50, 0)"));
+    assert_eq!(used(3).as_deref(), Some("matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)"));
+    assert_eq!(used(4).as_deref(), Some("matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -0.01, 0, 0, 0, 1)"));
+    assert_eq!(used(5).as_deref(), Some("matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1)"));
+}
