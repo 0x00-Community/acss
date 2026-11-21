@@ -5633,3 +5633,30 @@ fn fallbacks_start_after_leading_whitespace_and_comments() {
     assert_eq!(page.value(ids[0], "--var"), "10px");
     assert_eq!(page.value(ids[0], "--nested"), "10px");
 }
+
+#[test]
+fn layer_blocks_nest_inside_style_rules() {
+    let mut page = Page::new();
+    page.sheet(
+        ".a { @layer theme, base; } @layer base, theme; \
+         .a { @layer theme { & { z-index: 1 } .b { background-color: green } } } \
+         @layer base { .a { z-index: 0 } .a .b { background-color: red } }",
+    );
+    let ids = page.tree(&[("main", None, &[]), ("div", Some(0), &[("class", "a")]), ("div", Some(1), &[("class", "b")])]);
+    assert_eq!(page.value(ids[1], "z-index"), "1");
+    assert_eq!(page.value(ids[2], "background-color"), "rgb(0, 128, 0)");
+}
+
+#[test]
+fn keyframes_inside_scope_are_global_but_not_inside_style_rules() {
+    let mut page = Page::new();
+    page.sheet(
+        "@scope (#nomatch) { @keyframes --a { from { color: rgb(0, 128, 0) } to { color: rgb(0, 128, 0) } } } \
+         .x { @keyframes --b { from { color: rgb(255, 0, 0) } to { color: rgb(255, 0, 0) } } } \
+         #one { animation: --a 1000s linear } #two { animation: --b 1000s linear }",
+    );
+    let ids = page.tree(&[("main", None, &[]), ("div", Some(0), &[("id", "one")]), ("div", Some(0), &[("id", "two"), ("class", "x")])]);
+    page.engine.restyle(&page.dom);
+    assert_eq!(page.value(ids[1], "color"), "rgb(0, 128, 0)");
+    assert_eq!(page.value(ids[2], "color"), "rgb(0, 0, 0)");
+}

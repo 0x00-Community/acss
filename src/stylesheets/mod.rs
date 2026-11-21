@@ -198,6 +198,7 @@ struct StyleContext {
     nest: Arc<Nest>,
     own: bool,
     scoped: bool,
+    in_style_rule: bool,
 }
 
 struct TopParser<'a> {
@@ -296,8 +297,12 @@ impl TopParser<'_> {
         (nested.lead, nested.out)
     }
 
+    fn in_style_rule(&self) -> bool {
+        self.style.as_ref().is_some_and(|s| s.in_style_rule)
+    }
+
     fn rules_in(&mut self, input: &mut Parser) -> Vec<Rule> {
-        let style = self.style.as_ref().map(|s| StyleContext { nest: s.nest.clone(), own: false, scoped: s.scoped });
+        let style = self.style.as_ref().map(|s| StyleContext { nest: s.nest.clone(), own: false, scoped: s.scoped, in_style_rule: s.in_style_rule });
         self.body(input, style).1
     }
 }
@@ -329,7 +334,7 @@ impl<'i> QualifiedRuleParser<'i> for TopParser<'_> {
         self.seen_other = true;
         let chain = self.style.as_ref().map(|s| s.nest.clone());
         let nest = Arc::new(Nest::new(prelude.clone(), chain.clone()));
-        let (block, nested) = self.body(input, Some(StyleContext { nest, own: true, scoped: false }));
+        let (block, nested) = self.body(input, Some(StyleContext { nest, own: true, scoped: false, in_style_rule: true }));
         self.emit(Rule::Style(StyleRule { selectors: prelude, block: Arc::new(block), nest: chain, scope: self.scope.clone(), nested }));
         Ok(None)
     }
@@ -412,7 +417,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 input.expect_exhausted()?;
                 if crate::properties::custom::is_custom_name(&name) { Ok(Prelude::Property(Name::new(&name))) } else { invalid() }
             }
-            "keyframes" | "-webkit-keyframes" if self.style.is_none() => Ok(Prelude::Keyframes(keyframes::parse_name(input)?)),
+            "keyframes" | "-webkit-keyframes" if !self.in_style_rule() => Ok(Prelude::Keyframes(keyframes::parse_name(input)?)),
             other if IGNORED_AT_RULES.contains(&other) => {
                 while input.next().is_ok() {}
                 Ok(Prelude::Ignored)
@@ -423,7 +428,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
 
     fn rule_without_block(&mut self, prelude: Prelude, _start: &ParserState) -> Result<Option<Rule>, ()> {
         match prelude {
-            Prelude::Layer(names) if !names.is_empty() => {
+            Prelude::Layer(names) if !names.is_empty() && !self.in_style_rule() => {
                 self.emit(Rule::LayerStatement(names));
                 Ok(None)
             }
@@ -483,7 +488,8 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                     (start, _) => start,
                 };
                 let scope = Arc::new(Scope { start, start_nest, end, root_nest: root_nest.clone(), parent: self.scope.clone() });
-                let style = StyleContext { nest: root_nest, own: false, scoped: true };
+                let in_style_rule = self.in_style_rule();
+                let style = StyleContext { nest: root_nest, own: false, scoped: true, in_style_rule };
                 let rules = self.body_in(input, Some(style), Some(scope)).1;
                 self.emit(Rule::Scope { rules });
             }
