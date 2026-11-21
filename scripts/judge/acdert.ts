@@ -10,7 +10,8 @@ export function hostEnv(host: Host, name: string): Record<string, string> {
   const data = join(host.work, 'data', name)
   rmSync(data, { recursive: true, force: true })
   mkdirSync(data, { recursive: true })
-  return { ACDEV_RUNTIME: host.acdert, ACDE_APP: host.app, XDG_DATA_HOME: data, XDG_CONFIG_HOME: join(data, 'config'), XDG_CACHE_HOME: join(data, 'cache'), XDG_STATE_HOME: join(data, 'state') }
+  // a current runtime bundles its page files; ACDE_APP is only for an older one
+  return { ACDEV_RUNTIME: host.acdert, ...(host.app ? { ACDE_APP: host.app } : {}), XDG_DATA_HOME: data, XDG_CONFIG_HOME: join(data, 'config'), XDG_CACHE_HOME: join(data, 'cache'), XDG_STATE_HOME: join(data, 'state') }
 }
 
 export async function poll<T>(read: () => Promise<T>, until: (value: T) => boolean, ms: number, what: string): Promise<T> {

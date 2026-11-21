@@ -353,13 +353,13 @@ if (command === 'chrome') {
   await runChrome(need('chrome'), pages(need('pages')), need('out'), values['write-properties'])
 } else if (command === 'acdert') {
   const out = need('out')
-  await runAcdert({ acdert: need('acdert'), app: need('app'), work: join(out, '_work', values.label) }, values.label, values.engine ?? values.label, pages(need('pages')), out)
+  await runAcdert({ acdert: need('acdert'), app: values.app ?? '', work: join(out, '_work', values.label) }, values.label, values.engine ?? values.label, pages(need('pages')), out)
 } else if (command === 'compare') {
   compare(need('out'), values.label)
 } else {
   console.error(
     'usage: bun scripts/judge/chrome-diff.ts chrome --chrome BIN --pages DIR --out DIR [--write-properties]\n' +
-      '       bun scripts/judge/chrome-diff.ts acdert --acdert BIN --app DIST --pages DIR --out DIR [--label L] [--engine TEXT]\n' +
+      '       bun scripts/judge/chrome-diff.ts acdert --acdert BIN [--app DIST] --pages DIR --out DIR [--label L] [--engine TEXT]\n' +
       '       bun scripts/judge/chrome-diff.ts compare --out DIR [--label L]',
   )
   process.exit(2)
