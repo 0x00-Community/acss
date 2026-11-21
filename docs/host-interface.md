@@ -672,6 +672,24 @@ stylo 的网格线名是借出来的 `Atom`, 所以 acss 那边的网格模板�
   `text-decoration-inset-auto.html` 仍是 53 / 90 (不开 74): 不是 stylo 丢声明 (stylo 认这个属性), 是 acss 的 `auto` 和长度之间插值时不把 `auto` 换成长度,
   动画开头读到的是 `auto`, 测试拿它算期望值得到 `NaN`; 第二轮的 `answer-j5-*` 也是这个数.
 
+第四轮 (2026-11-21, acss `aeb06f9` / `a48dd7b`, blitz `f40699cd1` → `329755f12`, 都在 0.0.9 之后):
+
+- 竖排: acss_taffy 有了 `Frame` (blitz `e7dd5c422`, 对着 acss 的 `WritingAxes`, 和 stylo_taffy 的 `WritingModeExt` 同一套映射), getter 按排它的算法的书写方向给值
+  (边、尺寸、溢出、宽高比、`direction`、`float` / `clear` / `text-align`、对齐的轴), 外加和 stylo 那边一样的 `align_axis_is_inline` 和正交流里内边距百分比的基准.
+  不开 `writing-mode` 特性时所有方向都是横排, getter 就是原来的物理值. blitz-dom 的开关现在和 `writing-mode` 特性一起用; 排版的方向还是从 stylo 的样式来 (stylo
+  开了这个特性也认 `writing-mode`), 属于后面「排版的直接读」那一步. libacde 的 `acss` 特性要带上 blitz-dom 的 `writing-mode` (默认构建不变).
+- `calc-size()`: `CalcSize::size_free()` (见上「尺寸」), acss_taffy 对不依赖基准的 `calc-size()` 给长度 (blitz `f40699cd1`); 依赖 `size` 的还照基准的关键字排.
+- WPT `css/` 整轮 (`.110`, 同一份源码, 8 个 worker, 各两遍): 不带 acss 的默认构建对「带 acss 和 `writing-mode` 的构建 + `ACSS_LAYOUT=1`」子测试 +3392 −49、
+  参照测试 +456 −183 (第三轮是 +406 −86 / +176 −186); 多过的大头 (`css-grid` +988、`css-flexbox` +800、`css-align` +714、`css-writing-modes`) 来自竖排特性,
+  stylo 开了这个特性也拿得到. 公平的比法是同一个构建里开关关和开: 子测试 +312 −14、参照测试 +159 −169 (两边都很不稳). 把每个少过的文件用 3 个 worker
+  关开各跑 3 遍, 真的少过的剩 20 条: 子网格 9 (taffy 没有 subgrid)、依赖基准的 `calc-size()` 3、`attr-all-types` 2、隐式 `@scope` 1、
+  Web Animations 的值只在 stylo 那边 1、`random-computed` 1 (同一个文件多过 11)、`viewport-units-writing-mode-font-size` (`vi` / `vb` 没按书写方向, acss `a48dd7b` 修了)、
+  `margin-right-052.xht` (`-0mm`: acss 存 `-0.0`, 没查下去)、`transition-zero-duration-with-delay` (没查). `interpolate-size-*` 从少过 58 条到 2 条.
+- 默认打开 (blitz `329755f12`): 带 `acss` 特性的构建里 `ACSS_LAYOUT` 没设就打开, acss 跟着 DOM、taffy 用 acss 的样式, 但不做影子模式的逐值比较
+  (每次重算都比会拖慢每一页); `ACSS_LAYOUT=0` (或空) 关掉; `ACSS_LAYOUT=1`、`ACSS_SHADOW=1`、`ACSS_ANSWER=1` 和原来一样 (也比较). 默认构建不变.
+  跑裁判的脚本要按需要写明 `ACSS_LAYOUT=0` (stylo 排版) 或 `1`. 核对 (`.110`, 6 个 worker, `css-conditional/container-queries`、`css-writing-modes`、
+  `css-values/calc-size` 共 1642 个文件): 新构建什么都不设, 对上面两遍 `ACSS_LAYOUT=1` 子测试 +0 −0.
+
 截图的做法: `scripts/judge/stage6/` 拷成 acdev 的 `crates/stage6-pixels` (依赖 `../../../libacde` 带 `acss` 特性), `cargo build --release -p stage6-pixels`; 页面先把本地的
 `<link rel=stylesheet>` 换成 `<style>` 存成 `index.inlined.html`; `stage6-pixels 输出目录 页面目录…` 在 `ACSS_SHADOW=1` (stylo 排版) 和 `ACSS_LAYOUT=1` (acss 排版) 下各跑两遍,
 加载器拒掉所有网络请求 (图都不加载, 两种一样), 每页每 800px 一张 RGBA 和 PNG; `cmp.py 输出根目录` 比 `stylo-1`、`stylo-2`、`acss-1`、`acss-2` 四份. `.110` 上的环境在
@@ -681,7 +699,7 @@ stylo 的网格线名是借出来的 `Atom`, 所以 acss 那边的网格模板�
 
 每一步都在 `acss` 特性加一个环境变量下切 (taffy 是 `ACSS_LAYOUT`, `getComputedStyle` 是 `ACSS_ANSWER`), 默认构建不动; 先有这一步的影子裁判, 差异是 0 (或列出) 再切.
 
-1. **taffy (A)**: 做了, 见上「切到 acss 的排版」. 盖住的属性最多 (72), 接缝最窄. 要默认打开还差: acss 0.0.9 发版、`writing-mode` 特性下的转置、WPT 整轮在 `ACSS_LAYOUT=1` 下跑一遍.
+1. **taffy (A)**: 做了, 2026-11-21 在带 acss 的构建里默认打开 (见上「第四轮」). 盖住的属性最多 (72), 接缝最窄. 还少过的 20 条列在第四轮里.
 2. **getComputedStyle (C)**: acss 已经答不要排版的值 (`acss_answer`), 剩下要排版结果盖的那些 (`width`、inset、`transform` 的矩阵、网格轨道) 改成在 acss 的值上盖.
    F 读的字符串跟着走.
 3. **parley (B2)**: 35 个属性, 只有 2 个形状不同, 但缺 `original-display` 和元素语言; 要先有文字样式的裁判 (两边建 parley 的 `TextStyle` 逐字段比, 做法同上).

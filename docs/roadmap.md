@@ -44,6 +44,9 @@
   第三轮 (2026-11-21): `@container` 和容器单位接通 (宿主给容器尺寸, 排版后重新求查询, 有上限和回环检测), 排版标记跟 acss 的改动清单走, blitz 把作者表的原文交给 acss;
   Stripe 轮播项的 `flex-basis` 和 Chrome 一样 (327.324px). WPT `css/` 整轮 `ACSS_LAYOUT=1` 对不带 acss: 两遍都一样的子测试 +415 −86, 参照测试 (去掉绘制噪声) +56 −44,
   原因分类在 host-interface.md「切到 acss 的排版」; 包含块那一类已修.
+  第四轮 (2026-11-21, 0.0.9 之后): acss_taffy 能排竖排 (`writing-mode` 特性, libacde 的 `acss` 特性带上它)、不依赖基准的 `calc-size()` 当长度,
+  带 acss 的构建里 `ACSS_LAYOUT` 默认打开 (`0` 关). 同一个构建开关关对开: 子测试 +312 −14, 重跑确认真的少过的 20 条都有名字 (子网格 9 最多);
+  默认构建对开了的: +3392 −49. 下一步: getComputedStyle (C) 和 parley (B2), 见 host-interface.md「切换的顺序」.
 
 以下是阶段 3 的记录 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). acss 0.0.2 2026-11-19 发到 cargo 源 ac (用户同意), blitz 依赖 0.0.2, libacde 的子模块指到 blitz `c9f00ba9a` (`b22dc49`);
 之后的 acss 和 blitz 提交也都推了 (blitz `main` 到 `50080ef14`, libacde `dee1686` 的子模块指到它; acss 0.0.2 之后的修正要等下一次发版 blitz 才用得上). 做到了:
