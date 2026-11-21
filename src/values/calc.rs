@@ -1464,8 +1464,10 @@ impl LengthResolver<'_, '_> {
             Unit::Ric => Some(value * cx.font_metrics(true).ic_width.unwrap_or(root())),
             Unit::Lh => Some(value * cx.lh()),
             Unit::Rlh => Some(value * cx.rlh()),
-            Unit::Vw | Unit::Svw | Unit::Lvw | Unit::Dvw | Unit::Vi | Unit::Svi | Unit::Lvi | Unit::Dvi => viewport(vw),
-            Unit::Vh | Unit::Svh | Unit::Lvh | Unit::Dvh | Unit::Vb | Unit::Svb | Unit::Lvb | Unit::Dvb => viewport(vh),
+            Unit::Vw | Unit::Svw | Unit::Lvw | Unit::Dvw => viewport(vw),
+            Unit::Vh | Unit::Svh | Unit::Lvh | Unit::Dvh => viewport(vh),
+            Unit::Vi | Unit::Svi | Unit::Lvi | Unit::Dvi => viewport(if cx.axes.vertical { vh } else { vw }),
+            Unit::Vb | Unit::Svb | Unit::Lvb | Unit::Dvb => viewport(if cx.axes.vertical { vw } else { vh }),
             Unit::Vmin | Unit::Svmin | Unit::Lvmin | Unit::Dvmin => viewport(vw.min(vh)),
             Unit::Vmax | Unit::Svmax | Unit::Lvmax | Unit::Dvmax => viewport(vw.max(vh)),
             Unit::Cqw | Unit::Cqh | Unit::Cqi | Unit::Cqb | Unit::Cqmin | Unit::Cqmax => {

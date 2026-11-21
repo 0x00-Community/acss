@@ -5389,3 +5389,28 @@ fn overflow_wrapping_and_will_change_need_layout() {
     }
     assert_eq!(LonghandId::BoxShadow.affects(), Affects::Overflow);
 }
+
+#[test]
+fn viewport_inline_and_block_units_follow_the_elements_writing_mode() {
+    let mut page = Page::new();
+    page.engine.set_device(crate::Device { width: 1200.0, height: 900.0, ..crate::Device::default() });
+    page.sheet(
+        "div { display: block } .v { writing-mode: vertical-lr } \
+         span { width: 1vi; height: 1vb; font-size: 1svi } .late { font-size: 1vb; writing-mode: vertical-rl }",
+    );
+    let ids = page.tree(&[
+        ("div", None, &[]),
+        ("span", Some(0), &[]),
+        ("div", Some(0), &[("class", "v")]),
+        ("span", Some(2), &[]),
+        ("span", Some(2), &[("class", "late")]),
+    ]);
+    let (horizontal, vertical, late) = (ids[1], ids[3], ids[4]);
+    assert_eq!(page.value(horizontal, "width"), "12px");
+    assert_eq!(page.value(horizontal, "height"), "9px");
+    assert_eq!(page.value(horizontal, "font-size"), "12px");
+    assert_eq!(page.value(vertical, "width"), "9px");
+    assert_eq!(page.value(vertical, "height"), "12px");
+    assert_eq!(page.value(vertical, "font-size"), "9px");
+    assert_eq!(page.value(late, "font-size"), "12px");
+}
