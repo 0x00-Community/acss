@@ -3,6 +3,7 @@ use cssparser::{Parser, Token};
 use super::shorthand::value;
 use super::{Declaration, LonghandId, parse_longhand_value};
 use crate::values::grid::{BreadthOf, GridTemplate, GridTemplateOf, TrackItem, TrackSize, TrackSizeOf, line_names};
+use crate::values::number::IntegerOrCalc;
 use crate::values::{PResult, Parse, invalid, write_string};
 
 fn template(input: &mut Parser, rows: LonghandId, columns: LonghandId, areas: LonghandId) -> PResult<Vec<Declaration>> {
@@ -23,7 +24,7 @@ fn template(input: &mut Parser, rows: LonghandId, columns: LonghandId, areas: Lo
     if let Ok((r, c)) = plain {
         return Ok(vec![r, c, value(areas, "none")?]);
     }
-    let mut items: Vec<TrackItem<TrackSize>> = Vec::new();
+    let mut items: Vec<TrackItem<TrackSize, IntegerOrCalc>> = Vec::new();
     let mut strings = String::new();
     let mut names = input.try_parse(line_names).unwrap_or_default();
     let mut expects_row = !names.is_empty();

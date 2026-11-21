@@ -5595,3 +5595,28 @@ fn min_max_and_clamp_order_negative_zero_below_zero() {
     let got: Vec<String> = ids[1..].iter().map(|id| page.value(*id, "order")).collect();
     assert_eq!(got, ["-1", "1", "1", "1", "-1", "1"]);
 }
+
+#[test]
+fn grid_repeat_counts_take_calc_and_round_at_computed_time() {
+    let mut page = Page::new();
+    page.sheet(
+        ".a { grid-template-rows: repeat(calc(10.1), 10px) } .b { grid-template-columns: repeat(calc(1 + 3 * sign(100em - 1px)), 150px) } \
+         .c { grid-template-rows: repeat(calc(-5), [a] 1px) } .d { grid-template-columns: subgrid repeat(calc(1.6), [x]) } \
+         .e { grid-template-rows: repeat(calc(1e9), 1px) }",
+    );
+    let ids = page.tree(&[
+        ("body", None, &[]),
+        ("div", Some(0), &[("class", "a")]),
+        ("div", Some(0), &[("class", "b")]),
+        ("div", Some(0), &[("class", "c")]),
+        ("div", Some(0), &[("class", "d")]),
+        ("div", Some(0), &[("class", "e")]),
+    ]);
+    assert_eq!(page.value(ids[1], "grid-template-rows"), "repeat(10, 10px)");
+    assert_eq!(page.value(ids[2], "grid-template-columns"), "repeat(4, 150px)");
+    assert_eq!(page.value(ids[3], "grid-template-rows"), "repeat(1, [a] 1px)");
+    assert_eq!(page.value(ids[4], "grid-template-columns"), "subgrid repeat(2, [x])");
+    assert_eq!(page.value(ids[5], "grid-template-rows"), "repeat(10000, 1px)");
+    let block = crate::properties::block::DeclarationBlock::parse("grid-template-rows: repeat(calc(10.1), 10px)");
+    assert_eq!(block.property_value("grid-template-rows"), "repeat(calc(10.1), 10px)");
+}

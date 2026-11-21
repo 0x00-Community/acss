@@ -265,60 +265,74 @@ fn write_names(dest: &mut String, names: &[String]) {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum RepeatCount {
-    Times(i32),
+pub enum RepeatCountOf<N> {
+    Times(N),
     AutoFill,
     AutoFit,
 }
 
-fn repeat_count(input: &mut Parser) -> PResult<RepeatCount> {
+pub type RepeatCount = RepeatCountOf<i32>;
+pub type SpecifiedRepeatCount = RepeatCountOf<IntegerOrCalc>;
+
+impl SpecifiedRepeatCount {
+    fn compute(&self, cx: &Context) -> RepeatCount {
+        match self {
+            RepeatCountOf::Times(n) => RepeatCountOf::Times(n.compute(cx).clamp(1, limits::GRID_REPEAT)),
+            RepeatCountOf::AutoFill => RepeatCountOf::AutoFill,
+            RepeatCountOf::AutoFit => RepeatCountOf::AutoFit,
+        }
+    }
+}
+
+fn repeat_count(input: &mut Parser) -> PResult<SpecifiedRepeatCount> {
     if let Ok(keyword) = input.try_parse(|i| {
         let ident = i.expect_ident()?.clone();
         Ok::<_, cssparser::ParseError<()>>(match ident.to_ascii_lowercase().as_str() {
-            "auto-fill" => RepeatCount::AutoFill,
-            "auto-fit" => RepeatCount::AutoFit,
+            "auto-fill" => RepeatCountOf::AutoFill,
+            "auto-fit" => RepeatCountOf::AutoFit,
             _ => return invalid(),
         })
     }) {
         return Ok(keyword);
     }
     match IntegerOrCalc::parse(input)? {
-        IntegerOrCalc::Value(v) if v >= 1 => Ok(RepeatCount::Times(v.min(limits::GRID_REPEAT))),
-        _ => invalid(),
+        IntegerOrCalc::Value(v) if v >= 1 => Ok(RepeatCountOf::Times(IntegerOrCalc::Value(v.min(limits::GRID_REPEAT)))),
+        IntegerOrCalc::Value(_) => invalid(),
+        calc => Ok(RepeatCountOf::Times(calc)),
     }
 }
 
-impl ToCss for RepeatCount {
+impl<N: ToCss> ToCss for RepeatCountOf<N> {
     fn to_css(&self, dest: &mut String) {
         match self {
-            RepeatCount::Times(n) => dest.push_str(&n.to_string()),
-            RepeatCount::AutoFill => dest.push_str("auto-fill"),
-            RepeatCount::AutoFit => dest.push_str("auto-fit"),
+            RepeatCountOf::Times(n) => n.to_css(dest),
+            RepeatCountOf::AutoFill => dest.push_str("auto-fill"),
+            RepeatCountOf::AutoFit => dest.push_str("auto-fit"),
         }
     }
 }
 
 #[derive(Clone, PartialEq, Debug)]
-pub enum TrackItem<S> {
+pub enum TrackItem<S, N = i32> {
     Names(Vec<String>),
     Size(S),
-    Repeat(RepeatCount, Vec<TrackItem<S>>),
+    Repeat(RepeatCountOf<N>, Vec<TrackItem<S, N>>),
 }
 
 #[derive(Clone, PartialEq, Debug)]
-pub enum NameItem {
+pub enum NameItem<N = i32> {
     Names(Vec<String>),
-    Repeat(RepeatCount, Vec<Vec<String>>),
+    Repeat(RepeatCountOf<N>, Vec<Vec<String>>),
 }
 
 #[derive(Clone, PartialEq, Debug)]
-pub enum GridTemplateOf<S> {
+pub enum GridTemplateOf<S, N = i32> {
     None,
-    Tracks(Vec<TrackItem<S>>),
-    Subgrid(Vec<NameItem>),
+    Tracks(Vec<TrackItem<S, N>>),
+    Subgrid(Vec<NameItem<N>>),
 }
 
-pub type GridTemplate = GridTemplateOf<TrackSize>;
+pub type GridTemplate = GridTemplateOf<TrackSize, IntegerOrCalc>;
 pub type ComputedGridTemplate = GridTemplateOf<ComputedTrackSize>;
 
 struct TrackListState {
@@ -328,8 +342,8 @@ struct TrackListState {
     tracks: bool,
 }
 
-fn track_items(input: &mut Parser, state: &mut TrackListState, nested: bool) -> PResult<Vec<TrackItem<TrackSize>>> {
-    let mut out: Vec<TrackItem<TrackSize>> = Vec::new();
+fn track_items(input: &mut Parser, state: &mut TrackListState, nested: bool) -> PResult<Vec<TrackItem<TrackSize, IntegerOrCalc>>> {
+    let mut out: Vec<TrackItem<TrackSize, IntegerOrCalc>> = Vec::new();
     let mut after_names = false;
     let mut tracks_here = false;
     loop {
@@ -353,7 +367,7 @@ fn track_items(input: &mut Parser, state: &mut TrackListState, nested: bool) -> 
                 i.parse_nested_block(|i| {
                     let count = repeat_count(i)?;
                     i.expect_comma()?;
-                    let automatic = !matches!(count, RepeatCount::Times(_));
+                    let automatic = !matches!(count, RepeatCountOf::Times(_));
                     let mut inner = TrackListState { items: state.items, auto_repeat: false, all_fixed: true, tracks: false };
                     let items = track_items(i, &mut inner, true)?;
                     i.expect_exhausted()?;
@@ -396,7 +410,7 @@ fn track_items(input: &mut Parser, state: &mut TrackListState, nested: bool) -> 
     Ok(out)
 }
 
-fn name_items(input: &mut Parser) -> PResult<Vec<NameItem>> {
+fn name_items(input: &mut Parser) -> PResult<Vec<NameItem<IntegerOrCalc>>> {
     let mut out = Vec::new();
     let mut auto_repeat = false;
     loop {
@@ -411,7 +425,7 @@ fn name_items(input: &mut Parser) -> PResult<Vec<NameItem>> {
             i.expect_function_matching("repeat")?;
             i.parse_nested_block(|i| {
                 let count = repeat_count(i)?;
-                if count == RepeatCount::AutoFit {
+                if count == RepeatCountOf::AutoFit {
                     return invalid();
                 }
                 i.expect_comma()?;
@@ -426,7 +440,7 @@ fn name_items(input: &mut Parser) -> PResult<Vec<NameItem>> {
                 Ok((count, lists))
             })
         }) {
-            if count == RepeatCount::AutoFill {
+            if count == RepeatCountOf::AutoFill {
                 if auto_repeat {
                     return invalid();
                 }
@@ -456,7 +470,7 @@ impl Parse for GridTemplate {
     }
 }
 
-fn write_items<S: ToCss>(dest: &mut String, items: &[TrackItem<S>]) {
+fn write_items<S: ToCss, N: ToCss>(dest: &mut String, items: &[TrackItem<S, N>]) {
     for (i, item) in items.iter().enumerate() {
         if i > 0 {
             dest.push(' ');
@@ -475,7 +489,7 @@ fn write_items<S: ToCss>(dest: &mut String, items: &[TrackItem<S>]) {
     }
 }
 
-impl<S: ToCss> ToCss for GridTemplateOf<S> {
+impl<S: ToCss, N: ToCss> ToCss for GridTemplateOf<S, N> {
     fn to_css(&self, dest: &mut String) {
         match self {
             GridTemplateOf::None => dest.push_str("none"),
@@ -505,13 +519,23 @@ impl<S: ToCss> ToCss for GridTemplateOf<S> {
     }
 }
 
-fn compute_items(items: &[TrackItem<TrackSize>], cx: &Context) -> Vec<TrackItem<ComputedTrackSize>> {
+fn compute_items(items: &[TrackItem<TrackSize, IntegerOrCalc>], cx: &Context) -> Vec<TrackItem<ComputedTrackSize>> {
     items
         .iter()
         .map(|item| match item {
             TrackItem::Names(names) => TrackItem::Names(names.clone()),
             TrackItem::Size(size) => TrackItem::Size(compute_size(size, cx)),
-            TrackItem::Repeat(count, inner) => TrackItem::Repeat(*count, compute_items(inner, cx)),
+            TrackItem::Repeat(count, inner) => TrackItem::Repeat(count.compute(cx), compute_items(inner, cx)),
+        })
+        .collect()
+}
+
+fn compute_names(items: &[NameItem<IntegerOrCalc>], cx: &Context) -> Vec<NameItem> {
+    items
+        .iter()
+        .map(|item| match item {
+            NameItem::Names(names) => NameItem::Names(names.clone()),
+            NameItem::Repeat(count, lists) => NameItem::Repeat(count.compute(cx), lists.clone()),
         })
         .collect()
 }
@@ -522,7 +546,7 @@ impl ToComputed for GridTemplate {
         match self {
             GridTemplateOf::None => GridTemplateOf::None,
             GridTemplateOf::Tracks(items) => GridTemplateOf::Tracks(compute_items(items, cx)),
-            GridTemplateOf::Subgrid(items) => GridTemplateOf::Subgrid(items.clone()),
+            GridTemplateOf::Subgrid(items) => GridTemplateOf::Subgrid(compute_names(items, cx)),
         }
     }
 }
