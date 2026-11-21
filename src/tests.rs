@@ -1688,7 +1688,7 @@ mod cascade {
         let (mut p, ids) = page(css, &[("div", None, &[]), ("p", Some(0), &[])]);
         assert_eq!(p.value(ids[0], "border-top-width"), "0px");
         assert_eq!(p.value(ids[0], "border-block-start-width"), "0px");
-        assert_eq!(p.value(ids[0], "outline-width"), "0px");
+        assert_eq!(p.value(ids[0], "outline-width"), "4px", "css-ui-4 and Chrome 158 keep it with outline-style: none");
         assert_eq!(p.value(ids[1], "border-top-width"), "5px");
         assert_eq!(p.value(ids[1], "outline-width"), "4px");
         let (mut p, ids) = page("div { border-style: hidden; border-width: 5px }", &[("div", None, &[])]);
@@ -5469,4 +5469,13 @@ fn used_transforms_resolve_against_the_box_like_chrome() {
     assert_eq!(used(3).as_deref(), Some("matrix(0.707107, 0.707107, -0.707107, 0.707107, 0, 0)"));
     assert_eq!(used(4).as_deref(), Some("matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -0.01, 0, 0, 0, 1)"));
     assert_eq!(used(5).as_deref(), Some("matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1)"));
+}
+
+#[test]
+fn outline_width_stays_with_outline_style_none() {
+    let mut page = Page::new();
+    page.sheet("div { display: block } .t { outline: thick none }");
+    let ids = page.tree(&[("div", None, &[]), ("div", Some(0), &[("class", "t")])]);
+    assert_eq!(page.value(ids[0], "outline-width"), "3px");
+    assert_eq!(page.value(ids[1], "outline-width"), "5px");
 }

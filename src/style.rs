@@ -252,14 +252,13 @@ impl ComputedStyle {
     }
 
     fn line_is_absent(&self, physical: LonghandId) -> bool {
-        use crate::properties::keywords::{BorderStyle, OutlineStyle};
+        use crate::properties::keywords::BorderStyle;
         let hidden = |s: &BorderStyle| matches!(s, BorderStyle::None | BorderStyle::Hidden);
         match physical {
             LonghandId::BorderTopWidth => hidden(self.groups.border_top_style()),
             LonghandId::BorderRightWidth => hidden(self.groups.border_right_style()),
             LonghandId::BorderBottomWidth => hidden(self.groups.border_bottom_style()),
             LonghandId::BorderLeftWidth => hidden(self.groups.border_left_style()),
-            LonghandId::OutlineWidth => *self.groups.outline_style() == OutlineStyle::None,
             _ => false,
         }
     }
