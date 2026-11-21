@@ -5,6 +5,7 @@
 [[longhand]]
 name = "writing-mode"
 keywords = ["horizontal-tb", "vertical-rl", "vertical-lr", "sideways-rl", "sideways-lr"]
+keyword_aliases = { lr = "horizontal-tb", lr-tb = "horizontal-tb", rl = "horizontal-tb", rl-tb = "horizontal-tb", tb = "vertical-rl", tb-rl = "vertical-rl" }
 initial = "horizontal-tb"
 inherited = true
 group = "inherited_box"

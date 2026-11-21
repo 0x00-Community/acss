@@ -5559,3 +5559,18 @@ fn display_math_computes_to_flow_outside_mathml_elements() {
     assert_eq!(got, ["inline", "block", "inline", "block math", "math"]);
     assert_eq!(page.engine.pseudo_computed_value(&page.dom, p, crate::Pseudo::Before, "display").as_deref(), Some("inline"));
 }
+
+#[test]
+fn svg1_writing_mode_keywords_are_aliases() {
+    let mut page = Page::new();
+    page.sheet(".tb { writing-mode: tb } .tbrl { writing-mode: TB-RL } .lr { writing-mode: vertical-lr; writing-mode: lr-tb } .rl { writing-mode: rl }");
+    let ids = page.tree(&[
+        ("body", None, &[]),
+        ("div", Some(0), &[("class", "tb")]),
+        ("div", Some(0), &[("class", "tbrl")]),
+        ("div", Some(0), &[("class", "lr")]),
+        ("div", Some(0), &[("class", "rl")]),
+    ]);
+    let got: Vec<String> = ids[1..].iter().map(|id| page.value(*id, "writing-mode")).collect();
+    assert_eq!(got, ["vertical-rl", "vertical-rl", "horizontal-tb", "horizontal-tb"]);
+}

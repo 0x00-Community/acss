@@ -15,6 +15,8 @@ struct Longhand {
     keywords: Option<Vec<String>>,
     keyword_type: Option<String>,
     #[serde(default)]
+    keyword_aliases: BTreeMap<String, String>,
+    #[serde(default)]
     ua_keywords: Vec<String>,
     #[serde(default)]
     ua_aliases: BTreeMap<String, String>,
@@ -149,6 +151,7 @@ fn lookup<'a>(table: &'a [(&str, &str)], key: &str, what: &str, prop: &str) -> R
 #[derive(PartialEq)]
 struct KeywordSet {
     words: Vec<String>,
+    aliases: BTreeMap<String, String>,
     ua_words: Vec<String>,
     ua_aliases: BTreeMap<String, String>,
 }
@@ -180,9 +183,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             (Some(v), None) => (format!("crate::values::{v}"), format!("<crate::values::{v} as crate::values::ToComputed>::Computed")),
             (None, Some(words)) => {
                 let type_name = l.keyword_type.clone().unwrap_or_else(|| variant.clone());
-                let wanted = KeywordSet { words: words.clone(), ua_words: l.ua_keywords.clone(), ua_aliases: l.ua_aliases.clone() };
-                if let Some((alias, target)) = l.ua_aliases.iter().find(|(_, t)| !words.contains(t)) {
-                    return Err(format!("{}: UA alias {alias} names {target}, which is not one of its keywords", l.name).into());
+                let wanted =
+                    KeywordSet { words: words.clone(), aliases: l.keyword_aliases.clone(), ua_words: l.ua_keywords.clone(), ua_aliases: l.ua_aliases.clone() };
+                if let Some((alias, target)) = l.ua_aliases.iter().chain(&l.keyword_aliases).find(|(_, t)| !words.contains(t)) {
+                    return Err(format!("{}: alias {alias} names {target}, which is not one of its keywords", l.name).into());
                 }
                 match emitted.get(&type_name) {
                     Some(previous) if *previous != wanted => {
@@ -190,7 +194,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     }
                     Some(_) => {}
                     None => {
-                        emit_keywords(&mut keywords, &type_name, words, &l.ua_keywords, &l.ua_aliases)?;
+                        emit_keywords(&mut keywords, &type_name, &wanted)?;
                         emitted.insert(type_name.clone(), wanted);
                     }
                 }
@@ -198,8 +202,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             _ => return Err(format!("{}: give exactly one of value and keywords", l.name).into()),
         };
-        if l.keywords.is_none() && (!l.ua_keywords.is_empty() || !l.ua_aliases.is_empty()) {
-            return Err(format!("{}: UA-only keywords need a keyword property", l.name).into());
+        if l.keywords.is_none() && (!l.ua_keywords.is_empty() || !l.ua_aliases.is_empty() || !l.keyword_aliases.is_empty()) {
+            return Err(format!("{}: keyword aliases and UA-only keywords need a keyword property", l.name).into());
         }
         if l.direct && (l.early || l.logical.is_some() || l.animation != "interpolate") {
             return Err(format!("{}: only physical, interpolated properties that are not computed early can be direct", l.name).into());
@@ -625,7 +629,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn emit_keywords(s: &mut String, name: &str, words: &[String], ua_words: &[String], ua_aliases: &BTreeMap<String, String>) -> Result<(), Box<dyn Error>> {
+fn emit_keywords(s: &mut String, name: &str, set: &KeywordSet) -> Result<(), Box<dyn Error>> {
+    let KeywordSet { words, aliases, ua_words, ua_aliases } = set;
     let all: Vec<&String> = words.iter().chain(ua_words).collect();
     writeln!(s, "#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]\npub enum {name} {{")?;
     for w in &all {
@@ -645,6 +650,9 @@ fn emit_keywords(s: &mut String, name: &str, words: &[String], ua_words: &[Strin
     writeln!(s, "        }}\n    }}\n    pub fn from_keyword(lower: &str) -> Option<{name}> {{\n        Some(match lower {{")?;
     for w in words {
         writeln!(s, "            {w:?} => {name}::{},", camel(w))?;
+    }
+    for (alias, target) in aliases {
+        writeln!(s, "            {alias:?} => {name}::{},", camel(target))?;
     }
     writeln!(s, "            _ => return None,\n        }})\n    }}")?;
     if ua_words.is_empty() && ua_aliases.is_empty() {
