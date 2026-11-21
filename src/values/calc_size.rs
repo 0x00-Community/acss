@@ -155,6 +155,17 @@ impl CalcSize {
         evaluate(&self.calculation, size, Some(percent_basis.unwrap_or(0.0)))
     }
 
+    pub fn size_free(&self) -> Option<Node> {
+        let prepared = self.prepared()?;
+        let calculation = match &prepared.basis {
+            Basis::Sum(basis) => substitute(&prepared.calculation, basis)?,
+            Basis::Keyword(_) | Basis::FitContentFn(_) | Basis::Nested(_) | Basis::Any => prepared.calculation,
+        };
+        let folded = simplify(drop_zero_sizes(&calculation), &|l| l);
+        let (_, _, sizes) = measure(&folded);
+        (sizes == 0).then_some(folded)
+    }
+
     pub(crate) fn prepared(&self) -> Option<CalcSize> {
         let (basis, calculation) = match &self.basis {
             Basis::Nested(inner) => {
@@ -194,6 +205,31 @@ pub(crate) fn measure(node: &Node) -> (usize, usize, usize) {
 pub(crate) fn within_limits(node: &Node) -> bool {
     let (count, depth, _) = measure(node);
     count <= limits::CALC_NODES && depth <= limits::CALC_SIZE_DEPTH
+}
+
+fn drop_zero_sizes(node: &Node) -> Node {
+    let each = |items: &[Node]| items.iter().map(drop_zero_sizes).collect();
+    match node {
+        Node::Product(items) if items.iter().any(is_zero_number) && items.iter().all(finite_factor) => Node::Leaf(Leaf { value: 0.0, unit: Unit::Px }),
+        Node::Sum(items) => Node::Sum(each(items)),
+        Node::Product(items) => Node::Product(each(items)),
+        Node::Negate(n) => Node::Negate(Box::new(drop_zero_sizes(n))),
+        Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size | Node::Invert(_) | Node::Func(..) | Node::Random(_) => node.clone(),
+    }
+}
+
+fn is_zero_number(node: &Node) -> bool {
+    matches!(node, Node::Leaf(Leaf { value, unit: Unit::Number }) if *value == 0.0)
+}
+
+fn finite_factor(node: &Node) -> bool {
+    match node {
+        Node::Leaf(l) => l.value.is_finite(),
+        Node::Size => true,
+        Node::Negate(n) => finite_factor(n),
+        Node::Product(items) | Node::Sum(items) => items.iter().all(finite_factor),
+        Node::Invert(_) | Node::Func(..) | Node::Random(_) | Node::NoneArg | Node::Channel(_) => false,
+    }
 }
 
 fn substitute(node: &Node, value: &Node) -> Option<Node> {
@@ -308,5 +344,22 @@ mod tests {
         };
         assert_eq!(calc.resolve(&|_| Some(200.0), Some(300.0)), Some(130.0));
         assert_eq!(calc.resolve(&|_| Some(200.0), None), Some(100.0));
+    }
+    #[test]
+    fn size_free_calculations_become_lengths() {
+        use crate::values::calc::ComputedLp;
+        let free = |text: &str| {
+            let mut p = Parser::new(text);
+            let calc = p.parse_entirely(|i| parse(i, WIDTH)).ok()?;
+            calc.size_free().map(ComputedLp::from_node)
+        };
+        assert_eq!(free("calc-size(auto, 10px + (0 * size))"), Some(ComputedLp::Px(10.0)));
+        assert_eq!(free("calc-size(fit-content, (size * 0) + (0 * size))"), Some(ComputedLp::Px(0.0)));
+        assert_eq!(free("calc-size(any, 20px)"), Some(ComputedLp::Px(20.0)));
+        assert_eq!(free("calc-size(50%, size * 0.5)"), Some(ComputedLp::Percent(25.0)));
+        assert_eq!(free("calc-size(calc-size(any, 40px), size * 0.5)"), Some(ComputedLp::Px(20.0)));
+        assert_eq!(free("calc-size(auto, 10px + (0.5 * size))"), None);
+        assert_eq!(free("calc-size(auto, size)"), None);
+        assert_eq!(free("calc-size(auto, max(size, 10px) * 0)"), None);
     }
 }

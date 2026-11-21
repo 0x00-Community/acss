@@ -193,6 +193,10 @@ servo 模式的 stylo 解析时就把 `@container` 规则丢了, 影子模式交
     (排版算出来的, 比如 `auto` 的宽、内容的 `min-content`), 嵌套的和长度的基准 acss 自己算; 计算式里的百分比在百分比基准不确定时 (传 `None`) 当 `0px`,
     长度基准里的百分比不确定时 `resolve` 给 `None`, 宿主照那个百分比平常的规矩处理 (比如当 `auto`). 结果是像素, 再照平常的 `min-*` / `max-*` 夹.
   - 固有尺寸贡献 (intrinsic size contribution) 也用 `resolve` 的结果.
+  - `CalcSize::size_free()` (2026-11-21): 计算式消掉系数正好是 0 的 `size` 之后 (`size` 总是有限的长度, 所以 `0 * size` 是 `0px`) 不再依赖基准的尺寸时,
+    给出那个计算式 (基准是长度百分比的先代进去), 否则 `None`. 这时值就是这个长度百分比 (非负), 基准不影响结果. `interpolate-size` 动画的两端
+    (`calc-size(auto, 10px + (0 * size))`)、`calc-size(any, …)`、`calc-size(50%, size * 0.5)` 都是这种. blitz 的 acss_taffy 现在只能这样接: taffy 拿不到
+    基准的尺寸, 依赖 `size` 的照基准的关键字排 (WPT `interpolate-size-*` 的中间点还不对).
 
 acss 不依赖 taffy、parley、peniko. 转换放在 blitz 那边: 现在的 stylo_taffy 换成对着 acss 类型的一个 crate (给 `&ComputedStyle` 实现 taffy 的那几个
 style trait, taffy 是懒读的, 不存 `taffy::Style`), `stylo_to_parley`、`stylo_to_kurbo` 和 blitz-paint 里的读法同样改. 化不掉的 `calc()` 交给 taffy 的
