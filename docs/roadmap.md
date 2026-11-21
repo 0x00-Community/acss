@@ -18,7 +18,7 @@
 
 ## 现在
 
-2026-11-21 (acss 本地 `10665b8`, 发版到 0.0.8, 0.0.9 待用户同意): 阶段 3 的工作做完, 剩下的小项列在本节末尾; 阶段 4 验收还差三小项; 阶段 5 验收过了; 阶段 6 在做.
+2026-11-21 (0.0.9 发了, acss `844599d`, blitz `dd309044e`, libacde `d1db84e3`; 之后的本地提交等下一版): 阶段 3 的工作做完, 剩下的小项列在本节末尾; 阶段 4 验收还差三小项; 阶段 5 验收过了; 阶段 6 在做.
 
 - **阶段 4 (增量)**: 五片都在 `main` (标记 + 值截断、依赖表、样式表按规则主语、插删节点、`:has()`), 说明在 [incremental.md](incremental.md)「现在的做法」;
   `@container` 2026-11-21 随阶段 6 接通. 裁判 `restyle_incremental` (冒烟版每次 `cargo test`, cargo-fuzz 版在 `.234` 长跑) 拿一个关掉所有捷径的引擎从头算来比, 现在也核对改动清单.
@@ -30,7 +30,8 @@
 - **阶段 5 (动画)**: 插值、`@keyframes`、时钟、跑着的动画和过渡、事件、`::before` / `::after` 上的动画都做了, 关键帧里的自定义属性 2026-11-21 进了层叠.
   验收两半都过了 (2026-11-20 晚, acss 0.0.8): 宿主里 WPT `css-animations` stylo 580 / acss 604、`css-transitions` 1908 / 1913 ([verification.md](verification.md) 阶段 5 运行时一节;
   阶段 6 的树上开 `ACSS_ANSWER` 是 609 / 1936); 每帧样式时间跑着的动画和过渡五页都比 stylo 快 (0.06–0.40 倍), 全页过渡开始那一帧 Wikipedia 0.96 (之前 1.08).
-  acss 还少过的: `text-decoration-inset` 24 条 (`auto` 和长度之间插值没先换成长度, 得 `NaN`)、自定义属性的过渡、`animation-iteration-event-001` 的时机; `::marker` 上的动画没做.
+  0.0.9 候选 (2026-11-21) 是 613 / 1936, 修了 `text-decoration-inset` 的 `auto` 插值之后 635 / 1939 ([verification.md](verification.md)「0.0.9 候选在运行时里」);
+  acss 还少过的: `animation-iteration-event-001` 的时机、自定义属性的过渡; `::marker` 上的动画没做.
 - **阶段 6 要带上的**: `background-clip: text` (含 `-webkit-` 别名) 和 `-webkit-text-fill-color` acss 已经解析、算计算值, 但 stylo (servo 模式) 不认,
   blitz-paint 读的是 stylo 的值, 所以画不出来 (acdemo 游戏厅 kart-royale 的倒计时、标题, server-survival 的标题; 2026-11-19 另一个会话报的,
   用户同意做). blitz-paint 换成读 acss 之后: `clip` 是 `text` 的盒子不画背景矩形, 背景层用这个盒子自己和后代行内文字的字形做遮罩;

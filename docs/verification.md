@@ -292,6 +292,25 @@ stylo 不认这个属性就整条丢了; 推测, 没逐条核对; 阶段 6 acss 
   `all-interpolates-same-as-explicit-property` 2、`animation-iteration-event-002`、`event-dispatch.tentative`, 加上面伪元素的 3 个文件; 崩溃测试 `crashtests/zoomed-length` stylo 不过、acss 过.
 - 结果在 `~/acde-test/acss-lib2-wpt/results/` (`plain-j5-*`、`answer-j5-*`、`flaky-j5-*`), 整套命令是 `acss-lib2/go-j5.sh` (删 acss 产物 → `build.sh` → `run.sh`) 和 `flaky-j5.sh`.
 
+**0.0.9 候选在运行时里** (2026-11-21, `.234` / `.110` 的 `~/acde-test/rc1121`: acss `10665b8`、blitz `47b27571f`、libacde `1cb32a64` 加 XML 那处改动、acdev `a7b6f212`;
+旧的参照是 libacde `005eb99c` + blitz `8a116ce18` + acss 0.0.8; 跑法 `rc1121/run-rc.sh`, 结果在 `~/acde-test/rc1121-wpt/results/`, 比较工具 `rc1121/tools/cmp.py`):
+
+| 跑法 | 线 | 候选 |
+| --- | --- | --- |
+| `css-animations` / `css-transitions`, `ACSS_ANSWER=1`, 3 遍 (stylo 580 / 1908) | 609 / 1936 (阶段 6 的树) | 613 / 1936, 对阶段 6 的树 +4 −0 |
+| 容器查询: 不带 acss / `ACSS_LAYOUT=1` / 再加 `ACSS_ANSWER=1`, 5 遍 | 250 / 266 / 427 | 250 / 266 / 429, 参照测试 12 / 14–16 |
+| 整个 `css/` 影子模式, 说不清的值 | ≤ 2231 (172 个文件) | 2728 (169 个文件), 见下 |
+| 默认构建 (不带 acss) 旧对新, `css/` 整轮各 2 遍 (`.110`) | 不变 | 子测试 +3 −0; `css-grid` 在 `.234` 各 3 遍 +0 −0 |
+
+- 影子模式多出来的 595 个值都在 `css-transitions/properties-value-inherit-001.html` (重跑 3 遍 196 / 126 / 14, 不稳): `rgba(79, 79, 79, 0.74409)` 对 stylo 的 `0.744`.
+  两边都和 Chrome 不一样 (Chrome 158 写 `0.745`), 所以改的是 acss 的透明度 (`6bbe126`, 规矩在 [data-model.md](data-model.md)「颜色」) 加 blitz 的原因 `stylo-alpha-precision`.
+  XML / XHTML 那三个文件 (`css3-modsel-181.xml` 44、`xhtml-mixed-case-attribute-ancestor.xhtml` 24、`case-sensitive-007.xht` 8) 都降到 0.
+- `.110` 上参照测试很不稳 (每边 1300 多个两遍不一样); `css-variables` 有 12 个参照测试两遍新版都不过、两遍旧版都过, 在 `.234` 上 4 个 worker 各跑 3 遍是旧 11 / 11 / 11、
+  新 12 / 11 / 10 (12 个里), 是负载, 不是退步.
+- 动画: 和 stylo 比 +86 −25, 少的 24 条是 `text-decoration-inset` 的 `auto` 插值 (`9fc31f7` 修了, 见 [incremental.md](incremental.md)), 修后 3 遍 635 / 1939, 对候选 +25 −0;
+  和 stylo 比还少的只有 `animation-iteration-event-001` 1 条 (`text-decoration-inset-auto.html` 的子测试名里带 `auto` 读出来的长度, stylo 1.28px、acss 和 Chrome 1px, 名字变了, 换名之后都过).
+- 0.0.9 用户同意后发了 (acss `844599d`), blitz `dd309044e`、libacde `59687715` / `d1db84e3` 推了.
+
 **WPT 和浏览器对不上时** 先查三家浏览器在钉住的那个 WPT 提交上这条子测试的结果: `https://wpt.fyi/api/runs?sha=a17acfbc8a&products=chrome,firefox,safari` 给每家的 `results_url`,
 把结尾的 `-summary_v2.json.gz` 换成 `/<测试路径>` 就是那个测试逐条子测试的 JSON (状态和失败信息). 三家都不过的期望是测试自己的问题: 我们照浏览器做, 这几条在裁判里留作失败,
 在 [data-model.md](data-model.md) 对应那一批里写明 (现在有: `transform-valid.html` 的 10 条小写函数名).
