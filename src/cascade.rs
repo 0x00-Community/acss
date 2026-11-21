@@ -654,6 +654,36 @@ fn unit_cycles<'s>(
     (cycles.font_size || cycles.line_height).then_some((names, cycles))
 }
 
+fn font_referenced(seq: &Sequence, custom: &Customs) -> std::collections::HashSet<Name> {
+    let mut found = std::collections::HashSet::new();
+    if custom.typed.is_empty() {
+        return found;
+    }
+    let mut customs: HashMap<&Name, Pick> = HashMap::new();
+    let mut fonts: HashMap<LonghandId, Pick> = HashMap::new();
+    for item in &seq.items {
+        match item.decl {
+            Declaration::Custom(name, _) => customs.entry(name).or_insert(Pick::Undecided(Floor::Open)).offer(item),
+            decl => {
+                if let Some(id) = decl.longhand().filter(|id| id.name().starts_with("font-")) {
+                    fonts.entry(id).or_insert(Pick::Undecided(Floor::Open)).offer(item);
+                }
+            }
+        }
+    }
+    let mut todo: Vec<Name> = fonts.into_values().flat_map(referenced).collect();
+    while let Some(name) = todo.pop() {
+        if found.contains(&name) {
+            continue;
+        }
+        if let Some(Declaration::Custom(_, CustomDeclaration::Value(v))) = customs.get(&name).and_then(|p| p.get()) {
+            todo.extend(v.names.iter().filter(|n| !found.contains(*n)).cloned());
+        }
+        found.insert(name);
+    }
+    found
+}
+
 fn compute_typed<'s: 'c, 'c>(custom: &mut Customs<'s>, inputs: &Inputs, cx: &Context<'c>, color: &crate::values::AbsoluteColor, budget: &mut usize) {
     let Some(registry) = inputs.registry else { return };
     let scope = scope(inputs);
@@ -864,6 +894,21 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let mut groups = inputs.initial.groups.clone();
     groups.inherit_from(&inputs.parent.unwrap_or(inputs.initial).groups, &inputs.initial.groups);
 
+    let mut font_uses = Uses::default();
+    let for_fonts = font_referenced(&seq, &custom);
+    if !for_fonts.is_empty() {
+        let (fonts, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut custom.typed).into_iter().partition(|(name, _)| for_fonts.contains(name));
+        custom.typed = fonts;
+        let source = Metrics::new(&inputs, &groups);
+        let metrics = |which: MetricsOf| source.get(which);
+        let mut cx = context(&inputs, &groups, &metrics);
+        cx.for_font_size = true;
+        let color = *groups.color();
+        compute_typed(&mut custom, &inputs, &cx, &color, &mut budget);
+        font_uses = cx.uses.get();
+        custom.typed = rest;
+    }
+
     let mut early: [Pick; LonghandId::COUNT] = [Pick::Undecided(Floor::Open); LonghandId::COUNT];
     for item in &seq.items {
         if let Some(id) = item.decl.longhand()
@@ -873,7 +918,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             slot.offer(item);
         }
     }
-    let mut state = (budget, limits::VAR_REVERT_STEPS, Uses::default());
+    let mut state = (budget, limits::VAR_REVERT_STEPS, font_uses);
     let mut applier =
         Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2, substituted: None, element_owned: true };
     for id in LonghandId::ALL.into_iter().filter(|id| LonghandSet::EARLY.contains(*id)) {

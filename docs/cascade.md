@@ -338,6 +338,9 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
   `var(--y, 5px)` 取后备), `font-size` / `line-height` 自己当 `unset` (`cascade::unit_cycles`). 钉住的 Chrome 157 在 `.234` 上实测: 语法是 `<number>` 的
   `calc(1 * tan(atan2(1em, 1px)))` 也算, 非根元素上的 `rem` 不算, `line-height: var(--l)` 而 `--l: 2em` 不成环 (按元素的字号算); WPT `typed_arithmetic_cycle.html`、
   `var-reference-unit-cycles.html` 三家浏览器都过. 只在 `font-size` / `line-height` 的声明引用了本元素声明的自定义属性时才建图, 别的元素不多花.
+  不成环、但被 `font-*` 的声明 (直接或经别的自定义属性) 引用到的注册属性, 在算 `font-*` 之前先求, 字体相对单位按父元素的字体算 (和 `font-size` 里的一样),
+  它自己的计算值和别处用到它的地方都是这个值; 没被 `font-*` 引用的照旧按本元素的字体算 (`cascade::font_referenced`). WPT `font-property-unit-cycles.tentative.html`:
+  `font-weight` / `font-style` / `font-stretch` / `font-size-adjust` / `font-feature-settings` / `font-variation-settings` 这样期望, Chrome 和 Firefox 过, Safari 不过.
   不带 `var()` 的值在层叠时就查语法, 带的在解引用的那一步查, 依赖它的属性看到的是查过之后的值. 先算的属性按属性表的顺序算
   (表里的顺序就是依赖顺序: 书写模式、方向、字体族、字号、行高、颜色), 再按算出的书写模式把逻辑属性换成物理属性, 同一个物理属性先见到的赢.
   `font-*` 属性 (除 `font-size` 自己已经这样) 里的 `em` 这类字体相对单位按父元素的字号算 (WPT `using-font-relative-units-in-font-properties.html`).

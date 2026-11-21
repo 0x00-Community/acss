@@ -5710,3 +5710,27 @@ fn line_height_numbers_take_percentages_of_the_font_size() {
     assert_eq!(page.value(ids[7], "opacity"), "0.5");
     assert_eq!(crate::properties::block::DeclarationBlock::parse("line-height: calc(10% / 1px)").property_value("line-height"), "calc(10% / 1px)");
 }
+
+#[test]
+fn registered_properties_used_by_font_properties_take_the_parent_font() {
+    let mut page = Page::new();
+    page.sheet(
+        "@property --n { syntax: '<number>'; inherits: false; initial-value: 0 } \
+         @property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg } \
+         @property --len { syntax: '<length>'; inherits: false; initial-value: 0px } \
+         #c { font-size: 30px } #t, #u { font-size: 10px } \
+         #t { --n: calc(1 * tan(atan2(1em, 1px))); --a: calc(1deg * tan(atan2(1em, 1px))); --len: 1em; \
+              font-weight: var(--n); font-style: oblique var(--a); width: var(--len) } \
+         #u { --n: calc(1 * tan(atan2(1em, 1px))); --len: 1em; width: var(--len); order: var(--n) }",
+    );
+    let ids = page.tree(&[("main", None, &[]), ("div", Some(0), &[("id", "c")]), ("div", Some(1), &[("id", "t")]), ("div", Some(1), &[("id", "u")])]);
+    let (t, u) = (ids[2], ids[3]);
+    assert_eq!(page.value(t, "--n"), "30");
+    assert_eq!(page.value(t, "font-weight"), "30");
+    assert_eq!(page.value(t, "--a"), "30deg");
+    assert_eq!(page.value(t, "font-style"), "oblique 30deg");
+    assert_eq!(page.value(t, "--len"), "10px");
+    assert_eq!(page.value(t, "width"), "10px");
+    assert_eq!(page.value(u, "--n"), "10");
+    assert_eq!(page.value(u, "order"), "10");
+}
