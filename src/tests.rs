@@ -5660,3 +5660,26 @@ fn keyframes_inside_scope_are_global_but_not_inside_style_rules() {
     assert_eq!(page.value(ids[1], "color"), "rgb(0, 128, 0)");
     assert_eq!(page.value(ids[2], "color"), "rgb(0, 0, 0)");
 }
+
+#[test]
+fn only_references_that_are_taken_make_cycles() {
+    let mut page = Page::new();
+    page.sheet(
+        "#t7 { --varDoesExist: 5px; --varA: var(--varB); --varB: var(--varA) var(--varDoesExist,var(--varC)); --varC: var(--varB,13px) } \
+         #t9 { --varA: good; --varB: very var(--varA, var(--varC)); --varC: var(--varB) } \
+         #u { --x: var(--a, valid); --a: var(--y, var(--b, cycle)); --b: var(--y, var(--c, cycle)); --c: var(--y, var(--a, cycle)); --y: valid } \
+         #c { --a: var(--b, x); --b: var(--a, y); --d: var(--a, z) }",
+    );
+    let ids = page.tree(&[
+        ("main", None, &[]),
+        ("div", Some(0), &[("id", "t7")]),
+        ("div", Some(0), &[("id", "t9")]),
+        ("div", Some(0), &[("id", "u")]),
+        ("div", Some(0), &[("id", "c")]),
+    ]);
+    let mut values = |id: NodeId, names: &[&str]| names.iter().map(|n| page.value(id, n)).collect::<Vec<_>>();
+    assert_eq!(values(ids[1], &["--varA", "--varB", "--varC"]), ["", "", "13px"]);
+    assert_eq!(values(ids[2], &["--varA", "--varB", "--varC"]), ["good", "very good", "very good"]);
+    assert_eq!(values(ids[3], &["--x", "--a", "--b", "--c", "--y"]), ["valid", "valid", "valid", "valid", "valid"]);
+    assert_eq!(values(ids[4], &["--a", "--b", "--d"]), ["", "", "z"]);
+}

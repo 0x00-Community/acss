@@ -95,6 +95,8 @@ pub struct Substitution<'a> {
     pub(crate) resolve: Option<CalcResolver<'a>>,
     pub(crate) lookups: Option<Vec<Lookup>>,
     pub(crate) element_dependent: bool,
+    pub(crate) unresolved: Option<&'a dyn Fn(&Name) -> bool>,
+    pub(crate) needs: Option<(Name, usize)>,
 }
 
 pub(crate) type Lookup = (Name, Option<Arc<str>>, bool);
@@ -113,6 +115,8 @@ impl<'a> Substitution<'a> {
             resolve: None,
             lookups: None,
             element_dependent: false,
+            unresolved: None,
+            needs: None,
         }
     }
 
@@ -302,6 +306,12 @@ impl Substitution<'_> {
         let found: Option<String> = match function {
             "var" => {
                 let custom = custom_name(name)?;
+                if let (Some(unresolved), Some(custom)) = (self.unresolved, custom.as_ref())
+                    && unresolved(custom)
+                {
+                    self.needs = Some((custom.clone(), input.position().byte_index()));
+                    return Err(());
+                }
                 let (found, tainted) = match custom.as_ref() {
                     Some(custom) => {
                         let (found, tainted) = self.lookup(custom);
@@ -531,16 +541,6 @@ fn custom_name(text: &str) -> Result<Option<Name>, ()> {
     }
 }
 
-fn strip_braces(text: &str) -> &str {
-    match text.strip_prefix('{').and_then(|t| t.strip_suffix('}')) {
-        Some(inner) => trim_css(inner),
-        None => text,
-    }
-}
-
-pub fn references(text: &str) -> Vec<Name> {
-    let mut found = Vec::new();
-    let mut parser = Parser::new(text);
 fn skip_leading_blanks(input: &mut Parser) {
     while input
         .try_parse(|i| match i.next_including_whitespace_and_comments() {
@@ -551,6 +551,16 @@ fn skip_leading_blanks(input: &mut Parser) {
     {}
 }
 
+fn strip_braces(text: &str) -> &str {
+    match text.strip_prefix('{').and_then(|t| t.strip_suffix('}')) {
+        Some(inner) => trim_css(inner),
+        None => text,
+    }
+}
+
+pub fn references(text: &str) -> Vec<Name> {
+    let mut found = Vec::new();
+    let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     collect(&mut parser, &mut found, 0);
     found
@@ -595,88 +605,70 @@ pub fn lone_wide_keyword(text: &str) -> Option<CssWide> {
 
 const PENDING_SCAN: usize = 16;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Resolution {
+    Unresolved,
+    InProgress,
+    Done,
+}
+
 pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<Pending>, budget: &mut usize, taint: &mut Taint) -> Vec<(Name, CssWide)> {
     let mut reverted = Vec::new();
     let index: HashMap<&Name, usize> =
         if pending.len() > PENDING_SCAN { pending.iter().enumerate().map(|(i, (n, _))| (n, i)).collect() } else { HashMap::new() };
     let position = |name: &Name| if pending.len() > PENDING_SCAN { index.get(name).copied() } else { pending.iter().position(|(n, _)| n == name) };
-    let edges: Vec<Vec<usize>> = pending.iter().map(|(_, v)| v.names.iter().filter_map(position).collect()).collect();
     let n = pending.len();
-    let mut order = vec![usize::MAX; n];
-    let mut low = vec![0usize; n];
-    let mut on_stack = vec![false; n];
+    let mut state = vec![Resolution::Unresolved; n];
     let mut stack: Vec<usize> = Vec::new();
-    let mut counter = 0usize;
-    let mut sccs: Vec<Vec<usize>> = Vec::new();
     for root in 0..n {
-        if order.get(root).copied() != Some(usize::MAX) {
+        if state.get(root) != Some(&Resolution::Unresolved) {
             continue;
         }
-        let mut work: Vec<(usize, usize)> = vec![(root, 0)];
-        while let Some((v, next_edge)) = work.pop() {
-            if next_edge == 0 {
-                if let Some(o) = order.get_mut(v) {
-                    *o = counter;
-                }
-                if let Some(l) = low.get_mut(v) {
-                    *l = counter;
-                }
-                counter += 1;
-                stack.push(v);
-                if let Some(s) = on_stack.get_mut(v) {
-                    *s = true;
-                }
-            }
-            let targets = edges.get(v).map(Vec::as_slice).unwrap_or(&[]);
-            if let Some(&w) = targets.get(next_edge) {
-                work.push((v, next_edge + 1));
-                if order.get(w).copied() == Some(usize::MAX) {
-                    work.push((w, 0));
-                } else if on_stack.get(w).copied().unwrap_or(false) {
-                    let ow = order.get(w).copied().unwrap_or(0);
-                    if let Some(lv) = low.get_mut(v) {
-                        *lv = (*lv).min(ow);
-                    }
-                }
-                continue;
-            }
-            for &w in targets {
-                if on_stack.get(w).copied().unwrap_or(false) {
-                    let lw = low.get(w).copied().unwrap_or(0);
-                    if let Some(lv) = low.get_mut(v) {
-                        *lv = (*lv).min(lw);
-                    }
-                }
-            }
-            if low.get(v) == order.get(v) {
-                let mut scc = Vec::new();
-                while let Some(w) = stack.pop() {
-                    if let Some(s) = on_stack.get_mut(w) {
-                        *s = false;
-                    }
-                    scc.push(w);
-                    if w == v {
-                        break;
-                    }
-                }
-                sccs.push(scc);
-            }
+        stack.push(root);
+        if let Some(s) = state.get_mut(root) {
+            *s = Resolution::InProgress;
         }
-    }
-    for scc in sccs {
-        let cyclic = scc.len() > 1 || scc.first().is_some_and(|v| edges.get(*v).is_some_and(|e| e.contains(v)));
-        for v in scc {
-            let Some((name, value)) = pending.get(v) else { continue };
-            if cyclic {
-                scope.invalid_at_computed_value_time(map, name);
+        while let Some(&v) = stack.last() {
+            let Some((name, value)) = pending.get(v) else {
+                stack.pop();
                 continue;
-            }
-            let (result, tainted) = {
+            };
+            let (result, tainted, needs) = {
+                let unresolved = |name: &Name| position(name).is_some_and(|i| state.get(i) != Some(&Resolution::Done));
                 let mut sub = Substitution::new(map, None, scope, *budget, Some(&*taint)).with_namespaces(value.namespaces.as_deref());
+                sub.unresolved = Some(&unresolved);
                 let result = sub.run(&value.css);
                 *budget = sub.budget;
-                (result, sub.tainted)
+                (result, sub.tainted, sub.needs)
             };
+            if let Some((needed, walked)) = needs {
+                *budget = budget.saturating_sub(walked);
+                let Some(w) = position(&needed) else {
+                    stack.pop();
+                    continue;
+                };
+                if state.get(w) == Some(&Resolution::InProgress) {
+                    let from = stack.iter().rposition(|&u| u == w).unwrap_or(stack.len().saturating_sub(1));
+                    for u in stack.drain(from..) {
+                        if let Some((name, _)) = pending.get(u) {
+                            scope.invalid_at_computed_value_time(map, name);
+                        }
+                        if let Some(s) = state.get_mut(u) {
+                            *s = Resolution::Done;
+                        }
+                    }
+                } else {
+                    stack.push(w);
+                    if let Some(s) = state.get_mut(w) {
+                        *s = Resolution::InProgress;
+                    }
+                }
+                continue;
+            }
+            stack.pop();
+            if let Some(s) = state.get_mut(v) {
+                *s = Resolution::Done;
+            }
             let from_parent = |taint: &mut Taint| {
                 if scope.parent_taint.is_some_and(|t| t.contains(name)) && scope.registration(name).is_none_or(|r| r.inherits) {
                     taint.insert(name.clone());

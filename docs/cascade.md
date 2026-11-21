@@ -329,7 +329,7 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
 - **层叠** (`src/cascade.rs`): 层叠的级别从低到高: UA 普通、用户普通、呈现提示、作者普通、内联普通、作者 important、内联 important、用户 important、
   UA important. 同级内比 layer (important 时 layer 反过来)、特异性、出现顺序. layer 的先后按第一次出现建树, 后序编号: 子 layer 在父 layer 自己的规则之前,
   不在任何 layer 里的规则最后. `revert` 退到更低的来源 (UA 里的 `revert` 等于 `unset`), `revert-layer` 退到同一来源里声明得更早的 layer (不分是不是 `!important`: 带 `!important` 的 `revert-layer` 也是回到更早的 layer 的规则里去挑, 而不是回到 `!important` 次序里排在它下面的更晚的 layer; WPT `css-cascade/revert-layer-005.html`), 再往下是更低的来源; 内联样式排在所有 layer 之上, 呈现提示在所有 layer 之下. `revert-rule` (2026-11-19) 退到层叠次序里紧挨着的下一条规则: 当这条规则不存在, 接着往下挑 (跨不跨 layer、来源都按次序来; 带 `!important` 的也是往次序更低的去, WPT `css-cascade/revert-rule-*.html`); 下面没有了就是 `unset`.
-  自定义属性先层叠, 然后在一个元素里按引用关系求 (Tarjan 找强连通分量, 显式栈; 成环的全部无效), 替换的长度受上限管. 注册过的名字:
+  自定义属性先层叠, 然后在一个元素里按需求值 (显式栈, 不递归): 替换到一个还没求的 `var()` 就停下, 先求它再从头替换; 要的那个正在栈上就是成环, 栈上从它起的全部「计算值时无效」. 只有真走到的引用才算, 没用上的回退值里的 `var()` 不成环 (CSSWG #11500; WPT `variable-cycles.html`「Cycle in unused fallback」、`variable-substitution-variable-declaration.html`). 停下重来时已经读过的字节数从这个元素的替换预算 (`VAR_ELEMENT`) 里扣, 一个值引用很多还没求的名字也不会无限重读. 替换的长度受上限管. 注册过的名字:
   `initial` 回到注册的初始值, `unset` 按 `inherits` 当 `inherit` 或 `initial`, `inherit` 从父取 (父的不继承的值也取得到); 值不合注册的语法、
   `var()` 找不到、成环, 都是「计算值时无效」: 语法是 `*` 的变成明确无效 (读出来是空), 有类型的当 `unset` (WPT `invalid-at-computed-value-time.html`).
   经字体相对单位成的环 (css-properties-values-api「dependency cycles via relative units」, 2026-11-21): 语法不是 `*` 的注册属性, 替换后的值里有 `em` / `ex` / `cap` / `ch` / `ic`
