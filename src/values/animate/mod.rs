@@ -305,7 +305,10 @@ impl Lerp for ComputedLineHeight {
 impl Lerp for ComputedOutlineOffset {
     fn lerp(&self, other: &Self, procedure: Procedure, cx: &AnimateContext) -> Animation<Self> {
         match (self, other) {
-            (ComputedOutlineOffset::Px(a), ComputedOutlineOffset::Px(b)) => Ok(ComputedOutlineOffset::Px(number(*a, *b, procedure, cx)?)),
+            (ComputedOutlineOffset::Px(a), ComputedOutlineOffset::Px(b)) => {
+                let px = number(*a, *b, procedure, cx)?;
+                Ok(ComputedOutlineOffset::Px(px.signum() * snap(px.abs(), cx.device.dppx)))
+            }
             (ComputedOutlineOffset::Inset, ComputedOutlineOffset::Inset) => Ok(ComputedOutlineOffset::Inset),
             _ => Err(NotAnimatable),
         }

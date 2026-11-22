@@ -407,7 +407,7 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   底下一层是计算值上的 `Lerp` (`src/values/animate/mod.rs`): 数 (按范围夹; 在 f64 里算, 超出 f32 的夹到最大的有限数, 照 Chrome 和 Firefox,
   `font-variation-settings-interpolation.html` 的进度 3.40282e+38; 只有 NaN 不能插值)、整数 (插值后四舍五入, .5 往正无穷)、长度百分比、颜色, 和套着它们的
   `auto` / `normal` 这类外壳 (两边同一种才插, 否则不能插值). 第一批 (2026-11-19) 接上了数、长度百分比、颜色和用它们拼成的 36 种指定值类型
-  (`margin`、`padding`、尺寸、`gap`、圆角、`opacity`、`font-size`、`line-height`、`z-index`、边框宽度 (插值后照计算值的规则对齐设备像素)、`zoom` (0 当 1) …).
+  (`margin`、`padding`、尺寸、`gap`、圆角、`opacity`、`font-size`、`line-height`、`z-index`、边框宽度和 `outline-offset` (插值后照计算值的规则对齐设备像素; `outline-offset` 按绝对值对齐、保留符号, 2026-11-22)、`zoom` (0 当 1) …).
 - **长度和百分比**照 Chrome (WPT 的期望就是这样): 两边都是纯 px 或纯 % 时结果还是纯的; 有一边带 % 时结果一直带 % 项 (哪怕是 `0%`), px 项为 0 时去掉:
   `16px` → `0%` 在 0 处是 `calc(0% + 16px)`, 在 1 处是 `0%`. 结果有 px 又有 % 时不夹范围 (`calc()` 在用的时候才夹).
 - **颜色**: 两边都是旧写法 (`rgb()`、`hsl()`、`hwb()`、名字、十六进制) 时在 sRGB 里插、结果还是 `rgb()`, 否则在 Oklab 里插、结果是 `oklab()` (亮度夹到 0 到 1).

@@ -3294,6 +3294,22 @@ mod animate_cascade {
     }
 
     #[test]
+    fn blended_outline_offsets_snap_like_line_widths() {
+        let (mut p, div) = page("");
+        let at = |p: &mut Page, (from, to): (&str, &str), progress: f64| {
+            sample(p, div, "outline-offset", (from, to), (Driver::WebAnimation, progress), "outline-offset")
+        };
+        assert_eq!(at(&mut p, ("0px", "10px"), 0.25), "2px");
+        assert_eq!(at(&mut p, ("0px", "-10px"), 0.25), "-2px");
+        assert_eq!(at(&mut p, ("10px", "0px"), 0.75), "2px");
+        assert_eq!(at(&mut p, ("0px", "1px"), 0.5), "1px", "below one device pixel rounds away from zero");
+        assert_eq!(at(&mut p, ("0px", "-1px"), 0.5), "-1px");
+        assert_eq!(at(&mut p, ("0px", "10px"), 0.0), "0px");
+        assert_eq!(at(&mut p, ("inset", "10px"), 0.25), "inset");
+        assert_eq!(at(&mut p, ("inset", "10px"), 0.75), "10px");
+    }
+
+    #[test]
     fn added_keyframes_composite_with_the_underlying_size_first() {
         let (mut p, div) = page(":root { interpolate-size: allow-keywords } div { min-width: max-content }");
         let mut s = Sample {
