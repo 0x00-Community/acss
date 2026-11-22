@@ -3,6 +3,7 @@ use std::sync::Arc;
 use super::{Engine, SheetRules, parse_mode};
 use crate::cssom::{CssRuleInfo, CssomError, ImportRequest};
 use crate::properties::{Animation, DeclarationBlock};
+use crate::stylesheets::Renest;
 use crate::stylesheets::cssom::{
     ListKind, ListMut, ListRef, NodeRef, insert_context, keyframe_block_css, keyframe_css, node_css_text, owner_mut, resolve, resolve_list, resolve_list_mut,
     resolve_rule_mut, rule_css_text, rule_info, sheet_css_text,
@@ -501,32 +502,23 @@ impl Engine {
     }
 
     pub fn rule_set_selector_text(&mut self, sheet: SheetId, path: &[usize], selectors: &str) -> Result<(), CssomError> {
-        let origin = self.stylist.sheet_origin(sheet).ok_or(CssomError::NotFound)?;
-        let (index, parent) = path.split_last().ok_or(CssomError::NotFound)?;
+        let parent = path.split_last().map(|(_, parent)| parent).ok_or(CssomError::NotFound)?;
         let current = self.stylist.sheet(sheet).ok_or(CssomError::NotFound)?;
         let Some(NodeRef::Rule(rule)) = resolve(current, path) else { return Err(CssomError::NotFound) };
         let Rule::Style(style) = rule else { return Err(CssomError::NotSupported) };
         if style.declarations_only {
             return Err(CssomError::NotSupported);
         }
-        let (mut ctx, _) = insert_context(current, parent).ok_or(CssomError::NotFound)?;
-        let old_selectors = crate::stylesheets::cssom::selector_text(style);
-        let whole = rule_css_text(rule);
-        let body = whole.get(old_selectors.len()..).unwrap_or_default().to_owned();
+        let (ctx, _) = insert_context(current, parent).ok_or(CssomError::NotFound)?;
         let before = self.edited_rule_targets(sheet, rule);
         let Some(list) = parse_selector_in(selectors, &ctx, &mut self.atoms) else { return Ok(()) };
-        ctx.depth = parent.len();
-        let text = format!("{}{body}", list.to_css());
-        let Ok((new, _, _)) = parse_rule_for_insert(&text, &ctx, &mut self.atoms, parse_mode(origin)) else { return Ok(()) };
-        if !matches!(&new, Rule::Style(s) if !s.declarations_only) {
-            return Ok(());
-        }
-        let Some(ListMut::Rules(rules)) = self.stylist.sheet_mut(sheet).and_then(|s| resolve_list_mut(s, parent)) else {
+        let Engine { stylist, atoms, .. } = self;
+        let Some(Rule::Style(style)) = stylist.sheet_mut(sheet).and_then(|s| resolve_rule_mut(s, path)) else {
             return Err(CssomError::NotFound);
         };
-        let Some(slot) = rules.get_mut(*index) else { return Err(CssomError::NotFound) };
-        *slot = new;
-        self.after_edit(sheet, path, *index, SourceChange::Changed, None);
+        Renest { atoms, namespaces: &ctx.namespaces }.style_rule(style, list);
+        let index = path.last().copied().unwrap_or_default();
+        self.after_edit(sheet, path, index, SourceChange::Changed, None);
         self.invalidate_targets(before, SheetRules::Old);
         let after = match self.stylist.sheet(sheet).and_then(|s| resolve(s, path)) {
             Some(NodeRef::Rule(rule)) => self.edited_rule_targets(sheet, rule),

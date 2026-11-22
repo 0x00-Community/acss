@@ -910,6 +910,24 @@ fn rules_inserted_after_an_atom_sweep_still_match() {
 }
 
 #[test]
+fn selector_text_keeps_the_nested_rule_list_as_it_is() {
+    let (mut e, s) = sheet(".a {}");
+    e.insert_rule(s, &[0], "width: 1px", 0).unwrap();
+    e.rule_set_selector_text(s, &[0], ".b").unwrap();
+    assert_eq!(e.rule_count(s, &[0]), Some(1));
+    assert_eq!(info(&e, s, &[0, 0]).interface, "CSSNestedDeclarations");
+    assert_eq!(text(&e, s, &[0]), ".b {\n  width: 1px;\n}");
+    let mut p = Page::new();
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[("class", "b")]), ("span", Some(1), &[("class", "c")])]);
+    let s = p.sheet(".a { @scope (.c) { :scope { z-index: 2 } } @media all { & .c { margin-left: 3px } } }");
+    let before = text(&p.engine, s, &[0]);
+    p.engine.rule_set_selector_text(s, &[0], ".b").unwrap();
+    assert_eq!(text(&p.engine, s, &[0]).strip_prefix(".b"), before.strip_prefix(".a"));
+    assert_eq!(p.value(ids[2], "z-index"), "2");
+    assert_eq!(p.value(ids[2], "margin-left"), "3px");
+}
+
+#[test]
 fn insert_and_delete_give_their_bytes_back() {
     let (mut e, s) = sheet(".a {} @keyframes k {} @import 'x.css';");
     let start = e.sheet_bytes(s);

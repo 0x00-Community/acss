@@ -1125,6 +1125,71 @@ pub(crate) fn parse_selector_in(text: &str, ctx: &InsertContext, atoms: &mut Ato
     list.map(Arc::new)
 }
 
+pub(crate) struct Renest<'a> {
+    pub atoms: &'a mut Atoms,
+    pub namespaces: &'a Namespaces,
+}
+
+impl Renest<'_> {
+    fn reparse(&mut self, list: &Arc<SelectorList>, nest: &Nest, scoped: bool) -> Arc<SelectorList> {
+        let mut ctx = ParseContext::with_namespaces(self.atoms, self.namespaces);
+        parse_nested_list(&mut ctx, &list.to_css(), nest.specificity(), scoped).map(Arc::new).unwrap_or_else(|| list.clone())
+    }
+
+    pub fn style_rule(&mut self, style: &mut StyleRule, selectors: Arc<SelectorList>) {
+        style.selectors = selectors;
+        let nest = Arc::new(Nest::new(style.selectors.clone(), style.nest.clone()));
+        let scope = style.scope.clone();
+        self.rules(&mut style.nested, &nest, false, &scope, 0);
+    }
+
+    fn rules(&mut self, rules: &mut [Rule], nest: &Arc<Nest>, scoped: bool, scope: &Option<Arc<Scope>>, depth: usize) {
+        if depth > usize::from(limits::PARSE_NESTING) {
+            return;
+        }
+        for rule in rules {
+            match rule {
+                Rule::Style(style) if style.declarations_only => {
+                    style.selectors = nest.list.clone();
+                    style.nest = nest.parent.clone();
+                    style.scope = scope.clone();
+                }
+                Rule::Style(style) => {
+                    style.selectors = self.reparse(&style.selectors, nest, scoped);
+                    style.nest = Some(nest.clone());
+                    style.scope = scope.clone();
+                    let inner = Arc::new(Nest::new(style.selectors.clone(), Some(nest.clone())));
+                    self.rules(&mut style.nested, &inner, false, scope, depth + 1);
+                }
+                Rule::Media { rules, .. }
+                | Rule::Supports { rules, .. }
+                | Rule::LayerBlock { rules, .. }
+                | Rule::Container { rules, .. }
+                | Rule::StartingStyle { rules } => self.rules(rules, nest, scoped, scope, depth + 1),
+                Rule::Scope { scope: own, implicit_start, rules } => {
+                    let start = if *implicit_start && !scoped {
+                        let mut ctx = ParseContext::with_namespaces(self.atoms, self.namespaces);
+                        parse_nested_list(&mut ctx, "&", nest.specificity(), false).map(Arc::new)
+                    } else {
+                        own.start.as_ref().map(|start| self.reparse(start, nest, scoped))
+                    };
+                    let rebuilt = Arc::new(Scope {
+                        start,
+                        start_nest: Some(nest.clone()),
+                        end: own.end.clone(),
+                        root_nest: own.root_nest.clone(),
+                        parent: scope.clone(),
+                    });
+                    *own = rebuilt.clone();
+                    let root = own.root_nest.clone();
+                    self.rules(rules, &root, true, &Some(rebuilt), depth + 1);
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 pub(crate) fn parse_descriptors(text: &str, body: DescriptorBody) -> Descriptors {
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
