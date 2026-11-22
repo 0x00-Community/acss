@@ -518,6 +518,10 @@ impl Engine {
         set
     }
 
+    pub fn sheet_disabled(&self, id: SheetId) -> Option<bool> {
+        self.stylist.disabled(id)
+    }
+
     pub fn set_sheet_disabled(&mut self, id: SheetId, disabled: bool) -> bool {
         self.invalidate_sheet(id, SheetRules::Old);
         let set = self.stylist.set_disabled(id, disabled);

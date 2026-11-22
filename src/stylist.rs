@@ -721,6 +721,10 @@ impl Stylist {
         }
     }
 
+    pub fn disabled(&self, id: SheetId) -> Option<bool> {
+        self.sheets.iter().find(|s| s.id == id).map(|s| s.disabled)
+    }
+
     pub fn set_disabled(&mut self, id: SheetId, disabled: bool) -> bool {
         match self.sheets.iter_mut().find(|s| s.id == id) {
             Some(s) => {
