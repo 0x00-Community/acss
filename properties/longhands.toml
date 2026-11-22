@@ -187,6 +187,26 @@ affects = "layout"
 spec = "https://drafts.csswg.org/css-anchor-position-1/#propdef-position-area"
 
 [[longhand]]
+name = "position-try-order"
+keywords = ["normal", "most-width", "most-height", "most-block-size", "most-inline-size"]
+initial = "normal"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-anchor-position-1/#propdef-position-try-order"
+
+[[longhand]]
+name = "position-try-fallbacks"
+value = "PositionTryFallbacks"
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-anchor-position-1/#propdef-position-try-fallbacks"
+
+[[longhand]]
 name = "float"
 keywords = ["none", "left", "right", "inline-start", "inline-end"]
 initial = "none"

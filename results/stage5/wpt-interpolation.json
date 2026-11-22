@@ -13,8 +13,8 @@
       686
     ],
     "css/css-anchor-position": [
-      126,
-      126
+      420,
+      420
     ],
     "css/css-animations": [
       320,
@@ -191,8 +191,8 @@
       26815
     ],
     "test_no_interpolation": [
-      20370,
-      20370
+      20664,
+      20664
     ],
     "test_not_animatable": [
       217,
@@ -201,28 +201,28 @@
   },
   "by_method": {
     "CSS Animations": [
-      13250,
-      13294
+      13299,
+      13343
     ],
     "CSS Transitions": [
-      10031,
-      10149
+      10080,
+      10198
     ],
     "CSS Transitions with transition-behavior:allow-discrete": [
-      3430,
-      3430
+      3479,
+      3479
     ],
     "CSS Transitions with transition-property:all and transition-behavor:allow-discrete": [
-      3430,
-      3430
+      3479,
+      3479
     ],
     "CSS Transitions with transition: all": [
-      9989,
-      10107
+      10038,
+      10156
     ],
     "Web Animations": [
-      13238,
-      13282
+      13287,
+      13331
     ]
   },
   "by_property": {
@@ -1042,6 +1042,14 @@
       126,
       126
     ],
+    "position-try-fallbacks": [
+      210,
+      210
+    ],
+    "position-try-order": [
+      84,
+      84
+    ],
     "r": [
       30,
       30
@@ -1250,16 +1258,16 @@
   "files": {
     "files with a script error (calls before it still count)": 3
   },
-  "judged": 53692,
+  "judged": 53986,
   "not_judged": {
     "computed values differ where only the laid-out used values could be compared (not judged)": 1522,
     "custom comparison function (not judged)": 464,
     "expected uses a run-time read (not judged)": 588,
-    "property not in our table": 806,
+    "property not in our table": 512,
     "script changed the page before the call (not replayed)": 570,
     "transforms differ and their matrices depend on the box size (not judged)": 4
   },
-  "passed": 53368,
+  "passed": 53662,
   "recorded_calls": 2432,
   "recorded_subtests": 57646
 }

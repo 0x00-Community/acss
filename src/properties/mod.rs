@@ -240,6 +240,7 @@ pub enum Form {
     GapRule,
     Inset,
     PairRepeat,
+    PositionTry,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]

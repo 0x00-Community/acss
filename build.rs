@@ -147,6 +147,7 @@ const FORMS: &[(&str, &str)] = &[
     ("webkit-line-clamp", "WebkitLineClamp"),
     ("side-radius", "SideRadius"),
     ("corner", "Corner"),
+    ("position-try", "PositionTry"),
 ];
 const NOT_IN_ALL: &[&str] = &["direction", "unicode-bidi"];
 

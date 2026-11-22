@@ -1,6 +1,7 @@
 use cssparser::Parser;
 
-use super::{Context, PResult, Parse, ToComputed, ToCss, invalid, resolved_as_computed};
+use super::{Context, PResult, Parse, ToComputed, ToCss, invalid, resolved_as_computed, write_ident};
+use crate::limits;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Class {
@@ -228,4 +229,142 @@ impl ToComputed for PositionArea {
     }
 }
 
-resolved_as_computed!(PositionArea);
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TryTactic {
+    FlipBlock,
+    FlipInline,
+    FlipStart,
+    FlipX,
+    FlipY,
+}
+
+impl TryTactic {
+    const ALL: [TryTactic; 5] = [TryTactic::FlipBlock, TryTactic::FlipInline, TryTactic::FlipStart, TryTactic::FlipX, TryTactic::FlipY];
+
+    pub fn keyword(self) -> &'static str {
+        match self {
+            TryTactic::FlipBlock => "flip-block",
+            TryTactic::FlipInline => "flip-inline",
+            TryTactic::FlipStart => "flip-start",
+            TryTactic::FlipX => "flip-x",
+            TryTactic::FlipY => "flip-y",
+        }
+    }
+}
+
+impl Parse for TryTactic {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let ident = input.expect_ident()?.clone();
+        TryTactic::ALL.into_iter().find(|t| ident.eq_ignore_ascii_case(t.keyword())).map_or_else(invalid, Ok)
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum TryFallback {
+    Rule { name: Option<Box<str>>, tactics: Vec<TryTactic> },
+    Area(Area),
+}
+
+fn dashed_ident(input: &mut Parser) -> PResult<Box<str>> {
+    let ident = input.expect_ident()?.clone();
+    if ident.starts_with("--") && ident.len() > 2 { Ok(Box::from(ident.as_ref())) } else { invalid() }
+}
+
+fn tactics(input: &mut Parser) -> PResult<Vec<TryTactic>> {
+    let mut out: Vec<TryTactic> = Vec::new();
+    while let Ok(t) = input.try_parse(TryTactic::parse) {
+        if out.contains(&t) {
+            return invalid();
+        }
+        out.push(t);
+    }
+    Ok(out)
+}
+
+impl Parse for TryFallback {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let mut name = input.try_parse(dashed_ident).ok();
+        let tactics = tactics(input)?;
+        if name.is_none() && !tactics.is_empty() {
+            name = input.try_parse(dashed_ident).ok();
+        }
+        if name.is_some() || !tactics.is_empty() {
+            return Ok(TryFallback::Rule { name, tactics });
+        }
+        Ok(TryFallback::Area(Area::parse(input)?))
+    }
+}
+
+impl ToCss for TryFallback {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            TryFallback::Rule { name, tactics } => {
+                let mut first = true;
+                if let Some(n) = name {
+                    write_ident(dest, n);
+                    first = false;
+                }
+                for t in tactics {
+                    if !first {
+                        dest.push(' ');
+                    }
+                    dest.push_str(t.keyword());
+                    first = false;
+                }
+            }
+            TryFallback::Area(a) => a.to_css(dest),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct PositionTryFallbacks(pub Vec<TryFallback>);
+
+impl Parse for PositionTryFallbacks {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+            return Ok(PositionTryFallbacks(Vec::new()));
+        }
+        let mut items = Vec::new();
+        loop {
+            if items.len() == limits::POSITION_TRY_FALLBACKS {
+                return invalid();
+            }
+            items.push(TryFallback::parse(input)?);
+            if input.try_parse(|i| i.expect_comma()).is_err() {
+                return Ok(PositionTryFallbacks(items));
+            }
+        }
+    }
+}
+
+impl ToCss for PositionTryFallbacks {
+    fn to_css(&self, dest: &mut String) {
+        if self.0.is_empty() {
+            dest.push_str("none");
+        }
+        for (i, item) in self.0.iter().enumerate() {
+            if i > 0 {
+                dest.push_str(", ");
+            }
+            item.to_css(dest);
+        }
+    }
+}
+
+impl ToComputed for PositionTryFallbacks {
+    type Computed = PositionTryFallbacks;
+    fn to_computed(&self, _cx: &Context) -> PositionTryFallbacks {
+        PositionTryFallbacks(
+            self.0
+                .iter()
+                .map(|item| match item {
+                    TryFallback::Area(a) => TryFallback::Area(a.computed()),
+                    rule => rule.clone(),
+                })
+                .collect(),
+        )
+    }
+}
+
+resolved_as_computed!(PositionArea, PositionTryFallbacks);

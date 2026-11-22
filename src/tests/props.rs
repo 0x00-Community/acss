@@ -107,3 +107,67 @@ fn position_area_computed_values() {
     let (mut p, ids) = page("div { position-area: top }", &[("html", None, &[]), ("div", Some(0), &[]), ("span", Some(1), &[])]);
     assert_eq!(p.value(ids[2], "position-area"), "none");
 }
+
+#[test]
+fn position_try_fallbacks_values() {
+    let cases = [
+        ("none", "none", "none"),
+        ("flip-start flip-inline, flip-block", "flip-start flip-inline, flip-block", "flip-start flip-inline, flip-block"),
+        ("flip-y flip-start --foo", "--foo flip-y flip-start", "--foo flip-y flip-start"),
+        ("--bar flip-x", "--bar flip-x", "--bar flip-x"),
+        ("top left", "left top", "left top"),
+        ("start start", "start", "start"),
+        ("block-start inline-end, --a", "block-start inline-end, --a", "start end, --a"),
+        ("span-all start", "span-all start", "inline-start"),
+        ("--foo, flip-start, left", "--foo, flip-start, left", "--foo, flip-start, left"),
+    ];
+    for (value, expected_specified, expected_computed) in cases {
+        assert_eq!(specified("position-try-fallbacks", value), expected_specified, "{value}");
+        assert_eq!(computed("position-try-fallbacks", value), expected_computed, "{value}");
+    }
+    for bad in [
+        "none, flip-start",
+        "flip-block flip-block",
+        "--bar flip-block --foo",
+        "--foo --bar",
+        "flip-inline --bar flip-block",
+        "foo",
+        "-foo",
+        "--",
+        "--foo left",
+        "left flip-start",
+        "--foo, none",
+    ] {
+        assert_eq!(specified("position-try-fallbacks", bad), "", "{bad}");
+    }
+    let many = vec!["--a"; crate::limits::POSITION_TRY_FALLBACKS + 1].join(", ");
+    assert_eq!(specified("position-try-fallbacks", &many), "", "more items than POSITION_TRY_FALLBACKS");
+    let enough = vec!["--a"; crate::limits::POSITION_TRY_FALLBACKS].join(", ");
+    assert_eq!(specified("position-try-fallbacks", &enough), enough);
+}
+
+#[test]
+fn position_try_shorthand() {
+    for (value, expected) in [
+        ("normal none", "none"),
+        ("most-width none", "most-width none"),
+        ("normal --foo", "--foo"),
+        ("most-block-size flip-inline flip-block, --bar", "most-block-size flip-inline flip-block, --bar"),
+    ] {
+        assert_eq!(specified("position-try", value), expected, "{value}");
+    }
+    let block = DeclarationBlock::parse("position-try: most-height --a, flip-x");
+    assert_eq!(block.property_value("position-try-order"), "most-height");
+    assert_eq!(block.property_value("position-try-fallbacks"), "--a, flip-x");
+    assert_eq!(DeclarationBlock::parse("position-try: --a").property_value("position-try-order"), "normal");
+    assert_eq!(DeclarationBlock::parse("position-try-fallbacks: --a").property_value("position-try"), "");
+    assert_eq!(DeclarationBlock::parse("position-try-fallbacks: --a; position-try-order: normal").css_text(), "position-try: --a;");
+    for bad in ["most-width", "none normal", "flip-block most-height", "most-height, flip-start", "normal --foo, most-width --bar"] {
+        assert_eq!(specified("position-try", bad), "", "{bad}");
+    }
+    for (value, expected) in [("normal", "normal"), ("most-inline-size", "most-inline-size")] {
+        assert_eq!(computed("position-try-order", value), expected);
+    }
+    assert_eq!(specified("position-try-order", "normal most-width"), "");
+    assert_eq!(computed("position-try", "most-height flip-y, flip-x"), "most-height flip-y, flip-x");
+}

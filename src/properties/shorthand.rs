@@ -695,6 +695,16 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         Form::WebkitLineClamp => return parse_line_clamp(input, true),
         Form::SideRadius => return super::decoration::parse_side_radius(input, longhands),
         Form::Corner => return super::decoration::parse_corner(id, input, longhands),
+        Form::PositionTry => {
+            let [order, fallbacks] = longhands else { return invalid() };
+            let order = match input.try_parse(|i| parse_longhand_value(*order, i)) {
+                Ok(d) => d,
+                Err(_) => value(*order, order.initial_css())?,
+            };
+            let fallbacks = parse_longhand_value(*fallbacks, input)?;
+            input.expect_exhausted()?;
+            return Ok(vec![order, fallbacks]);
+        }
         Form::LineRepeat => {
             let first: Vec<LonghandId> = longhands.iter().take(3).copied().collect();
             let line = parse_line(input, &first)?;
@@ -751,6 +761,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         | Form::WebkitLineClamp
         | Form::SideRadius
         | Form::Corner
+        | Form::PositionTry
         | Form::BorderRadius => {
             return invalid();
         }
@@ -995,6 +1006,13 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
         (Form::AnimationRange, [start, end]) => super::animation::join_animation_range(start, end),
         (Form::SideRadius, texts) => super::decoration::join_side_radius(texts),
         (Form::Corner, texts) => super::decoration::join_corner(id, texts),
+        (Form::PositionTry, [order, fallbacks]) => {
+            if order == initial(0) {
+                fallbacks.clone()
+            } else {
+                format!("{order} {fallbacks}")
+            }
+        }
         (Form::LineClamp, [max_lines, ellipsis, rest]) => join_line_clamp(max_lines, ellipsis, rest, false),
         (Form::WebkitLineClamp, [max_lines, ellipsis, rest]) => join_line_clamp(max_lines, ellipsis, rest, true),
         (Form::TextBox, [trim, edge]) => match (trim.as_str(), edge.as_str()) {

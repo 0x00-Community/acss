@@ -890,3 +890,9 @@ name = "text-box"
 longhands = ["text-box-trim", "text-box-edge"]
 form = "text-box"
 spec = "https://drafts.csswg.org/css-inline-3/#propdef-text-box"
+
+[[shorthand]]
+name = "position-try"
+longhands = ["position-try-order", "position-try-fallbacks"]
+form = "position-try"
+spec = "https://drafts.csswg.org/css-anchor-position-1/#propdef-position-try"

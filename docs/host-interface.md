@@ -780,8 +780,8 @@ stylo 的网格线名是借出来的 `Atom`, 所以 acss 那边的网格模板�
 1. **taffy (A)**: 做了, 2026-11-21 在带 acss 的构建里默认打开 (见上「第四轮」). 盖住的属性最多 (72), 接缝最窄. 还少过的 20 条列在第四轮里.
 2. **getComputedStyle (C)**: 做了, 2026-11-22 在带 acss 的构建里默认打开 (blitz `ANSWER_BY_DEFAULT`; 动画和过渡的值、事件也由 acss 给; `ACSS_ANSWER=0` 关).
    blitz `resolved_style.rs` 的使用值覆盖层只有一份 (`UsedInputs`: stylo 和 acss 各一个适配), 要排版结果的 (`width`、inset、`transform` 的矩阵、网格轨道) 在 acss 的值上盖;
-   acss 没有的属性 (`position-try-fallbacks`、`-webkit-mask-position-x` / `-y`、`-webkit-border-image`, 以及 `mask-position-x` / `-y`) 仍问 stylo
-   (`-webkit-text-security` 和 `position-area` 2026-11-23 acss 补了, blitz 的 `knows()` 看 `value()` 有没有值, 换成 acss 的版本后自动由 acss 答).
+   acss 没有的属性 (`-webkit-mask-position-x` / `-y`、`-webkit-border-image`, 以及 `mask-position-x` / `-y`) 仍问 stylo
+   (`-webkit-text-security`、`position-area`、`position-try-fallbacks` 2026-11-23 acss 补了, blitz 的 `knows()` 看 `value()` 有没有值, 换成 acss 的版本后自动由 acss 答).
    裁判: 两条路对同一批元素比 (blitz `acss_and_stylo_answer_the_same_used_values`, 37 个属性 × 20 个元素, 只剩已知的 stylo 差异);
    chrome-diff 页面集 A / B 对 Chrome 157 的样式差异 38.4% → 10.3%、39.4% → 17.3%; WPT `css/` 整轮 (`.110`, acss `d508340`) 同一个构建
    `ACSS_LAYOUT=1` 对 `ACSS_LAYOUT=1 ACSS_ANSWER=1`: 子测试 +4343 −122. 那 171 个少过的文件 3 个 worker 各重跑 3 遍: 修之前 −196, 修之后 −62,
