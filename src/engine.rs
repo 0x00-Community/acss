@@ -198,7 +198,7 @@ impl Audit {
 pub struct Engine {
     now: f64,
     running: crate::hash::FastMap<Key, running::Running>,
-    derived: HashMap<NodeId, LonghandSet>,
+    derived: crate::hash::FastMap<NodeId, LonghandSet>,
     before_change: crate::hash::FastMap<Key, Arc<ComputedStyle>>,
     events: VecDeque<crate::animation::AnimationEvent>,
     events_dropped: bool,
@@ -257,7 +257,7 @@ impl Default for Engine {
         Engine {
             now: 0.0,
             running: Default::default(),
-            derived: HashMap::new(),
+            derived: Default::default(),
             before_change: Default::default(),
             events: VecDeque::new(),
             events_dropped: false,
@@ -1764,7 +1764,7 @@ impl Engine {
 
     fn mark_affected_anchors(&mut self, anchors: &[NodeId], cause: &HasCause) {
         let ancestors = self.ancestor_attrs();
-        let mut subtree_hits: HashMap<usize, bool> = HashMap::new();
+        let mut subtree_hits: crate::hash::FastMap<usize, bool> = Default::default();
         let mut budget = limits::HAS_INVALIDATION_WORK;
         let mut marks = Vec::new();
         for &anchor in anchors {

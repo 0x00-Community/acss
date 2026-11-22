@@ -1,5 +1,5 @@
+use crate::hash::{FastMap, FastSet};
 use std::cell::Cell;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::limits;
@@ -68,7 +68,7 @@ type SubstitutionKey = (usize, Option<LonghandId>);
 
 #[derive(Default)]
 pub(crate) struct ParseCache {
-    map: HashMap<(PropertyId, crate::properties::ParseMode, Box<str>), Parsed>,
+    map: FastMap<(PropertyId, crate::properties::ParseMode, Box<str>), Parsed>,
     substituted: crate::hash::FastMap<SubstitutionKey, Vec<Substituted>>,
     substituted_len: usize,
     owned: crate::hash::FastMap<u64, Arc<Unparsed>>,
@@ -581,7 +581,7 @@ fn referenced(pick: Pick) -> Vec<Name> {
 fn unit_cycles<'s>(
     seq: &'s Sequence<'s>,
     order: &[&Name],
-    picks: &HashMap<&Name, Pick<'s>>,
+    picks: &FastMap<&Name, Pick<'s>>,
     map: &CustomMap,
     scope: &Scope,
     is_root: bool,
@@ -598,7 +598,7 @@ fn unit_cycles<'s>(
     if !font_refs.iter().chain(&line_refs).any(|n| picks.contains_key(n)) {
         return None;
     }
-    let index: HashMap<&Name, usize> = order.iter().enumerate().map(|(i, n)| (*n, i)).collect();
+    let index: FastMap<&Name, usize> = order.iter().enumerate().map(|(i, n)| (*n, i)).collect();
     let declared = |names: &[Name]| -> Vec<usize> { names.iter().filter_map(|n| index.get(n).copied()).collect() };
     let (font_node, line_node) = (order.len(), order.len() + 1);
     let mut edges: Vec<Vec<usize>> = Vec::with_capacity(order.len() + 2);
@@ -654,13 +654,13 @@ fn unit_cycles<'s>(
     (cycles.font_size || cycles.line_height).then_some((names, cycles))
 }
 
-fn font_referenced(seq: &Sequence, custom: &Customs) -> std::collections::HashSet<Name> {
-    let mut found = std::collections::HashSet::new();
+fn font_referenced(seq: &Sequence, custom: &Customs) -> FastSet<Name> {
+    let mut found = FastSet::default();
     if custom.typed.is_empty() {
         return found;
     }
-    let mut customs: HashMap<&Name, Pick> = HashMap::new();
-    let mut fonts: HashMap<LonghandId, Pick> = HashMap::new();
+    let mut customs: FastMap<&Name, Pick> = FastMap::default();
+    let mut fonts: FastMap<LonghandId, Pick> = FastMap::default();
     for item in &seq.items {
         match item.decl {
             Declaration::Custom(name, _) => customs.entry(name).or_insert(Pick::Undecided(Floor::Open)).offer(item),
@@ -734,13 +734,13 @@ fn scope<'a>(inputs: &'a Inputs) -> Scope<'a> {
 fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Customs<'s> {
     let parent_map = inputs.parent.map(|p| p.custom.clone()).unwrap_or_default();
     let scope = scope(inputs);
-    let mut starts: HashMap<&Name, Pick> = HashMap::new();
+    let mut starts: FastMap<&Name, Pick> = FastMap::default();
     let mut rounds = 0;
-    let mut forced: std::collections::HashSet<Name> = std::collections::HashSet::new();
+    let mut forced: FastSet<Name> = FastSet::default();
     let mut cycles: Option<UnitCycles> = None;
     let start_budget = *budget;
     loop {
-        let mut picks: HashMap<&Name, Pick> = HashMap::new();
+        let mut picks: FastMap<&Name, Pick> = FastMap::default();
         let mut order: Vec<&Name> = Vec::new();
         for item in &seq.items {
             if let Declaration::Custom(name, _) = item.decl {

@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::atom::{Atom, Atoms};
@@ -339,7 +338,7 @@ struct Index {
     contexts: Vec<(SheetId, Option<Arc<Conditions>>)>,
     registry: Registry,
     shared: Option<Arc<Registry>>,
-    keyframes: HashMap<Box<str>, Arc<KeyframesRule>>,
+    keyframes: crate::hash::FastMap<Box<str>, Arc<KeyframesRule>>,
     elements: Buckets,
     pseudo: [Buckets; Pseudo::COUNT],
     pseudo_content: [Buckets; Pseudo::COUNT],
