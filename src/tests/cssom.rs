@@ -855,3 +855,25 @@ fn style_attribute_helpers_match_css_style_declaration() {
     assert!(!css_supports_declaration("unicode-range", "U+0-7F"));
     assert!(!css_supports_declaration("width", "blah"));
 }
+
+#[test]
+fn colours_parse_to_srgb_for_canvas() {
+    use crate::cssom::parse_color;
+    let close = |text: &str, want: [f64; 4]| {
+        let got = parse_color(text).unwrap_or_else(|| panic!("{text} did not parse"));
+        assert!(got.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-3), "{text}: {got:?} vs {want:?}");
+    };
+    close("red", [1.0, 0.0, 0.0, 1.0]);
+    close("#0000ff80", [0.0, 0.0, 1.0, 128.0 / 255.0]);
+    close("rgb(0 128 0 / 50%)", [0.0, 128.0 / 255.0, 0.0, 0.5]);
+    close("transparent", [0.0, 0.0, 0.0, 0.0]);
+    close("currentcolor", [0.0, 0.0, 0.0, 1.0]);
+    close("light-dark(white, black)", [1.0, 1.0, 1.0, 1.0]);
+    close("color(display-p3 1 0 0)", [1.0, 0.0, 0.0, 1.0]);
+    close("hsl(120deg 100% 25%)", [0.0, 0.5, 0.0, 1.0]);
+    close("color-mix(in srgb, red, blue)", [0.5, 0.0, 0.5, 1.0]);
+    assert_eq!(parse_color("Canvas"), Some([1.0, 1.0, 1.0, 1.0]));
+    assert_eq!(parse_color("bogus"), None);
+    assert_eq!(parse_color("red blue"), None);
+    assert_eq!(parse_color(""), None);
+}

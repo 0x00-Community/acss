@@ -112,3 +112,16 @@ pub fn style_attr_remove_property(text: &str, property: &str) -> Option<(String,
     let old = block.remove_property(property);
     Some((block.css_text(), old))
 }
+
+pub fn parse_color(text: &str) -> Option<[f64; 4]> {
+    use crate::values::{AbsoluteColor, Color, Parse, ToComputed};
+    let mut parser = cssparser::Parser::new(text);
+    parser.set_nested_block_limit(crate::limits::PARSE_NESTING);
+    let color = parser.parse_entirely(Color::parse).ok()?;
+    let device = crate::values::Device::default();
+    let cx = crate::stylesheets::media::media_context(&device);
+    let absolute = color.to_computed(&cx).resolve(&AbsoluteColor::BLACK);
+    let channel = |v: f32| if v.is_finite() { f64::from(v).clamp(0.0, 1.0) } else { 0.0 };
+    let [r, g, b, a] = absolute.to_srgb();
+    Some([channel(r), channel(g), channel(b), channel(a)])
+}
