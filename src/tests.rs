@@ -5338,6 +5338,32 @@ fn container_queries_follow_the_nearest_eligible_container() {
 }
 
 #[test]
+fn tree_counting_in_container_queries_counts_the_container() {
+    let mut page = Page::new();
+    page.sheet(
+        "div { display: block } .c { container-type: inline-size } \
+         @container (width = calc(100px * sibling-index())) { span { background-color: green } } \
+         @container (width = calc(100px * sibling-count())) { span { color: lime } }",
+    );
+    let ids = page.tree(&[
+        ("div", None, &[]),
+        ("div", Some(0), &[]),
+        ("div", Some(0), &[]),
+        ("div", Some(0), &[("class", "c")]),
+        ("span", Some(3), &[]),
+        ("div", Some(0), &[("class", "c")]),
+        ("span", Some(5), &[]),
+    ]);
+    page.dom.sizes.insert(ids[3].as_u64(), (100.0, 50.0));
+    page.dom.sizes.insert(ids[5].as_u64(), (400.0, 50.0));
+    page.engine.containers_changed(&page.dom);
+    assert_eq!(page.value(ids[4], "background-color"), "rgba(0, 0, 0, 0)", "the container is the third child, not the first");
+    assert_eq!(page.value(ids[4], "color"), "rgb(0, 0, 0)");
+    assert_eq!(page.value(ids[6], "background-color"), "rgb(0, 128, 0)", "the second container is the fourth child: 400px");
+    assert_eq!(page.value(ids[6], "color"), "rgb(0, 255, 0)", "four children: 400px");
+}
+
+#[test]
 fn container_sizes_count_only_where_size_containment_applies() {
     let mut page = Page::new();
     page.sheet(

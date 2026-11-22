@@ -118,6 +118,10 @@ impl<'a, H: Host> Ctx<'a, H> {
         self.tree.get(node)
     }
 
+    pub(crate) fn sibling_position(&mut self, node: NodeId) -> (u32, u32) {
+        sibling_position(self.tree, self.nth, node)
+    }
+
     fn note_parent(&mut self, node: NodeId, own: u8, deep: u8, role: u8) {
         if !self.recording || self.in_has {
             return;

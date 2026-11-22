@@ -133,9 +133,12 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
                 "orientation" if !inline_only => Some(Value::Ident(if height >= width { "portrait" } else { "landscape" }.into())),
                 _ => None,
             };
+            let position = ctx.sibling_position(id);
+            let siblings = move || position;
             let mut cx = media_context(device);
             cx.font_size = style.font_size();
             cx.line_height = *style.groups.line_height();
+            cx.siblings = Some(&siblings);
             return query.evaluate_with(&actual, &cx);
         }
         current = element.parent;

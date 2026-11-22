@@ -136,7 +136,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
    (`inline-size` 容器只答行内方向: `inline-size`, 横排的 `width`, 竖排的 `height`; 没有查询只有名字的条件只要找到就成立). 找到了问 `Host::container_size`,
    按 css-conditional-5 的三值逻辑求 (`not`、`and`、`or` 照「不知道」走). 下面这些时候尺寸特性是「不知道」: 尺寸是 `None` (还没排过);
    容器没有盒子或尺寸包含对它不起作用 (`display: none` / `contents`、非原子的行内盒、`display: table` / `inline-table`、ruby、表格的内部盒, 表格标题除外).
-   长度按容器的字号和行高换算 (`em`、`lh`). 找不到容器也是「不知道」. 查询里有认不出的部分 (`<general-enclosed>`) 时整个查询是「不知道」, 不按三值逻辑往上算
+   长度按容器的字号和行高换算 (`em`、`lh`), `sibling-index()` / `sibling-count()` 按容器元素数 (2026-11-22; 以前上下文里没有兄弟信息, 当成 1, WPT
+   `sibling-function-container-query-invalidation.html` 的 100px 容器误匹配). 找不到容器也是「不知道」. 查询里有认不出的部分 (`<general-enclosed>`) 时整个查询是「不知道」, 不按三值逻辑往上算
    (WPT `query-evaluation.html`: `((width) or (unknown))` 不成立). 匹配的预算见 [stability.md](stability.md)「匹配的步数怎么数」.
 2. 容器单位 (`cqw`、`cqh`、`cqi`、`cqb`、`cqmin`、`cqmax`) 照同一个规则按轴找最近的尺寸容器 (不看名字), 找不到或尺寸是「不知道」时用小视口 (就是视口) 的那一边.
    一个元素一次层叠里每个轴只找一次.
