@@ -347,7 +347,8 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
 遮罩的位置 (2026-11-23 起) 照 Chrome: 长写是 `-webkit-mask-position-x` / `-y` (按层的列表, 每项是 `left` / `center` / `right` (竖的是 `top` / `center` / `bottom`)、
 「边 + 偏移」(`right 10px`) 或长度百分比; 不收 `x-start` 这类逻辑关键字, 也不收不带单位的数), `mask-position` (别名 `-webkit-mask-position`) 是它们的简写 (写法 `mask-position`:
 逗号分隔的 `<position>`, 不收三个值的写法和逻辑关键字; 序列化和 `background-position` 一样把每层的 x、y 拼起来, 一个轴写成「边 + 偏移」时另一个轴也写成关键字形式),
-`mask` 简写设这两个长写. 规范 (css-masking-1) 和 webref 里 `mask-position` 是一个长写 (一串 `<position>`), 2026-11-23 之前 acss 也这样; 改成 Chrome 的模型是因为
+`mask` 简写设这两个长写. 2026-11-23 之前 `mask-position` 和 `mask` 收 `x-start` / `x-end` / `y-start` / `y-end` (css-values-5 的 `<position>`), 算成物理的边;
+拆开时照 Chrome 158 改成不收 (Chrome 两处都当无效, 没有 WPT 调用查遮罩的逻辑关键字, 裁判前后都没有从过变不过的), 这是这次唯一改掉的旧行为. 规范 (css-masking-1) 和 webref 里 `mask-position` 是一个长写 (一串 `<position>`), 2026-11-23 之前 acss 也这样; 改成 Chrome 的模型是因为
 `-webkit-mask-position-x` 这两个名字要能单独设、单独层叠、读回来和 Chrome 一样: 本机 Chrome 158 实测 `el.style` 设了 `mask-position` 列出的是这两个长写,
 `#t { mask-position: 10px 20px } #t.b { -webkit-mask-position-x: 30px }` 算出 `30px 20px`, 只设 x 时 `mask-position` 读出空串、`cssText` 写 `-webkit-mask-position-x: 10px;`.
 只有把它们当长写才层叠得对 (简写只能在解析时展开, 不能读别的规则里的另一半). 例外文件因此多了三条 (`mask-position` 的长写、两个 `-webkit-` 名字不在 webref), 待用户确认.
@@ -410,7 +411,9 @@ self 的块和行内), 和 `center` / `span-all` 配时按轴放; 两个都不�
 (`border: 1px solid; -webkit-border-image: … / 5px` 的 `border-top-width` 还是 `1px`), acss 也不设; `border` 简写照旧重置 `border-image-*`, 所以也盖掉它.
 和 Chrome 不一样的 (都只在 CSSOM 的指定值上): `el.style` 列的是五个 `border-image-*` 长写, `cssText` 写 `border-image: …` (Chrome 列 `-webkit-border-image` 一个、写原名);
 指定值省掉初始值的部分 (`none 10 / 1 / 0 stretch` 读回 `10 fill`, `stretch` 读回 `none`; Chrome 照写); `url(a.png) 10 / / 2px` 读回 `… 10 fill / / 2px`
-(Chrome 158 读回 `… 10 fill / 2px`, 重新解析会变成宽度, 是 Chrome 的错). webref 没有它, 例外文件记了一条, 待用户确认.
+(Chrome 158 读回 `… 10 fill / 2px`, 重新解析会变成宽度, 是 Chrome 的错); 两个名字在指定值上互相读得出 (`border-image: url(a.png) 10` 的块读 `-webkit-border-image` 得
+`url("a.png") 10`, Chrome 是空串, 因为在它那里是两个属性); 计算值 `-webkit-border-image` 写全, `border-image` 简写仍照它原来的写法省掉初始值 (Chrome 两个都写全, 没改 `border-image`).
+webref 没有它, 例外文件记了一条, 待用户确认.
 
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
