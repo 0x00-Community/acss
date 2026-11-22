@@ -877,3 +877,9 @@ fn colours_parse_to_srgb_for_canvas() {
     assert_eq!(parse_color("red blue"), None);
     assert_eq!(parse_color(""), None);
 }
+
+#[test]
+fn import_supports_can_test_selectors() {
+    let (e, s) = sheet("@import 'a.css' supports(selector(a > b)); @import 'b.css' supports(selector(a !! b));");
+    assert_eq!(e.pending_imports(s).iter().map(|r| r.url.as_str()).collect::<Vec<_>>(), ["a.css"]);
+}

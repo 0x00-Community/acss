@@ -364,7 +364,7 @@ fn dashed_ident(input: &mut Parser) -> PResult<Box<str>> {
     if crate::properties::custom::is_custom_name(&name) { Ok(Box::from(name.as_ref())) } else { invalid() }
 }
 
-fn import_prelude(input: &mut Parser, mode: ParseMode) -> PResult<ImportRule> {
+fn import_prelude(input: &mut Parser, mode: ParseMode, selector: supports::SelectorCheck) -> PResult<ImportRule> {
     let url = Box::<str>::from(input.expect_url_or_string()?.as_ref());
     let layer = if input.try_parse(|i| i.expect_ident_matching("layer")).is_ok() {
         Some(None)
@@ -383,16 +383,15 @@ fn import_prelude(input: &mut Parser, mode: ParseMode) -> PResult<ImportRule> {
             let start = i.position();
             while i.next_including_whitespace_and_comments().is_ok() {}
             let text = crate::properties::custom::trim_css(i.slice_from(start));
-            Ok::<_, cssparser::ParseError<()>>((import_supports(text, mode), Box::from(text)))
+            Ok::<_, cssparser::ParseError<()>>((import_supports(text, mode, &mut *selector), Box::from(text)))
         })?),
         Err(_) => None,
     };
     Ok(ImportRule { url, media: Arc::new(MediaList::parse(input)), supports, layer, state: ImportState::Pending })
 }
 
-fn import_supports(text: &str, mode: ParseMode) -> bool {
-    let no_selectors = &mut |_: &str| false;
-    if let Some(enabled) = supports::parse_condition_text(text, no_selectors) {
+fn import_supports(text: &str, mode: ParseMode, selector: supports::SelectorCheck) -> bool {
+    if let Some(enabled) = supports::parse_condition_text(text, selector) {
         return enabled;
     }
     let mut parser = Parser::new(text);
@@ -695,7 +694,9 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 Ok(Prelude::Namespace(prefix, url))
             }
             "import" if !self.nested && (self.cssom || (!self.seen_other && self.namespaces.default.is_none() && self.namespaces.prefixes.is_empty())) => {
-                Ok(Prelude::Import(import_prelude(input, self.mode)?))
+                let atoms = &mut *self.atoms;
+                let namespaces = &*self.namespaces;
+                Ok(Prelude::Import(import_prelude(input, self.mode, &mut |text| supports_selector(atoms, Some(namespaces), text))?))
             }
             "scope" => {
                 let mut selectors = |input: &mut Parser<'i>, end: bool| -> PResult<Arc<SelectorList>> {
