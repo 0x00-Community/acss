@@ -39,7 +39,7 @@ impl KeyframesRule {
         &self.frames
     }
 
-    fn new(name: Box<str>, blocks: Vec<KeyframeBlock>) -> KeyframesRule {
+    pub(crate) fn new(name: Box<str>, blocks: Vec<KeyframeBlock>) -> KeyframesRule {
         let mut frames: Vec<Frame> = Vec::new();
         let mut at: HashMap<u64, Vec<usize>> = HashMap::new();
         for b in &blocks {
@@ -242,6 +242,15 @@ impl<'i> RuleBodyItemParser<'i, (), ()> for Blocks<'_> {
     fn parse_qualified(&self) -> bool {
         true
     }
+}
+
+pub(crate) fn parse_keyframe(text: &str, mode: ParseMode, namespaces: &Arc<Namespaces>) -> Option<KeyframeBlock> {
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    let mut blocks = Blocks { mode, namespaces, frames: 0, out: Vec::new() };
+    cssparser::parse_one_rule(&mut parser, &mut blocks).ok()?;
+    let mut out = blocks.out;
+    if out.len() == 1 { out.pop() } else { None }
 }
 
 pub(crate) fn parse_key_text(text: &str) -> Option<Box<[f64]>> {

@@ -130,6 +130,8 @@ pub(crate) struct Stylesheet {
     pub rules: Vec<Rule>,
     pub stats: ParseStats,
     pub sources: Vec<u128>,
+    pub namespaces: Arc<Namespaces>,
+    pub edits: u64,
 }
 
 fn source_hash(context: u128, text: &str, nth: usize) -> u128 {
@@ -440,6 +442,7 @@ struct TopParser<'a> {
     stats: ParseStats,
     seen_other: bool,
     nested: bool,
+    cssom: bool,
     namespaces: Arc<Namespaces>,
     style: Option<StyleContext>,
     scope: Option<Arc<Scope>>,
@@ -503,6 +506,7 @@ impl TopParser<'_> {
             stats: ParseStats::default(),
             seen_other: true,
             nested: true,
+            cssom: false,
             namespaces: Arc::clone(&self.namespaces),
             style,
             scope,
@@ -608,13 +612,13 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 }
                 Ok(Prelude::Layer(names))
             }
-            "namespace" if !self.nested && !self.seen_other && self.namespaces.prefixes.len() < limits::NAMESPACES => {
+            "namespace" if !self.nested && (self.cssom || !self.seen_other) && self.namespaces.prefixes.len() < limits::NAMESPACES => {
                 let prefix = input.try_parse(|i| i.expect_ident().map(|p| p.as_ref().to_owned())).ok();
                 let url = input.expect_url_or_string()?.as_ref().to_owned();
                 input.expect_exhausted()?;
                 Ok(Prelude::Namespace(prefix, url))
             }
-            "import" if !self.nested && !self.seen_other && self.namespaces.default.is_none() && self.namespaces.prefixes.is_empty() => {
+            "import" if !self.nested && (self.cssom || (!self.seen_other && self.namespaces.default.is_none() && self.namespaces.prefixes.is_empty())) => {
                 Ok(Prelude::Import(import_prelude(input, self.mode)?))
             }
             "scope" => {
@@ -837,6 +841,7 @@ impl Stylesheet {
             stats: ParseStats::default(),
             seen_other: false,
             nested: false,
+            cssom: false,
             namespaces: Arc::new(Namespaces::default()),
             style: None,
             scope: None,
@@ -874,7 +879,33 @@ impl Stylesheet {
         if sources.len() != top.out.len() {
             sources.clear();
         }
-        Stylesheet { rules: top.out, stats, sources }
+        Stylesheet { rules: top.out, stats, sources, namespaces: top.namespaces, edits: 0 }
+    }
+
+    pub fn mark_edited(&mut self, top: usize, change: SourceChange) {
+        self.edits = self.edits.wrapping_add(1);
+        let fresh = source_hash(u128::from(self.edits) | (1 << 127), "\u{0}cssom", top);
+        let before = match change {
+            SourceChange::Inserted => self.rules.len().saturating_sub(1),
+            SourceChange::Removed => self.rules.len().saturating_add(1),
+            SourceChange::Changed => self.rules.len(),
+        };
+        if self.sources.len() != before {
+            self.sources.clear();
+            return;
+        }
+        match change {
+            SourceChange::Inserted if top <= self.sources.len() => self.sources.insert(top, fresh),
+            SourceChange::Removed if top < self.sources.len() => {
+                self.sources.remove(top);
+            }
+            SourceChange::Changed => {
+                if let Some(slot) = self.sources.get_mut(top) {
+                    *slot = fresh;
+                }
+            }
+            _ => self.sources.clear(),
+        }
     }
 
     pub fn imports(&self) -> Vec<String> {
@@ -907,6 +938,106 @@ impl Stylesheet {
         }
         count(&self.rules)
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SourceChange {
+    Inserted,
+    Removed,
+    Changed,
+}
+
+pub(crate) struct InsertContext {
+    pub namespaces: Arc<Namespaces>,
+    pub nest: Option<(Arc<Nest>, bool)>,
+    pub in_style_rule: bool,
+    pub scope: Option<Arc<Scope>>,
+    pub top_level: bool,
+    pub depth: usize,
+}
+
+pub(crate) enum InsertError {
+    Syntax,
+    Limit,
+}
+
+pub(crate) fn starts_with_at_rule(text: &str, names: &[&str]) -> bool {
+    let mut parser = Parser::new(text);
+    matches!(parser.next(), Ok(cssparser::Token::AtKeyword(name)) if names.iter().any(|n| name.eq_ignore_ascii_case(n)))
+}
+
+fn nesting_budget(depth: usize) -> Result<u8, InsertError> {
+    let left = usize::from(limits::PARSE_NESTING).checked_sub(depth).filter(|left| *left > 0).ok_or(InsertError::Limit)?;
+    u8::try_from(left).map_err(|_| InsertError::Limit)
+}
+
+pub(crate) fn parse_rule_for_insert(
+    text: &str,
+    ctx: &InsertContext,
+    atoms: &mut Atoms,
+    mode: ParseMode,
+) -> Result<(Rule, Option<Arc<Namespaces>>, ParseStats), InsertError> {
+    let budget = nesting_budget(ctx.depth)?;
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(budget);
+    let mut top = TopParser {
+        atoms,
+        mode,
+        stats: ParseStats::default(),
+        seen_other: false,
+        nested: !ctx.top_level,
+        cssom: true,
+        namespaces: Arc::clone(&ctx.namespaces),
+        style: ctx.nest.as_ref().map(|(nest, scoped)| StyleContext { nest: nest.clone(), own: false, scoped: *scoped, in_style_rule: ctx.in_style_rule }),
+        scope: ctx.scope.clone(),
+        lead: DeclarationBlock::default(),
+        pending: DeclarationBlock::default(),
+        seen_rule: false,
+        out: Vec::new(),
+    };
+    let parsed = cssparser::parse_one_rule(&mut parser, &mut top).is_ok();
+    let namespaces = (!Arc::ptr_eq(&top.namespaces, &ctx.namespaces)).then(|| top.namespaces.clone());
+    let stats = top.stats;
+    let mut out = std::mem::take(&mut top.out);
+    if parsed
+        && out.len() == 1
+        && let Some(rule) = out.pop()
+    {
+        return Ok((rule, namespaces, stats));
+    }
+    let Some((nest, _)) = &ctx.nest else { return Err(InsertError::Syntax) };
+    let mut block = DeclarationBlock::default();
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(budget);
+    crate::properties::block::parse_declarations(&mut parser, &mut block, mode);
+    if block.is_empty() {
+        return Err(InsertError::Syntax);
+    }
+    let rule = Rule::Style(StyleRule {
+        selectors: nest.list.clone(),
+        block: Arc::new(block),
+        nest: nest.parent.clone(),
+        scope: ctx.scope.clone(),
+        nested: Vec::new(),
+        declarations_only: true,
+    });
+    Ok((rule, None, ParseStats::default()))
+}
+
+pub(crate) fn parse_margin_rule(text: &str) -> Option<Rule> {
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    let mut body = DescriptorParser { body: DescriptorBody::Page, out: Descriptors::default(), margins: Vec::new(), feature_values: Vec::new() };
+    cssparser::parse_one_rule(&mut parser, &mut body).ok()?;
+    let mut margins = body.margins;
+    if margins.len() == 1 { margins.pop() } else { None }
+}
+
+pub(crate) fn add_stats(into: &mut ParseStats, more: ParseStats) {
+    into.pseudo_element_selectors += more.pseudo_element_selectors;
+    into.nested_style_rules += more.nested_style_rules;
+    into.ignored_at_rules += more.ignored_at_rules;
+    into.invalid_rules += more.invalid_rules;
 }
 
 fn note_dropped(text: &str) {

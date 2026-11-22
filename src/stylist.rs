@@ -830,6 +830,27 @@ impl Stylist {
         self.index = None;
     }
 
+    pub fn sheet_mut(&mut self, id: SheetId) -> Option<&mut Stylesheet> {
+        self.sheets.iter_mut().find(|s| s.id == id).map(|s| &mut s.sheet)
+    }
+
+    pub fn sheet_bytes(&self, id: SheetId) -> Option<usize> {
+        self.sheets.iter().find(|s| s.id == id).map(|s| s.bytes)
+    }
+
+    pub fn set_sheet_bytes(&mut self, id: SheetId, bytes: usize) {
+        if let Some(sheet) = self.sheets.iter_mut().find(|s| s.id == id) {
+            sheet.bytes = bytes;
+        }
+    }
+
+    pub fn rules_edited(&mut self, id: SheetId, appended_from: Option<usize>) {
+        match appended_from {
+            Some(from) => self.index_appended(id, from),
+            None => self.index = None,
+        }
+    }
+
     pub fn atoms(&self, out: &mut Vec<Atom>) {
         fn walk(rules: &[Rule], out: &mut Vec<Atom>) {
             for r in rules {

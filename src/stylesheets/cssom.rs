@@ -454,3 +454,72 @@ pub(crate) fn rule_info(node: &NodeRef) -> crate::cssom::CssRuleInfo {
         || matches!(rule, Rule::Other(other) if other.kind == OtherKind::Page);
     crate::cssom::CssRuleInfo { interface, rule_type, css_text: rule_css_text(rule), has_child_rules: children(rule).is_some(), has_style, attributes }
 }
+
+pub(crate) enum ListMut<'a> {
+    Rules(&'a mut Vec<Rule>),
+    Keyframes(&'a mut std::sync::Arc<KeyframesRule>),
+}
+
+fn children_mut(rule: &mut Rule) -> Option<ListMut<'_>> {
+    match rule {
+        Rule::Style(style) if !style.declarations_only => Some(ListMut::Rules(&mut style.nested)),
+        Rule::Media { rules, .. }
+        | Rule::Supports { rules, .. }
+        | Rule::LayerBlock { rules, .. }
+        | Rule::Scope { rules, .. }
+        | Rule::Container { rules, .. }
+        | Rule::StartingStyle { rules } => Some(ListMut::Rules(rules)),
+        Rule::Other(other) if other.kind == OtherKind::Page => Some(ListMut::Rules(&mut other.rules)),
+        Rule::Keyframes(k) => Some(ListMut::Keyframes(k)),
+        _ => None,
+    }
+}
+
+pub(crate) fn resolve_list_mut<'a>(sheet: &'a mut Stylesheet, path: &[usize]) -> Option<ListMut<'a>> {
+    let mut list = ListMut::Rules(&mut sheet.rules);
+    for &index in path {
+        let ListMut::Rules(rules) = list else { return None };
+        list = children_mut(rules.get_mut(index)?)?;
+    }
+    Some(list)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ListKind {
+    TopLevel,
+    Nested,
+    Keyframes,
+    Page,
+}
+
+pub(crate) fn insert_context(sheet: &Stylesheet, path: &[usize]) -> Option<(super::InsertContext, ListKind)> {
+    let mut ctx =
+        super::InsertContext { namespaces: sheet.namespaces.clone(), nest: None, in_style_rule: false, scope: None, top_level: true, depth: path.len() };
+    let mut kind = ListKind::TopLevel;
+    let mut rules: &[Rule] = &sheet.rules;
+    for &index in path {
+        let rule = rules.get(index)?;
+        ctx.top_level = false;
+        kind = ListKind::Nested;
+        match rule {
+            Rule::Style(style) if !style.declarations_only => {
+                let nest = crate::selectors::Nest::new(style.selectors.clone(), style.nest.clone());
+                ctx.nest = Some((std::sync::Arc::new(nest), false));
+                ctx.in_style_rule = true;
+                ctx.scope = style.scope.clone();
+            }
+            Rule::Scope { scope, .. } => {
+                ctx.nest = Some((scope.root_nest.clone(), true));
+                ctx.scope = Some(scope.clone());
+            }
+            Rule::Keyframes(_) => kind = ListKind::Keyframes,
+            Rule::Other(other) if other.kind == OtherKind::Page => kind = ListKind::Page,
+            _ => {}
+        }
+        match children(rule)? {
+            ListRef::Rules(list) => rules = list,
+            ListRef::Keyframes(_) => rules = &[],
+        }
+    }
+    Some((ctx, kind))
+}

@@ -123,7 +123,7 @@ impl Host for Dom {
     }
 }
 
-type Spec<'a> = (&'a str, Option<usize>, &'a [(&'a str, &'a str)]);
+pub(crate) type Spec<'a> = (&'a str, Option<usize>, &'a [(&'a str, &'a str)]);
 
 struct Page {
     dom: Dom,
