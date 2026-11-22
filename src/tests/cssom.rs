@@ -879,6 +879,37 @@ fn colours_parse_to_srgb_for_canvas() {
 }
 
 #[test]
+fn namespaces_follow_set_sheet_text() {
+    let (mut e, s) = sheet("a {}");
+    assert!(e.set_sheet_text(s, "@namespace svg url(http://www.w3.org/2000/svg); a {}"));
+    assert_eq!(e.insert_rule(s, &[], "svg|a { color: red }", 2), Ok(2));
+    assert_eq!(text(&e, s, &[2]), "svg|a { color: red; }");
+}
+
+#[test]
+fn rules_inserted_after_an_atom_sweep_still_match() {
+    let mut p = Page::new();
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[]), ("p", Some(1), &[])]);
+    let s = p.sheet("@namespace svg url(http://www.w3.org/2000/svg); @scope (.zz) {}");
+    p.value(ids[2], "color");
+    for round in 0..(crate::limits::ATOM_SWEEP_FLOOR * 3) {
+        p.set_attr(ids[2], "class", Some(&format!("churn{round}")));
+        if round % 512 == 0 {
+            p.engine.restyle(&p.dom);
+        }
+    }
+    p.set_attr(ids[2], "class", None);
+    p.engine.restyle(&p.dom);
+    let svg = p.element_ns(super::SVG, "rect");
+    p.append(ids[1], svg);
+    p.set_attr(ids[1], "class", Some("zz"));
+    p.engine.insert_rule(s, &[], "svg|rect { z-index: 5 }", 2).unwrap();
+    p.engine.insert_rule(s, &[1], "p { z-index: 7 }", 0).unwrap();
+    assert_eq!(p.value(svg, "z-index"), "5");
+    assert_eq!(p.value(ids[2], "z-index"), "7");
+}
+
+#[test]
 fn import_supports_can_test_selectors() {
     let (e, s) = sheet("@import 'a.css' supports(selector(a > b)); @import 'b.css' supports(selector(a !! b));");
     assert_eq!(e.pending_imports(s).iter().map(|r| r.url.as_str()).collect::<Vec<_>>(), ["a.css"]);

@@ -6,7 +6,7 @@ pub(crate) fn invariant_broken(what: &str) {
     panic!("acss invariant broken: {what}");
 }
 
-const SVG: &str = "http://www.w3.org/2000/svg";
+pub(crate) const SVG: &str = "http://www.w3.org/2000/svg";
 
 #[derive(Clone)]
 struct Node {

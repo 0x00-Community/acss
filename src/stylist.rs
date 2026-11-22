@@ -796,6 +796,7 @@ impl Stylist {
         let sources: Vec<u128> = new.sources.drain(prefix..new_len - suffix).collect();
         old.sources.splice(prefix..old_len - suffix, sources);
         old.stats = new.stats;
+        old.namespaces = std::mem::take(&mut new.namespaces);
         s.bytes = bytes;
         match (removed.is_empty(), added_len, suffix) {
             (true, 0, _) => {}
@@ -878,13 +879,16 @@ impl Stylist {
                         }
                         walk(&s.nested, out, depth + 1);
                     }
-                    Rule::Media { rules, .. }
-                    | Rule::Supports { rules, .. }
-                    | Rule::LayerBlock { rules, .. }
-                    | Rule::Scope { rules, .. }
-                    | Rule::Container { rules, .. } => walk(rules, out, depth + 1),
+                    Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } | Rule::Container { rules, .. } => {
+                        walk(rules, out, depth + 1)
+                    }
+                    Rule::Scope { scope, rules, .. } => {
+                        scope_atoms(scope, out);
+                        walk(rules, out, depth + 1);
+                    }
                     Rule::Import(import) => {
                         if let Some(loaded) = import.loaded() {
+                            namespace_atoms(&loaded.sheet.namespaces, out);
                             walk(&loaded.sheet.rules, out, depth + 1);
                         }
                     }
@@ -900,7 +904,21 @@ impl Stylist {
                 }
             }
         }
+        fn scope_atoms(scope: &Scope, out: &mut Vec<Atom>) {
+            let mut scope = Some(scope);
+            while let Some(current) = scope {
+                for list in [&current.start, &current.end].into_iter().flatten() {
+                    list.atoms(out);
+                }
+                scope = current.parent.as_deref();
+            }
+        }
+        fn namespace_atoms(namespaces: &crate::selectors::Namespaces, out: &mut Vec<Atom>) {
+            out.extend(namespaces.default.iter().map(|(atom, _)| *atom));
+            out.extend(namespaces.prefixes.values().map(|(atom, _)| *atom));
+        }
         for s in &self.sheets {
+            namespace_atoms(&s.sheet.namespaces, out);
             walk(&s.sheet.rules, out, 0);
         }
     }
