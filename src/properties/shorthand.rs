@@ -226,6 +226,22 @@ fn parse_any_order(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<
 }
 
 fn parse_border_image(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    Ok(border_image_parts(input, longhands)?.0)
+}
+
+fn parse_webkit_border_image(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    let (mut out, slice_given) = border_image_parts(input, longhands)?;
+    if slice_given {
+        for d in &mut out {
+            if let Declaration::BorderImageSlice(slice) = d {
+                slice.fill = true;
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn border_image_parts(input: &mut Parser, longhands: &[LonghandId]) -> PResult<(Vec<Declaration>, bool)> {
     let (source, slice, width, outset, repeat, mode) = match longhands {
         [source, slice, width, outset, repeat] => (source, slice, width, outset, repeat, None),
         [source, slice, width, outset, repeat, mode] => (source, slice, width, outset, repeat, Some(mode)),
@@ -272,17 +288,19 @@ fn parse_border_image(input: &mut Parser, longhands: &[LonghandId]) -> PResult<V
     if s.is_none() && sl.is_none() && r.is_none() && m.is_none() {
         return invalid();
     }
+    let slice_given = sl.is_some();
     let mut parts = vec![(s, source), (sl, slice), (w, width), (o, outset), (r, repeat)];
     if let Some(mode) = mode {
         parts.push((m, mode));
     }
-    parts
+    let out = parts
         .into_iter()
         .map(|(found, long)| match found {
             Some(d) => Ok(d),
             None => value(*long, long.initial_css()),
         })
-        .collect()
+        .collect::<PResult<Vec<Declaration>>>()?;
+    Ok((out, slice_given))
 }
 
 fn parse_offset(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
@@ -672,6 +690,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         Form::Font => return parse_font(input),
         Form::FontVariant => return parse_font_variant(input, longhands),
         Form::BorderImage => return parse_border_image(input, longhands),
+        Form::WebkitBorderImage => return parse_webkit_border_image(input, longhands),
         Form::Offset => return parse_offset(input, longhands),
         Form::Container => {
             let [name, kind] = longhands else { return invalid() };
@@ -748,6 +767,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         | Form::Offset
         | Form::Container
         | Form::BorderImage
+        | Form::WebkitBorderImage
         | Form::GridTemplate
         | Form::Grid
         | Form::FontVariant
@@ -835,6 +855,11 @@ pub fn join_computed(id: ShorthandId, texts: &[String], current_color: &str) -> 
     match id.form() {
         Form::TextDecoration => super::decoration::join_text_decoration(texts, Some(current_color)),
         Form::Animation => super::animation::join_animation(texts, true),
+        Form::WebkitBorderImage => match texts {
+            [source, ..] if source == "none" => source.clone(),
+            [source, slice, width, outset, repeat] => format!("{source} {slice} / {width} / {outset} {repeat}"),
+            _ => String::new(),
+        },
         _ => join_sets(id, texts),
     }
 }
@@ -934,7 +959,7 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
                 _ => String::new(),
             }
         }
-        (Form::BorderImage, [source, slice, width, outset, repeat, mode @ ..]) => {
+        (Form::BorderImage | Form::WebkitBorderImage, [source, slice, width, outset, repeat, mode @ ..]) => {
             let mut parts: Vec<String> = Vec::new();
             if source != initial(0) {
                 parts.push(source.clone());

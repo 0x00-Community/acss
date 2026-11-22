@@ -225,6 +225,7 @@ pub enum Form {
     Offset,
     Container,
     BorderImage,
+    WebkitBorderImage,
     GridTemplate,
     Grid,
     FontSynthesis,

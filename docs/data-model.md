@@ -67,7 +67,7 @@
 `pair` 是 margin-block 那种 1 到 2 个值). 同一个简写的长写值类型一样, 展开时用生成的 `Declaration::retarget` 换变体.
 `resets` 是简写设不了、只会重置成初始值的长写 (`font` 的 `font-variant-*` 那些、`border` 的 `border-image-*`): 生成的 `longhands()` 是两张表接起来 (CSSOM 删简写、
 算哪些长写属于它都按全表), `sets()` / `resets()` 分开取. 展开时写法只管 `sets()`, 后面统一补初始值; 序列化时 `resets()` 里有一个不是初始值简写就读不出 (空串), 写法也只看 `sets()` 的值.
-`legacy = true` 的是旧简写 (css-cascade-4 的 legacy shorthand, `page-break-*`): 能设能读, 但 `cssText` 永远不用它们 (写成新长写).
+`legacy = true` 的是旧简写 (css-cascade-4 的 legacy shorthand, `page-break-*`、`-webkit-border-image`): 能设能读, 但 `cssText` 永远不用它们 (写成新长写).
 
 **现在表里有的** (2026-11-18): 第一批按层叠机制挑, 每种一个: 先算的 `writing-mode`、`direction`、`font-size`、`line-height`、`color`; 关键字的 `position`、`float`;
 修正要看的 `display`; 钳范围的数 `opacity`; 整数或 auto 的 `z-index`; 不继承的颜色 `background-color`. 第二批是盒模型: `margin-*`、`padding-*`、`top` / `right` / `bottom` / `left`
@@ -403,6 +403,14 @@ self 的块和行内), 和 `center` / `span-all` 配时按轴放; 两个都不�
 里不重复的几个, 照写的顺序留着 (WPT 这样期望); 名字和它们一起写时名字写在前面 (`flip-y --foo` → `--foo flip-y`), 名字只能在这一串的头或尾, 不能夹在中间.
 项里的 `position-area` 指定值和计算值都照上面 `position-area` 的规矩 (本机 Chrome 158: `block-start inline-end` 的计算值是 `start end`). 项数上限 `POSITION_TRY_FALLBACKS`
 ([stability.md](stability.md)「上限」). 名字可以用 `ident()` 拼 (WPT `position-try-ident-function.html`), 走的是 `ident()` 在计算值时的通用替换. 只有值.
+`-webkit-border-image`: Chrome 里它是单独一个长写, 和 `border-image-*` 存在同一处 (两者谁后写谁赢, 本机 Chrome 158 实测 `-webkit-border-image: … 10; border-image-slice: 5`
+算出切片 `5`, 反过来写算出 `10 fill`), 写法同 `border-image`, 但写了切片就总带 `fill`. acss 用旧简写 (`legacy = true`, 写法 `webkit-border-image`) 得到同样的层叠:
+展开成五个 `border-image-*` 长写, 写了切片时给切片加上 `fill` (没写切片时切片是初始值 `100%`, 不加). 读回: 指定值照 `border-image` 的写法从长写拼 (`url("a.png") 10 fill`);
+计算值照 Chrome 总写全 `图 切片 / 宽 / 外扩 平铺` (`url("a.png") 10 fill / 1 / 0 stretch`), 图是 `none` 时只写 `none`. Chrome 158 不再照 WebKit 的老规矩拿它的宽度去设边框宽度
+(`border: 1px solid; -webkit-border-image: … / 5px` 的 `border-top-width` 还是 `1px`), acss 也不设; `border` 简写照旧重置 `border-image-*`, 所以也盖掉它.
+和 Chrome 不一样的 (都只在 CSSOM 的指定值上): `el.style` 列的是五个 `border-image-*` 长写, `cssText` 写 `border-image: …` (Chrome 列 `-webkit-border-image` 一个、写原名);
+指定值省掉初始值的部分 (`none 10 / 1 / 0 stretch` 读回 `10 fill`, `stretch` 读回 `none`; Chrome 照写); `url(a.png) 10 / / 2px` 读回 `… 10 fill / / 2px`
+(Chrome 158 读回 `… 10 fill / 2px`, 重新解析会变成宽度, 是 Chrome 的错). webref 没有它, 例外文件记了一条, 待用户确认.
 
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、

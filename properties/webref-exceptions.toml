@@ -85,3 +85,8 @@ reason = "a Blink / WebKit longhand (the x half of mask-position, see the mask-p
 property = "-webkit-mask-position-y"
 field = "exists"
 reason = "same as -webkit-mask-position-x, for the y half"
+
+[[exception]]
+property = "-webkit-border-image"
+field = "longhands"
+reason = "a WebKit / Blink legacy form of border-image that no specification defines, so webref does not list it. Chrome keeps it as its own longhand over the same storage as border-image-* (the later declaration wins, whichever of the two it is, and a written slice always gets fill); acss gets the same cascade by making it a legacy shorthand of the five border-image longhands that sets fill on a written slice (docs/data-model.md). Added on 2026-11-23 so getComputedStyle no longer needs Stylo for it; the user's confirmation of this exception is pending"

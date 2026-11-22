@@ -422,6 +422,13 @@ form = "border-image"
 spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-image"
 
 [[shorthand]]
+name = "-webkit-border-image"
+longhands = ["border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat"]
+legacy = true
+form = "webkit-border-image"
+spec = "https://drafts.csswg.org/css-borders-4/#propdef-border-image"
+
+[[shorthand]]
 name = "grid-template"
 longhands = ["grid-template-rows", "grid-template-columns", "grid-template-areas"]
 form = "grid-template"

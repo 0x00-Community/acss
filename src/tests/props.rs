@@ -250,3 +250,56 @@ fn webkit_mask_position_computed_values() {
     assert_eq!(p.value(ids[0], "-webkit-mask-position-x"), "30px");
     assert_eq!(p.value(ids[0], "-webkit-mask-position-y"), "20px");
 }
+
+#[test]
+fn webkit_border_image_forces_fill_on_a_given_slice() {
+    for (value, expected) in [
+        ("none", "none"),
+        ("url(a.png)", "url(\"a.png\")"),
+        ("url(a.png) 10", "url(\"a.png\") 10 fill"),
+        ("10", "10 fill"),
+        ("stretch", "none"),
+        ("url(a.png) 10 fill", "url(\"a.png\") 10 fill"),
+        ("fill 10 url(a.png)", "url(\"a.png\") 10 fill"),
+        ("url(a.png) 10 / 5px / 2px", "url(\"a.png\") 10 fill / 5px / 2px"),
+        ("url(a.png) 10 round space", "url(\"a.png\") 10 fill round space"),
+        ("repeat url(a.png) 30% 10", "url(\"a.png\") 30% 10 fill repeat"),
+        ("url(a.png) 10 20 30 40 / 1px 2px 3px 4px / 1 2 3 4 stretch round", "url(\"a.png\") 10 20 30 40 fill / 1px 2px 3px 4px / 1 2 3 4 stretch round"),
+    ] {
+        assert_eq!(specified("-webkit-border-image", value), expected, "{value}");
+    }
+    assert_eq!(specified("-webkit-border-image", "1 2 3 4 5"), "");
+    let block = DeclarationBlock::parse("-webkit-border-image: url(a.png) 10 20 stretch");
+    assert_eq!(block.property_value("border-image-slice"), "10 20 fill");
+    assert_eq!(block.property_value("border-image-source"), "url(\"a.png\")");
+    assert_eq!(block.css_text(), "border-image: url(\"a.png\") 10 20 fill;");
+    assert_eq!(DeclarationBlock::parse("-webkit-border-image: url(a.png)").property_value("border-image-slice"), "100%");
+    assert_eq!(DeclarationBlock::parse("border-image: url(a.png) 10").property_value("border-image-slice"), "10");
+}
+
+#[test]
+fn webkit_border_image_computed_values() {
+    let read = |css: &str, property: &str| {
+        let (mut p, ids) = page(&format!("div {{ {css} }}"), &[("div", None, &[])]);
+        p.value(ids[0], property)
+    };
+    assert_eq!(read("", "-webkit-border-image"), "none");
+    assert_eq!(read("border-image: url(a.png) 10", "-webkit-border-image"), "url(\"a.png\") 10 / 1 / 0 stretch");
+    assert_eq!(read("-webkit-border-image: url(a.png) 10", "-webkit-border-image"), "url(\"a.png\") 10 fill / 1 / 0 stretch");
+    assert_eq!(read("-webkit-border-image: url(a.png) 10", "border-image-slice"), "10 fill");
+    assert_eq!(
+        read("-webkit-border-image: url(a.png) 10 / 5px 2 / 3px round space", "-webkit-border-image"),
+        "url(\"a.png\") 10 fill / 5px 2 / 3px round space"
+    );
+    assert_eq!(read("border: 1px solid; -webkit-border-image: url(a.png) 10 / 5px", "border-top-width"), "1px");
+    assert_eq!(read("border: 1px solid; -webkit-border-image: none 10 / 5px", "-webkit-border-image"), "none");
+    assert_eq!(read("border: 1px solid; -webkit-border-image: none 10 / 5px", "border-image-slice"), "10 fill");
+    assert_eq!(read("-webkit-border-image: url(a.png) 10; border-image-slice: 5", "-webkit-border-image"), "url(\"a.png\") 5 / 1 / 0 stretch");
+    assert_eq!(read("border-image-slice: 5; -webkit-border-image: url(a.png) 10", "-webkit-border-image"), "url(\"a.png\") 10 fill / 1 / 0 stretch");
+    assert_eq!(read("-webkit-border-image: url(a.png) 10 / 5px; border: 1px solid", "-webkit-border-image"), "none");
+    assert_eq!(read("-webkit-border-image: url(a.png) 10 / 5px; border-top: 1px solid", "border-image-slice"), "10 fill");
+    assert_eq!(
+        read("-webkit-border-image: linear-gradient(red, blue) 10%", "-webkit-border-image"),
+        "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)) 10% fill / 1 / 0 stretch"
+    );
+}
