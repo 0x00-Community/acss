@@ -226,7 +226,7 @@ WPT 剩的: `scroll-snap-stop: before` (1 条, webref 没有这个值).
 (`ComputedStyle::custom_taint`, 随继承走, 重新声明成普通值就摘掉), 之后被引用时这一段带污染; 注册成非 `*` 语法的自定义属性, 带污染的值里有上面那些函数时在计算值时无效 (取初始值).
 不这样的话页面能用 `image-set(attr(...))` 把元素属性里的数据拼进请求地址发出去. 还没做: 过渡和动画里自定义属性的值不带污染 (WPT `attr-security-transition-2.html`).
 
-`text-justify` (`distribute` 算成 `inter-character`)、`text-decoration-inset`、`view-transition-name`、`view-transition-class` (2026-11-19): 只有值. 整轮 `css/` 对照里 stylo 有而表里没有的属性剩下: `offset-path`、四个 `corner-*-shape`、锚点定位的两个 (`position-area`、`position-try-fallbacks`)、`math-depth`、`animation-range-start` / `-end`、blitz 自己的 `flex-line-count`、`-moz-min-font-size-ratio`、`-webkit-text-security` (后来补了的见下「补给 getComputedStyle 的」).
+`text-justify` (`distribute` 算成 `inter-character`)、`text-decoration-inset`、`view-transition-name`、`view-transition-class` (2026-11-19): 只有值. 整轮 `css/` 对照里 stylo 有而表里没有的属性剩下: `offset-path`、四个 `corner-*-shape`、锚点定位的两个 (`position-area`、`position-try-fallbacks`; 后来补了, 见下)、`math-depth`、`animation-range-start` / `-end`、blitz 自己的 `flex-line-count`、`-moz-min-font-size-ratio`、`-webkit-text-security` (后来补了的见下「补给 getComputedStyle 的」).
 
 间隔装饰 (2026-11-19, css-gaps-1, `values/gaps.rs` 和 `properties/gaps.rs`): `column-rule-width` / `-style` / `-color` 改成列表, 加了 `row-rule-*` 三个.
 列表是逗号分隔的项, 一项是一个值或 `repeat(<次数> | auto, <值>#)`; `repeat()` 不展开, 次数可以是 `calc()` (计算值取整、至少 1), 整个列表至多一个 `repeat(auto, …)`,
@@ -379,6 +379,14 @@ webref 的文法是 `||`, 任意顺序都收, tentative 测试要拒).
 `-webkit-text-security` (`none` / `circle` / `disc` / `square`, 继承, 离散, 影响排版): 没有规范, Chrome 和 Safari 都有, 照钉住之外的本机 Chrome 158 实测 (解析不分大小写、
 写成小写, `auto` 无效, 孩子继承). webref 没有它, 例外文件记了一条 (`exists`), 待用户确认. Chrome 的 UA 样式表给 `input[type=password]` 写了 `disc !important`,
 blitz 给的 UA 样式表里没有, 要的话在 blitz 那边加.
+`position-area` (css-anchor-position-1, 不继承, 离散, 影响排版; `values/anchor.rs`): `none` 或一两个关键字. 关键字分九类: 横轴 (`left`、`span-x-start`、`self-x-end` …)、竖轴、
+`block-*`、`inline-*`、`self-block-*`、`self-inline-*`、不定轴的 `start` / `end` 那组、不定轴的 `self-start` / `self-end` 那组、两轴都行的 `center` / `span-all`.
+存成规整后的一对 (第一项横轴或块方向, 第二项竖轴或行内方向): 只写一个时, 定了轴的那个另一半是 `span-all`, 不定轴的两半相同; 两个定了轴的必须是一横一竖 (或块和行内、
+self 的块和行内), 和 `center` / `span-all` 配时按轴放; 两个都不定轴的照写的顺序 (`start` 那组和 `self-start` 那组不能混). 序列化: 两半相同写一个, 定了轴的配 `span-all`
+只写定了轴的那个, 别的写两个 (`center span-all`、`start span-all` 写两个). 计算值照规范「Computed Value and Serialization of <position-area>」和 WPT
+`position-area-computed.html`: 块和行内两个都写了时换成不定轴的短写法 (`block-start inline-end` → `start end`, 两半相同写一个), 块方向的配 `center` 也换短写法
+(`block-start center` → `start center`, `center inline-end` → `center end`), 不定轴的配 `span-all` 按位置换成定了轴的 (`start span-all` → `block-start`,
+`span-all start` → `inline-start`). 本机 Chrome 158 这几种也一样. 只有值, 宿主还不按它排版 (acss 也还没有 `anchor-name`、`position-anchor`).
 
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、

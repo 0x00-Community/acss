@@ -177,6 +177,16 @@ affects = "rebuild"
 spec = "https://drafts.csswg.org/css-position-3/#propdef-position"
 
 [[longhand]]
+name = "position-area"
+value = "PositionArea"
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-anchor-position-1/#propdef-position-area"
+
+[[longhand]]
 name = "float"
 keywords = ["none", "left", "right", "inline-start", "inline-end"]
 initial = "none"

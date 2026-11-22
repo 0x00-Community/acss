@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      6654,
-      6661
+      8148,
+      8155
     ],
     "test_shorthand_value": [
       1812,
       1815
     ],
     "test_valid_value": [
-      9449,
-      16331
+      10080,
+      16962
     ]
   },
   "by_property": {
@@ -1574,6 +1574,10 @@
       7,
       7
     ],
+    "position-area": [
+      2125,
+      2125
+    ],
     "print-color-adjust": [
       2,
       2
@@ -2231,12 +2235,12 @@
     "other": 49,
     "relative color syntax": 17
   },
-  "judged": 26806,
+  "judged": 28931,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16497,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 2548
+    "property not in our table": 423
   },
-  "passed": 19914,
+  "passed": 22039,
   "recorded": 44457
 }

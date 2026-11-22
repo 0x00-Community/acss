@@ -1,4 +1,5 @@
 pub mod align;
+pub mod anchor;
 pub mod angle;
 pub mod animate;
 pub mod animation;
@@ -41,6 +42,7 @@ use std::cell::Cell;
 use cssparser::{ParseError, Parser};
 
 pub use align::{AlignContent, AlignItems, AlignSelf, JustifyContent, JustifyItems, JustifySelf};
+pub use anchor::PositionArea;
 pub use animation::{
     AnimationDurations, AnimationNames, Compositions, Delays, Directions, Durations, Easings, FillModes, IterationCounts, PlayStates, RangeEnds, RangeStarts,
     Timelines, TransitionBehaviors, TransitionProperties,
