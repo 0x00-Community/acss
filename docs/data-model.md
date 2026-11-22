@@ -75,7 +75,7 @@
 物理的是 `"horizontal"` / `"vertical"`). 简写 `margin`、`padding`、`inset` 和它们的 `-block` / `-inline`. 第三批是只有关键字的: `visibility`、`box-sizing`、`clear`、`overflow-x` / `-y` 和逻辑的
 `overflow-inline` / `-block` (简写 `overflow`)、`table-layout`、`border-collapse`、`list-style-position`、`object-fit`、`isolation`、`flex-direction`、`flex-wrap`、`unicode-bidi`、
 `text-wrap-mode`、`white-space-collapse`. 第四批是字体: `font-family`、`font-style`、`font-weight`、`font-width` (别名 `font-stretch`)、`font-variant-caps` 和简写 `font`
-(含系统字体 `caption` …; 系统字体展开成 13.3333px 的 `system-ui`, 照 Chrome). `font-family` 是先算的, 排在 `font-size` 前面: 关键字字号的基准取决于字体族 (只有一个 `monospace`
+(含系统字体 `caption` …; 系统字体展开成 13.3333px 的 `system-ui`, 照 Chrome). 不带引号的族名: CSS 全局关键字和 `default` 只在单独成名时无效, 多个标识符里出现可以 (`foo initial`、`default bar`), 通用族名不能打头 (`serif bongo` 无效); 照 Chrome 158 和 WPT `test_font_family_parsing` (2026-11-23). `font-family` 是先算的, 排在 `font-size` 前面: 关键字字号的基准取决于字体族 (只有一个 `monospace`
 时 `medium` 是 13px, 不然 16px), 计算值除了像素还记着两样: 是不是关键字本身 (`keyword`), 是不是「相对」的 (`relative`: 关键字、或从相对的父字号乘出来的
 `em` / `%` / `larger` / `smaller` / `math`; `px`、`rem`、`calc()` 这些是绝对的). 孩子的通用族在等宽和非等宽之间换了、字号又是相对的时候重算:
 是关键字就按新的那一行查表, 不然乘 13/16 (换成等宽) 或 16/13 (换出等宽). 写了 `em` / `%` 的孩子先按父的像素乘, 再做这一步; 继承来的字号直接做这一步 (照 Chrome, 见下).

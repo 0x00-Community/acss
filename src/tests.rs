@@ -2740,8 +2740,12 @@ mod cascade {
         assert_eq!(b.property_value("font-family"), "ui-sans-serif, system-ui, sans-serif, Apple Color Emoji, Segoe UI Emoji");
         assert!(b.set_property("font-family", "\"serif sans\", Noto Serif", ""));
         assert_eq!(b.property_value("font-family"), "\"serif sans\", Noto Serif");
-        for bad in ["cursive serif", "foo initial", "default bar", "FirstName, Initial, LastName"] {
+        for bad in ["cursive serif", "serif bongo", "FirstName, Initial, LastName", "simple, default"] {
             assert!(!b.set_property("font-family", bad, ""), "{bad}");
+        }
+        for (good, written) in [("foo initial", "foo initial"), ("simple, default bongo", "simple, default bongo"), ("unset simple", "unset simple")] {
+            assert!(b.set_property("font-family", good, ""), "{good}");
+            assert_eq!(b.property_value("font-family"), written);
         }
     }
 

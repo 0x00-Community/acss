@@ -370,7 +370,7 @@ impl Parse for FontFamily {
                 if is_reserved_family_word(only) {
                     return invalid();
                 }
-            } else if words.first().is_some_and(|w| is_generic_family(w)) || words.iter().any(|w| is_excluded_ident(w)) {
+            } else if words.first().is_some_and(|w| is_generic_family(w)) {
                 return invalid();
             }
             Ok(Family::Named(Arc::from(words.join(" "))))
@@ -391,7 +391,7 @@ impl ToCss for FontFamily {
                     let words: Vec<&str> = name.split(' ').collect();
                     let reparses = match words.as_slice() {
                         [only] => !is_reserved_family_word(only),
-                        [first, ..] => !is_generic_family(first) && !words.iter().any(|w| is_excluded_ident(w)),
+                        [first, ..] => !is_generic_family(first),
                         [] => false,
                     };
                     let as_idents = !name.is_empty() && words.iter().all(|w| !w.is_empty() && plain_ident(w)) && reparses;
