@@ -1119,6 +1119,23 @@ mod cascade {
     }
 
     #[test]
+    fn anonymous_boxes_inherit_and_reset_the_rest() {
+        let spec: &[Spec] = &[("div", None, &[("id", "x")])];
+        let (mut p, ids) = page("#x { color: green; font-size: 20px; padding-top: 7px; display: flex; border-top: 3px solid red }", spec);
+        p.engine.restyle(&p.dom);
+        let parent = p.engine.style(ids[0]).expect("styled");
+        use crate::values::display::{Display, Inside, Outside};
+        let anon = p.engine.anonymous_style(&parent, Display::BLOCK).expect("anonymous");
+        assert_eq!(anon.value("color").as_deref(), Some("rgb(0, 128, 0)"));
+        assert_eq!(anon.value("font-size").as_deref(), Some("20px"));
+        assert_eq!(anon.value("padding-top").as_deref(), Some("0px"));
+        assert_eq!(anon.value("border-top-width").as_deref(), Some("0px"));
+        assert_eq!(anon.value("display").as_deref(), Some("block"));
+        let inline_block = Display::Pair { outside: Outside::Inline, inside: Inside::FlowRoot, list_item: false };
+        assert_eq!(p.engine.anonymous_style(&parent, inline_block).and_then(|s| s.value("display")).as_deref(), Some("inline-block"));
+    }
+
+    #[test]
     fn logical_position_keywords_follow_the_writing_mode() {
         let one: &[Spec] = &[("div", None, &[("id", "t")])];
         let value = |css: &str| {

@@ -1077,6 +1077,44 @@ impl Engine {
         self.compute(host, node, Around { parent: Some(&style), root: root.as_ref(), parent_box }, Some((pseudo, Eagerness::OnDemand)), None)
     }
 
+    pub fn anonymous_style(&mut self, parent: &ComputedStyle, display: Display) -> Option<Arc<ComputedStyle>> {
+        if self.initial.is_none() {
+            self.initial = initial_style(&self.device);
+        }
+        let initial = self.initial.clone()?;
+        use crate::values::ToCss;
+        let hints = Arc::new(DeclarationBlock::parse_in(&format!("display: {}", display.css()), ParseMode::UserAgent));
+        let attr = |_: &str, _: &str| None;
+        let metrics = |_: &FontFace, _: f32| None;
+        let registry = self.stylist.registry(&self.device);
+        let style = cascade(Inputs {
+            applied: Vec::new(),
+            inline: None,
+            animation: None,
+            animated: None,
+            hints: Some(&hints),
+            parent: Some(parent),
+            root: None,
+            initial: &initial,
+            device: &self.device,
+            is_root: false,
+            html_table: false,
+            mathml: false,
+            parent_box: None,
+            attr: &attr,
+            registry: registry.as_ref(),
+            base: self.base.as_ref(),
+            pseudo: None,
+            metrics: &metrics,
+            siblings: None,
+            random: None,
+            trace: None,
+            parsed: None,
+            container: None,
+        });
+        Some(Arc::new(style))
+    }
+
     pub fn value_source(&mut self, host: &impl Host, node: NodeId, pseudo: Option<Pseudo>, name: &str) -> Option<ValueSource> {
         let Some(PropertyId::Longhand(id)) = PropertyId::parse(name) else { return None };
         let element = self.tree.get(node)?;
