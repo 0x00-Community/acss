@@ -101,6 +101,7 @@ pub struct Substitution<'a> {
     pub(crate) readiness: Option<&'a dyn Fn(&Name) -> Readiness>,
     pub(crate) needs: Option<(Name, usize)>,
     pub(crate) cycles: Vec<Name>,
+    pub(crate) cyclic: bool,
     invalid_result: bool,
     invalid: bool,
 }
@@ -134,6 +135,7 @@ impl<'a> Substitution<'a> {
             readiness: None,
             needs: None,
             cycles: Vec::new(),
+            cyclic: false,
             invalid_result: false,
             invalid: false,
         }
@@ -348,6 +350,7 @@ impl Substitution<'_> {
                 let (found, tainted) = match custom.as_ref() {
                     Some(custom) if readiness == Readiness::InProgress => {
                         self.cycles.push(custom.clone());
+                        self.cyclic = true;
                         (None, false)
                     }
                     Some(custom) => {
@@ -409,7 +412,7 @@ impl Substitution<'_> {
                 while input.next_including_whitespace_and_comments().is_ok() {}
                 Ok((v, found_tainted))
             }
-            None if has_fallback => {
+            None if has_fallback && !(self.cyclic && self.readiness.is_some()) => {
                 skip_leading_blanks(input);
                 let events = self.taint_events;
                 let text = strip_braces(trim_css(&self.argument(input, depth)?)).to_owned();
@@ -756,6 +759,7 @@ pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<P
                 };
                 let mut sub = Substitution::new(map, None, scope, *budget, Some(&*taint)).with_namespaces(value.namespaces.as_deref());
                 sub.readiness = Some(&readiness);
+                sub.cyclic = cyclic.get(v) == Some(&true);
                 let result = sub.run(&value.css);
                 *budget = sub.budget;
                 (result, sub.tainted, sub.needs, sub.cycles)
