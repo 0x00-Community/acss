@@ -7,10 +7,12 @@ use crate::stylesheets::cssom::{
     ListKind, ListMut, ListRef, NodeRef, insert_context, keyframe_block_css, node_css_text, owner_mut, resolve, resolve_list, resolve_list_mut,
     resolve_rule_mut, rule_css_text, rule_info, sheet_css_text,
 };
+use crate::stylesheets::font_face::{self, FontFaceRule};
 use crate::stylesheets::keyframes::{KeyframeBlock, KeyframesRule, parse_keyframe, parse_keyframe_declarations};
 use crate::stylesheets::{
-    Descriptor, Descriptors, FontFaceRule, ImportState, ImportedSheet, InsertError, OtherKind, Rule, SourceChange, Stylesheet, add_stats, descriptor_name,
-    descriptor_value, page_descriptor_allowed, parse_descriptors, parse_margin_rule, parse_rule_for_insert, parse_selector_in, starts_with_at_rule,
+    Descriptor, DescriptorBody, Descriptors, FontFaceBody, ImportState, ImportedSheet, InsertError, OtherKind, Rule, SourceChange, Stylesheet, add_stats,
+    descriptor_name, descriptor_value, page_descriptor_allowed, parse_descriptors, parse_margin_rule, parse_rule_for_insert, parse_selector_in,
+    starts_with_at_rule,
 };
 use crate::stylist::{RuleSet, SheetId};
 
@@ -229,6 +231,7 @@ fn namespaces_of(rules: &[Rule], atoms: &mut crate::atom::Atoms) -> Arc<crate::s
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DescriptorRules {
     Page,
+    FontFace,
     Any,
 }
 
@@ -314,14 +317,30 @@ fn edit_descriptors(descriptors: &mut Descriptors, edit: &StyleEdit, rules: Desc
         StyleEdit::Set(name, value, important) => {
             let name = descriptor_name(name);
             let Some((value, written_important)) = descriptor_value(value) else { return descriptors.remove(&name).is_some() };
-            if written_important || (rules == DescriptorRules::Page && !page_descriptor_allowed(&name, &value)) {
+            if written_important {
                 return false;
             }
+            let (name, value) = match rules {
+                DescriptorRules::Page if !page_descriptor_allowed(&name, &value) => return false,
+                DescriptorRules::FontFace => match font_face::normalize(&name, &value) {
+                    Some((name, value)) if !*important => (Box::from(name), Box::from(value)),
+                    _ => return false,
+                },
+                _ => (name, value),
+            };
             descriptors.set(Descriptor { name, value, important: *important })
         }
-        StyleEdit::Remove(name) => descriptors.remove(name).is_some(),
+        StyleEdit::Remove(name) => {
+            let name = if rules == DescriptorRules::FontFace { font_face::canonical_name(name).unwrap_or_default() } else { name };
+            descriptors.remove(name).is_some()
+        }
         StyleEdit::Text(text) => {
-            let parsed = parse_descriptors(text, rules == DescriptorRules::Page);
+            let body = match rules {
+                DescriptorRules::Page => DescriptorBody::Page,
+                DescriptorRules::FontFace => DescriptorBody::FontFace,
+                DescriptorRules::Any => DescriptorBody::Plain,
+            };
+            let parsed = parse_descriptors(text, body);
             let changed = parsed != *descriptors;
             *descriptors = parsed;
             changed
@@ -414,9 +433,9 @@ impl Engine {
                     Some(Rule::PositionTry { block, .. }) => edit_block(block, &edit, mode).then_some(Touched::Elsewhere),
                     Some(Rule::FontFace(face)) => {
                         let mut next = face.descriptors.clone();
-                        let changed = edit_descriptors(&mut next, &edit, DescriptorRules::Any);
+                        let changed = edit_descriptors(&mut next, &edit, DescriptorRules::FontFace);
                         if changed {
-                            *face = Arc::new(FontFaceRule { descriptors: next });
+                            *face = Arc::new(FontFaceBody { descriptors: next });
                         }
                         changed.then_some(Touched::Elsewhere)
                     }
@@ -625,5 +644,44 @@ impl Engine {
             self.invalidate_targets(targets, SheetRules::New);
         }
         true
+    }
+}
+
+struct FaceWalk<'a> {
+    device: &'a crate::values::Device,
+    path: Vec<usize>,
+    out: Vec<FontFaceRule>,
+}
+
+impl FaceWalk<'_> {
+    fn collect(&mut self, rules: &[Rule], base: Option<&url::Url>, imports: usize) {
+        if self.path.len() > usize::from(crate::limits::PARSE_NESTING) {
+            return;
+        }
+        for (index, rule) in rules.iter().enumerate() {
+            self.path.push(index);
+            match rule {
+                Rule::FontFace(face) => self.out.push(font_face::typed(&face.descriptors, self.path.clone(), base)),
+                Rule::Media { media, rules } if media.matches(self.device) => self.collect(rules, base, imports),
+                Rule::Supports { enabled: true, rules, .. } | Rule::LayerBlock { rules, .. } => self.collect(rules, base, imports),
+                Rule::Import(import) if import.enabled() && import.media.matches(self.device) && imports < crate::limits::IMPORT_DEPTH => {
+                    if let Some(loaded) = import.loaded() {
+                        self.collect(&loaded.sheet.rules, loaded.url.as_deref().or(base), imports + 1);
+                    }
+                }
+                _ => {}
+            }
+            self.path.pop();
+        }
+    }
+}
+
+impl Engine {
+    pub fn font_faces(&self, sheet: SheetId) -> Vec<FontFaceRule> {
+        let Some(s) = self.stylist.sheet(sheet) else { return Vec::new() };
+        let base = self.sheet_url(sheet);
+        let mut walk = FaceWalk { device: &self.device, path: Vec::new(), out: Vec::new() };
+        walk.collect(&s.rules, base.as_deref(), 0);
+        walk.out
     }
 }

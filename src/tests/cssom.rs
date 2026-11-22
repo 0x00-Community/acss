@@ -154,7 +154,7 @@ fn other_at_rules_are_visible_with_their_text() {
     assert_eq!(e.keyframes_find_rule(s, &[10], "to"), Some(1));
     assert_eq!(e.keyframes_find_rule(s, &[10], "70%"), None);
     assert_eq!(text(&e, s, &[11]).split_whitespace().collect::<String>(), "@keyframes\"initial\"{}");
-    assert_eq!(text(&e, s, &[12]), "@font-face { font-family: foo; src: url(a.woff) format(\"woff\"); }");
+    assert_eq!(text(&e, s, &[12]), "@font-face { font-family: foo; src: url(\"a.woff\") format(\"woff\"); }");
     assert_eq!(text(&e, s, &[13]), "@page { margin-top: 10px; }");
     assert_eq!(text(&e, s, &[14]), "@page named:first { }");
     assert_eq!(info(&e, s, &[14]).attribute("selectorText"), Some("named:first"));
@@ -637,4 +637,188 @@ fn deep_import_chains_with_deep_blocks_stay_within_one_nesting_budget() {
     }
     assert!(deepest <= usize::from(crate::limits::PARSE_NESTING), "rule tree {deepest} deep");
     assert!(p.engine.sheet_css_text(s).is_some());
+}
+
+mod font_faces {
+    use super::*;
+    use crate::{FontDisplay, FontFaceSource, FontFaceStyle};
+
+    fn descriptor(descriptor: &str, value: &str) -> String {
+        let (e, s) = sheet(&format!("@font-face {{ {descriptor}: {value} }}"));
+        e.rule_style_get_property(s, &[0], descriptor).map(|v| v.0).unwrap_or_default()
+    }
+
+    fn src_valid(src: &str) -> bool {
+        let (mut e, s) = sheet("");
+        e.insert_rule(s, &[], &format!("@font-face {{ src: {src}}}"), 0).unwrap();
+        e.rule_style_get_property(s, &[0], "src").is_some_and(|v| !v.0.is_empty())
+    }
+
+    #[test]
+    fn src_follows_wpt_font_face_src_tests() {
+        let format = [
+            ("url(\"foo.ttf\")", true),
+            ("url(\"foo.ttf\"), url(\"bar.ttf\")", true),
+            ("url(\"foo.ttf\") format()", false),
+            ("url(\"foo.ttf\") dummy()", false),
+            ("url(\"foo.ttf\") format(\"woff\") dummy()", false),
+            ("url(\"foo.ttf\") dummy() format(\"woff\")", false),
+            ("url(\"foo.ttf\") format(\"collection\")", true),
+            ("url(\"foo.ttf\") format(\"woff2\")", true),
+            ("url(\"foo.ttf\") format(\"opentype\", \"truetype\")", false),
+            ("url(\"foo.ttf\") format(collection)", true),
+            ("url(\"foo.ttf\") format(woff2)", true),
+            ("url(\"foo.ttf\") format(opentype, truetype)", false),
+            ("url(\"foo.ttf\") format(opentype truetype)", false),
+            ("url(\"foo.ttf\") format(auto)", false),
+            ("url(\"foo.ttf\") format(none)", false),
+            ("url(\"foo.ttf\") format(xyzzy)", false),
+            ("url(\"foo.ttf\") format(\"embedded-opentype\"), url(\"bar.html\")", true),
+            ("url(\"foo.ttf\") format(svg), url(\"bar.html\")", true),
+            ("url(\"foo.ttf\") format(xyzz 200px), url(\"bar.html\")", true),
+            ("url(\"foo.ttf\") dummy(xyzzy), url(\"bar.html\")", true),
+            ("url(\"foo.ttf\") format(), url(\"bar.html\")", true),
+        ];
+        let list = [
+            ("local(inherit), url(foo.ttf)", true),
+            ("local(\"myfont\"), local(unset)", true),
+            ("local(), url(foo.ttf)", true),
+            ("local(12px monospace), url(foo.ttf)", true),
+            ("local(\"myfont\") format(opentype), url(foo.ttf)", true),
+            ("url(not a valid url/bar.ttf), url(foo.ttf)", true),
+            ("url(foo.ttf) tech(unknown), url(foo.ttf)", true),
+            ("url(foo.ttf), url(something.ttf) format(broken)", true),
+            ("/* an empty component */, url(foo.ttf)", true),
+            ("local(\"\"), url(foo.ttf), unparseable-garbage, local(\"another font name\")", true),
+            ("local(), local(initial)", false),
+            ("local(\"textfont\") format(opentype), local(\"emoji\") tech(color-COLRv0)", false),
+            ("local(), /*empty*/, url(should be quoted.ttf), junk", false),
+            ("url(foo.ttf) format(unknown), url(bar.ttf) tech(broken)", false),
+            ("url(foo.ttf) tech(color-COLRv0) otherfunc(othervalue), junk", false),
+        ];
+        let local = [
+            ("local(A) dummy()", false),
+            ("dummy() local(A)", false),
+            ("local(  A  )", true),
+            ("local(A    B)", true),
+            ("local(default)", false),
+            ("local(inherit)", false),
+            ("local(unset)", false),
+            ("local(default A)", true),
+            ("local(\"inherit\")", true),
+        ];
+        let tech = [
+            ("url(\"foo.ttf\") tech()", false),
+            ("url(\"foo.ttf\") tech(features-opentype)", true),
+            ("url(\"foo.ttf\") tech(color-COLRv1)", true),
+            ("url(\"foo.ttf\") tech(palettes)", true),
+            ("url(\"foo.ttf\") tech(\"variations\")", false),
+            ("url(\"foo.ttf\") tech(features-opentype, color-COLRv0, variations, palettes)", true),
+            ("url(\"foo.ttf\") tech(features-opentype color-COLRv0 variations palettes)", false),
+            ("url(\"foo.ttf\") tech(feature-opentype)", false),
+            ("url(\"foo.ttf\") tech(xyzzy, features-opentype)", false),
+            ("url(\"foo.ttf\") format(opentype) tech(features-opentype)", true),
+            ("url(\"foo.ttf\") tech(features-opentype) format(opentype)", false),
+            ("url(\"foo.ttf\") tech(incremental, color-SVG, features-graphite, features-aat), url(\"bar.html\")", true),
+            ("url(\"foo.ttf\") dummy(\"opentype\") tech(variations)", false),
+            ("url(\"foo.ttf\") format(opentype) tech(features-opentype) dummy(something)", false),
+            ("url(\"foo.ttf\") format(dummy), url(\"foo.ttf\") tech(variations)", true),
+        ];
+        for (src, valid) in format.iter().chain(&list).chain(&local).chain(&tech) {
+            assert_eq!(src_valid(src), *valid, "src: {src}");
+        }
+    }
+
+    #[test]
+    fn other_descriptors_follow_wpt() {
+        for d in ["ascent-override", "descent-override", "line-gap-override"] {
+            for (value, want) in
+                [("normal", "normal"), ("0%", "0%"), ("50%", "50%"), ("110%", "110%"), ("100000000000%", "100000000000%"), ("-1%", ""), ("10px", "")]
+            {
+                assert_eq!(descriptor(d, value), want, "{d}: {value}");
+            }
+        }
+        for (value, valid) in [("100%", true), ("0%", true), ("100000000000%", true), ("-100%", false), ("-1%", false)] {
+            assert_eq!(!descriptor("size-adjust", value).is_empty(), valid, "size-adjust: {value}");
+        }
+        for name in ["font-width", "font-stretch"] {
+            for value in ["auto", "normal", "condensed", "125%", "75% 125%"] {
+                let (e, s) = sheet(&format!("@font-face {{ {name}: {value}; }}"));
+                assert_eq!(e.rule_style_get_property(s, &[0], "font-stretch").map(|v| v.0).as_deref(), Some(value));
+            }
+            for value in ["-1%", "125", "condensed expanded normal", "normal, expanded"] {
+                let (e, s) = sheet(&format!("@font-face {{ {name}: {value}; }}"));
+                assert_eq!(e.rule_style_get_property(s, &[0], "font-stretch").map(|v| v.0).as_deref(), Some(""));
+            }
+        }
+        let (e, s) = sheet("@font-face { font-stretch: condensed; font-width: expanded; }");
+        assert_eq!(e.rule_style_get_property(s, &[0], "font-stretch").map(|v| v.0).as_deref(), Some("expanded"));
+        let (e, s) = sheet(
+            "@font-face { src: url(http://foo/bar/font.ttf); } @font-face { font-family: STIXGeneral; src: local(STIXGeneral), url(/stixfonts/STIXGeneral.otf); unicode-range: U+000-49F, U+2000-27FF; font-variant: oldstyle-nums }",
+        );
+        assert_eq!(e.rule_style_get_property(s, &[0], "src").map(|v| v.0).as_deref(), Some("url(\"http://foo/bar/font.ttf\")"));
+        assert_eq!(e.rule_style_get_property(s, &[1], "font-family").map(|v| v.0).as_deref(), Some("STIXGeneral"));
+        assert_eq!(e.rule_style_get_property(s, &[1], "unicode-range").map(|v| v.0).as_deref(), Some("U+0-49F, U+2000-27FF"));
+        assert_eq!(e.rule_style_get_property(s, &[1], "font-variant").map(|v| v.0).as_deref(), Some(""));
+        assert!(!text(&e, s, &[1]).contains('\n'));
+        assert_eq!(descriptor("font-weight", "bold"), "bold");
+        assert_eq!(descriptor("font-weight", "100 900"), "100 900");
+        assert_eq!(descriptor("font-weight", "1001"), "");
+        assert_eq!(descriptor("font-style", "oblique 10deg 20deg"), "oblique 10deg 20deg");
+        assert_eq!(descriptor("font-style", "oblique 100deg"), "");
+        assert_eq!(descriptor("font-display", "swap"), "swap");
+        assert_eq!(descriptor("font-feature-settings", "\"liga\" 0, \"kern\""), "\"liga\" 0, \"kern\"");
+        assert_eq!(descriptor("font-family", "serif inherit"), "serif inherit");
+        assert_eq!(descriptor("font-family", "inherit"), "");
+    }
+
+    #[test]
+    fn font_faces_resolve_urls_and_follow_conditions() {
+        let (mut e, s) = sheet(
+            "@import 'more.css';
+             @font-face { font-family: \"My Font\"; src: local(Foo Bar), url(f.woff2) format(woff2) tech(variations), url(f.ttf); font-weight: 300 700; font-style: oblique 5deg; font-stretch: condensed 125%; unicode-range: U+0-7F; font-display: swap; ascent-override: 90%; size-adjust: 110%; font-feature-settings: \"liga\" 0; font-variation-settings: \"wght\" 400 }
+             @media print { @font-face { font-family: P; src: url(p.ttf) } }
+             @media screen { @layer x { @font-face { font-family: S; src: url(s.ttf) } } }
+             @supports (bogus: 1) { @font-face { font-family: U; src: url(u.ttf) } }",
+        );
+        e.set_sheet_base_url(s, Some("http://h.test/css/main.css"));
+        assert!(e.set_import_sheet(
+            s,
+            &[0],
+            "http://h.test/css/more.css",
+            Some("@font-face { font-family: I; src: url(i.otf) }"),
+            Some("http://cdn.test/x/more.css")
+        ));
+        let faces = e.font_faces(s);
+        let families: Vec<(Vec<usize>, Option<String>)> = faces.iter().map(|f| (f.path.clone(), f.family.clone())).collect();
+        assert_eq!(families, [(vec![0, 0], Some("I".into())), (vec![1], Some("My Font".into())), (vec![3, 0, 0], Some("S".into()))]);
+        assert_eq!(
+            faces.first().map(|f| f.sources.clone()),
+            Some(vec![FontFaceSource::Url { url: "http://cdn.test/x/i.otf".into(), format: None, tech: vec![] }])
+        );
+        let f = faces.get(1).unwrap();
+        assert_eq!(
+            f.sources,
+            [
+                FontFaceSource::Local("Foo Bar".into()),
+                FontFaceSource::Url { url: "http://h.test/css/f.woff2".into(), format: Some("woff2".into()), tech: vec!["variations".into()] },
+                FontFaceSource::Url { url: "http://h.test/css/f.ttf".into(), format: None, tech: vec![] },
+            ]
+        );
+        assert_eq!(f.weight, Some((300.0, 700.0)));
+        assert_eq!(f.style, Some(FontFaceStyle::Oblique(5.0, 5.0)));
+        assert_eq!(f.stretch, Some((75.0, 125.0)));
+        assert_eq!(f.unicode_range, [(0, 0x7f)]);
+        assert_eq!(f.display, FontDisplay::Swap);
+        assert_eq!(f.ascent_override, Some(0.9));
+        assert_eq!(f.descent_override, None);
+        assert!((f.size_adjust - 1.1).abs() < 1e-6);
+        assert_eq!(f.feature_settings, [("liga".to_owned(), 0)]);
+        assert_eq!(f.variation_settings, [("wght".to_owned(), 400.0)]);
+        e.rule_style_set_property(s, &[1], "font-weight", "bold", false).unwrap();
+        e.rule_style_set_property(s, &[1], "font-weight", "heavy", false).unwrap();
+        assert_eq!(e.font_faces(s).get(1).and_then(|f| f.weight), Some((700.0, 700.0)));
+        e.rule_style_set_css_text(s, &[1], "font-family: X; src: url(x.ttf); color: red").unwrap();
+        assert_eq!(e.rule_style_css_text(s, &[1]).as_deref(), Some("font-family: X; src: url(\"x.ttf\");"));
+    }
 }

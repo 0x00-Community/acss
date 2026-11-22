@@ -1,5 +1,6 @@
 pub(crate) mod container;
 pub(crate) mod cssom;
+pub mod font_face;
 pub mod keyframes;
 pub mod media;
 pub mod supports;
@@ -146,7 +147,7 @@ impl ImportRule {
 }
 
 #[derive(Debug)]
-pub(crate) struct FontFaceRule {
+pub(crate) struct FontFaceBody {
     pub descriptors: Descriptors,
 }
 
@@ -164,7 +165,7 @@ pub(crate) enum Rule {
     Namespace { prefix: Option<Box<str>>, url: Box<str> },
     Property { name: Name, registration: Arc<Registration>, initial: Option<Box<str>> },
     Keyframes(Arc<keyframes::KeyframesRule>),
-    FontFace(Arc<FontFaceRule>),
+    FontFace(Arc<FontFaceBody>),
     PositionTry { name: Box<str>, block: Arc<DeclarationBlock> },
     Margin { name: Box<str>, descriptors: Descriptors },
     Other(Box<OtherRule>),
@@ -238,10 +239,11 @@ enum Prelude {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum DescriptorBody {
+pub(crate) enum DescriptorBody {
     Plain,
     Page,
     FeatureValues,
+    FontFace,
 }
 
 struct DescriptorParser {
@@ -282,9 +284,14 @@ impl<'i> cssparser::DeclarationParser<'i> for DescriptorParser {
         while input.next_including_whitespace_and_comments().is_ok() {}
         let Some((value, important)) = descriptor_value(input.slice_from(start)) else { return invalid() };
         let name = descriptor_name(&name);
-        if self.body == DescriptorBody::Page && !page_descriptor_allowed(&name, &value) {
-            return invalid();
-        }
+        let (name, value) = match self.body {
+            DescriptorBody::Page if !page_descriptor_allowed(&name, &value) => return invalid(),
+            DescriptorBody::FontFace => match font_face::normalize(&name, &value) {
+                Some((name, value)) if !important => (Box::from(name), Box::from(value)),
+                _ => return invalid(),
+            },
+            _ => (name, value),
+        };
         self.out.push(Descriptor { name, value, important });
         Ok(())
     }
@@ -300,7 +307,7 @@ impl<'i> AtRuleParser<'i> for DescriptorParser {
         let allowed = match self.body {
             DescriptorBody::Page => MARGIN_RULES.contains(&lower.as_str()),
             DescriptorBody::FeatureValues => FEATURE_VALUE_BLOCKS.contains(&lower.as_str()),
-            DescriptorBody::Plain => false,
+            DescriptorBody::Plain | DescriptorBody::FontFace => false,
         };
         if !allowed {
             return invalid();
@@ -317,7 +324,7 @@ impl<'i> AtRuleParser<'i> for DescriptorParser {
                 self.feature_values.retain(|(n, _)| *n != name);
                 self.feature_values.push((name, descriptors));
             }
-            DescriptorBody::Plain => return invalid(),
+            DescriptorBody::Plain | DescriptorBody::FontFace => return invalid(),
         }
         Ok(())
     }
@@ -842,9 +849,9 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 self.emit(Rule::StartingStyle { rules });
             }
             Prelude::FontFace => {
-                let descriptors = descriptor_block(input, DescriptorBody::Plain).out;
+                let descriptors = descriptor_block(input, DescriptorBody::FontFace).out;
                 self.stats.ignored_at_rules += 1;
-                self.emit(Rule::FontFace(Arc::new(FontFaceRule { descriptors })));
+                self.emit(Rule::FontFace(Arc::new(FontFaceBody { descriptors })));
             }
             Prelude::PositionTry(name) => {
                 let mut block = DeclarationBlock::default();
@@ -1106,11 +1113,10 @@ pub(crate) fn parse_selector_in(text: &str, ctx: &InsertContext, atoms: &mut Ato
     list.map(Arc::new)
 }
 
-pub(crate) fn parse_descriptors(text: &str, page: bool) -> Descriptors {
+pub(crate) fn parse_descriptors(text: &str, body: DescriptorBody) -> Descriptors {
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
-    let parsed = descriptor_block(&mut parser, if page { DescriptorBody::Page } else { DescriptorBody::Plain });
-    parsed.out
+    descriptor_block(&mut parser, body).out
 }
 
 pub(crate) fn parse_margin_rule(text: &str) -> Option<Rule> {
