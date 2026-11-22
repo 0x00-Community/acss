@@ -2310,6 +2310,9 @@ mod cascade {
         assert!(!block.set_property("text-align", "-moz-center", ""));
         let ua = p.engine.add_sheet("p { text-align: -moz-center-or-inherit }", Origin::UserAgent, "", None).unwrap();
         assert_eq!(p.engine.sheet_stats(ua).map(|s| s.style_rules), Some(1));
+        let counted = p.sheet("a { color: red; margin: 0 } @media all { b { z-index: 1; & c { order: 2 } } }");
+        assert_eq!(p.engine.sheet_stats(counted).map(|s| (s.style_rules, s.declarations)), Some((3, 7)));
+        p.engine.remove_sheet(counted);
         assert!(p.engine.set_sheet_text(ua, "th { text-align: -moz-right }"));
         let author = p.sheet("th { color: red }");
         assert!(p.engine.set_sheet_text(author, "th { text-align: -moz-right }"));

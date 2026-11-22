@@ -299,6 +299,7 @@ type ElementBlocks = (Option<Arc<DeclarationBlock>>, Option<Arc<DeclarationBlock
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct SheetStats {
     pub style_rules: usize,
+    pub declarations: usize,
     pub pseudo_element_selectors: usize,
     pub nested_style_rules: usize,
     pub ignored_at_rules: usize,
@@ -671,6 +672,7 @@ impl Engine {
     pub fn sheet_stats(&self, id: SheetId) -> Option<SheetStats> {
         self.stylist.sheet(id).map(|s| SheetStats {
             style_rules: s.style_rule_count(),
+            declarations: s.declaration_count(),
             pseudo_element_selectors: s.stats.pseudo_element_selectors,
             nested_style_rules: s.stats.nested_style_rules,
             ignored_at_rules: s.stats.ignored_at_rules,

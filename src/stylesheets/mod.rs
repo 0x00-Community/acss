@@ -1030,6 +1030,33 @@ impl Stylesheet {
         }
         count(&self.rules)
     }
+
+    pub fn declaration_count(&self) -> usize {
+        fn count(rules: &[Rule]) -> usize {
+            rules
+                .iter()
+                .map(|r| match r {
+                    Rule::Style(s) => s.block.len() + count(&s.nested),
+                    Rule::Media { rules, .. }
+                    | Rule::Supports { rules, .. }
+                    | Rule::LayerBlock { rules, .. }
+                    | Rule::Scope { rules, .. }
+                    | Rule::Container { rules, .. } => count(rules),
+                    Rule::StartingStyle { .. }
+                    | Rule::LayerStatement(_)
+                    | Rule::Import(_)
+                    | Rule::Namespace { .. }
+                    | Rule::Property { .. }
+                    | Rule::Keyframes(_)
+                    | Rule::FontFace(_)
+                    | Rule::PositionTry { .. }
+                    | Rule::Margin { .. }
+                    | Rule::Other(_) => 0,
+                })
+                .sum()
+        }
+        count(&self.rules)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
