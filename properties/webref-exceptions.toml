@@ -69,24 +69,24 @@ reason = "css-inline-3 defines text-box as normal | <'text-box-trim'> || <'text-
 [[exception]]
 property = "-webkit-text-security"
 field = "exists"
-reason = "a non-standard WebKit / Blink property that no specification defines, so webref does not list it; Chrome and Safari support it (none | circle | disc | square, inherited) and Chrome's UA style sheet uses it for password inputs. Added on 2026-11-23 so getComputedStyle no longer needs Stylo for it; the user's confirmation of this exception is pending"
+reason = "a non-standard WebKit / Blink property that no specification defines, so webref does not list it; Chrome and Safari support it (none | circle | disc | square, inherited) and Chrome's UA style sheet uses it for password inputs. Added on 2026-11-23 so getComputedStyle no longer needs Stylo for it. The user agreed to this exception on 2026-11-23"
 
 [[exception]]
 property = "mask-position"
 field = "longhands"
-reason = "css-masking-1 and webref define mask-position as a longhand; Chrome makes it a shorthand of -webkit-mask-position-x and -webkit-mask-position-y (each cascades on its own: a later -webkit-mask-position-x overrides only the x part, and el.style lists the two longhands), and getComputedStyle answers all three names. acss follows Chrome since 2026-11-23 so the -webkit- names read back and cascade as in Chrome without Stylo (docs/data-model.md, mask section); the WPT mask-position calls still pass. The user's confirmation of this exception is pending"
+reason = "css-masking-1 and webref define mask-position as a longhand; Chrome makes it a shorthand of -webkit-mask-position-x and -webkit-mask-position-y (each cascades on its own: a later -webkit-mask-position-x overrides only the x part, and el.style lists the two longhands), and getComputedStyle answers all three names. acss follows Chrome since 2026-11-23 so the -webkit- names read back and cascade as in Chrome without Stylo (docs/data-model.md, mask section); the WPT mask-position calls still pass. The user agreed to this exception on 2026-11-23"
 
 [[exception]]
 property = "-webkit-mask-position-x"
 field = "exists"
-reason = "a Blink / WebKit longhand (the x half of mask-position, see the mask-position entry) that no specification defines, so webref does not list it. The user's confirmation of this exception is pending"
+reason = "a Blink / WebKit longhand (the x half of mask-position, see the mask-position entry) that no specification defines, so webref does not list it. The user agreed to this exception on 2026-11-23"
 
 [[exception]]
 property = "-webkit-mask-position-y"
 field = "exists"
-reason = "same as -webkit-mask-position-x, for the y half"
+reason = "same as -webkit-mask-position-x, for the y half. The user agreed to this exception on 2026-11-23"
 
 [[exception]]
 property = "-webkit-border-image"
 field = "longhands"
-reason = "a WebKit / Blink legacy form of border-image that no specification defines, so webref does not list it. Chrome keeps it as its own longhand over the same storage as border-image-* (the later declaration wins, whichever of the two it is, and a written slice always gets fill); acss gets the same cascade by making it a legacy shorthand of the five border-image longhands that sets fill on a written slice (docs/data-model.md). Added on 2026-11-23 so getComputedStyle no longer needs Stylo for it; the user's confirmation of this exception is pending"
+reason = "a WebKit / Blink legacy form of border-image that no specification defines, so webref does not list it. Chrome keeps it as its own longhand over the same storage as border-image-* (the later declaration wins, whichever of the two it is, and a written slice always gets fill); acss gets the same cascade by making it a legacy shorthand of the five border-image longhands that sets fill on a written slice (docs/data-model.md). Added on 2026-11-23 so getComputedStyle no longer needs Stylo for it. The user agreed to this exception on 2026-11-23"

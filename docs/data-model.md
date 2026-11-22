@@ -351,7 +351,7 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
 拆开时照 Chrome 158 改成不收 (Chrome 两处都当无效, 没有 WPT 调用查遮罩的逻辑关键字, 裁判前后都没有从过变不过的), 这是这次唯一改掉的旧行为. 规范 (css-masking-1) 和 webref 里 `mask-position` 是一个长写 (一串 `<position>`), 2026-11-23 之前 acss 也这样; 改成 Chrome 的模型是因为
 `-webkit-mask-position-x` 这两个名字要能单独设、单独层叠、读回来和 Chrome 一样: 本机 Chrome 158 实测 `el.style` 设了 `mask-position` 列出的是这两个长写,
 `#t { mask-position: 10px 20px } #t.b { -webkit-mask-position-x: 30px }` 算出 `30px 20px`, 只设 x 时 `mask-position` 读出空串、`cssText` 写 `-webkit-mask-position-x: 10px;`.
-只有把它们当长写才层叠得对 (简写只能在解析时展开, 不能读别的规则里的另一半). 例外文件因此多了三条 (`mask-position` 的长写、两个 `-webkit-` 名字不在 webref), 待用户确认.
+只有把它们当长写才层叠得对 (简写只能在解析时展开, 不能读别的规则里的另一半). 例外文件因此多了三条 (`mask-position` 的长写、两个 `-webkit-` 名字不在 webref), 用户 2026-11-23 同意.
 WPT 的 `mask-position-valid.html` / `-invalid.html`、`mask-valid.sub.html` 里查 `mask-position` 的调用、`mask-position-interpolation.html` 改之前改之后都过 (简写按长写读出来).
 计算值: 每项算成长度百分比 (`right 10px` 是 `calc(100% - 10px)`, 和 Chrome 一样), `mask-position` 的计算值是两个长写拼起来. 和 Chrome 不一样的: 计算值的项数是写的项数,
 Chrome 是 `mask-image` 的层数 (WPT 的其他按层属性也是按写的项数期望的, 和 `background-position-x` 一样); x、y 项数不同时 `mask-position` 读出空串, Chrome 照各自的写法拼
@@ -388,7 +388,7 @@ webref 的文法是 `||`, 任意顺序都收, tentative 测试要拒).
 
 补给 getComputedStyle 的 (2026-11-23, blitz 在 acss 答 `getComputedStyle` 时这几个还要问 stylo, 见 [host-interface.md](host-interface.md)「切换的顺序」):
 `-webkit-text-security` (`none` / `circle` / `disc` / `square`, 继承, 离散, 影响排版): 没有规范, Chrome 和 Safari 都有, 照钉住之外的本机 Chrome 158 实测 (解析不分大小写、
-写成小写, `auto` 无效, 孩子继承). webref 没有它, 例外文件记了一条 (`exists`), 待用户确认. Chrome 的 UA 样式表给 `input[type=password]` 写了 `disc !important`,
+写成小写, `auto` 无效, 孩子继承). webref 没有它, 例外文件记了一条 (`exists`), 用户 2026-11-23 同意. Chrome 的 UA 样式表给 `input[type=password]` 写了 `disc !important`,
 blitz 给的 UA 样式表里没有, 要的话在 blitz 那边加.
 `position-area` (css-anchor-position-1, 不继承, 离散, 影响排版; `values/anchor.rs`): `none` 或一两个关键字. 关键字分九类: 横轴 (`left`、`span-x-start`、`self-x-end` …)、竖轴、
 `block-*`、`inline-*`、`self-block-*`、`self-inline-*`、不定轴的 `start` / `end` 那组、不定轴的 `self-start` / `self-end` 那组、两轴都行的 `center` / `span-all`.
@@ -413,7 +413,7 @@ self 的块和行内), 和 `center` / `span-all` 配时按轴放; 两个都不�
 指定值省掉初始值的部分 (`none 10 / 1 / 0 stretch` 读回 `10 fill`, `stretch` 读回 `none`; Chrome 照写); `url(a.png) 10 / / 2px` 读回 `… 10 fill / / 2px`
 (Chrome 158 读回 `… 10 fill / 2px`, 重新解析会变成宽度, 是 Chrome 的错); 两个名字在指定值上互相读得出 (`border-image: url(a.png) 10` 的块读 `-webkit-border-image` 得
 `url("a.png") 10`, Chrome 是空串, 因为在它那里是两个属性); 计算值 `-webkit-border-image` 写全, `border-image` 简写仍照它原来的写法省掉初始值 (Chrome 两个都写全, 没改 `border-image`).
-webref 没有它, 例外文件记了一条, 待用户确认.
+webref 没有它, 例外文件记了一条, 用户 2026-11-23 同意.
 
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
