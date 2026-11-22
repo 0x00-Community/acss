@@ -120,7 +120,7 @@ fn parse_parsed_value(id: &PropertyId, input: &mut Parser, mode: ParseMode) -> P
     }
 }
 
-fn split_important(full: &str) -> (&str, bool) {
+pub(crate) fn split_important(full: &str) -> (&str, bool) {
     let mut input = Parser::new(full);
     loop {
         let before = input.position();

@@ -244,6 +244,11 @@ impl<'i> RuleBodyItemParser<'i, (), ()> for Blocks<'_> {
     }
 }
 
+pub(crate) fn parse_key_text(text: &str) -> Option<Box<[f64]>> {
+    let mut parser = Parser::new(text);
+    parser.parse_entirely(offsets).ok()
+}
+
 pub(super) fn parse_body(name: Box<str>, input: &mut Parser, mode: ParseMode, namespaces: &Arc<Namespaces>) -> (KeyframesRule, usize) {
     let mut blocks = Blocks { mode, namespaces, frames: 0, out: Vec::new() };
     let mut invalid_blocks = 0;

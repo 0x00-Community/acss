@@ -2,6 +2,7 @@ pub mod animation;
 mod atom;
 mod cascade;
 mod container;
+pub mod cssom;
 mod engine;
 mod hash;
 mod limits;
@@ -16,6 +17,7 @@ mod tree;
 pub mod values;
 
 pub use animation::{AnimationEvent, Composite, Driver, EventKind, Keyframe, Sample};
+pub use cssom::{CssRuleInfo, CssomError};
 pub use engine::{Audit, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Host, InvalidSelector, Mismatch, RestyleStats, Shared, SheetStats, StyleChange};
 pub use selectors::Pseudo;
 pub use source::{RuleCondition, RuleSource, ValueSource};

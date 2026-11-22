@@ -21,6 +21,7 @@ pub(crate) struct Complex {
     pub specificity: Specificity,
     pub has_pseudo_element: bool,
     pub pseudo: Option<Pseudo>,
+    pub implicit_scope: bool,
 }
 
 #[derive(Debug)]

@@ -266,6 +266,8 @@ impl Page {
     }
 }
 
+mod cssom;
+
 #[test]
 fn links_follow_inserts_and_removes() {
     let mut page = Page::new();

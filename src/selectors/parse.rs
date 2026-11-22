@@ -204,6 +204,7 @@ fn selector_list<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flag
                             specificity: Specificity::default(),
                             has_pseudo_element: false,
                             pseudo: None,
+                            implicit_scope: false,
                         });
                     }
                 }
@@ -282,10 +283,12 @@ fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> 
     }
     compounds.reverse();
     combinators.reverse();
-    if nested_rule && (led.is_some() || ctx.nesting_seen == seen_before) {
+    let implicit = nested_rule && (led.is_some() || ctx.nesting_seen == seen_before);
+    if implicit {
         compounds.push(Compound(vec![Simple::Structural(Structural::Nesting)]));
         combinators.push(led.unwrap_or(Combinator::Descendant));
     }
+    let implicit_scope = implicit && ctx.scoped;
     let parent = ctx.nesting;
     let specificity = compounds.iter().flat_map(|c| c.0.iter()).fold(Specificity::default(), |acc, s| {
         acc.add(match (s, parent) {
@@ -298,7 +301,7 @@ fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> 
         Some(Simple::PseudoElement(text)) if c.0.iter().filter(|s| matches!(s, Simple::PseudoElement(_))).count() == 1 => Pseudo::parse(text),
         _ => None,
     });
-    Ok(Complex { compounds, combinators, relative, specificity, has_pseudo_element, pseudo })
+    Ok(Complex { compounds, combinators, relative, specificity, has_pseudo_element, pseudo, implicit_scope })
 }
 
 fn count<'i>(ctx: &mut ParseContext<'_>, p: &Parser<'i>) -> Result<(), Error> {

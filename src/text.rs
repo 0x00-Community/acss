@@ -118,9 +118,52 @@ pub fn close_open_blocks(text: &str) -> Option<String> {
     Some(out)
 }
 
+pub fn collapse_whitespace(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut space = false;
+    for c in text.chars() {
+        if let Some(q) = quote {
+            out.push(c);
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        if matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c') && !escaped {
+            space = true;
+            continue;
+        }
+        if space && !out.is_empty() {
+            out.push(' ');
+        }
+        space = false;
+        out.push(c);
+        if escaped {
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == '"' || c == '\'' {
+            quote = Some(c);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whitespace_collapses_outside_strings() {
+        assert_eq!(collapse_whitespace("  :first \n\t, name:left "), ":first , name:left");
+        assert_eq!(collapse_whitespace("\"Font   One\",  Two"), "\"Font   One\", Two");
+    }
 
     #[test]
     fn too_deep_is_refused() {

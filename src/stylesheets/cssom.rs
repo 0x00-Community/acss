@@ -1,0 +1,456 @@
+use cssparser::serialize_string;
+
+use super::keyframes::{KeyframeBlock, KeyframesRule};
+use super::{Descriptors, ImportRule, LayerName, OtherKind, OtherRule, Rule, StyleRule, Stylesheet};
+use crate::properties::{CssWide, DeclarationBlock};
+use crate::values::{write_ident, write_number};
+
+pub(crate) const STYLE_RULE: u16 = 1;
+pub(crate) const IMPORT_RULE: u16 = 3;
+pub(crate) const MEDIA_RULE: u16 = 4;
+pub(crate) const FONT_FACE_RULE: u16 = 5;
+pub(crate) const PAGE_RULE: u16 = 6;
+pub(crate) const KEYFRAMES_RULE: u16 = 7;
+pub(crate) const KEYFRAME_RULE: u16 = 8;
+pub(crate) const MARGIN_RULE: u16 = 9;
+pub(crate) const NAMESPACE_RULE: u16 = 10;
+pub(crate) const COUNTER_STYLE_RULE: u16 = 11;
+pub(crate) const SUPPORTS_RULE: u16 = 12;
+pub(crate) const FONT_FEATURE_VALUES_RULE: u16 = 14;
+
+pub(crate) enum ListRef<'a> {
+    Rules(&'a [Rule]),
+    Keyframes(&'a KeyframesRule),
+}
+
+impl ListRef<'_> {
+    pub fn len(&self) -> usize {
+        match self {
+            ListRef::Rules(rules) => rules.len(),
+            ListRef::Keyframes(k) => k.blocks.len(),
+        }
+    }
+}
+
+pub(crate) enum NodeRef<'a> {
+    Rule(&'a Rule),
+    Keyframe(&'a KeyframeBlock),
+}
+
+pub(crate) fn children(rule: &Rule) -> Option<ListRef<'_>> {
+    match rule {
+        Rule::Style(style) if !style.declarations_only => Some(ListRef::Rules(&style.nested)),
+        Rule::Media { rules, .. }
+        | Rule::Supports { rules, .. }
+        | Rule::LayerBlock { rules, .. }
+        | Rule::Scope { rules, .. }
+        | Rule::Container { rules, .. }
+        | Rule::StartingStyle { rules } => Some(ListRef::Rules(rules)),
+        Rule::Other(other) if other.kind == OtherKind::Page => Some(ListRef::Rules(&other.rules)),
+        Rule::Keyframes(k) => Some(ListRef::Keyframes(k)),
+        _ => None,
+    }
+}
+
+pub(crate) fn resolve_list<'a>(sheet: &'a Stylesheet, path: &[usize]) -> Option<ListRef<'a>> {
+    let mut list = ListRef::Rules(&sheet.rules);
+    for &index in path {
+        let ListRef::Rules(rules) = list else { return None };
+        list = children(rules.get(index)?)?;
+    }
+    Some(list)
+}
+
+pub(crate) fn resolve<'a>(sheet: &'a Stylesheet, path: &[usize]) -> Option<NodeRef<'a>> {
+    let (index, parent) = path.split_last()?;
+    match resolve_list(sheet, parent)? {
+        ListRef::Rules(rules) => rules.get(*index).map(NodeRef::Rule),
+        ListRef::Keyframes(k) => k.blocks.get(*index).map(NodeRef::Keyframe),
+    }
+}
+
+pub(crate) fn layer_name(name: &LayerName) -> String {
+    let mut out = String::new();
+    for (i, segment) in name.iter().enumerate() {
+        if i > 0 {
+            out.push('.');
+        }
+        write_ident(&mut out, segment);
+    }
+    out
+}
+
+fn string(text: &str) -> String {
+    let mut out = String::new();
+    let _ = serialize_string(text, &mut out);
+    out
+}
+
+fn url(text: &str) -> String {
+    format!("url({})", string(text))
+}
+
+pub(crate) fn keyframes_name(name: &str) -> String {
+    let mut out = String::new();
+    let plain = !name.is_empty() && !name.eq_ignore_ascii_case("none") && !name.eq_ignore_ascii_case("default") && CssWide::from_ident(name).is_none();
+    if plain {
+        write_ident(&mut out, name)
+    } else {
+        out = string(name)
+    }
+    out
+}
+
+pub(crate) fn key_text(offsets: &[f64]) -> String {
+    let mut out = String::new();
+    for (i, offset) in offsets.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        write_number(&mut out, (offset * 100.0) as f32);
+        out.push('%');
+    }
+    out
+}
+
+pub(crate) fn keyframe_block_css(block: &KeyframeBlock) -> DeclarationBlock {
+    let mut all = (*block.block).clone();
+    if let Some(timing) = &block.timing {
+        let mut value = String::new();
+        crate::values::ToCss::to_css(timing, &mut value);
+        all.set_property("animation-timing-function", &value, "");
+    }
+    if let Some(composition) = &block.composition {
+        let mut value = String::new();
+        crate::values::ToCss::to_css(composition, &mut value);
+        all.set_property("animation-composition", &value, "");
+    }
+    all
+}
+
+fn braces(head: &str, body: &str) -> String {
+    if body.is_empty() { format!("{head} {{ }}") } else { format!("{head} {{ {body} }}") }
+}
+
+fn group(head: &str, rules: &[Rule]) -> String {
+    let mut out = String::from(head);
+    out.push_str(" {");
+    for rule in rules {
+        out.push_str("\n  ");
+        out.push_str(&rule_css_text(rule));
+    }
+    out.push_str("\n}");
+    out
+}
+
+pub(crate) fn selector_text(style: &StyleRule) -> String {
+    style.selectors.to_css()
+}
+
+fn style_rule_css(style: &StyleRule) -> String {
+    let declarations = style.block.css_text();
+    if style.declarations_only {
+        return declarations;
+    }
+    let selectors = selector_text(style);
+    if style.nested.is_empty() {
+        return braces(&selectors, &declarations);
+    }
+    let mut out = selectors;
+    out.push_str(" {");
+    if !declarations.is_empty() {
+        out.push_str("\n  ");
+        out.push_str(&declarations);
+    }
+    for rule in &style.nested {
+        out.push_str("\n  ");
+        out.push_str(&rule_css_text(rule));
+    }
+    out.push_str("\n}");
+    out
+}
+
+pub(crate) fn import_layer_text(import: &ImportRule) -> Option<String> {
+    import.layer.as_ref().map(|layer| layer.as_ref().map(layer_name).unwrap_or_default())
+}
+
+fn import_css(import: &ImportRule) -> String {
+    let mut out = format!("@import {}", url(&import.url));
+    match &import.layer {
+        Some(Some(name)) => {
+            out.push_str(" layer(");
+            out.push_str(&layer_name(name));
+            out.push(')');
+        }
+        Some(None) => out.push_str(" layer"),
+        None => {}
+    }
+    if let Some((_, text)) = &import.supports {
+        out.push_str(" supports(");
+        out.push_str(text);
+        out.push(')');
+    }
+    let media = import.media.to_css();
+    if !media.is_empty() {
+        out.push(' ');
+        out.push_str(&media);
+    }
+    out.push(';');
+    out
+}
+
+pub(crate) fn scope_prelude(rule: &Rule) -> (Option<String>, Option<String>) {
+    match rule {
+        Rule::Scope { scope, implicit_start, .. } => {
+            let start = if *implicit_start { None } else { scope.start.as_ref().map(|s| s.to_css()) };
+            (start, scope.end.as_ref().map(|s| s.to_css()))
+        }
+        _ => (None, None),
+    }
+}
+
+fn other_css(other: &OtherRule) -> String {
+    let mut head = String::new();
+    match other.kind {
+        OtherKind::CounterStyle => {
+            head.push_str("@counter-style ");
+            write_ident(&mut head, &other.prelude);
+        }
+        OtherKind::Page => {
+            head.push_str("@page");
+            if !other.prelude.is_empty() {
+                head.push(' ');
+                head.push_str(&other.prelude);
+            }
+        }
+        OtherKind::FontFeatureValues => {
+            head.push_str("@font-feature-values ");
+            head.push_str(&other.prelude);
+        }
+        OtherKind::FontPaletteValues => {
+            head.push_str("@font-palette-values ");
+            write_ident(&mut head, &other.prelude);
+        }
+        OtherKind::ViewTransition => head.push_str("@view-transition"),
+    }
+    let mut body: Vec<String> = Vec::new();
+    let declarations = other.descriptors.css_text();
+    if !declarations.is_empty() {
+        body.push(declarations);
+    }
+    for (name, descriptors) in &other.feature_values {
+        body.push(braces(&format!("@{name}"), &descriptors.css_text()));
+    }
+    for rule in &other.rules {
+        body.push(rule_css_text(rule));
+    }
+    braces(&head, &body.join(" "))
+}
+
+pub(crate) fn font_face_css(descriptors: &Descriptors) -> String {
+    descriptors.css_text()
+}
+
+pub(crate) fn keyframe_css(block: &KeyframeBlock) -> String {
+    braces(&key_text(&block.offsets), &keyframe_block_css(block).css_text())
+}
+
+pub(crate) fn keyframes_css(rule: &KeyframesRule) -> String {
+    let mut out = format!("@keyframes {} {{", keyframes_name(&rule.name));
+    for block in &rule.blocks {
+        out.push_str("\n  ");
+        out.push_str(&keyframe_css(block));
+    }
+    out.push_str("\n}");
+    out
+}
+
+pub(crate) fn property_css(name: &str, registration: &crate::properties::registry::Registration, initial: Option<&str>) -> String {
+    let mut out = String::from("@property ");
+    write_ident(&mut out, name);
+    out.push_str(" { syntax: ");
+    out.push_str(&string(&registration.syntax_text));
+    out.push_str("; inherits: ");
+    out.push_str(if registration.inherits { "true" } else { "false" });
+    out.push(';');
+    if let Some(initial) = initial {
+        out.push_str(" initial-value: ");
+        out.push_str(initial);
+        out.push(';');
+    }
+    out.push_str(" }");
+    out
+}
+
+pub(crate) fn rule_css_text(rule: &Rule) -> String {
+    match rule {
+        Rule::Style(style) => style_rule_css(style),
+        Rule::Media { media, rules } => group(&format!("@media {}", media.to_css()), rules),
+        Rule::Supports { text, rules, .. } => group(&format!("@supports {text}"), rules),
+        Rule::LayerBlock { name, rules } => match name {
+            Some(name) => group(&format!("@layer {}", layer_name(name)), rules),
+            None => group("@layer", rules),
+        },
+        Rule::Scope { rules, .. } => {
+            let mut head = String::from("@scope");
+            let (start, end) = scope_prelude(rule);
+            if let Some(start) = start {
+                head.push_str(&format!(" ({start})"));
+            }
+            if let Some(end) = end {
+                head.push_str(&format!(" to ({end})"));
+            }
+            group(&head, rules)
+        }
+        Rule::Container { rule, rules } => group(&format!("@container {}", rule.text), rules),
+        Rule::StartingStyle { rules } => group("@starting-style", rules),
+        Rule::LayerStatement(names) => format!("@layer {};", names.iter().map(layer_name).collect::<Vec<_>>().join(", ")),
+        Rule::Import(import) => import_css(import),
+        Rule::Namespace { prefix, url: namespace } => {
+            let mut out = String::from("@namespace ");
+            if let Some(prefix) = prefix {
+                write_ident(&mut out, prefix);
+                out.push(' ');
+            }
+            out.push_str(&url(namespace));
+            out.push(';');
+            out
+        }
+        Rule::Property { name, registration, initial } => property_css(name.as_str(), registration, initial.as_deref()),
+        Rule::Keyframes(k) => keyframes_css(k),
+        Rule::FontFace(face) => braces("@font-face", &font_face_css(&face.descriptors)),
+        Rule::PositionTry { name, block } => {
+            let mut head = String::from("@position-try ");
+            write_ident(&mut head, name);
+            braces(&head, &block.css_text())
+        }
+        Rule::Margin { name, descriptors } => braces(&format!("@{name}"), &descriptors.css_text()),
+        Rule::Other(other) => other_css(other),
+    }
+}
+
+pub(crate) fn sheet_css_text(sheet: &Stylesheet) -> String {
+    sheet.rules.iter().map(rule_css_text).collect::<Vec<_>>().join("\n")
+}
+
+pub(crate) fn node_css_text(node: &NodeRef) -> String {
+    match node {
+        NodeRef::Rule(rule) => rule_css_text(rule),
+        NodeRef::Keyframe(block) => keyframe_css(block),
+    }
+}
+
+fn descriptor_attributes(descriptors: &Descriptors, names: &[(&'static str, &'static str)]) -> Vec<(&'static str, String)> {
+    names.iter().filter_map(|(attribute, name)| descriptors.get(name).map(|d| (*attribute, d.value.to_string()))).collect()
+}
+
+const COUNTER_STYLE_ATTRIBUTES: &[(&str, &str)] = &[
+    ("system", "system"),
+    ("symbols", "symbols"),
+    ("additiveSymbols", "additive-symbols"),
+    ("negative", "negative"),
+    ("prefix", "prefix"),
+    ("suffix", "suffix"),
+    ("range", "range"),
+    ("pad", "pad"),
+    ("speakAs", "speak-as"),
+    ("fallback", "fallback"),
+];
+
+const PALETTE_ATTRIBUTES: &[(&str, &str)] = &[("fontFamily", "font-family"), ("basePalette", "base-palette"), ("overrideColors", "override-colors")];
+
+const VIEW_TRANSITION_ATTRIBUTES: &[(&str, &str)] = &[("navigation", "navigation"), ("types", "types")];
+
+pub(crate) fn rule_info(node: &NodeRef) -> crate::cssom::CssRuleInfo {
+    let rule = match node {
+        NodeRef::Keyframe(block) => {
+            return crate::cssom::CssRuleInfo {
+                interface: "CSSKeyframeRule",
+                rule_type: KEYFRAME_RULE,
+                css_text: keyframe_css(block),
+                has_child_rules: false,
+                has_style: true,
+                attributes: vec![("keyText", key_text(&block.offsets))],
+            };
+        }
+        NodeRef::Rule(rule) => *rule,
+    };
+    let (interface, rule_type, attributes): (&'static str, u16, Vec<(&'static str, String)>) = match rule {
+        Rule::Style(style) if style.declarations_only => ("CSSNestedDeclarations", 0, Vec::new()),
+        Rule::Style(style) => ("CSSStyleRule", STYLE_RULE, vec![("selectorText", selector_text(style))]),
+        Rule::Media { media, .. } => ("CSSMediaRule", MEDIA_RULE, vec![("conditionText", media.to_css())]),
+        Rule::Supports { text, .. } => ("CSSSupportsRule", SUPPORTS_RULE, vec![("conditionText", text.to_string())]),
+        Rule::LayerBlock { name, .. } => ("CSSLayerBlockRule", 0, vec![("name", name.as_ref().map(layer_name).unwrap_or_default())]),
+        Rule::Scope { .. } => {
+            let (start, end) = scope_prelude(rule);
+            let mut attributes = Vec::new();
+            if let Some(start) = start {
+                attributes.push(("start", start));
+            }
+            if let Some(end) = end {
+                attributes.push(("end", end));
+            }
+            ("CSSScopeRule", 0, attributes)
+        }
+        Rule::Container { rule, .. } => {
+            let mut attributes = vec![("conditionText", rule.text.to_string())];
+            if let [only] = rule.conditions.as_slice() {
+                attributes.push(("containerName", only.name.as_deref().unwrap_or_default().to_owned()));
+                let mut query = String::new();
+                if let Some(q) = &only.query {
+                    q.to_css(&mut query);
+                }
+                attributes.push(("containerQuery", query));
+            }
+            ("CSSContainerRule", 0, attributes)
+        }
+        Rule::StartingStyle { .. } => ("CSSStartingStyleRule", 0, Vec::new()),
+        Rule::LayerStatement(names) => ("CSSLayerStatementRule", 0, vec![("nameList", names.iter().map(layer_name).collect::<Vec<_>>().join(", "))]),
+        Rule::Import(import) => {
+            let mut attributes = vec![("href", import.url.to_string()), ("media", import.media.to_css())];
+            if let Some(layer) = import_layer_text(import) {
+                attributes.push(("layerName", layer));
+            }
+            if let Some((_, text)) = &import.supports {
+                attributes.push(("supportsText", text.to_string()));
+            }
+            ("CSSImportRule", IMPORT_RULE, attributes)
+        }
+        Rule::Namespace { prefix, url } => {
+            ("CSSNamespaceRule", NAMESPACE_RULE, vec![("namespaceURI", url.to_string()), ("prefix", prefix.as_deref().unwrap_or_default().to_owned())])
+        }
+        Rule::Property { name, registration, initial } => {
+            let mut attributes = vec![
+                ("name", name.as_str().to_owned()),
+                ("syntax", registration.syntax_text.to_string()),
+                ("inherits", if registration.inherits { "true" } else { "false" }.to_owned()),
+            ];
+            if let Some(initial) = initial {
+                attributes.push(("initialValue", initial.to_string()));
+            }
+            ("CSSPropertyRule", 0, attributes)
+        }
+        Rule::Keyframes(k) => ("CSSKeyframesRule", KEYFRAMES_RULE, vec![("name", k.name.to_string())]),
+        Rule::FontFace(_) => ("CSSFontFaceRule", FONT_FACE_RULE, Vec::new()),
+        Rule::PositionTry { name, .. } => ("CSSPositionTryRule", 0, vec![("name", name.to_string())]),
+        Rule::Margin { name, .. } => ("CSSMarginRule", MARGIN_RULE, vec![("name", name.to_string())]),
+        Rule::Other(other) => match other.kind {
+            OtherKind::CounterStyle => {
+                let mut attributes = vec![("name", other.prelude.to_string())];
+                attributes.extend(descriptor_attributes(&other.descriptors, COUNTER_STYLE_ATTRIBUTES));
+                ("CSSCounterStyleRule", COUNTER_STYLE_RULE, attributes)
+            }
+            OtherKind::Page => ("CSSPageRule", PAGE_RULE, vec![("selectorText", other.prelude.to_string())]),
+            OtherKind::FontFeatureValues => ("CSSFontFeatureValuesRule", FONT_FEATURE_VALUES_RULE, vec![("fontFamily", other.prelude.to_string())]),
+            OtherKind::FontPaletteValues => {
+                let mut attributes = vec![("name", other.prelude.to_string())];
+                attributes.extend(descriptor_attributes(&other.descriptors, PALETTE_ATTRIBUTES));
+                ("CSSFontPaletteValuesRule", 0, attributes)
+            }
+            OtherKind::ViewTransition => ("CSSViewTransitionRule", 0, descriptor_attributes(&other.descriptors, VIEW_TRANSITION_ATTRIBUTES)),
+        },
+    };
+    let has_style = matches!(rule, Rule::Style(_) | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. })
+        || matches!(rule, Rule::Other(other) if other.kind == OtherKind::Page);
+    crate::cssom::CssRuleInfo { interface, rule_type, css_text: rule_css_text(rule), has_child_rules: children(rule).is_some(), has_style, attributes }
+}

@@ -47,7 +47,7 @@ pub(crate) enum RuleSet<'a> {
 pub(crate) struct Sheet {
     pub id: SheetId,
     pub origin: Origin,
-    pub sheet: Arc<Stylesheet>,
+    pub sheet: Stylesheet,
     pub media: MediaList,
     pub disabled: bool,
     pub bytes: usize,
@@ -367,9 +367,11 @@ fn appendable(rules: &[Rule], depth: usize) -> bool {
     depth <= usize::from(limits::PARSE_NESTING)
         && rules.iter().all(|rule| match rule {
             Rule::Style(style) => appendable(&style.nested, depth + 1),
-            Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::Scope { rules } | Rule::Container { rules, .. } => appendable(rules, depth + 1),
-            Rule::Ignored => true,
-            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Import { .. } | Rule::Property { .. } | Rule::Keyframes(_) => false,
+            Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::Scope { rules, .. } | Rule::Container { rules, .. } => {
+                appendable(rules, depth + 1)
+            }
+            Rule::StartingStyle { .. } | Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) => true,
+            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Import(_) | Rule::Property { .. } | Rule::Keyframes(_) => false,
         })
 }
 
@@ -672,7 +674,7 @@ impl Stylist {
         }
         let id = SheetId(self.next_id);
         self.next_id += 1;
-        let entry = Sheet { id, origin, sheet: Arc::new(sheet), media, disabled: false, bytes, base: None, owner: None };
+        let entry = Sheet { id, origin, sheet, media, disabled: false, bytes, base: None, owner: None };
         match before.and_then(|b| self.sheets.iter().position(|s| s.id == b)) {
             Some(i) => self.sheets.insert(i, entry),
             None => self.sheets.push(entry),
@@ -694,7 +696,7 @@ impl Stylist {
         }
         match self.sheets.iter_mut().find(|s| s.id == id) {
             Some(s) => {
-                s.sheet = Arc::new(sheet);
+                s.sheet = sheet;
                 s.bytes = bytes;
                 self.index = None;
                 true
@@ -769,7 +771,7 @@ impl Stylist {
 
     pub fn splice(&mut self, id: SheetId, mut new: Stylesheet, bytes: usize) -> Spliced {
         let Some(s) = self.sheets.iter_mut().find(|s| s.id == id) else { return Spliced::Missing };
-        let Some(old) = Arc::get_mut(&mut s.sheet) else { return Spliced::Whole(new) };
+        let old = &mut s.sheet;
         let (old_len, new_len) = (old.rules.len(), new.rules.len());
         if old.sources.len() != old_len || new.sources.len() != new_len {
             return Spliced::Whole(new);
@@ -821,7 +823,7 @@ impl Stylist {
     }
 
     pub fn sheet(&self, id: SheetId) -> Option<&Stylesheet> {
-        self.sheets.iter().find(|s| s.id == id).map(|s| &*s.sheet)
+        self.sheets.iter().find(|s| s.id == id).map(|s| &s.sheet)
     }
 
     pub fn invalidate(&mut self) {
@@ -846,9 +848,18 @@ impl Stylist {
                     Rule::Media { rules, .. }
                     | Rule::Supports { rules, .. }
                     | Rule::LayerBlock { rules, .. }
-                    | Rule::Scope { rules }
+                    | Rule::Scope { rules, .. }
                     | Rule::Container { rules, .. } => walk(rules, out),
-                    Rule::LayerStatement(_) | Rule::Import { .. } | Rule::Property { .. } | Rule::Keyframes(_) | Rule::Ignored => {}
+                    Rule::StartingStyle { .. }
+                    | Rule::LayerStatement(_)
+                    | Rule::Import(_)
+                    | Rule::Namespace { .. }
+                    | Rule::Property { .. }
+                    | Rule::Keyframes(_)
+                    | Rule::FontFace(_)
+                    | Rule::PositionTry { .. }
+                    | Rule::Margin { .. }
+                    | Rule::Other(_) => {}
                 }
             }
         }
@@ -1353,11 +1364,17 @@ impl Targets {
                 }
                 self.add_list(&style.selectors) && self.add_rules(&style.nested, depth + 1)
             }
-            Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::Scope { rules } | Rule::Container { rules, .. } => {
+            Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::Scope { rules, .. } | Rule::Container { rules, .. } => {
                 self.add_rules(rules, depth + 1)
             }
             Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Property { .. } | Rule::Keyframes(_) => false,
-            Rule::Import { .. } | Rule::Ignored => true,
+            Rule::Import(_)
+            | Rule::StartingStyle { .. }
+            | Rule::Namespace { .. }
+            | Rule::FontFace(_)
+            | Rule::PositionTry { .. }
+            | Rule::Margin { .. }
+            | Rule::Other(_) => true,
         })
     }
 
@@ -1610,7 +1627,7 @@ impl Walk<'_> {
                         self.within(|| Condition::Supports(text.clone()), rules, layer, emit, skipped_imports);
                     }
                 }
-                Rule::Scope { rules } => self.within(|| Condition::Scope, rules, layer, emit, skipped_imports),
+                Rule::Scope { rules, .. } => self.within(|| Condition::Scope, rules, layer, emit, skipped_imports),
                 Rule::Container { rule, rules } => {
                     let outer = self.containers.take();
                     self.containers = Some(Arc::new(ContainerChain { rule: rule.clone(), outer: outer.clone() }));
@@ -1629,12 +1646,12 @@ impl Walk<'_> {
                         self.layers.path(layer, n);
                     }
                 }
-                Rule::Import { .. } => {
+                Rule::Import(_) => {
                     if self.registering {
                         *skipped_imports += 1;
                     }
                 }
-                Rule::Property { name, registration } => {
+                Rule::Property { name, registration, .. } => {
                     if self.registering && self.properties.len() < limits::REGISTRATIONS {
                         self.properties.push((name.clone(), registration.clone(), layer));
                     }
@@ -1644,7 +1661,7 @@ impl Walk<'_> {
                         self.keyframes.push((rule.clone(), layer));
                     }
                 }
-                Rule::Ignored => {}
+                Rule::StartingStyle { .. } | Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) => {}
             }
         }
     }

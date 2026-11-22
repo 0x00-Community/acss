@@ -1,4 +1,5 @@
 pub(crate) mod container;
+pub(crate) mod cssom;
 pub mod keyframes;
 pub mod media;
 pub mod supports;
@@ -13,7 +14,7 @@ use crate::properties::Declaration;
 use crate::properties::block::parse_declaration;
 use crate::properties::custom::Name;
 use crate::properties::registry::Registration;
-use crate::properties::{DeclarationBlock, ParseMode};
+use crate::properties::{CssWide, DeclarationBlock, ParseMode};
 use crate::selectors::{
     Namespaces, Nest, ParseContext, Scope, SelectorList, parse_list, parse_nested_list, parse_scope_end, parse_scope_start, supports_selector,
 };
@@ -36,6 +37,64 @@ pub(crate) struct StyleRule {
     pub nest: Option<Arc<Nest>>,
     pub scope: Option<Arc<Scope>>,
     pub nested: Vec<Rule>,
+    pub declarations_only: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Descriptor {
+    pub name: Box<str>,
+    pub value: Box<str>,
+    pub important: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Descriptors(pub Vec<Descriptor>);
+
+impl Descriptors {
+    pub fn get(&self, name: &str) -> Option<&Descriptor> {
+        self.0.iter().find(|d| d.name.eq_ignore_ascii_case(name))
+    }
+
+    fn push(&mut self, descriptor: Descriptor) {
+        self.0.retain(|d| !d.name.eq_ignore_ascii_case(&descriptor.name));
+        self.0.push(descriptor);
+    }
+
+    pub fn css_text(&self) -> String {
+        let parts: Vec<String> = self.0.iter().map(|d| format!("{}: {}{};", d.name, d.value, if d.important { " !important" } else { "" })).collect();
+        parts.join(" ")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OtherKind {
+    CounterStyle,
+    Page,
+    FontFeatureValues,
+    FontPaletteValues,
+    ViewTransition,
+}
+
+#[derive(Debug)]
+pub(crate) struct OtherRule {
+    pub kind: OtherKind,
+    pub prelude: Box<str>,
+    pub descriptors: Descriptors,
+    pub feature_values: Vec<(Box<str>, Descriptors)>,
+    pub rules: Vec<Rule>,
+}
+
+#[derive(Debug)]
+pub(crate) struct ImportRule {
+    pub url: Box<str>,
+    pub media: Arc<MediaList>,
+    pub supports: Option<(bool, Box<str>)>,
+    pub layer: Option<Option<LayerName>>,
+}
+
+#[derive(Debug)]
+pub(crate) struct FontFaceRule {
+    pub descriptors: Descriptors,
 }
 
 #[derive(Debug)]
@@ -44,13 +103,18 @@ pub(crate) enum Rule {
     Media { media: Arc<MediaList>, rules: Vec<Rule> },
     Supports { enabled: bool, text: Arc<str>, rules: Vec<Rule> },
     LayerBlock { name: Option<LayerName>, rules: Vec<Rule> },
-    Scope { rules: Vec<Rule> },
+    Scope { scope: Arc<Scope>, implicit_start: bool, rules: Vec<Rule> },
     Container { rule: Arc<container::ContainerRule>, rules: Vec<Rule> },
+    StartingStyle { rules: Vec<Rule> },
     LayerStatement(Vec<LayerName>),
-    Import { url: String },
-    Property { name: Name, registration: Arc<Registration> },
+    Import(Box<ImportRule>),
+    Namespace { prefix: Option<Box<str>>, url: Box<str> },
+    Property { name: Name, registration: Arc<Registration>, initial: Option<Box<str>> },
     Keyframes(Arc<keyframes::KeyframesRule>),
-    Ignored,
+    FontFace(Arc<FontFaceRule>),
+    PositionTry { name: Box<str>, block: Arc<DeclarationBlock> },
+    Margin { name: Box<str>, descriptors: Descriptors },
+    Other(Box<OtherRule>),
 }
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,30 +145,198 @@ fn source_hash(context: u128, text: &str, nth: usize) -> u128 {
     (u128::from(half(1)) << 64) | u128::from(half(2))
 }
 
-const IGNORED_AT_RULES: &[&str] =
-    &["font-face", "counter-style", "page", "starting-style", "font-feature-values", "font-palette-values", "position-try", "view-transition"];
+const MARGIN_RULES: &[&str] = &[
+    "top-left-corner",
+    "top-left",
+    "top-center",
+    "top-right",
+    "top-right-corner",
+    "bottom-left-corner",
+    "bottom-left",
+    "bottom-center",
+    "bottom-right",
+    "bottom-right-corner",
+    "left-top",
+    "left-middle",
+    "left-bottom",
+    "right-top",
+    "right-middle",
+    "right-bottom",
+];
+
+const FEATURE_VALUE_BLOCKS: &[&str] = &["stylistic", "historical-forms", "styleset", "character-variant", "swash", "ornaments", "annotation"];
 
 enum Prelude {
     Media(MediaList),
     Supports(bool, Box<str>),
     Layer(Vec<LayerName>),
-    Import(String),
+    Import(ImportRule),
     Namespace(Option<String>, String),
     Property(Name),
     Keyframes(Box<str>),
     Scope(Option<Arc<SelectorList>>, Option<Arc<SelectorList>>),
     Container(container::ContainerRule),
-    Ignored,
+    StartingStyle,
+    FontFace,
+    PositionTry(Box<str>),
+    Other(OtherKind, Box<str>),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DescriptorBody {
+    Plain,
+    Page,
+    FeatureValues,
+}
+
+struct DescriptorParser {
+    body: DescriptorBody,
+    out: Descriptors,
+    margins: Vec<Rule>,
+    feature_values: Vec<(Box<str>, Descriptors)>,
+}
+
+fn descriptor_name(name: &str) -> Box<str> {
+    if name.starts_with("--") { Box::from(name) } else { Box::from(name.to_ascii_lowercase()) }
+}
+
+pub(crate) fn descriptor_value(text: &str) -> Option<(Box<str>, bool)> {
+    let (value, important) = crate::properties::block::split_important(text);
+    let value = crate::properties::custom::trim_css(value);
+    if value.is_empty() { None } else { Some((Box::from(value), important)) }
+}
+
+impl<'i> cssparser::DeclarationParser<'i> for DescriptorParser {
+    type Declaration = ();
+    type Error = ();
+
+    fn parse_value(&mut self, name: CowRcStr<'i>, input: &mut Parser<'i>, _start: &ParserState) -> PResult<()> {
+        let start = input.position();
+        while input.next_including_whitespace_and_comments().is_ok() {}
+        let Some((value, important)) = descriptor_value(input.slice_from(start)) else { return invalid() };
+        self.out.push(Descriptor { name: descriptor_name(&name), value, important });
+        Ok(())
+    }
+}
+
+impl<'i> AtRuleParser<'i> for DescriptorParser {
+    type Prelude = Box<str>;
+    type AtRule = ();
+    type Error = ();
+
+    fn parse_prelude(&mut self, name: CowRcStr<'i>, input: &mut Parser<'i>) -> PResult<Box<str>> {
+        let lower = name.to_ascii_lowercase();
+        let allowed = match self.body {
+            DescriptorBody::Page => MARGIN_RULES.contains(&lower.as_str()),
+            DescriptorBody::FeatureValues => FEATURE_VALUE_BLOCKS.contains(&lower.as_str()),
+            DescriptorBody::Plain => false,
+        };
+        if !allowed {
+            return invalid();
+        }
+        input.expect_exhausted()?;
+        Ok(Box::from(lower))
+    }
+
+    fn parse_block(&mut self, name: Box<str>, _start: &ParserState, input: &mut Parser<'i>) -> PResult<()> {
+        let descriptors = descriptor_block(input, DescriptorBody::Plain).out;
+        match self.body {
+            DescriptorBody::Page => self.margins.push(Rule::Margin { name, descriptors }),
+            DescriptorBody::FeatureValues => {
+                self.feature_values.retain(|(n, _)| *n != name);
+                self.feature_values.push((name, descriptors));
+            }
+            DescriptorBody::Plain => return invalid(),
+        }
+        Ok(())
+    }
+}
+
+impl<'i> QualifiedRuleParser<'i> for DescriptorParser {
+    type Prelude = ();
+    type QualifiedRule = ();
+    type Error = ();
+}
+
+impl<'i> RuleBodyItemParser<'i, (), ()> for DescriptorParser {
+    fn parse_declarations(&self) -> bool {
+        self.body != DescriptorBody::FeatureValues
+    }
+
+    fn parse_qualified(&self) -> bool {
+        false
+    }
+}
+
+fn descriptor_block(input: &mut Parser, body: DescriptorBody) -> DescriptorParser {
+    let mut parser = DescriptorParser { body, out: Descriptors::default(), margins: Vec::new(), feature_values: Vec::new() };
+    RuleBodyParser::new(input, &mut parser).for_each(drop);
+    parser
+}
+
+fn prelude_text(input: &mut Parser) -> Box<str> {
+    let start = input.position();
+    while input.next_including_whitespace_and_comments().is_ok() {}
+    Box::from(crate::text::collapse_whitespace(crate::properties::custom::trim_css(input.slice_from(start))))
+}
+
+fn dashed_ident(input: &mut Parser) -> PResult<Box<str>> {
+    let name = input.expect_ident()?.clone();
+    input.expect_exhausted()?;
+    if crate::properties::custom::is_custom_name(&name) { Ok(Box::from(name.as_ref())) } else { invalid() }
+}
+
+fn import_prelude(input: &mut Parser, mode: ParseMode) -> PResult<ImportRule> {
+    let url = Box::<str>::from(input.expect_url_or_string()?.as_ref());
+    let layer = if input.try_parse(|i| i.expect_ident_matching("layer")).is_ok() {
+        Some(None)
+    } else {
+        match input.try_parse(|i| i.expect_function_matching("layer")) {
+            Ok(()) => Some(Some(input.parse_nested_block(|i| {
+                let name = parse_layer_name(i)?;
+                i.expect_exhausted()?;
+                Ok(name)
+            })?)),
+            Err(_) => None,
+        }
+    };
+    let supports = match input.try_parse(|i| i.expect_function_matching("supports")) {
+        Ok(()) => Some(input.parse_nested_block(|i| {
+            let start = i.position();
+            while i.next_including_whitespace_and_comments().is_ok() {}
+            let text = crate::properties::custom::trim_css(i.slice_from(start));
+            Ok::<_, cssparser::ParseError<()>>((import_supports(text, mode), Box::from(text)))
+        })?),
+        Err(_) => None,
+    };
+    Ok(ImportRule { url, media: Arc::new(MediaList::parse(input)), supports, layer })
+}
+
+fn import_supports(text: &str, mode: ParseMode) -> bool {
+    let no_selectors = &mut |_: &str| false;
+    if let Some(enabled) = supports::parse_condition_text(text, no_selectors) {
+        return enabled;
+    }
+    let mut parser = Parser::new(text);
+    parser
+        .parse_entirely(|p| {
+            let name = p.expect_ident()?.clone();
+            p.expect_colon()?;
+            let start = p.position();
+            while p.next_including_whitespace_and_comments().is_ok() {}
+            Ok::<_, cssparser::ParseError<()>>(supports::declaration_supported(&name, p.slice_from(start), mode))
+        })
+        .unwrap_or(false)
 }
 
 #[derive(Default)]
-struct Descriptors {
+struct PropertyDescriptors {
     syntax: Option<String>,
     inherits: Option<bool>,
     initial: Option<String>,
 }
 
-impl<'i> cssparser::DeclarationParser<'i> for Descriptors {
+impl<'i> cssparser::DeclarationParser<'i> for PropertyDescriptors {
     type Declaration = ();
     type Error = ();
 
@@ -135,19 +367,19 @@ impl<'i> cssparser::DeclarationParser<'i> for Descriptors {
     }
 }
 
-impl<'i> AtRuleParser<'i> for Descriptors {
+impl<'i> AtRuleParser<'i> for PropertyDescriptors {
     type Prelude = ();
     type AtRule = ();
     type Error = ();
 }
 
-impl<'i> QualifiedRuleParser<'i> for Descriptors {
+impl<'i> QualifiedRuleParser<'i> for PropertyDescriptors {
     type Prelude = ();
     type QualifiedRule = ();
     type Error = ();
 }
 
-impl<'i> RuleBodyItemParser<'i, (), ()> for Descriptors {
+impl<'i> RuleBodyItemParser<'i, (), ()> for PropertyDescriptors {
     fn parse_declarations(&self) -> bool {
         true
     }
@@ -186,12 +418,13 @@ fn with_namespaces(decls: Vec<Declaration>, namespaces: &Arc<Namespaces>) -> Vec
         .collect()
 }
 
-fn property_descriptors(input: &mut Parser) -> Option<Registration> {
-    let mut descriptors = Descriptors::default();
+fn property_descriptors(input: &mut Parser) -> Option<(Registration, Option<Box<str>>)> {
+    let mut descriptors = PropertyDescriptors::default();
     RuleBodyParser::new(input, &mut descriptors).for_each(drop);
     let syntax = descriptors.syntax.take()?;
     let inherits = descriptors.inherits?;
-    Registration::new(&syntax, inherits, descriptors.initial.as_deref()).ok()
+    let registration = Registration::new(&syntax, inherits, descriptors.initial.as_deref()).ok()?;
+    Some((registration, descriptors.initial.map(|i| Box::from(crate::properties::custom::trim_css(&i)))))
 }
 
 struct StyleContext {
@@ -248,6 +481,7 @@ impl TopParser<'_> {
             nest: style.nest.parent.clone(),
             scope: self.scope.clone(),
             nested: Vec::new(),
+            declarations_only: true,
         }));
     }
 
@@ -335,7 +569,14 @@ impl<'i> QualifiedRuleParser<'i> for TopParser<'_> {
         let chain = self.style.as_ref().map(|s| s.nest.clone());
         let nest = Arc::new(Nest::new(prelude.clone(), chain.clone()));
         let (block, nested) = self.body(input, Some(StyleContext { nest, own: true, scoped: false, in_style_rule: true }));
-        self.emit(Rule::Style(StyleRule { selectors: prelude, block: Arc::new(block), nest: chain, scope: self.scope.clone(), nested }));
+        self.emit(Rule::Style(StyleRule {
+            selectors: prelude,
+            block: Arc::new(block),
+            nest: chain,
+            scope: self.scope.clone(),
+            nested,
+            declarations_only: false,
+        }));
         Ok(None)
     }
 }
@@ -374,9 +615,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 Ok(Prelude::Namespace(prefix, url))
             }
             "import" if !self.nested && !self.seen_other && self.namespaces.default.is_none() && self.namespaces.prefixes.is_empty() => {
-                let url = input.expect_url_or_string()?.as_ref().to_owned();
-                while input.next().is_ok() {}
-                Ok(Prelude::Import(url))
+                Ok(Prelude::Import(import_prelude(input, self.mode)?))
             }
             "scope" => {
                 let mut selectors = |input: &mut Parser<'i>, end: bool| -> PResult<Arc<SelectorList>> {
@@ -418,9 +657,35 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 if crate::properties::custom::is_custom_name(&name) { Ok(Prelude::Property(Name::new(&name))) } else { invalid() }
             }
             "keyframes" | "-webkit-keyframes" if !self.in_style_rule() => Ok(Prelude::Keyframes(keyframes::parse_name(input)?)),
-            other if IGNORED_AT_RULES.contains(&other) => {
-                while input.next().is_ok() {}
-                Ok(Prelude::Ignored)
+            "starting-style" => {
+                input.expect_exhausted()?;
+                Ok(Prelude::StartingStyle)
+            }
+            "font-face" if !self.in_style_rule() => {
+                input.expect_exhausted()?;
+                Ok(Prelude::FontFace)
+            }
+            "position-try" if !self.in_style_rule() => Ok(Prelude::PositionTry(dashed_ident(input)?)),
+            "font-palette-values" if !self.in_style_rule() => Ok(Prelude::Other(OtherKind::FontPaletteValues, dashed_ident(input)?)),
+            "counter-style" if !self.in_style_rule() => {
+                let name = input.expect_ident()?.clone();
+                input.expect_exhausted()?;
+                if name.eq_ignore_ascii_case("none") || CssWide::from_ident(&name).is_some() {
+                    return invalid();
+                }
+                Ok(Prelude::Other(OtherKind::CounterStyle, Box::from(name.as_ref())))
+            }
+            "view-transition" if !self.in_style_rule() => {
+                input.expect_exhausted()?;
+                Ok(Prelude::Other(OtherKind::ViewTransition, Box::from("")))
+            }
+            "page" if !self.in_style_rule() => Ok(Prelude::Other(OtherKind::Page, prelude_text(input))),
+            "font-feature-values" if !self.in_style_rule() => {
+                let text = prelude_text(input);
+                if text.is_empty() {
+                    return invalid();
+                }
+                Ok(Prelude::Other(OtherKind::FontFeatureValues, text))
             }
             _ => invalid(),
         }
@@ -432,25 +697,20 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 self.emit(Rule::LayerStatement(names));
                 Ok(None)
             }
-            Prelude::Import(url) => {
-                self.emit(Rule::Import { url });
+            Prelude::Import(import) => {
+                self.emit(Rule::Import(Box::new(import)));
                 Ok(None)
             }
             Prelude::Namespace(prefix, url) => {
                 let entry = (self.atoms.intern(&url), Box::<str>::from(url.as_str()));
                 let namespaces = Arc::make_mut(&mut self.namespaces);
-                match prefix {
+                match &prefix {
                     Some(p) => {
-                        namespaces.prefixes.insert(p.into(), entry);
+                        namespaces.prefixes.insert(p.as_str().into(), entry);
                     }
                     None => namespaces.default = Some(entry),
                 }
-                self.emit(Rule::Ignored);
-                Ok(None)
-            }
-            Prelude::Ignored => {
-                self.stats.ignored_at_rules += 1;
-                self.emit(Rule::Ignored);
+                self.emit(Rule::Namespace { prefix: prefix.map(Box::from), url: Box::from(url) });
                 Ok(None)
             }
             _ => Err(()),
@@ -480,6 +740,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 let Some(root) = parse_list(&mut ParseContext::new(self.atoms), ":where(:scope)") else { return invalid() };
                 let root_nest = Arc::new(Nest::new(Arc::new(root), None));
                 let start_nest = self.style.as_ref().map(|s| s.nest.clone());
+                let implicit_start = start.is_none();
                 let start = match (start, &self.style) {
                     (None, Some(style)) if !style.scoped => {
                         let mut ctx = ParseContext::with_namespaces(self.atoms, &self.namespaces);
@@ -490,11 +751,11 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 let scope = Arc::new(Scope { start, start_nest, end, root_nest: root_nest.clone(), parent: self.scope.clone() });
                 let in_style_rule = self.in_style_rule();
                 let style = StyleContext { nest: root_nest, own: false, scoped: true, in_style_rule };
-                let rules = self.body_in(input, Some(style), Some(scope)).1;
-                self.emit(Rule::Scope { rules });
+                let rules = self.body_in(input, Some(style), Some(scope.clone())).1;
+                self.emit(Rule::Scope { scope, implicit_start, rules });
             }
             Prelude::Property(name) => match property_descriptors(input) {
-                Some(registration) => self.emit(Rule::Property { name, registration: Arc::new(registration) }),
+                Some((registration, initial)) => self.emit(Rule::Property { name, registration: Arc::new(registration), initial }),
                 None => return invalid(),
             },
             Prelude::Keyframes(name) => {
@@ -502,10 +763,37 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 self.stats.invalid_rules += invalid_blocks;
                 self.emit(Rule::Keyframes(Arc::new(rule)));
             }
-            Prelude::Ignored => {
-                while input.next().is_ok() {}
+            Prelude::StartingStyle => {
+                let rules = self.rules_in(input);
                 self.stats.ignored_at_rules += 1;
-                self.emit(Rule::Ignored);
+                self.emit(Rule::StartingStyle { rules });
+            }
+            Prelude::FontFace => {
+                let descriptors = descriptor_block(input, DescriptorBody::Plain).out;
+                self.stats.ignored_at_rules += 1;
+                self.emit(Rule::FontFace(Arc::new(FontFaceRule { descriptors })));
+            }
+            Prelude::PositionTry(name) => {
+                let mut block = DeclarationBlock::default();
+                crate::properties::block::parse_declarations(input, &mut block, self.mode);
+                self.stats.ignored_at_rules += 1;
+                self.emit(Rule::PositionTry { name, block: Arc::new(block) });
+            }
+            Prelude::Other(kind, prelude) => {
+                let body = match kind {
+                    OtherKind::Page => DescriptorBody::Page,
+                    OtherKind::FontFeatureValues => DescriptorBody::FeatureValues,
+                    OtherKind::CounterStyle | OtherKind::FontPaletteValues | OtherKind::ViewTransition => DescriptorBody::Plain,
+                };
+                let parsed = descriptor_block(input, body);
+                self.stats.ignored_at_rules += 1;
+                self.emit(Rule::Other(Box::new(OtherRule {
+                    kind,
+                    prelude,
+                    descriptors: parsed.out,
+                    feature_values: parsed.feature_values,
+                    rules: parsed.margins,
+                })));
             }
             _ => return invalid(),
         }
@@ -590,7 +878,7 @@ impl Stylesheet {
     }
 
     pub fn imports(&self) -> Vec<String> {
-        self.rules.iter().filter_map(|r| if let Rule::Import { url } = r { Some(url.clone()) } else { None }).collect()
+        self.rules.iter().filter_map(|r| if let Rule::Import(import) = r { Some(import.url.to_string()) } else { None }).collect()
     }
 
     pub fn style_rule_count(&self) -> usize {
@@ -602,9 +890,18 @@ impl Stylesheet {
                     Rule::Media { rules, .. }
                     | Rule::Supports { rules, .. }
                     | Rule::LayerBlock { rules, .. }
-                    | Rule::Scope { rules }
+                    | Rule::Scope { rules, .. }
                     | Rule::Container { rules, .. } => count(rules),
-                    Rule::LayerStatement(_) | Rule::Import { .. } | Rule::Property { .. } | Rule::Keyframes(_) | Rule::Ignored => 0,
+                    Rule::StartingStyle { .. }
+                    | Rule::LayerStatement(_)
+                    | Rule::Import(_)
+                    | Rule::Namespace { .. }
+                    | Rule::Property { .. }
+                    | Rule::Keyframes(_)
+                    | Rule::FontFace(_)
+                    | Rule::PositionTry { .. }
+                    | Rule::Margin { .. }
+                    | Rule::Other(_) => 0,
                 })
                 .sum()
         }
@@ -646,7 +943,7 @@ mod tests {
         assert_eq!(sheet.stats.nested_style_rules, 0);
         assert_eq!(sheet.stats.ignored_at_rules, 0);
         assert!(sheet.rules.iter().any(|r| matches!(r, Rule::Keyframes(k) if &*k.name == "spin" && k.frames().len() == 1)));
-        assert!(matches!(sheet.rules.first(), Some(Rule::Import { url }) if url == "a.css"));
+        assert!(matches!(sheet.rules.first(), Some(Rule::Import(import)) if &*import.url == "a.css" && import.layer == Some(Some(vec![Box::from("base")]))));
         assert!(matches!(sheet.rules.get(1), Some(Rule::LayerStatement(names)) if names.len() == 2));
         assert!(sheet.stats.invalid_rules >= 3);
     }

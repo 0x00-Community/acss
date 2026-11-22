@@ -20,14 +20,24 @@ fn combinator(c: Combinator, out: &mut String) {
     });
 }
 
-pub(crate) fn complex(c: &Complex, out: &mut String) {
-    match c.relative {
+fn relative(c: Option<Combinator>, out: &mut String) {
+    match c {
         Some(Combinator::Child) => out.push_str("> "),
         Some(Combinator::NextSibling) => out.push_str("+ "),
         Some(Combinator::LaterSibling) => out.push_str("~ "),
         Some(Combinator::Descendant) | None => {}
     }
-    for (i, compound) in c.compounds.iter().enumerate().rev() {
+}
+
+pub(crate) fn complex(c: &Complex, out: &mut String) {
+    relative(c.relative, out);
+    let shown = if c.implicit_scope && c.compounds.len() > 1 {
+        relative(c.combinators.last().copied(), out);
+        c.compounds.len() - 1
+    } else {
+        c.compounds.len()
+    };
+    for (i, compound) in c.compounds.iter().enumerate().take(shown).rev() {
         self::compound(compound, out);
         if i > 0
             && let Some(comb) = c.combinators.get(i - 1)
