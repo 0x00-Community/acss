@@ -216,7 +216,7 @@ WPT 剩的: `scroll-snap-stop: before` (1 条, webref 没有这个值).
 `Unparsed::namespaces` / `CustomValue::namespaces`), 查不到的前缀当属性不存在 (用后备, WPT `attr-namespace-non-existing.html`), `|名字` 是不带命名空间, `*|` 不合法; 内联样式没有前缀表.
 `number` 和单位 (`px`、`%` …) 把属性值当数字再接上单位. `type(<语法>)` (2026-11-22 起): 属性值先当 `<declaration-value>` 解析 (有坏记号或多出的右括号就算不合法, 用后备),
 里面的 `var()` / `attr()` / `env()` / `ident()` 照样替换, 再用 `@property` 的语法检查, 合语法的按指定值重新写一遍 (`3EM` 写成 `3em`, `Syntax::specified`), `type(*)` 原样;
-不合法、不合语法都用后备, 没后备就在计算值时无效. 属性值里又引用了正在替换的属性 (`data-a` 里写 `attr(data-a type(*))`, 或绕几层回来) 是属性环: 错一路传回闭环的那个 `attr()`,
+不合法、不合语法都用后备, 没后备就在计算值时无效; `type()` 的语法里有 `<url>` 的算不合法 (css-values-5: `attr()` 的值不许当 URL 用, WPT `attr-parse-url.html`). 属性值里又引用了正在替换的属性 (`data-a` 里写 `attr(data-a type(*))`, 或绕几层回来) 是属性环: 错一路传回闭环的那个 `attr()`,
 用它的后备 (中间几层的后备不用); 经 `var()` 绕回正在求的自定义属性的是普通的 `var()` 环 (见 cascade.md), 在计算值时无效. 不写类型的 `attr()` 不替换属性值里的东西, 但引用正在替换的属性也算环
 (WPT `attr-cycle.html`).
 来自属性的值不能变成地址 (css-values-5 的 attr 污染, 2026-11-22 重做): 每一次替换 (`var()`、`attr()`、`inherit()`、`env()`、`ident()`) 的结果整个算一段, 只要它用到了带污染的值

@@ -528,7 +528,7 @@ fn attr_spec(text: &str) -> Option<(Option<String>, String, AttrKind)> {
                     Ok::<_, cssparser::ParseError<()>>(i.slice_from(start).to_owned())
                 })
                 .ok()?;
-            AttrKind::Syntax(super::registry::Syntax::parse(trim_css(&inner)))
+            AttrKind::Syntax(super::registry::Syntax::parse(trim_css(&inner)).filter(|syntax| !syntax.mentions_url()))
         }
         cssparser::Token::Ident(_) => AttrKind::Syntax(None),
         _ => return None,

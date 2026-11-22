@@ -5915,7 +5915,8 @@ fn attribute_taint_only_blocks_urls_and_follows_each_substitution() {
               background-image: var(--tainted-none), var(var(--name)) } \
          #d { --image: url(\"https://x.test/404.png\"); --name: --image; background-image: var(var(--name)) } \
          #e { --myname: url(\"https://x.test/404.png\"); background-image: var(ident(\"--\" attr(data-name type(*)))) } \
-         #f { --tainted-none: attr(data-none type(*)); background-image: var(--tainted-none), url(\"https://x.test/ok.png\") }",
+         #f { --tainted-none: attr(data-none type(*)); background-image: var(--tainted-none), url(\"https://x.test/ok.png\") } \
+         #g { --x: attr(data-foo type(<url>)); --y: attr(data-foo type(<url> | <color>), red); --z: attr(data-foo type(<string> | <url>)) }",
     );
     let url = "https://x.test/404.png";
     let ids = page.tree(&[
@@ -5926,6 +5927,7 @@ fn attribute_taint_only_blocks_urls_and_follows_each_substitution() {
         ("div", Some(0), &[("id", "d")]),
         ("div", Some(0), &[("id", "e"), ("data-name", "myname")]),
         ("div", Some(0), &[("id", "f"), ("data-none", "none")]),
+        ("div", Some(0), &[("id", "g"), ("data-foo", "url(\"https://x.test/404.png\")")]),
     ]);
     assert_eq!(page.value(ids[1], "--x"), format!("image-set(\"{url}\")"));
     assert_eq!(page.value(ids[1], "background-image"), "none");
@@ -5937,6 +5939,9 @@ fn attribute_taint_only_blocks_urls_and_follows_each_substitution() {
     assert_eq!(page.value(ids[4], "background-image"), format!("url(\"{url}\")"));
     assert_eq!(page.value(ids[5], "background-image"), "none");
     assert_eq!(page.value(ids[6], "background-image"), "none, url(\"https://x.test/ok.png\")");
+    assert_eq!(page.value(ids[7], "--x"), "", "<url> is not a syntax component of attr() type()");
+    assert_eq!(page.value(ids[7], "--y"), "red");
+    assert_eq!(page.value(ids[7], "--z"), "");
 }
 
 #[test]

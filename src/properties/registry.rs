@@ -127,6 +127,10 @@ impl Syntax {
         matches!(self, Syntax::Universal)
     }
 
+    pub fn mentions_url(&self) -> bool {
+        matches!(self, Syntax::Components(components) if components.iter().any(|c| c.term == Term::Type(Kind::Url)))
+    }
+
     pub fn match_cost(&self, value: &str) -> usize {
         match self {
             Syntax::Universal => 0,
