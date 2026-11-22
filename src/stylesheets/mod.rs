@@ -60,6 +60,25 @@ impl Descriptors {
         self.0.push(descriptor);
     }
 
+    pub fn set(&mut self, descriptor: Descriptor) -> bool {
+        match self.0.iter_mut().find(|d| d.name.eq_ignore_ascii_case(&descriptor.name)) {
+            Some(existing) if *existing == descriptor => false,
+            Some(existing) => {
+                *existing = descriptor;
+                true
+            }
+            None => {
+                self.0.push(descriptor);
+                true
+            }
+        }
+    }
+
+    pub fn remove(&mut self, name: &str) -> Option<Descriptor> {
+        let i = self.0.iter().position(|d| d.name.eq_ignore_ascii_case(name))?;
+        Some(self.0.remove(i))
+    }
+
     pub fn css_text(&self) -> String {
         let parts: Vec<String> = self.0.iter().map(|d| format!("{}: {}{};", d.name, d.value, if d.important { " !important" } else { "" })).collect();
         parts.join(" ")
@@ -198,7 +217,19 @@ struct DescriptorParser {
     feature_values: Vec<(Box<str>, Descriptors)>,
 }
 
-fn descriptor_name(name: &str) -> Box<str> {
+const PAGE_DESCRIPTORS: &[&str] = &["size", "page-orientation", "marks", "bleed"];
+
+const PAGE_PROPERTY_PREFIXES: &[&str] = &["margin", "padding", "border", "background"];
+
+pub(crate) fn page_descriptor_allowed(name: &str, value: &str) -> bool {
+    if PAGE_DESCRIPTORS.contains(&name) {
+        return true;
+    }
+    let property = name == "color" || PAGE_PROPERTY_PREFIXES.iter().any(|p| name.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with('-')));
+    property && supports::declaration_supported(name, value, ParseMode::Author)
+}
+
+pub(crate) fn descriptor_name(name: &str) -> Box<str> {
     if name.starts_with("--") { Box::from(name) } else { Box::from(name.to_ascii_lowercase()) }
 }
 
@@ -216,7 +247,11 @@ impl<'i> cssparser::DeclarationParser<'i> for DescriptorParser {
         let start = input.position();
         while input.next_including_whitespace_and_comments().is_ok() {}
         let Some((value, important)) = descriptor_value(input.slice_from(start)) else { return invalid() };
-        self.out.push(Descriptor { name: descriptor_name(&name), value, important });
+        let name = descriptor_name(&name);
+        if self.body == DescriptorBody::Page && !page_descriptor_allowed(&name, &value) {
+            return invalid();
+        }
+        self.out.push(Descriptor { name, value, important });
         Ok(())
     }
 }
@@ -1022,6 +1057,22 @@ pub(crate) fn parse_rule_for_insert(
         declarations_only: true,
     });
     Ok((rule, None, ParseStats::default()))
+}
+
+pub(crate) fn parse_selector_in(text: &str, ctx: &InsertContext, atoms: &mut Atoms) -> Option<Arc<SelectorList>> {
+    let mut parse = ParseContext::with_namespaces(atoms, &ctx.namespaces);
+    let list = match &ctx.nest {
+        Some((nest, scoped)) => parse_nested_list(&mut parse, text, nest.specificity(), *scoped),
+        None => parse_list(&mut parse, text),
+    };
+    list.map(Arc::new)
+}
+
+pub(crate) fn parse_descriptors(text: &str, page: bool) -> Descriptors {
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    let parsed = descriptor_block(&mut parser, if page { DescriptorBody::Page } else { DescriptorBody::Plain });
+    parsed.out
 }
 
 pub(crate) fn parse_margin_rule(text: &str) -> Option<Rule> {

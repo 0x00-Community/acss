@@ -2,11 +2,16 @@ use std::sync::Arc;
 
 use super::{Engine, SheetRules, parse_mode};
 use crate::cssom::{CssRuleInfo, CssomError};
+use crate::properties::{Animation, DeclarationBlock};
 use crate::stylesheets::cssom::{
-    ListKind, ListMut, ListRef, insert_context, node_css_text, resolve, resolve_list, resolve_list_mut, rule_info, sheet_css_text,
+    ListKind, ListMut, ListRef, NodeRef, insert_context, keyframe_block_css, node_css_text, resolve, resolve_list, resolve_list_mut, rule_css_text, rule_info,
+    sheet_css_text,
 };
-use crate::stylesheets::keyframes::{KeyframesRule, parse_keyframe};
-use crate::stylesheets::{InsertError, Rule, SourceChange, add_stats, parse_margin_rule, parse_rule_for_insert, starts_with_at_rule};
+use crate::stylesheets::keyframes::{KeyframeBlock, KeyframesRule, parse_keyframe, parse_keyframe_declarations};
+use crate::stylesheets::{
+    Descriptor, Descriptors, FontFaceRule, InsertError, OtherKind, Rule, SourceChange, add_stats, descriptor_name, descriptor_value, page_descriptor_allowed,
+    parse_descriptors, parse_margin_rule, parse_rule_for_insert, parse_selector_in, starts_with_at_rule,
+};
 use crate::stylist::{RuleSet, SheetId};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -156,8 +161,8 @@ impl Engine {
         self.after_edit(sheet, path, index, SourceChange::Inserted, appended);
         let mut full = path.to_vec();
         full.push(index);
-        let targets = match self.stylist.sheet(sheet).and_then(|s| crate::stylesheets::cssom::resolve(s, &full)) {
-            Some(crate::stylesheets::cssom::NodeRef::Rule(rule)) => self.edited_rule_targets(sheet, rule),
+        let targets = match self.stylist.sheet(sheet).and_then(|s| resolve(s, &full)) {
+            Some(NodeRef::Rule(rule)) => self.edited_rule_targets(sheet, rule),
             _ => None,
         };
         self.invalidate_targets(targets, SheetRules::New);
@@ -217,4 +222,305 @@ fn namespaces_of(rules: &[Rule], atoms: &mut crate::atom::Atoms) -> Arc<crate::s
         }
     }
     Arc::new(namespaces)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DescriptorRules {
+    Page,
+    Any,
+}
+
+enum StyleView {
+    Block(DeclarationBlock),
+    Descriptors(Descriptors),
+}
+
+impl StyleView {
+    fn css_text(&self) -> String {
+        match self {
+            StyleView::Block(b) => b.css_text(),
+            StyleView::Descriptors(d) => d.css_text(),
+        }
+    }
+
+    fn names(&self) -> Vec<String> {
+        match self {
+            StyleView::Block(b) => (0..b.len()).filter_map(|i| b.item(i)).collect(),
+            StyleView::Descriptors(d) => d.0.iter().map(|d| d.name.to_string()).collect(),
+        }
+    }
+
+    fn get(&self, property: &str) -> (String, bool) {
+        match self {
+            StyleView::Block(b) => (b.property_value(property), b.property_priority(property) == "important"),
+            StyleView::Descriptors(d) => d.get(property).map(|d| (d.value.to_string(), d.important)).unwrap_or_default(),
+        }
+    }
+}
+
+fn style_view(node: &NodeRef) -> Option<StyleView> {
+    Some(match node {
+        NodeRef::Keyframe(block) => StyleView::Block(keyframe_block_css(block)),
+        NodeRef::Rule(rule) => match rule {
+            Rule::Style(style) => StyleView::Block((*style.block).clone()),
+            Rule::PositionTry { block, .. } => StyleView::Block((**block).clone()),
+            Rule::FontFace(face) => StyleView::Descriptors(face.descriptors.clone()),
+            Rule::Margin { descriptors, .. } => StyleView::Descriptors(descriptors.clone()),
+            Rule::Other(other) if other.kind == OtherKind::Page => StyleView::Descriptors(other.descriptors.clone()),
+            _ => return None,
+        },
+    })
+}
+
+enum StyleEdit<'a> {
+    Set(&'a str, &'a str, bool),
+    Remove(&'a str),
+    Text(&'a str),
+}
+
+enum Touched {
+    Nothing,
+    Rule,
+    Keyframes,
+    Elsewhere,
+}
+
+fn edit_block(block: &mut Arc<DeclarationBlock>, edit: &StyleEdit, mode: crate::properties::ParseMode) -> bool {
+    let mut next = (**block).clone();
+    let changed = match edit {
+        StyleEdit::Set(name, value, important) => next.set_property(name, value, if *important { "important" } else { "" }),
+        StyleEdit::Remove(name) => {
+            let before = next.len();
+            next.remove_property(name);
+            next.len() != before
+        }
+        StyleEdit::Text(text) => {
+            let parsed = DeclarationBlock::parse_in(text, mode);
+            let changed = parsed != next;
+            next = parsed;
+            changed
+        }
+    };
+    if changed {
+        *block = Arc::new(next);
+    }
+    changed
+}
+
+fn edit_descriptors(descriptors: &mut Descriptors, edit: &StyleEdit, rules: DescriptorRules) -> bool {
+    match edit {
+        StyleEdit::Set(name, value, important) => {
+            let name = descriptor_name(name);
+            let Some((value, written_important)) = descriptor_value(value) else { return descriptors.remove(&name).is_some() };
+            if written_important || (rules == DescriptorRules::Page && !page_descriptor_allowed(&name, &value)) {
+                return false;
+            }
+            descriptors.set(Descriptor { name, value, important: *important })
+        }
+        StyleEdit::Remove(name) => descriptors.remove(name).is_some(),
+        StyleEdit::Text(text) => {
+            let parsed = parse_descriptors(text, rules == DescriptorRules::Page);
+            let changed = parsed != *descriptors;
+            *descriptors = parsed;
+            changed
+        }
+    }
+}
+
+fn edit_keyframe(block: &mut KeyframeBlock, edit: &StyleEdit, mode: crate::properties::ParseMode, namespaces: &Arc<crate::selectors::Namespaces>) -> bool {
+    let timing = |name: &str| name.eq_ignore_ascii_case("animation-timing-function");
+    let composition = |name: &str| name.eq_ignore_ascii_case("animation-composition");
+    match edit {
+        StyleEdit::Set(_, _, true) => false,
+        StyleEdit::Set(name, value, false) if timing(name) || composition(name) => {
+            let (_, t, c) = parse_keyframe_declarations(&format!("{name}: {}", crate::properties::custom::trim_css(value)), mode, namespaces);
+            let before = (block.timing.clone(), block.composition);
+            if timing(name) && t.is_some() {
+                block.timing = t;
+            }
+            if composition(name) && c.is_some() {
+                block.composition = c;
+            }
+            before != (block.timing.clone(), block.composition)
+        }
+        StyleEdit::Set(name, value, false) => {
+            let mut probe = DeclarationBlock::default();
+            if !probe.set_property(name, value, "") || probe.entries().iter().any(|e| e.decl.longhand().is_some_and(|l| l.animation() == Animation::None)) {
+                return false;
+            }
+            edit_block(&mut block.block, edit, mode)
+        }
+        StyleEdit::Remove(name) if timing(name) => block.timing.take().is_some(),
+        StyleEdit::Remove(name) if composition(name) => block.composition.take().is_some(),
+        StyleEdit::Remove(_) => edit_block(&mut block.block, edit, mode),
+        StyleEdit::Text(text) => {
+            let (parsed, t, c) = parse_keyframe_declarations(text, mode, namespaces);
+            let changed = *block.block != parsed || block.timing != t || block.composition != c;
+            block.block = Arc::new(parsed);
+            block.timing = t;
+            block.composition = c;
+            changed
+        }
+    }
+}
+
+impl Engine {
+    fn style_view_at(&self, sheet: SheetId, path: &[usize]) -> Option<StyleView> {
+        style_view(&resolve(self.stylist.sheet(sheet)?, path)?)
+    }
+
+    pub fn rule_style_css_text(&self, sheet: SheetId, path: &[usize]) -> Option<String> {
+        self.style_view_at(sheet, path).map(|v| v.css_text())
+    }
+
+    pub fn rule_style_property_names(&self, sheet: SheetId, path: &[usize]) -> Option<Vec<String>> {
+        self.style_view_at(sheet, path).map(|v| v.names())
+    }
+
+    pub fn rule_style_get_property(&self, sheet: SheetId, path: &[usize], property: &str) -> Option<(String, bool)> {
+        self.style_view_at(sheet, path).map(|v| v.get(property))
+    }
+
+    fn edit_style(&mut self, sheet: SheetId, path: &[usize], edit: StyleEdit) -> Result<(), CssomError> {
+        let origin = self.stylist.sheet_origin(sheet).ok_or(CssomError::NotFound)?;
+        let mode = parse_mode(origin);
+        let (index, parent) = path.split_last().ok_or(CssomError::NotFound)?;
+        let current = self.stylist.sheet(sheet).ok_or(CssomError::NotFound)?;
+        let node = resolve(current, path).ok_or(CssomError::NotFound)?;
+        if style_view(&node).is_none() {
+            return Err(CssomError::NotSupported);
+        }
+        let namespaces = current.namespaces.clone();
+        let before = match node {
+            NodeRef::Rule(rule @ Rule::Style(_)) => self.edited_rule_targets(sheet, rule),
+            _ => None,
+        };
+        let touched = match self.stylist.sheet_mut(sheet).and_then(|s| resolve_list_mut(s, parent)) {
+            Some(ListMut::Keyframes(slot)) => {
+                let mut blocks = slot.blocks.clone();
+                let changed = blocks.get_mut(*index).is_some_and(|b| edit_keyframe(b, &edit, mode, &namespaces));
+                if changed {
+                    *slot = Arc::new(KeyframesRule::new(slot.name.clone(), blocks));
+                    Touched::Keyframes
+                } else {
+                    Touched::Nothing
+                }
+            }
+            Some(ListMut::Rules(rules)) => {
+                let changed = match rules.get_mut(*index) {
+                    Some(Rule::Style(style)) => edit_block(&mut style.block, &edit, mode).then_some(Touched::Rule),
+                    Some(Rule::PositionTry { block, .. }) => edit_block(block, &edit, mode).then_some(Touched::Elsewhere),
+                    Some(Rule::FontFace(face)) => {
+                        let mut next = face.descriptors.clone();
+                        let changed = edit_descriptors(&mut next, &edit, DescriptorRules::Any);
+                        if changed {
+                            *face = Arc::new(FontFaceRule { descriptors: next });
+                        }
+                        changed.then_some(Touched::Elsewhere)
+                    }
+                    Some(Rule::Margin { descriptors, .. }) => edit_descriptors(descriptors, &edit, DescriptorRules::Any).then_some(Touched::Elsewhere),
+                    Some(Rule::Other(other)) if other.kind == OtherKind::Page => {
+                        edit_descriptors(&mut other.descriptors, &edit, DescriptorRules::Page).then_some(Touched::Elsewhere)
+                    }
+                    _ => return Err(CssomError::NotSupported),
+                };
+                changed.unwrap_or(Touched::Nothing)
+            }
+            None => return Err(CssomError::NotFound),
+        };
+        match touched {
+            Touched::Nothing => {}
+            Touched::Elsewhere => self.after_edit(sheet, path, *index, SourceChange::Changed, None),
+            Touched::Keyframes => {
+                self.after_edit(sheet, path, *index, SourceChange::Changed, None);
+                self.dirty = true;
+            }
+            Touched::Rule => {
+                self.after_edit(sheet, path, *index, SourceChange::Changed, None);
+                self.invalidate_targets(before, SheetRules::New);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn rule_style_set_property(&mut self, sheet: SheetId, path: &[usize], property: &str, value: &str, important: bool) -> Result<(), CssomError> {
+        if crate::properties::custom::trim_css(value).is_empty() {
+            return self.rule_style_remove_property(sheet, path, property).map(drop);
+        }
+        self.edit_style(sheet, path, StyleEdit::Set(property, value, important))
+    }
+
+    pub fn rule_style_remove_property(&mut self, sheet: SheetId, path: &[usize], property: &str) -> Result<String, CssomError> {
+        let old = self.rule_style_get_property(sheet, path, property).ok_or(CssomError::NotFound)?.0;
+        self.edit_style(sheet, path, StyleEdit::Remove(property))?;
+        Ok(old)
+    }
+
+    pub fn rule_style_set_css_text(&mut self, sheet: SheetId, path: &[usize], css: &str) -> Result<(), CssomError> {
+        self.edit_style(sheet, path, StyleEdit::Text(css))
+    }
+
+    pub fn rule_set_selector_text(&mut self, sheet: SheetId, path: &[usize], selectors: &str) -> Result<(), CssomError> {
+        let origin = self.stylist.sheet_origin(sheet).ok_or(CssomError::NotFound)?;
+        let (index, parent) = path.split_last().ok_or(CssomError::NotFound)?;
+        let current = self.stylist.sheet(sheet).ok_or(CssomError::NotFound)?;
+        let Some(NodeRef::Rule(rule)) = resolve(current, path) else { return Err(CssomError::NotFound) };
+        let Rule::Style(style) = rule else { return Err(CssomError::NotSupported) };
+        if style.declarations_only {
+            return Err(CssomError::NotSupported);
+        }
+        let (mut ctx, _) = insert_context(current, parent).ok_or(CssomError::NotFound)?;
+        let old_selectors = crate::stylesheets::cssom::selector_text(style);
+        let whole = rule_css_text(rule);
+        let body = whole.get(old_selectors.len()..).unwrap_or_default().to_owned();
+        let before = self.edited_rule_targets(sheet, rule);
+        let Some(list) = parse_selector_in(selectors, &ctx, &mut self.atoms) else { return Ok(()) };
+        ctx.depth = parent.len();
+        let text = format!("{}{body}", list.to_css());
+        let Ok((new, _, _)) = parse_rule_for_insert(&text, &ctx, &mut self.atoms, parse_mode(origin)) else { return Ok(()) };
+        if !matches!(&new, Rule::Style(s) if !s.declarations_only) {
+            return Ok(());
+        }
+        let Some(ListMut::Rules(rules)) = self.stylist.sheet_mut(sheet).and_then(|s| resolve_list_mut(s, parent)) else {
+            return Err(CssomError::NotFound);
+        };
+        let Some(slot) = rules.get_mut(*index) else { return Err(CssomError::NotFound) };
+        *slot = new;
+        self.after_edit(sheet, path, *index, SourceChange::Changed, None);
+        self.invalidate_targets(before, SheetRules::Old);
+        let after = match self.stylist.sheet(sheet).and_then(|s| resolve(s, path)) {
+            Some(NodeRef::Rule(rule)) => self.edited_rule_targets(sheet, rule),
+            _ => None,
+        };
+        self.invalidate_targets(after, SheetRules::New);
+        Ok(())
+    }
+
+    pub fn keyframe_set_key_text(&mut self, sheet: SheetId, path: &[usize], key: &str) -> Result<(), CssomError> {
+        let (index, parent) = path.split_last().ok_or(CssomError::NotFound)?;
+        let offsets = crate::stylesheets::keyframes::parse_key_text(key).ok_or(CssomError::Syntax)?;
+        let Some(ListMut::Keyframes(slot)) = self.stylist.sheet_mut(sheet).and_then(|s| resolve_list_mut(s, parent)) else {
+            return Err(CssomError::NotFound);
+        };
+        let mut blocks = slot.blocks.clone();
+        let block = blocks.get_mut(*index).ok_or(CssomError::NotFound)?;
+        block.offsets = offsets;
+        *slot = Arc::new(KeyframesRule::new(slot.name.clone(), blocks));
+        self.after_edit(sheet, path, *index, SourceChange::Changed, None);
+        self.dirty = true;
+        Ok(())
+    }
+
+    pub fn keyframes_set_name(&mut self, sheet: SheetId, path: &[usize], name: &str) -> Result<(), CssomError> {
+        let index = path.last().copied().ok_or(CssomError::NotFound)?;
+        let Some(ListMut::Keyframes(slot)) = self.stylist.sheet_mut(sheet).and_then(|s| resolve_list_mut(s, path)) else {
+            return Err(CssomError::NotSupported);
+        };
+        if *slot.name != *name {
+            *slot = Arc::new(KeyframesRule::new(Box::from(name), slot.blocks.clone()));
+            self.after_edit(sheet, path, index, SourceChange::Changed, None);
+            self.dirty = true;
+        }
+        Ok(())
+    }
 }

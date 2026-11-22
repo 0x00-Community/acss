@@ -410,3 +410,128 @@ fn a_running_animation_sees_keyframes_appended_and_deleted() {
     p.engine.delete_rule(s, &[0], 0).unwrap();
     assert_eq!(p.value(ids[0], "opacity"), "0.6");
 }
+
+#[test]
+fn rule_style_reads_and_writes_like_css_style_declaration() {
+    let (mut e, s) = sheet(".a { margin: 1px 2px; color: red !important; --x: 1 }");
+    assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("margin: 1px 2px; color: red !important; --x: 1;"));
+    assert_eq!(
+        e.rule_style_property_names(s, &[0]),
+        Some(["margin-top", "margin-right", "margin-bottom", "margin-left", "color", "--x"].map(String::from).to_vec())
+    );
+    assert_eq!(e.rule_style_get_property(s, &[0], "margin"), Some(("1px 2px".into(), false)));
+    assert_eq!(e.rule_style_get_property(s, &[0], "color"), Some(("red".into(), true)));
+    assert_eq!(e.rule_style_get_property(s, &[0], "bogus"), Some((String::new(), false)));
+    assert_eq!(e.rule_style_set_property(s, &[0], "opacity", "red", false), Ok(()));
+    assert_eq!(e.rule_style_get_property(s, &[0], "opacity"), Some((String::new(), false)));
+    assert_eq!(e.rule_style_set_property(s, &[0], "margin-left", "5px", false), Ok(()));
+    assert_eq!(e.rule_style_get_property(s, &[0], "margin"), Some(("1px 2px 1px 5px".into(), false)));
+    assert_eq!(e.rule_style_remove_property(s, &[0], "margin"), Ok("1px 2px 1px 5px".into()));
+    assert_eq!(e.rule_style_set_property(s, &[0], "color", "", false), Ok(()));
+    assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("--x: 1;"));
+    assert_eq!(e.rule_style_set_css_text(s, &[0], "color: olivedrab; &.d { color: peru; }"), Ok(()));
+    assert_eq!(text(&e, s, &[0]), ".a { color: olivedrab; }");
+    assert_eq!(e.rule_style_css_text(s, &[]), None);
+}
+
+#[test]
+fn setting_style_on_a_nested_rule_keeps_its_children() {
+    let (mut e, s) = sheet(NESTED_SAMPLE);
+    e.rule_style_set_css_text(s, &[0], "color: olivedrab; &.d { color: peru; }").unwrap();
+    assert_eq!(text(&e, s, &[0]), ".a {\n  color: olivedrab;\n  & .b { color: green; }\n  & .c { color: blue; }\n}");
+}
+
+#[test]
+fn page_and_keyframe_styles_refuse_properties_that_do_not_apply() {
+    let (mut e, s) = sheet("@page { margin-top: 10px; transform: scale(2) } @keyframes k { 0% { margin-top: 10px; animation-name: x } }");
+    assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("margin-top: 10px;"));
+    e.rule_style_set_property(s, &[0], "transform", "scale(2)", false).unwrap();
+    assert_eq!(e.rule_style_get_property(s, &[0], "transform"), Some((String::new(), false)));
+    e.rule_style_set_css_text(s, &[0], "margin-bottom: 10px; transform: rotate(45deg)").unwrap();
+    assert_eq!(e.rule_style_property_names(s, &[0]).map(|n| n.len()), Some(1));
+    assert_eq!(e.rule_style_get_property(s, &[0], "margin-bottom"), Some(("10px".into(), false)));
+    assert_eq!(e.rule_style_property_names(s, &[1, 0]).map(|n| n.len()), Some(1));
+    e.rule_style_set_property(s, &[1, 0], "animation-name", "x", false).unwrap();
+    assert_eq!(e.rule_style_property_names(s, &[1, 0]).map(|n| n.len()), Some(1));
+    e.rule_style_set_css_text(s, &[1, 0], "margin-bottom: 10px; animation-name: x; animation-timing-function: ease-in").unwrap();
+    assert_eq!(e.rule_style_css_text(s, &[1, 0]).as_deref(), Some("margin-bottom: 10px; animation-timing-function: ease-in;"));
+    e.rule_style_set_property(s, &[1, 0], "animation-timing-function", "steps(2)", false).unwrap();
+    assert_eq!(e.rule_style_get_property(s, &[1, 0], "animation-timing-function"), Some(("steps(2)".into(), false)));
+    e.rule_style_remove_property(s, &[1, 0], "animation-timing-function").unwrap();
+    assert_eq!(text(&e, s, &[1, 0]), "0% { margin-bottom: 10px; }");
+    assert_eq!(e.rule_style_set_property(s, &[], "color", "red", false), Err(CssomError::NotFound));
+    let (mut e, s) = sheet("@media all {}");
+    assert_eq!(e.rule_style_set_property(s, &[0], "color", "red", false), Err(CssomError::NotSupported));
+}
+
+#[test]
+fn key_text_and_keyframes_name_setters() {
+    let (mut e, s) = sheet("@keyframes k { from { top: 0 } to { top: 1px } 50% { top: 2px } 25%, 75% { top: 3px } } @keyframes empty {}");
+    let key = |e: &Engine, i: usize| info(e, s, &[0, i]).attribute("keyText").map(str::to_owned);
+    assert_eq!([0, 1, 2, 3].map(|i| key(&e, i)), [Some("0%"), Some("100%"), Some("50%"), Some("25%, 75%")].map(|k| k.map(String::from)));
+    for (set, want) in [("10%", "10%"), ("from", "0%"), ("to", "100%"), ("10%, 90%", "10%, 90%"), ("from, to", "0%, 100%")] {
+        e.keyframe_set_key_text(s, &[0, 0], set).unwrap();
+        assert_eq!(key(&e, 0).as_deref(), Some(want));
+    }
+    e.keyframe_set_key_text(s, &[0, 0], "50%").unwrap();
+    assert_eq!(e.keyframe_set_key_text(s, &[0, 0], "invalid"), Err(CssomError::Syntax));
+    assert_eq!(e.keyframe_set_key_text(s, &[0, 0], ""), Err(CssomError::Syntax));
+    assert_eq!(key(&e, 0).as_deref(), Some("50%"));
+    e.keyframes_set_name(s, &[1], "bar").unwrap();
+    assert_eq!(info(&e, s, &[1]).attribute("name"), Some("bar"));
+    assert_eq!(text(&e, s, &[1]).split_whitespace().collect::<String>(), "@keyframesbar{}");
+    e.keyframes_set_name(s, &[1], "initial").unwrap();
+    assert_eq!(text(&e, s, &[1]).split_whitespace().collect::<String>(), "@keyframes\"initial\"{}");
+    e.keyframes_set_name(s, &[1], "none").unwrap();
+    assert_eq!(text(&e, s, &[1]).split_whitespace().collect::<String>(), "@keyframes\"none\"{}");
+    assert!(e.keyframes("none").is_some());
+}
+
+#[test]
+fn selector_text_setter_rebuilds_nested_rules() {
+    let (mut e, s) = sheet(NESTED_SAMPLE);
+    e.rule_set_selector_text(s, &[0, 0], "div.b .c &").unwrap();
+    e.rule_set_selector_text(s, &[0, 1], ".c div.b &, div &").unwrap();
+    e.insert_rule(s, &[0], "div & {}", 0).unwrap();
+    assert_eq!(text(&e, s, &[0]), ".a {\n  color: red;\n  div & { }\n  div.b .c & { color: green; }\n  .c div.b &, div & { color: blue; }\n}");
+    e.rule_set_selector_text(s, &[0], "!!").unwrap();
+    assert_eq!(info(&e, s, &[0]).attribute("selectorText"), Some(".a"));
+    e.rule_set_selector_text(s, &[0], "a { color: red").unwrap();
+    assert_eq!(info(&e, s, &[0]).attribute("selectorText"), Some(".a"));
+    e.rule_set_selector_text(s, &[0], "  #x  >  p ").unwrap();
+    assert_eq!(info(&e, s, &[0]).attribute("selectorText"), Some("#x > p"));
+    assert_eq!(e.rule_count(s, &[0]), Some(3));
+    let (mut e, s) = sheet("@media all {} .a { color: red; & { color: blue } }");
+    assert_eq!(e.rule_set_selector_text(s, &[0], "p"), Err(CssomError::NotSupported));
+}
+
+#[test]
+fn changing_the_outer_selector_moves_the_nested_rules_with_it() {
+    let mut p = Page::new();
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[("id", "id")]), ("span", Some(1), &[("class", "x")])]);
+    let s = p.sheet(".a { & .x { color: red } z-index: 1 } .q .x { color: blue }");
+    assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 0)");
+    p.engine.rule_set_selector_text(s, &[0], "#id").unwrap();
+    assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)");
+    assert_eq!(p.value(ids[1], "z-index"), "1");
+    p.engine.rule_style_set_property(s, &[0, 0], "color", "green", false).unwrap();
+    assert_eq!(p.value(ids[2], "color"), "rgb(0, 128, 0)");
+    p.engine.rule_style_set_property(s, &[1], "color", "navy", true).unwrap();
+    assert_eq!(p.value(ids[2], "color"), "rgb(0, 128, 0)");
+    p.engine.rule_set_selector_text(s, &[1], ".x").unwrap();
+    p.engine.rule_style_set_css_text(s, &[1], "color: navy !important").unwrap();
+    assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 128)");
+    same_as_reparsed_tree(&mut p, &ids, s, &[("html", None, &[]), ("div", Some(0), &[("id", "id")]), ("span", Some(1), &[("class", "x")])]);
+}
+
+fn same_as_reparsed_tree(p: &mut Page, ids: &[crate::NodeId], s: SheetId, tree: &[super::Spec]) {
+    let css = p.engine.sheet_css_text(s).unwrap();
+    let mut fresh = Page::new();
+    let fresh_ids = fresh.tree(tree);
+    fresh.sheet(&css);
+    for (node, other) in ids.iter().zip(&fresh_ids) {
+        for prop in DIFF_PROPS {
+            assert_eq!(p.value(*node, prop), fresh.value(*other, prop), "{prop}; sheet now:\n{css}");
+        }
+    }
+}

@@ -253,6 +253,27 @@ pub(crate) fn parse_keyframe(text: &str, mode: ParseMode, namespaces: &Arc<Names
     if out.len() == 1 { out.pop() } else { None }
 }
 
+pub(crate) fn parse_keyframe_declarations(
+    text: &str,
+    mode: ParseMode,
+    namespaces: &Arc<Namespaces>,
+) -> (DeclarationBlock, Option<Easing>, Option<Composition>) {
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    let mut declarations = Declarations { block: DeclarationBlock::default(), timing: None, composition: None, mode };
+    RuleBodyParser::new(&mut parser, &mut declarations).for_each(drop);
+    let block = if namespaces.prefixes.is_empty() {
+        declarations.block
+    } else {
+        let mut with = DeclarationBlock::default();
+        for decl in super::with_namespaces(declarations.block.entries().iter().map(|e| e.decl.clone()).collect(), namespaces) {
+            with.push_parsed(decl, false);
+        }
+        with
+    };
+    (block, declarations.timing, declarations.composition)
+}
+
 pub(crate) fn parse_key_text(text: &str) -> Option<Box<[f64]>> {
     let mut parser = Parser::new(text);
     parser.parse_entirely(offsets).ok()
