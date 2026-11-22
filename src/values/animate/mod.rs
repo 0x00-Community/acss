@@ -100,7 +100,8 @@ fn finite(v: f64) -> Animation<f32> {
 }
 
 pub fn number(a: f32, b: f32, procedure: Procedure, cx: &AnimateContext) -> Animation<f32> {
-    finite(cx.clamp(combine(f64::from(a), f64::from(b), procedure)))
+    let v = cx.clamp(combine(f64::from(a), f64::from(b), procedure));
+    if v.is_nan() { Err(NotAnimatable) } else { Ok(v.clamp(f64::from(f32::MIN), f64::from(f32::MAX)) as f32) }
 }
 
 pub fn integer(a: i32, b: i32, procedure: Procedure, cx: &AnimateContext) -> Animation<i32> {

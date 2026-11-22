@@ -339,6 +339,10 @@ mod tests {
         assert_eq!(run::<V>(&list(&[("aaaa", 0.0)]), &list(&[("aaaa", 0.0), ("bbbb", 1.0)]), at(0.5)), Err(NotAnimatable));
         assert_eq!(run::<V>(&list(&[("aaaa", 0.0)]), &list(&[("bbbb", 1.0)]), at(0.5)), Err(NotAnimatable));
         assert_eq!(run::<V>(&ComputedFontVariationSettings(SettingsOf::Normal), &list(&[("bbbb", 1.0)]), at(0.5)), Err(NotAnimatable));
+        assert_eq!(
+            run::<V>(&list(&[("aaaa", 30.0), ("bbbb", 20.0)]), &list(&[("aaaa", 20.0), ("bbbb", 30.0)]), at(3.40282e38)),
+            Ok(list(&[("aaaa", f32::MIN), ("bbbb", f32::MAX)]))
+        );
     }
 
     #[test]

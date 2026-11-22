@@ -404,7 +404,8 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   `Margin` 不限, 计算值都是同一种长度百分比), 所以夹到范围里的事在这里做. 三种做法 `Procedure`: 插值 (进度可以在 0 到 1 之外)、`add`、`accumulate`.
   不能插值 (类型不配、`auto` 对长度这种) 返回错, 由调用方按做法当离散处理. 属性表里 `animation = "interpolate"` 的长写由 `build.rs` 生成分派
   (`properties::animate`); 还没写插值的类型用 `discrete_for_now!` 列着 (能搜到, 不是默认实现), 现在还剩 1 个.
-  底下一层是计算值上的 `Lerp` (`src/values/animate/mod.rs`): 数 (按范围夹)、整数 (插值后四舍五入, .5 往正无穷)、长度百分比、颜色, 和套着它们的
+  底下一层是计算值上的 `Lerp` (`src/values/animate/mod.rs`): 数 (按范围夹; 在 f64 里算, 超出 f32 的夹到最大的有限数, 照 Chrome 和 Firefox,
+  `font-variation-settings-interpolation.html` 的进度 3.40282e+38; 只有 NaN 不能插值)、整数 (插值后四舍五入, .5 往正无穷)、长度百分比、颜色, 和套着它们的
   `auto` / `normal` 这类外壳 (两边同一种才插, 否则不能插值). 第一批 (2026-11-19) 接上了数、长度百分比、颜色和用它们拼成的 36 种指定值类型
   (`margin`、`padding`、尺寸、`gap`、圆角、`opacity`、`font-size`、`line-height`、`z-index`、边框宽度 (插值后照计算值的规则对齐设备像素)、`zoom` (0 当 1) …).
 - **长度和百分比**照 Chrome (WPT 的期望就是这样): 两边都是纯 px 或纯 % 时结果还是纯的; 有一边带 % 时结果一直带 % 项 (哪怕是 `0%`), px 项为 0 时去掉:
