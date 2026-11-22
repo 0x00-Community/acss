@@ -488,6 +488,39 @@ fn key_text_and_keyframes_name_setters() {
 }
 
 #[test]
+fn font_feature_values_keep_valid_definitions_only() {
+    let (mut e, s) = sheet("");
+    for (rule, read) in [
+        ("@font-feature-values bongo { @styleset { abc:, ok: 1 } }", Some("@font-feature-values bongo { @styleset { } }")),
+        ("@font-feature-values bongo { @styleset { a: 1 -1; b: 1.5; c: red; d: 3 } }", Some("@font-feature-values bongo { @styleset { d: 3; } }")),
+        (
+            "@font-feature-values bongo { @stylistic { a: 1 2; b: 2 } @character-variant { c: 1 2; d: 1 2 3 } }",
+            Some("@font-feature-values bongo { @stylistic { b: 2; } @character-variant { c: 1 2; } }"),
+        ),
+        (
+            "@font-feature-values bongo { @styleset { blah: 1; de-blah: 1; blah: 2; } @styleset { x: 4 } }",
+            Some("@font-feature-values bongo { @styleset { blah: 2; de-blah: 1; x: 4; } }"),
+        ),
+        (
+            r"@font-feature-values bongo { @styleset { H\e5kon: 1; complex\20 blah: 2 } }",
+            Some(r"@font-feature-values bongo { @styleset { Håkon: 1; complex\ blah: 2; } }"),
+        ),
+        ("@font-feature-values bongo,, super { @styleset { a: 1 } }", None),
+        ("@font-feature-values bongo, serif { @styleset { a: 1 } }", None),
+        ("@font-feature-values --bongo { @styleset { a: 1 } }", None),
+    ] {
+        match read {
+            Some(read) => {
+                e.insert_rule(s, &[], rule, 0).unwrap();
+                assert_eq!(text(&e, s, &[0]), read, "{rule}");
+                e.delete_rule(s, &[], 0).unwrap();
+            }
+            None => assert_eq!(e.insert_rule(s, &[], rule, 0), Err(CssomError::Syntax), "{rule}"),
+        }
+    }
+}
+
+#[test]
 fn any_namespace_is_written_only_when_a_default_namespace_is_declared() {
     for (prelude, cases) in [
         ("@namespace ns url(ns);", [("*|e", "e"), ("*|*", "*"), ("*|*.c", ".c"), ("*|e:hover", "e:hover"), ("|e", "|e"), ("ns|e", "ns|e")]),

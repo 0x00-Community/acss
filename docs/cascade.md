@@ -26,6 +26,9 @@
 **CSSOM 和层叠用同一棵规则树** (2026-11-22). CSSOM 看得见的规则都在 `Rule` 里有自己的一种 (`@namespace`、`@font-face`、`@page` 和它的边距规则、
 `@counter-style`、`@font-feature-values`、`@font-palette-values`、`@position-try`、`@view-transition`、`@starting-style` 原来都折成 `Ignored`),
 层叠的遍历跳过不管的那些; CSSOM 的路径 (表 + 下标列表) 直接按这棵树的列表数, 没有第二份「CSSOM 树」, 所以两边不会对不上.
+`@font-feature-values` (2026-11-23): 前导是族名列表 (不许通用族名和 `--` 开头的名字, 写错整条无效); 特性块里的定义是 `名字: 非负整数+`,
+名字区分大小写、照标识符转义写回, 个数照块的种类 (`@styleset` 至少一个, `@character-variant` 一到两个, 其余正好一个), 不合的那条丢掉;
+同名的后写的原位覆盖, 同种的块合并 (WPT `css-fonts/test_font_feature_values_parsing.html`).
 样式规则里嵌套规则之后的声明 (和 `@media` 这类块里直接写的声明、`@scope` 规则体的声明) 包成的规则带 `declarations_only`, CSSOM 里是 `CSSNestedDeclarations`.
 `@scope` 记下有没有写起点 (`implicit_start`), 序列化时不写补出来的 `&`; `@scope` 规则体和界限里补出来的 `:scope` 关系 (`Complex::implicit_scope`) 序列化时也不写
 (WPT `css-nesting/nested-declarations-cssom.html` 的 `.b { }`、`css-cascade/scope-cssom.html`), 嵌套规则补出来的 `&` 照写 (WPT `css-nesting/parsing.html` 的 `& .foo`).

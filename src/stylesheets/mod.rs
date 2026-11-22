@@ -56,6 +56,13 @@ impl Descriptors {
         self.0.iter().find(|d| d.name.eq_ignore_ascii_case(name))
     }
 
+    fn set_in_place(&mut self, descriptor: Descriptor) {
+        match self.0.iter_mut().find(|d| d.name == descriptor.name) {
+            Some(existing) => *existing = descriptor,
+            None => self.0.push(descriptor),
+        }
+    }
+
     fn push(&mut self, descriptor: Descriptor) {
         self.0.retain(|d| !d.name.eq_ignore_ascii_case(&descriptor.name));
         self.0.push(descriptor);
@@ -337,16 +344,86 @@ impl<'i> AtRuleParser<'i> for DescriptorParser {
     }
 
     fn parse_block(&mut self, name: Box<str>, _start: &ParserState, input: &mut Parser<'i>) -> PResult<()> {
-        let descriptors = descriptor_block(input, DescriptorBody::Plain).out;
         match self.body {
-            DescriptorBody::Page => self.margins.push(Rule::Margin { name, descriptors }),
+            DescriptorBody::Page => {
+                let descriptors = descriptor_block(input, DescriptorBody::Plain).out;
+                self.margins.push(Rule::Margin { name, descriptors });
+            }
             DescriptorBody::FeatureValues => {
-                self.feature_values.retain(|(n, _)| *n != name);
-                self.feature_values.push((name, descriptors));
+                let mut parser = FeatureValueParser { counts: feature_value_counts(&name), out: Descriptors::default() };
+                RuleBodyParser::new(input, &mut parser).for_each(drop);
+                match self.feature_values.iter_mut().find(|(n, _)| *n == name) {
+                    Some((_, existing)) => {
+                        for value in parser.out.0 {
+                            existing.set_in_place(value);
+                        }
+                    }
+                    None => self.feature_values.push((name, parser.out)),
+                }
             }
             DescriptorBody::Plain | DescriptorBody::FontFace => return invalid(),
         }
         Ok(())
+    }
+}
+
+fn feature_value_counts(block: &str) -> (usize, usize) {
+    match block {
+        "styleset" => (1, usize::MAX),
+        "character-variant" => (1, 2),
+        _ => (1, 1),
+    }
+}
+
+struct FeatureValueParser {
+    counts: (usize, usize),
+    out: Descriptors,
+}
+
+impl<'i> cssparser::DeclarationParser<'i> for FeatureValueParser {
+    type Declaration = ();
+    type Error = ();
+
+    fn parse_value(&mut self, name: CowRcStr<'i>, input: &mut Parser<'i>, _start: &ParserState) -> PResult<()> {
+        let mut values: Vec<String> = Vec::new();
+        while !input.is_exhausted() {
+            match input.next()? {
+                cssparser::Token::Number { int_value: Some(n), .. } if *n >= 0 => values.push(n.to_string()),
+                _ => return invalid(),
+            }
+            if values.len() > self.counts.1 {
+                return invalid();
+            }
+        }
+        if values.len() < self.counts.0 {
+            return invalid();
+        }
+        let mut ident = String::new();
+        crate::values::write_ident(&mut ident, &name);
+        self.out.set_in_place(Descriptor { name: Box::from(ident), value: Box::from(values.join(" ")), important: false });
+        Ok(())
+    }
+}
+
+impl<'i> AtRuleParser<'i> for FeatureValueParser {
+    type Prelude = ();
+    type AtRule = ();
+    type Error = ();
+}
+
+impl<'i> QualifiedRuleParser<'i> for FeatureValueParser {
+    type Prelude = ();
+    type QualifiedRule = ();
+    type Error = ();
+}
+
+impl<'i> RuleBodyItemParser<'i, (), ()> for FeatureValueParser {
+    fn parse_declarations(&self) -> bool {
+        true
+    }
+
+    fn parse_qualified(&self) -> bool {
+        false
     }
 }
 
@@ -782,11 +859,18 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
             }
             "page" if !self.in_style_rule() => Ok(Prelude::Other(OtherKind::Page, prelude_text(input))),
             "font-feature-values" if !self.in_style_rule() => {
-                let text = prelude_text(input);
-                if text.is_empty() {
+                let families = <crate::values::font::FontFamily as crate::values::Parse>::parse(input)?;
+                input.expect_exhausted()?;
+                let named_only = families.0.iter().all(|family| match family {
+                    crate::values::font::Family::Named(name) => !name.starts_with("--"),
+                    crate::values::font::Family::Generic(_) => false,
+                });
+                if !named_only {
                     return invalid();
                 }
-                Ok(Prelude::Other(OtherKind::FontFeatureValues, text))
+                let mut text = String::new();
+                crate::values::ToCss::to_css(&families, &mut text);
+                Ok(Prelude::Other(OtherKind::FontFeatureValues, Box::from(text)))
             }
             _ => invalid(),
         }
