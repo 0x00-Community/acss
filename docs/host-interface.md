@@ -120,7 +120,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | 调用 | 说明 |
 | --- | --- |
 | `pending_imports(表) -> Vec<ImportRequest>` | `ImportRequest { path, url }`: 还没加载 (也没失败) 的 `@import` 规则的路径, 和照表的基地址 (`set_sheet_base_url`, 没给就是文档的) 拼好的网址; 两个都没有时是原文. 已加载的表里的 `@import` 也列出, 路径穿过上一层 `@import`, 网址按上一层表的网址拼. `supports()` 不成立的不列 (blitz 也不取; 里面的 `selector()` 照 `@supports` 求); 深度到 16 的和成环的 (网址和这张表、链上任何一层一样) 不列. 宿主在 `add_sheet`、`set_sheet_text`、`insert_rule`、`set_import_sheet` 之后问 |
-| `set_import_sheet(表, 路径, 网址, Some(文字) / None, 最终网址) -> bool` | 交回取到的文字, `None` 是取失败了 (不再列出). 路径和网址要和 `pending_imports` 给的一样、而且这条还在等, 否则返回 `false` 不动 (中间表被改过、规则挪了, 晚到的回应不会落到别的规则上). 最终网址是重定向之后的, 给 `None` 就用请求的网址; 导入的表里的相对网址按它拼. 文字算进表的总字节, 超了当失败 |
+| `set_import_sheet(表, 路径, 网址, Some(文字) / None, 最终网址, 同源可读) -> bool` | 交回取到的文字, `None` 是取失败了 (不再列出). 路径和网址要和 `pending_imports` 给的一样、而且这条还在等, 否则返回 `false` 不动 (中间表被改过、规则挪了, 晚到的回应不会落到别的规则上). 最终网址是重定向之后的, 给 `None` 就用请求的网址; 导入的表里的相对网址按它拼. 文字算进表的总字节, 超了当失败. 「同源可读」是 cssom-1 的 origin-clean: 别的源上没做 CORS 检查取回的 (宿主的取回是 opaque 的) 给 `false`, 这张表照样参加层叠、它里面的 `@import` 照样列出, 但规则路径进不去 (`rule_count`、`rule_info` 给 `None`, 改动给 `NotFound`), `rule_info` 的 `has_style_sheet` 仍是真 |
+| `rule_path_readable(表, 路径) -> bool` | 路径有没有穿过不同源可读的导入表; 宿主拿它抛 `SecurityError` (读 `CSSImportRule.styleSheet.cssRules` 时), 引擎这边本来就进不去 |
 
 加载了的表在 `@import` 的位置层叠: 在它的媒体列表和 `supports()` 里 (`value_source` 报成外面的条件), 有 `layer` 的在那个 layer 里 (匿名 `layer` 是一个新的匿名层).
 blitz 现在在 net.rs 里自己取 (`StylesheetLoader`, `MAX_IMPORT_DEPTH` 16), 换成 acss 后网络这部分照旧在宿主, 只是解析和挂接交给 acss.

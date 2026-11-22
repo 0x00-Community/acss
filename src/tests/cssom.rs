@@ -545,6 +545,26 @@ mod imports {
     }
 
     #[test]
+    fn an_opaque_import_cascades_but_its_rules_stay_unreadable() {
+        let mut p = Page::new();
+        let ids = p.tree(&[("html", None, &[]), ("p", Some(0), &[])]);
+        let s = p.sheet("@import 'http://other.test/x.css'; p { order: 1 }");
+        assert!(p.engine.set_import_sheet(s, &[0], "http://other.test/x.css", Some("@import 'y.css'; p { z-index: 5 }"), None, false));
+        assert_eq!(p.value(ids[1], "z-index"), "5");
+        assert_eq!(p.engine.pending_imports(s), [request(&[0, 0], "http://other.test/y.css")]);
+        assert!(info(&p.engine, s, &[0]).has_style_sheet);
+        assert!(!p.engine.rule_path_readable(s, &[0]));
+        assert!(!p.engine.rule_path_readable(s, &[0, 0]));
+        assert!(p.engine.rule_path_readable(s, &[]) && p.engine.rule_path_readable(s, &[1]));
+        assert_eq!(p.engine.rule_count(s, &[0]), None);
+        assert!(p.engine.rule_info(s, &[0, 0]).is_none());
+        assert_eq!(p.engine.insert_rule(s, &[0], "p { color: red }", 0), Err(CssomError::NotFound));
+        assert_eq!(p.engine.delete_rule(s, &[0], 0), Err(CssomError::NotFound));
+        assert!(p.engine.rule_style_set_property(s, &[0, 1], "z-index", "6", false).is_err());
+        assert_eq!(p.value(ids[1], "z-index"), "5");
+    }
+
+    #[test]
     fn imported_sheets_cascade_at_the_import() {
         let mut p = Page::new();
         let ids = p.tree(&[("html", None, &[]), ("p", Some(0), &[("class", "x")])]);
@@ -556,15 +576,16 @@ mod imports {
             &[0],
             "http://example.test/css/a.css",
             Some(".x { color: blue; z-index: 3; background-image: url(i.png) }"),
-            None
+            None,
+            true
         ));
         assert_eq!(p.value(ids[1], "color"), "rgb(255, 0, 0)");
         assert_eq!(p.value(ids[1], "z-index"), "3");
         assert_eq!(p.value(ids[1], "background-image"), "url(\"http://example.test/css/i.png\")");
-        assert!(p.engine.set_import_sheet(s, &[1], "http://example.test/css/print.css", Some("p { z-index: 9 }"), None));
+        assert!(p.engine.set_import_sheet(s, &[1], "http://example.test/css/print.css", Some("p { z-index: 9 }"), None, true));
         assert_eq!(p.value(ids[1], "z-index"), "3");
         assert!(p.engine.pending_imports(s).is_empty());
-        assert!(!p.engine.set_import_sheet(s, &[0], "http://example.test/css/a.css", Some("p { z-index: 1 }"), None));
+        assert!(!p.engine.set_import_sheet(s, &[0], "http://example.test/css/a.css", Some("p { z-index: 1 }"), None, true));
         let import = info(&p.engine, s, &[0]);
         assert!(import.has_style_sheet && !import.has_child_rules);
         assert_eq!(p.engine.rule_count(s, &[0]), Some(1));
@@ -580,9 +601,9 @@ mod imports {
     fn nested_imports_cycles_failures_and_depth() {
         let (mut e, s) = sheet("@import 'a.css'; @import 'b.css';");
         e.set_sheet_base_url(s, Some("http://h.test/main.css"));
-        assert!(e.set_import_sheet(s, &[1], "http://h.test/b.css", None, None));
+        assert!(e.set_import_sheet(s, &[1], "http://h.test/b.css", None, None, true));
         assert_eq!(e.pending_imports(s), [request(&[0], "http://h.test/a.css")]);
-        assert!(e.set_import_sheet(s, &[0], "http://h.test/a.css", Some("@import 'a.css'; @import 'main.css'; @import 'c/d.css';"), None));
+        assert!(e.set_import_sheet(s, &[0], "http://h.test/a.css", Some("@import 'a.css'; @import 'main.css'; @import 'c/d.css';"), None, true));
         assert_eq!(e.pending_imports(s), [request(&[0, 2], "http://h.test/c/d.css")]);
         let mut path = vec![0, 2];
         let mut url = String::from("http://h.test/c/d.css");
@@ -591,7 +612,7 @@ mod imports {
             assert_eq!((next.path.clone(), next.url.clone()), (path.clone(), url.clone()));
             depth += 1;
             let child = format!("x{depth}.css");
-            assert!(e.set_import_sheet(s, &next.path, &next.url, Some(&format!("@import '{child}'; p {{ z-index: {depth} }}")), None));
+            assert!(e.set_import_sheet(s, &next.path, &next.url, Some(&format!("@import '{child}'; p {{ z-index: {depth} }}")), None, true));
             path.push(0);
             url = format!("http://h.test/c/{child}");
             assert!(depth <= 64, "no depth limit");
@@ -603,9 +624,9 @@ mod imports {
     fn imports_without_a_base_url_are_listed_as_written() {
         let (mut e, s) = sheet("@import 'rel.css'; @import 'http://abs.test/x.css';");
         assert_eq!(e.pending_imports(s), [request(&[0], "rel.css"), request(&[1], "http://abs.test/x.css")]);
-        assert!(e.set_import_sheet(s, &[0], "rel.css", Some("@import 'deeper.css';"), None));
+        assert!(e.set_import_sheet(s, &[0], "rel.css", Some("@import 'deeper.css';"), None, true));
         assert_eq!(e.pending_imports(s).first(), Some(&request(&[0, 0], "deeper.css")));
-        assert!(!e.set_import_sheet(s, &[1], "http://other.test/x.css", Some(""), None));
+        assert!(!e.set_import_sheet(s, &[1], "http://other.test/x.css", Some(""), None, true));
     }
 }
 
@@ -620,7 +641,7 @@ fn deep_import_chains_with_deep_blocks_stay_within_one_nesting_budget() {
     while let Some(next) = p.engine.pending_imports(s).first().cloned() {
         level += 1;
         let text = format!("@import 'x{level}.css'; {}", deep(level));
-        assert!(p.engine.set_import_sheet(s, &next.path, &next.url, Some(&text), None));
+        assert!(p.engine.set_import_sheet(s, &next.path, &next.url, Some(&text), None, true));
         assert!(level <= crate::limits::IMPORT_DEPTH);
     }
     assert_eq!(level, crate::limits::IMPORT_DEPTH);
@@ -787,7 +808,8 @@ mod font_faces {
             &[0],
             "http://h.test/css/more.css",
             Some("@font-face { font-family: I; src: url(i.otf) }"),
-            Some("http://cdn.test/x/more.css")
+            Some("http://cdn.test/x/more.css"),
+            true
         ));
         let faces = e.font_faces(s);
         let families: Vec<(Vec<usize>, Option<String>)> = faces.iter().map(|f| (f.path.clone(), f.family.clone())).collect();

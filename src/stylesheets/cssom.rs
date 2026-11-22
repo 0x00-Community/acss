@@ -48,7 +48,7 @@ pub(crate) fn children(rule: &Rule) -> Option<ListRef<'_>> {
         | Rule::StartingStyle { rules } => Some(ListRef::Rules(rules)),
         Rule::Other(other) if other.kind == OtherKind::Page => Some(ListRef::Rules(&other.rules)),
         Rule::Keyframes(k) => Some(ListRef::Keyframes(k)),
-        Rule::Import(import) => import.loaded().map(|loaded| ListRef::Rules(&loaded.sheet.rules)),
+        Rule::Import(import) => import.readable().map(|loaded| ListRef::Rules(&loaded.sheet.rules)),
         _ => None,
     }
 }
@@ -461,7 +461,7 @@ pub(crate) fn rule_info(node: &NodeRef) -> crate::cssom::CssRuleInfo {
         css_text: rule_css_text(rule),
         has_child_rules: !is_import && children(rule).is_some(),
         has_style,
-        has_style_sheet: is_import && children(rule).is_some(),
+        has_style_sheet: matches!(rule, Rule::Import(import) if import.loaded().is_some()),
         attributes,
     }
 }
@@ -482,7 +482,7 @@ fn children_mut(rule: &mut Rule) -> Option<ListMut<'_>> {
         | Rule::StartingStyle { rules } => Some(ListMut::Rules(rules)),
         Rule::Other(other) if other.kind == OtherKind::Page => Some(ListMut::Rules(&mut other.rules)),
         Rule::Keyframes(k) => Some(ListMut::Keyframes(k)),
-        Rule::Import(import) => import.loaded_mut().map(|loaded| ListMut::Rules(&mut loaded.sheet.rules)),
+        Rule::Import(import) => import.readable_mut().map(|loaded| ListMut::Rules(&mut loaded.sheet.rules)),
         _ => None,
     }
 }
@@ -527,7 +527,7 @@ pub(crate) fn insert_context(sheet: &Stylesheet, path: &[usize]) -> Option<(supe
             Rule::Keyframes(_) => kind = ListKind::Keyframes,
             Rule::Other(other) if other.kind == OtherKind::Page => kind = ListKind::Page,
             Rule::Import(import) => {
-                let loaded = import.loaded()?;
+                let loaded = import.readable()?;
                 ctx.namespaces = loaded.sheet.namespaces.clone();
                 ctx.nest = None;
                 ctx.in_style_rule = false;

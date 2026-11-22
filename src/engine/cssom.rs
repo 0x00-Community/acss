@@ -618,7 +618,20 @@ impl Engine {
         out
     }
 
-    pub fn set_import_sheet(&mut self, sheet: SheetId, path: &[usize], url: &str, text: Option<&str>, base_url: Option<&str>) -> bool {
+    pub fn rule_path_readable(&self, sheet: SheetId, path: &[usize]) -> bool {
+        let Some(mut current) = self.stylist.sheet(sheet) else { return false };
+        for &index in path {
+            let Some(Rule::Import(import)) = current.rules.get(index) else { return true };
+            match import.loaded() {
+                Some(loaded) if !loaded.origin_clean => return false,
+                Some(loaded) => current = &loaded.sheet,
+                None => return true,
+            }
+        }
+        true
+    }
+
+    pub fn set_import_sheet(&mut self, sheet: SheetId, path: &[usize], url: &str, text: Option<&str>, base_url: Option<&str>, origin_clean: bool) -> bool {
         if !self.pending_imports(sheet).iter().any(|r| r.path == path && r.url == url) {
             return false;
         }
@@ -636,7 +649,7 @@ impl Engine {
                     self.stylist.set_sheet_bytes(sheet, bytes);
                     let parsed = Stylesheet::parse_within(text, &mut self.atoms, parse_mode(origin), nesting);
                     let url = base_url.and_then(|b| url::Url::parse(b).ok()).or_else(|| url::Url::parse(url).ok()).map(Arc::new);
-                    ImportState::Loaded(Box::new(ImportedSheet { sheet: parsed, url, bytes: text.len() }))
+                    ImportState::Loaded(Box::new(ImportedSheet { sheet: parsed, url, bytes: text.len(), origin_clean }))
                 } else {
                     ImportState::Failed
                 }

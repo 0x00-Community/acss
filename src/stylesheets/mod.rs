@@ -125,6 +125,7 @@ pub(crate) struct ImportedSheet {
     pub sheet: Stylesheet,
     pub url: Option<Arc<url::Url>>,
     pub bytes: usize,
+    pub origin_clean: bool,
 }
 
 pub(crate) fn imported_bytes(rules: &[Rule]) -> usize {
@@ -154,6 +155,14 @@ impl ImportRule {
             ImportState::Loaded(sheet) => Some(sheet),
             ImportState::Pending | ImportState::Failed => None,
         }
+    }
+
+    pub fn readable(&self) -> Option<&ImportedSheet> {
+        self.loaded().filter(|loaded| loaded.origin_clean)
+    }
+
+    pub fn readable_mut(&mut self) -> Option<&mut ImportedSheet> {
+        self.loaded_mut().filter(|loaded| loaded.origin_clean)
     }
 }
 
