@@ -226,6 +226,29 @@ fn rule_bytes(rule: &Rule) -> usize {
 }
 
 impl Engine {
+    fn node_bytes(&self, sheet: SheetId, path: &[usize]) -> usize {
+        self.stylist.sheet(sheet).and_then(|s| resolve(s, path)).map(|node| node_css_text(&node).len()).unwrap_or_default()
+    }
+
+    fn charged_edit<R>(
+        &mut self,
+        sheet: SheetId,
+        path: &[usize],
+        input: usize,
+        edit: impl FnOnce(&mut Self) -> Result<R, CssomError>,
+    ) -> Result<R, CssomError> {
+        let held = self.stylist.sheet_bytes(sheet).ok_or(CssomError::NotFound)?;
+        if !self.stylist.fits(held.saturating_add(input), Some(sheet)) {
+            return Err(CssomError::Limit);
+        }
+        let before = self.node_bytes(sheet, path);
+        let result = edit(self)?;
+        let after = self.node_bytes(sheet, path);
+        let held = self.stylist.sheet_bytes(sheet).unwrap_or_default();
+        self.stylist.set_sheet_bytes(sheet, held.saturating_sub(before).saturating_add(after));
+        Ok(result)
+    }
+
     fn release_bytes(&mut self, sheet: SheetId, freed: usize) {
         let held = self.stylist.sheet_bytes(sheet).unwrap_or_default();
         self.stylist.set_sheet_bytes(sheet, held.saturating_sub(freed));
@@ -488,20 +511,25 @@ impl Engine {
         if crate::properties::custom::trim_css(value).is_empty() {
             return self.rule_style_remove_property(sheet, path, property).map(drop);
         }
-        self.edit_style(sheet, path, StyleEdit::Set(property, value, important))
+        let input = property.len().saturating_add(value.len());
+        self.charged_edit(sheet, path, input, |engine| engine.edit_style(sheet, path, StyleEdit::Set(property, value, important)))
     }
 
     pub fn rule_style_remove_property(&mut self, sheet: SheetId, path: &[usize], property: &str) -> Result<String, CssomError> {
         let old = self.rule_style_get_property(sheet, path, property).ok_or(CssomError::NotFound)?.0;
-        self.edit_style(sheet, path, StyleEdit::Remove(property))?;
+        self.charged_edit(sheet, path, 0, |engine| engine.edit_style(sheet, path, StyleEdit::Remove(property)))?;
         Ok(old)
     }
 
     pub fn rule_style_set_css_text(&mut self, sheet: SheetId, path: &[usize], css: &str) -> Result<(), CssomError> {
-        self.edit_style(sheet, path, StyleEdit::Text(css))
+        self.charged_edit(sheet, path, css.len(), |engine| engine.edit_style(sheet, path, StyleEdit::Text(css)))
     }
 
     pub fn rule_set_selector_text(&mut self, sheet: SheetId, path: &[usize], selectors: &str) -> Result<(), CssomError> {
+        self.charged_edit(sheet, path, selectors.len(), |engine| engine.set_selector_text(sheet, path, selectors))
+    }
+
+    fn set_selector_text(&mut self, sheet: SheetId, path: &[usize], selectors: &str) -> Result<(), CssomError> {
         let parent = path.split_last().map(|(_, parent)| parent).ok_or(CssomError::NotFound)?;
         let current = self.stylist.sheet(sheet).ok_or(CssomError::NotFound)?;
         let Some(NodeRef::Rule(rule)) = resolve(current, path) else { return Err(CssomError::NotFound) };
@@ -529,6 +557,10 @@ impl Engine {
     }
 
     pub fn keyframe_set_key_text(&mut self, sheet: SheetId, path: &[usize], key: &str) -> Result<(), CssomError> {
+        self.charged_edit(sheet, path, key.len(), |engine| engine.set_key_text(sheet, path, key))
+    }
+
+    fn set_key_text(&mut self, sheet: SheetId, path: &[usize], key: &str) -> Result<(), CssomError> {
         let (index, parent) = path.split_last().ok_or(CssomError::NotFound)?;
         let offsets = crate::stylesheets::keyframes::parse_key_text(key).ok_or(CssomError::Syntax)?;
         let Some(ListMut::Keyframes(slot)) = self.stylist.sheet_mut(sheet).and_then(|s| resolve_list_mut(s, parent)) else {
@@ -544,6 +576,10 @@ impl Engine {
     }
 
     pub fn keyframes_set_name(&mut self, sheet: SheetId, path: &[usize], name: &str) -> Result<(), CssomError> {
+        self.charged_edit(sheet, path, name.len(), |engine| engine.set_keyframes_name(sheet, path, name))
+    }
+
+    fn set_keyframes_name(&mut self, sheet: SheetId, path: &[usize], name: &str) -> Result<(), CssomError> {
         let index = path.last().copied().ok_or(CssomError::NotFound)?;
         let Some(ListMut::Keyframes(slot)) = self.stylist.sheet_mut(sheet).and_then(|s| resolve_list_mut(s, path)) else {
             return Err(CssomError::NotSupported);

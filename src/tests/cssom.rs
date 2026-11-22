@@ -545,6 +545,29 @@ mod imports {
     }
 
     #[test]
+    fn in_place_edits_are_charged_to_the_sheet() {
+        let mut p = Page::new();
+        let s = p.sheet("p { color: red } @keyframes k { from { opacity: 0 } }");
+        let held = |p: &Page| p.engine.sheet_bytes(s).unwrap_or_default();
+        let start = held(&p);
+        let long = "x".repeat(5000);
+        p.engine.rule_style_set_property(s, &[0], "--long", &long, false).unwrap();
+        assert!(held(&p) >= start + 5000, "{} {}", held(&p), start);
+        p.engine.rule_style_remove_property(s, &[0], "--long").unwrap();
+        assert!(held(&p) < start + 100, "{} {}", held(&p), start);
+        p.engine.rule_style_set_css_text(s, &[0], &format!("color: blue; --a: {long}")).unwrap();
+        assert!(held(&p) >= start + 5000);
+        p.engine.rule_style_set_css_text(s, &[0], "color: blue").unwrap();
+        p.engine.rule_set_selector_text(s, &[0], &format!(".{long}")).unwrap();
+        assert!(held(&p) >= start + 5000);
+        p.engine.rule_set_selector_text(s, &[0], "p").unwrap();
+        p.engine.keyframes_set_name(s, &[1], &format!("k{long}")).unwrap();
+        assert!(held(&p) >= start + 5000);
+        p.engine.keyframes_set_name(s, &[1], "k").unwrap();
+        assert!(held(&p) < start + 100, "{} {}", held(&p), start);
+    }
+
+    #[test]
     fn an_opaque_import_cascades_but_its_rules_stay_unreadable() {
         let mut p = Page::new();
         let ids = p.tree(&[("html", None, &[]), ("p", Some(0), &[])]);

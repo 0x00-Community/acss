@@ -35,7 +35,7 @@
 | 规则树的总深度 (2026-11-22): 表的顶层到最深的规则, `@import` 的每一层算一层, 和块的嵌套合在一起数 | 64 (同解析的块嵌套) | 进得了树的路只有三条, 都按剩下的预算解析: 整表解析 (64)、`insert_rule` (64 减插入位置的路径长, 用完了返回 `CssomError::Limit`)、`set_import_sheet` (64 减这条 `@import` 的路径长, 用完了当加载失败). 所以 `@import` 链 16 层、每层再嵌 60 层块, 总深度也到不了 64 以上 (单元测试 `deep_import_chains_with_deep_blocks_stay_within_one_nesting_budget`). 层叠的遍历 (`Walk::rules`) 和原子表的清扫 (`Stylist::atoms`) 另外自己数深度, 超过 64 不往下走, 防万一 |
 | 每个文档的样式表数 | 65,535 | 新的表不加, 返回错误 |
 | 每个文档的规则数 | 1,048,576 | 新的规则不加, 返回错误 (整表加载时丢掉超出的) |
-| 每个文档样式表源码的总字节 | 256 MiB | 同上 |
+| 每个文档样式表源码的总字节 | 256 MiB (`add_sheet` 记原文长度, `insert_rule` 和 `@import` 记加进来的; CSSOM 就地改 (`setProperty`、`cssText`、`selectorText`、`keyText`、`name`) 先按给的文字长度查放不放得下, 改完按规则序列化的前后差记账, 2026-11-23) | 同上 (就地改放不下给 `CssomError::Limit`) |
 | layer 数、条件数 | 65,535、1,048,576 | 超出的块里的规则丢掉 |
 | 一个声明块里的自定义属性数 | 65,535 | 超出的声明丢掉 |
 | 每个文档的注册 (`@property` 和 `register_property`) | 65,535 | 超出的 `@property` 不生效, `register_property` 报错 |
