@@ -54,8 +54,14 @@ struct Shorthand {
     resets: Vec<String>,
     #[serde(default)]
     legacy: bool,
+    #[serde(default = "folds_by_default")]
+    folds: bool,
     form: String,
     spec: String,
+}
+
+fn folds_by_default() -> bool {
+    true
 }
 
 #[derive(Deserialize)]
@@ -378,6 +384,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }),
         ("reset_count", "usize", &|sh: &Shorthand| sh.resets.len().to_string()),
         ("legacy", "bool", &|sh: &Shorthand| sh.legacy.to_string()),
+        ("folds", "bool", &|sh: &Shorthand| sh.folds.to_string()),
     ] {
         writeln!(s, "    pub fn {fname}(self) -> {ty} {{\n        match self {{")?;
         for (sh, v) in &short_variants {

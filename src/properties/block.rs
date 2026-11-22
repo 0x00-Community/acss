@@ -455,7 +455,7 @@ impl DeclarationBlock {
     pub fn css_text(&self) -> String {
         let mut out: Vec<String> = Vec::new();
         let mut done = vec![false; self.entries.len()];
-        let mut shorthands: Vec<ShorthandId> = ShorthandId::ALL.into_iter().filter(|s| !s.legacy()).collect();
+        let mut shorthands: Vec<ShorthandId> = ShorthandId::ALL.into_iter().filter(|s| !s.legacy() && s.folds()).collect();
         shorthands.sort_by_key(|s| std::cmp::Reverse(s.longhands().len()));
         for (i, entry) in self.entries.iter().enumerate() {
             if done.get(i).copied().unwrap_or(true) {
@@ -544,6 +544,13 @@ mod tests {
         assert_eq!(b.property_value("margin-top"), "");
         assert_eq!(b.remove_property("margin"), "var(--y) 1px");
         assert_eq!(b.css_text(), "opacity: 0.5 !important;");
+    }
+
+    #[test]
+    fn unshipped_pair_shorthands_do_not_fold_in_css_text() {
+        let b = DeclarationBlock::parse("width: 100px; height: 200px; min-width: 1px; min-height: 2px; max-width: 3px; max-height: 4px");
+        assert_eq!(b.css_text(), "width: 100px; height: 200px; min-width: 1px; min-height: 2px; max-width: 3px; max-height: 4px;");
+        assert_eq!(b.property_value("size"), "100px 200px");
     }
 
     #[test]

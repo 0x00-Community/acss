@@ -860,18 +860,21 @@ spec = "https://drafts.csswg.org/css-borders-4/#propdef-corner-inline-end"
 
 [[shorthand]]
 name = "size"
+folds = false
 longhands = ["width", "height"]
 form = "pair"
 spec = "https://drafts.csswg.org/css-sizing-4/#propdef-size"
 
 [[shorthand]]
 name = "min-size"
+folds = false
 longhands = ["min-width", "min-height"]
 form = "pair"
 spec = "https://drafts.csswg.org/css-sizing-4/#propdef-min-size"
 
 [[shorthand]]
 name = "max-size"
+folds = false
 longhands = ["max-width", "max-height"]
 form = "pair"
 spec = "https://drafts.csswg.org/css-sizing-4/#propdef-max-size"
