@@ -527,7 +527,8 @@ impl MediaQuery {
             Some(Qualifier::Only) => dest.push_str("only "),
             None => {}
         }
-        if let Some(t) = &self.media_type {
+        let implied_all = self.qualifier.is_none() && self.media_type.as_deref() == Some("all") && self.condition.is_some();
+        if let Some(t) = self.media_type.as_ref().filter(|_| !implied_all) {
             dest.push_str(t);
             if let Some(c) = &self.condition {
                 dest.push_str(" and ");
@@ -806,5 +807,8 @@ mod tests {
         assert_eq!(MediaList::parse_text("screen   and (min-width:100px)").to_css(), "screen and (min-width: 100px)");
         assert_eq!(MediaList::parse_text("(400px<=width<=700px)").to_css(), "(400px <= width <= 700px)");
         assert_eq!(MediaList::parse_text("print, 100px").to_css(), "print, not all");
+        assert_eq!(MediaList::parse_text("all and (color)").to_css(), "(color)");
+        assert_eq!(MediaList::parse_text("not all and (color)").to_css(), "not all and (color)");
+        assert_eq!(MediaList::parse_text("aLL").to_css(), "all");
     }
 }
