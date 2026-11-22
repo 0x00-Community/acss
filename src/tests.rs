@@ -3203,6 +3203,27 @@ mod animate_cascade {
         assert_eq!(sample(&mut p, div, "opacity", ("0", "1"), (Driver::WebAnimation, 0.5), "opacity"), "0.25");
         assert_eq!(sample(&mut p, div, "color", ("black", "white"), (Driver::CssAnimation, 0.5), "color"), "rgb(255, 0, 0)");
     }
+
+    #[test]
+    fn added_keyframes_composite_with_the_underlying_size_first() {
+        let (mut p, div) = page(":root { interpolate-size: allow-keywords } div { min-width: max-content }");
+        let mut s = Sample {
+            property: "min-width".into(),
+            from: Keyframe::Value("100px".into()),
+            from_composite: Composite::Add,
+            to: Keyframe::Value("min-content".into()),
+            to_composite: Composite::Add,
+            driver: Driver::WebAnimation,
+            progress: 0.0,
+        };
+        let mut at = |progress: f64| {
+            s.progress = progress;
+            p.engine.sample_animation(&p.dom, div, &s, "min-width").unwrap()
+        };
+        assert_eq!(at(0.0), "calc-size(max-content, 100px + size)");
+        assert_eq!(at(0.5), "min-content");
+        assert_eq!(at(1.0), "min-content");
+    }
 }
 
 mod running_animations {
