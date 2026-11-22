@@ -98,8 +98,18 @@ pub struct Substitution<'a> {
     pub(crate) resolve: Option<CalcResolver<'a>>,
     pub(crate) lookups: Option<Vec<Lookup>>,
     pub(crate) element_dependent: bool,
-    pub(crate) unresolved: Option<&'a dyn Fn(&Name) -> bool>,
+    pub(crate) readiness: Option<&'a dyn Fn(&Name) -> Readiness>,
     pub(crate) needs: Option<(Name, usize)>,
+    pub(crate) cycles: Vec<Name>,
+    invalid_result: bool,
+    invalid: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Readiness {
+    Ready,
+    Unresolved,
+    InProgress,
 }
 
 pub(crate) type Lookup = (Name, Option<Arc<str>>, bool);
@@ -121,8 +131,11 @@ impl<'a> Substitution<'a> {
             resolve: None,
             lookups: None,
             element_dependent: false,
-            unresolved: None,
+            readiness: None,
             needs: None,
+            cycles: Vec::new(),
+            invalid_result: false,
+            invalid: false,
         }
     }
 
@@ -253,8 +266,15 @@ impl Substitution<'_> {
             match token {
                 Token::Function(ref name) if super::custom::is_reference_function(name) => {
                     let lower = name.to_ascii_lowercase();
+                    self.invalid_result = false;
                     let replaced = input.parse_nested_block(|i| self.reference(i, &lower, depth + 1).map_err(|()| cssparser::ParseError::<()>::custom(())));
-                    let Ok((value, tainted)) = replaced else { return Err(()) };
+                    let Ok((value, tainted)) = replaced else {
+                        if std::mem::take(&mut self.invalid_result) && self.readiness.is_some() && self.needs.is_none() {
+                            self.invalid = true;
+                            continue;
+                        }
+                        return Err(());
+                    };
                     let start = out.text.len();
                     self.insert(out, &value)?;
                     if tainted {
@@ -315,13 +335,21 @@ impl Substitution<'_> {
         let found: Option<String> = match function {
             "var" => {
                 let custom = custom_name(name)?;
-                if let (Some(unresolved), Some(custom)) = (self.unresolved, custom.as_ref())
-                    && unresolved(custom)
+                let readiness = match (self.readiness, custom.as_ref()) {
+                    (Some(readiness), Some(custom)) => readiness(custom),
+                    _ => Readiness::Ready,
+                };
+                if readiness == Readiness::Unresolved
+                    && let Some(custom) = custom.as_ref()
                 {
                     self.needs = Some((custom.clone(), input.position().byte_index()));
                     return Err(());
                 }
                 let (found, tainted) = match custom.as_ref() {
+                    Some(custom) if readiness == Readiness::InProgress => {
+                        self.cycles.push(custom.clone());
+                        (None, false)
+                    }
                     Some(custom) => {
                         let (found, tainted) = self.lookup(custom);
                         self.note(custom, found, tainted);
@@ -387,7 +415,10 @@ impl Substitution<'_> {
                 let text = strip_braces(trim_css(&self.argument(input, depth)?)).to_owned();
                 Ok((text, name_tainted || self.taint_events > events))
             }
-            None => Err(()),
+            None => {
+                self.invalid_result = true;
+                Err(())
+            }
         }
     }
 
@@ -397,12 +428,14 @@ impl Substitution<'_> {
             return Ok(None);
         }
         self.attributes.push(key);
+        let outer = std::mem::take(&mut self.invalid);
         let substituted = {
             let mut parser = Parser::new(text);
             parser.set_nested_block_limit(limits::PARSE_NESTING);
             let mut out = Out::new();
             self.walk(&mut parser, &mut out, depth.saturating_add(1)).map(|()| out.text)
         };
+        let substituted = if std::mem::replace(&mut self.invalid, outer) { Err(()) } else { substituted };
         let key = self.attributes.pop();
         let substituted = match substituted {
             Ok(text) => text,
@@ -432,6 +465,9 @@ impl Substitution<'_> {
         let walked = self.walk(&mut parser, &mut out, 0);
         self.ranges = out.ranges;
         walked.ok()?;
+        if self.invalid {
+            return None;
+        }
         Some(out.text)
     }
 }
@@ -693,6 +729,7 @@ pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<P
     let position = |name: &Name| if pending.len() > PENDING_SCAN { index.get(name).copied() } else { pending.iter().position(|(n, _)| n == name) };
     let n = pending.len();
     let mut state = vec![Resolution::Unresolved; n];
+    let mut cyclic = vec![false; n];
     let mut stack: Vec<usize> = Vec::new();
     for root in 0..n {
         if state.get(root) != Some(&Resolution::Unresolved) {
@@ -707,34 +744,41 @@ pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<P
                 stack.pop();
                 continue;
             };
-            let (result, tainted, needs) = {
-                let unresolved = |name: &Name| position(name).is_some_and(|i| state.get(i) != Some(&Resolution::Done));
+            let (result, tainted, needs, cycles) = {
+                let readiness = |name: &Name| match position(name).and_then(|i| state.get(i)) {
+                    Some(Resolution::Unresolved) => Readiness::Unresolved,
+                    Some(Resolution::InProgress) => Readiness::InProgress,
+                    _ => Readiness::Ready,
+                };
                 let mut sub = Substitution::new(map, None, scope, *budget, Some(&*taint)).with_namespaces(value.namespaces.as_deref());
-                sub.unresolved = Some(&unresolved);
+                sub.readiness = Some(&readiness);
                 let result = sub.run(&value.css);
                 *budget = sub.budget;
-                (result, sub.tainted, sub.needs)
+                (result, sub.tainted, sub.needs, sub.cycles)
             };
+            for w in cycles.iter().filter_map(&position) {
+                let from = stack.iter().rposition(|&u| u == w).unwrap_or(stack.len().saturating_sub(1));
+                for u in stack.get(from..).unwrap_or_default() {
+                    if let Some(c) = cyclic.get_mut(*u) {
+                        *c = true;
+                    }
+                }
+            }
             if let Some((needed, walked)) = needs {
                 *budget = budget.saturating_sub(walked);
-                let Some(w) = position(&needed) else {
-                    stack.pop();
-                    continue;
-                };
-                if state.get(w) == Some(&Resolution::InProgress) {
-                    let from = stack.iter().rposition(|&u| u == w).unwrap_or(stack.len().saturating_sub(1));
-                    for u in stack.drain(from..) {
-                        if let Some((name, _)) = pending.get(u) {
-                            scope.invalid_at_computed_value_time(map, name);
-                        }
-                        if let Some(s) = state.get_mut(u) {
-                            *s = Resolution::Done;
+                match position(&needed) {
+                    Some(w) if state.get(w) == Some(&Resolution::Unresolved) => {
+                        stack.push(w);
+                        if let Some(s) = state.get_mut(w) {
+                            *s = Resolution::InProgress;
                         }
                     }
-                } else {
-                    stack.push(w);
-                    if let Some(s) = state.get_mut(w) {
-                        *s = Resolution::InProgress;
+                    _ => {
+                        stack.pop();
+                        if let Some(s) = state.get_mut(v) {
+                            *s = Resolution::Done;
+                        }
+                        scope.invalid_at_computed_value_time(map, name);
                     }
                 }
                 continue;
@@ -742,6 +786,10 @@ pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<P
             stack.pop();
             if let Some(s) = state.get_mut(v) {
                 *s = Resolution::Done;
+            }
+            if cyclic.get(v) == Some(&true) {
+                scope.invalid_at_computed_value_time(map, name);
+                continue;
             }
             let from_parent = |taint: &mut Taint| {
                 if scope.parent_taint.is_some_and(|t| t.contains(name)) && scope.registration(name).is_none_or(|r| r.inherits) {

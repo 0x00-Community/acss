@@ -5807,7 +5807,11 @@ fn only_references_that_are_taken_make_cycles() {
         "#t7 { --varDoesExist: 5px; --varA: var(--varB); --varB: var(--varA) var(--varDoesExist,var(--varC)); --varC: var(--varB,13px) } \
          #t9 { --varA: good; --varB: very var(--varA, var(--varC)); --varC: var(--varB) } \
          #u { --x: var(--a, valid); --a: var(--y, var(--b, cycle)); --b: var(--y, var(--c, cycle)); --c: var(--y, var(--a, cycle)); --y: valid } \
-         #c { --a: var(--b, x); --b: var(--a, y); --d: var(--a, z) }",
+         #c { --a: var(--b, x); --b: var(--a, y); --d: var(--a, z) } \
+         #t5 { --varA: var(--varB); --varB: var(--varA) var(--varC); --varC: var(--varB,13px) } \
+         #s1 { --x: var(--a, valid); --a: var(--b, cycle); --b: var(--c, cycle) var(--a, cycle); --c: var(--d, cycle); --d: var(--b, cycle) } \
+         #s2 { --x: var(--a, valid); --a: var(--b, cycle); --b: var(--c, cycle); --c: var(--d, cycle) var(--a, cycle); --d: var(--b, cycle) var(--y); --y: valid } \
+         #s3 { --x: var(--a, valid); --a: var(--b, cycle) var(--y, valid) var(--c, cycle); --b: var(--a, cycle); --c: var(--d, cycle); --d: var(--a, cycle); --y: valid }",
     );
     let ids = page.tree(&[
         ("main", None, &[]),
@@ -5815,12 +5819,21 @@ fn only_references_that_are_taken_make_cycles() {
         ("div", Some(0), &[("id", "t9")]),
         ("div", Some(0), &[("id", "u")]),
         ("div", Some(0), &[("id", "c")]),
+        ("div", Some(0), &[("id", "t5")]),
+        ("div", Some(0), &[("id", "s1")]),
+        ("div", Some(0), &[("id", "s2")]),
+        ("div", Some(0), &[("id", "s3")]),
     ]);
     let mut values = |id: NodeId, names: &[&str]| names.iter().map(|n| page.value(id, n)).collect::<Vec<_>>();
     assert_eq!(values(ids[1], &["--varA", "--varB", "--varC"]), ["", "", "13px"]);
     assert_eq!(values(ids[2], &["--varA", "--varB", "--varC"]), ["good", "very good", "very good"]);
     assert_eq!(values(ids[3], &["--x", "--a", "--b", "--c", "--y"]), ["valid", "valid", "valid", "valid", "valid"]);
     assert_eq!(values(ids[4], &["--a", "--b", "--d"]), ["", "", "z"]);
+    assert_eq!(values(ids[5], &["--varA", "--varB", "--varC"]), ["", "", ""], "--varB takes --varC, so --varC is in the cycle");
+    for (id, rest) in [(ids[6], &["--x"][..]), (ids[7], &["--x", "--y"][..]), (ids[8], &["--x", "--y"][..])] {
+        assert_eq!(values(id, &["--a", "--b", "--c", "--d"]), ["", "", "", ""], "a secondary cycle found after the first one");
+        assert!(values(id, rest).iter().all(|v| v == "valid"));
+    }
 }
 
 #[test]
