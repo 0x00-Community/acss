@@ -30,6 +30,7 @@ pub struct CssRuleInfo {
     pub css_text: String,
     pub has_child_rules: bool,
     pub has_style: bool,
+    pub has_style_sheet: bool,
     pub attributes: Vec<(&'static str, String)>,
 }
 
@@ -37,4 +38,10 @@ impl CssRuleInfo {
     pub fn attribute(&self, name: &str) -> Option<&str> {
         self.attributes.iter().find(|(n, _)| *n == name).map(|(_, v)| v.as_str())
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportRequest {
+    pub path: Vec<usize>,
+    pub url: String,
 }

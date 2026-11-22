@@ -376,7 +376,13 @@ fn appendable(rules: &[Rule], depth: usize) -> bool {
 }
 
 impl Index {
-    fn add_rule(&mut self, rule: &StyleRule, layer: u32, (conditions, containers): (&Option<Arc<Conditions>>, &Option<Arc<ContainerChain>>), at: &RuleAt) {
+    fn add_rule(
+        &mut self,
+        rule: &StyleRule,
+        layer: u32,
+        (conditions, containers, base): RuleContext<'_>,
+        at: &RuleAt,
+    ) {
         if self.entries.len() >= limits::RULES {
             return;
         }
@@ -414,7 +420,7 @@ impl Index {
                 layer,
                 order: self.order,
                 block: block.clone(),
-                base: at.base.clone(),
+                base: base.cloned().or_else(|| at.base.clone()),
                 nest: rule.nest.clone(),
                 scope: rule.scope.clone(),
                 containers: containers.clone(),
@@ -621,7 +627,9 @@ impl Default for Stylist {
     }
 }
 
-type Emit<'e> = dyn FnMut(&StyleRule, u32, &Option<Arc<Conditions>>, &Option<Arc<ContainerChain>>) + 'e;
+type RuleContext<'a> = (&'a Option<Arc<Conditions>>, &'a Option<Arc<ContainerChain>>, Option<&'a Arc<url::Url>>);
+
+type Emit<'e> = dyn FnMut(&StyleRule, u32, &Option<Arc<Conditions>>, &Option<Arc<ContainerChain>>, Option<&Arc<url::Url>>) + 'e;
 
 enum Condition {
     Media(Arc<MediaList>),
@@ -657,6 +665,8 @@ struct Walk<'a> {
     keyframes: Vec<(Arc<KeyframesRule>, usize)>,
     conditions: Option<Arc<Conditions>>,
     containers: Option<Arc<ContainerChain>>,
+    base: Option<Arc<url::Url>>,
+    imports: usize,
 }
 
 impl Stylist {
@@ -834,6 +844,10 @@ impl Stylist {
         self.sheets.iter_mut().find(|s| s.id == id).map(|s| &mut s.sheet)
     }
 
+    pub fn sheet_base(&self, id: SheetId) -> Option<Option<Arc<url::Url>>> {
+        self.sheets.iter().find(|s| s.id == id).map(|s| s.base.clone())
+    }
+
     pub fn sheet_bytes(&self, id: SheetId) -> Option<usize> {
         self.sheets.iter().find(|s| s.id == id).map(|s| s.bytes)
     }
@@ -871,9 +885,13 @@ impl Stylist {
                     | Rule::LayerBlock { rules, .. }
                     | Rule::Scope { rules, .. }
                     | Rule::Container { rules, .. } => walk(rules, out),
+                    Rule::Import(import) => {
+                        if let Some(loaded) = import.loaded() {
+                            walk(&loaded.sheet.rules, out);
+                        }
+                    }
                     Rule::StartingStyle { .. }
                     | Rule::LayerStatement(_)
-                    | Rule::Import(_)
                     | Rule::Namespace { .. }
                     | Rule::Property { .. }
                     | Rule::Keyframes(_)
@@ -903,10 +921,12 @@ impl Stylist {
                     keyframes: Vec::new(),
                     conditions: None,
                     containers: None,
+                    base: None,
+                    imports: 0,
                 };
                 let at = RuleAt::of(sheet);
                 let rules = sheet.sheet.rules.get(from..).unwrap_or_default();
-                walk.rules(rules, 0, &mut |rule, layer, conditions, containers| index.add_rule(rule, layer, (conditions, containers), &at), &mut 0);
+                walk.rules(rules, 0, &mut |rule, layer, conditions, containers, base| index.add_rule(rule, layer, (conditions, containers, base), &at), &mut 0);
             }
             return;
         }
@@ -923,9 +943,11 @@ impl Stylist {
                 keyframes: Vec::new(),
                 conditions: None,
                 containers: None,
+                base: None,
+                imports: 0,
             };
             for sheet in &active {
-                walk.rules(&sheet.sheet.rules, 0, &mut |_, _, _, _| {}, &mut skipped_imports);
+                walk.rules(&sheet.sheet.rules, 0, &mut |_, _, _, _, _| {}, &mut skipped_imports);
             }
             walk.layer_of_node = walk.layers.ranks();
             let mut properties = std::mem::take(&mut walk.properties);
@@ -948,7 +970,7 @@ impl Stylist {
                 walk.rules(
                     &sheet.sheet.rules,
                     0,
-                    &mut |rule, layer, conditions, containers| index.add_rule(rule, layer, (conditions, containers), &at),
+                    &mut |rule, layer, conditions, containers, base| index.add_rule(rule, layer, (conditions, containers, base), &at),
                     &mut 0,
                 );
             }
@@ -1389,13 +1411,8 @@ impl Targets {
                 self.add_rules(rules, depth + 1)
             }
             Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Property { .. } | Rule::Keyframes(_) => false,
-            Rule::Import(_)
-            | Rule::StartingStyle { .. }
-            | Rule::Namespace { .. }
-            | Rule::FontFace(_)
-            | Rule::PositionTry { .. }
-            | Rule::Margin { .. }
-            | Rule::Other(_) => true,
+            Rule::Import(import) => import.loaded().is_none_or(|loaded| self.add_rules(&loaded.sheet.rules, depth + 1)),
+            Rule::StartingStyle { .. } | Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) => true,
         })
     }
 
@@ -1628,13 +1645,24 @@ impl Walk<'_> {
         self.conditions = outer;
     }
 
+    fn within_then(&mut self, condition: Condition, emit: &mut Emit, skipped_imports: &mut usize, inner: &mut dyn FnMut(&mut Self, &mut Emit, &mut usize)) {
+        if self.registering {
+            inner(self, emit, skipped_imports);
+            return;
+        }
+        let outer = self.conditions.take();
+        self.conditions = Some(Arc::new(Conditions { condition, outer: outer.clone() }));
+        inner(self, emit, skipped_imports);
+        self.conditions = outer;
+    }
+
     fn rules(&mut self, rules: &[Rule], layer: usize, emit: &mut Emit, skipped_imports: &mut usize) {
         for rule in rules {
             match rule {
                 Rule::Style(s) => {
                     if !self.registering {
                         let rank = self.layer_of_node.get(layer).copied().unwrap_or(0);
-                        emit(s, rank, &self.conditions, &self.containers);
+                        emit(s, rank, &self.conditions, &self.containers, self.base.as_ref());
                     }
                     self.rules(&s.nested, layer, emit, skipped_imports);
                 }
@@ -1667,11 +1695,46 @@ impl Walk<'_> {
                         self.layers.path(layer, n);
                     }
                 }
-                Rule::Import(_) => {
-                    if self.registering {
-                        *skipped_imports += 1;
+                Rule::Import(import) => match import.loaded() {
+                    Some(loaded) if import.enabled() && self.imports < limits::IMPORT_DEPTH => {
+                        if !import.media.matches(self.device) {
+                            continue;
+                        }
+                        let base = match &loaded.url {
+                            Some(url) => self.base.replace(url.clone()),
+                            None => self.base.clone(),
+                        };
+                        self.imports += 1;
+                        let rules = &loaded.sheet.rules;
+                        let media = (!import.media.0.is_empty()).then(|| import.media.clone());
+                        let supports = import.supports.as_ref().map(|(_, text)| Arc::<str>::from(&**text));
+                        let mut inner = |walk: &mut Self, emit: &mut Emit, skipped: &mut usize| match &import.layer {
+                            Some(name) => {
+                                let node = match name {
+                                    Some(n) => walk.layers.path(layer, n),
+                                    None => walk.layers.anonymous(layer),
+                                };
+                                walk.within(|| Condition::Layer(name.as_ref().map(|n| n.join("."))), rules, node, emit, skipped);
+                            }
+                            None => walk.rules(rules, layer, emit, skipped),
+                        };
+                        match (media, supports) {
+                            (Some(media), Some(text)) => self.within_then(Condition::Media(media), emit, skipped_imports, &mut |walk, emit, skipped| {
+                                walk.within_then(Condition::Supports(text.clone()), emit, skipped, &mut inner)
+                            }),
+                            (Some(media), None) => self.within_then(Condition::Media(media), emit, skipped_imports, &mut inner),
+                            (None, Some(text)) => self.within_then(Condition::Supports(text), emit, skipped_imports, &mut inner),
+                            (None, None) => inner(self, emit, skipped_imports),
+                        }
+                        self.imports -= 1;
+                        self.base = base;
                     }
-                }
+                    _ => {
+                        if self.registering && import.enabled() {
+                            *skipped_imports += 1;
+                        }
+                    }
+                },
                 Rule::Property { name, registration, .. } => {
                     if self.registering && self.properties.len() < limits::REGISTRATIONS {
                         self.properties.push((name.clone(), registration.clone(), layer));

@@ -48,6 +48,7 @@ pub(crate) fn children(rule: &Rule) -> Option<ListRef<'_>> {
         | Rule::StartingStyle { rules } => Some(ListRef::Rules(rules)),
         Rule::Other(other) if other.kind == OtherKind::Page => Some(ListRef::Rules(&other.rules)),
         Rule::Keyframes(k) => Some(ListRef::Keyframes(k)),
+        Rule::Import(import) => import.loaded().map(|loaded| ListRef::Rules(&loaded.sheet.rules)),
         _ => None,
     }
 }
@@ -370,6 +371,7 @@ pub(crate) fn rule_info(node: &NodeRef) -> crate::cssom::CssRuleInfo {
                 css_text: keyframe_css(block),
                 has_child_rules: false,
                 has_style: true,
+                has_style_sheet: false,
                 attributes: vec![("keyText", key_text(&block.offsets))],
             };
         }
@@ -452,7 +454,16 @@ pub(crate) fn rule_info(node: &NodeRef) -> crate::cssom::CssRuleInfo {
     };
     let has_style = matches!(rule, Rule::Style(_) | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. })
         || matches!(rule, Rule::Other(other) if other.kind == OtherKind::Page);
-    crate::cssom::CssRuleInfo { interface, rule_type, css_text: rule_css_text(rule), has_child_rules: children(rule).is_some(), has_style, attributes }
+    let is_import = matches!(rule, Rule::Import(_));
+    crate::cssom::CssRuleInfo {
+        interface,
+        rule_type,
+        css_text: rule_css_text(rule),
+        has_child_rules: !is_import && children(rule).is_some(),
+        has_style,
+        has_style_sheet: is_import && children(rule).is_some(),
+        attributes,
+    }
 }
 
 pub(crate) enum ListMut<'a> {
@@ -471,6 +482,7 @@ fn children_mut(rule: &mut Rule) -> Option<ListMut<'_>> {
         | Rule::StartingStyle { rules } => Some(ListMut::Rules(rules)),
         Rule::Other(other) if other.kind == OtherKind::Page => Some(ListMut::Rules(&mut other.rules)),
         Rule::Keyframes(k) => Some(ListMut::Keyframes(k)),
+        Rule::Import(import) => import.loaded_mut().map(|loaded| ListMut::Rules(&mut loaded.sheet.rules)),
         _ => None,
     }
 }
@@ -514,6 +526,15 @@ pub(crate) fn insert_context(sheet: &Stylesheet, path: &[usize]) -> Option<(supe
             }
             Rule::Keyframes(_) => kind = ListKind::Keyframes,
             Rule::Other(other) if other.kind == OtherKind::Page => kind = ListKind::Page,
+            Rule::Import(import) => {
+                let loaded = import.loaded()?;
+                ctx.namespaces = loaded.sheet.namespaces.clone();
+                ctx.nest = None;
+                ctx.in_style_rule = false;
+                ctx.scope = None;
+                ctx.top_level = true;
+                kind = ListKind::TopLevel;
+            }
             _ => {}
         }
         match children(rule)? {
@@ -522,4 +543,40 @@ pub(crate) fn insert_context(sheet: &Stylesheet, path: &[usize]) -> Option<(supe
         }
     }
     Some((ctx, kind))
+}
+
+pub(crate) fn import_prefix(sheet: &Stylesheet, path: &[usize]) -> usize {
+    let mut current = sheet;
+    let mut depth = 0;
+    for &index in path {
+        match current.rules.get(index) {
+            Some(Rule::Import(import)) => match import.loaded() {
+                Some(loaded) => {
+                    current = &loaded.sheet;
+                    depth += 1;
+                }
+                None => break,
+            },
+            _ => break,
+        }
+    }
+    depth
+}
+
+pub(crate) fn owner_mut<'a>(sheet: &'a mut Stylesheet, path: &[usize]) -> Option<&'a mut Stylesheet> {
+    let depth = import_prefix(sheet, path);
+    let mut current = sheet;
+    for &index in path.get(..depth)? {
+        let Some(Rule::Import(import)) = current.rules.get_mut(index) else { return None };
+        current = &mut import.loaded_mut()?.sheet;
+    }
+    Some(current)
+}
+
+pub(crate) fn resolve_rule_mut<'a>(sheet: &'a mut Stylesheet, path: &[usize]) -> Option<&'a mut Rule> {
+    let (index, parent) = path.split_last()?;
+    match resolve_list_mut(sheet, parent)? {
+        ListMut::Rules(rules) => rules.get_mut(*index),
+        ListMut::Keyframes(_) => None,
+    }
 }

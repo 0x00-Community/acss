@@ -535,3 +535,76 @@ fn same_as_reparsed_tree(p: &mut Page, ids: &[crate::NodeId], s: SheetId, tree: 
         }
     }
 }
+
+mod imports {
+    use super::*;
+    use crate::ImportRequest;
+
+    fn request(path: &[usize], url: &str) -> ImportRequest {
+        ImportRequest { path: path.to_vec(), url: url.into() }
+    }
+
+    #[test]
+    fn imported_sheets_cascade_at_the_import() {
+        let mut p = Page::new();
+        let ids = p.tree(&[("html", None, &[]), ("p", Some(0), &[("class", "x")])]);
+        let s = p.sheet("@import url(a.css) layer(base); @import 'print.css' print; @import 'no.css' supports(display: bogus); p { color: red }");
+        p.engine.set_sheet_base_url(s, Some("http://example.test/css/main.css"));
+        assert_eq!(p.engine.pending_imports(s), [request(&[0], "http://example.test/css/a.css"), request(&[1], "http://example.test/css/print.css")]);
+        assert!(p.engine.set_import_sheet(
+            s,
+            &[0],
+            "http://example.test/css/a.css",
+            Some(".x { color: blue; z-index: 3; background-image: url(i.png) }"),
+            None
+        ));
+        assert_eq!(p.value(ids[1], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[1], "z-index"), "3");
+        assert_eq!(p.value(ids[1], "background-image"), "url(\"http://example.test/css/i.png\")");
+        assert!(p.engine.set_import_sheet(s, &[1], "http://example.test/css/print.css", Some("p { z-index: 9 }"), None));
+        assert_eq!(p.value(ids[1], "z-index"), "3");
+        assert!(p.engine.pending_imports(s).is_empty());
+        assert!(!p.engine.set_import_sheet(s, &[0], "http://example.test/css/a.css", Some("p { z-index: 1 }"), None));
+        let import = info(&p.engine, s, &[0]);
+        assert!(import.has_style_sheet && !import.has_child_rules);
+        assert_eq!(p.engine.rule_count(s, &[0]), Some(1));
+        assert_eq!(text(&p.engine, s, &[0, 0]), ".x { color: blue; z-index: 3; background-image: url(\"i.png\"); }");
+        p.engine.insert_rule(s, &[0], "p { margin-left: 2px }", 1).unwrap();
+        assert_eq!(p.value(ids[1], "margin-left"), "2px");
+        p.engine.delete_rule(s, &[], 0).unwrap();
+        assert_eq!(p.value(ids[1], "z-index"), "auto");
+        p.assert_clean();
+    }
+
+    #[test]
+    fn nested_imports_cycles_failures_and_depth() {
+        let (mut e, s) = sheet("@import 'a.css'; @import 'b.css';");
+        e.set_sheet_base_url(s, Some("http://h.test/main.css"));
+        assert!(e.set_import_sheet(s, &[1], "http://h.test/b.css", None, None));
+        assert_eq!(e.pending_imports(s), [request(&[0], "http://h.test/a.css")]);
+        assert!(e.set_import_sheet(s, &[0], "http://h.test/a.css", Some("@import 'a.css'; @import 'main.css'; @import 'c/d.css';"), None));
+        assert_eq!(e.pending_imports(s), [request(&[0, 2], "http://h.test/c/d.css")]);
+        let mut path = vec![0, 2];
+        let mut url = String::from("http://h.test/c/d.css");
+        let mut depth = 2;
+        while let Some(next) = e.pending_imports(s).first().cloned() {
+            assert_eq!((next.path.clone(), next.url.clone()), (path.clone(), url.clone()));
+            depth += 1;
+            let child = format!("x{depth}.css");
+            assert!(e.set_import_sheet(s, &next.path, &next.url, Some(&format!("@import '{child}'; p {{ z-index: {depth} }}")), None));
+            path.push(0);
+            url = format!("http://h.test/c/{child}");
+            assert!(depth <= 64, "no depth limit");
+        }
+        assert_eq!(path.len(), crate::limits::IMPORT_DEPTH + 1);
+    }
+
+    #[test]
+    fn imports_without_a_base_url_are_listed_as_written() {
+        let (mut e, s) = sheet("@import 'rel.css'; @import 'http://abs.test/x.css';");
+        assert_eq!(e.pending_imports(s), [request(&[0], "rel.css"), request(&[1], "http://abs.test/x.css")]);
+        assert!(e.set_import_sheet(s, &[0], "rel.css", Some("@import 'deeper.css';"), None));
+        assert_eq!(e.pending_imports(s).first(), Some(&request(&[0, 0], "deeper.css")));
+        assert!(!e.set_import_sheet(s, &[1], "http://other.test/x.css", Some(""), None));
+    }
+}

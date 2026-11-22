@@ -1,16 +1,16 @@
 use std::sync::Arc;
 
 use super::{Engine, SheetRules, parse_mode};
-use crate::cssom::{CssRuleInfo, CssomError};
+use crate::cssom::{CssRuleInfo, CssomError, ImportRequest};
 use crate::properties::{Animation, DeclarationBlock};
 use crate::stylesheets::cssom::{
-    ListKind, ListMut, ListRef, NodeRef, insert_context, keyframe_block_css, node_css_text, resolve, resolve_list, resolve_list_mut, rule_css_text, rule_info,
-    sheet_css_text,
+    ListKind, ListMut, ListRef, NodeRef, insert_context, keyframe_block_css, node_css_text, owner_mut, resolve, resolve_list, resolve_list_mut,
+    resolve_rule_mut, rule_css_text, rule_info, sheet_css_text,
 };
 use crate::stylesheets::keyframes::{KeyframeBlock, KeyframesRule, parse_keyframe, parse_keyframe_declarations};
 use crate::stylesheets::{
-    Descriptor, Descriptors, FontFaceRule, InsertError, OtherKind, Rule, SourceChange, add_stats, descriptor_name, descriptor_value, page_descriptor_allowed,
-    parse_descriptors, parse_margin_rule, parse_rule_for_insert, parse_selector_in, starts_with_at_rule,
+    Descriptor, Descriptors, FontFaceRule, ImportState, ImportedSheet, InsertError, OtherKind, Rule, SourceChange, Stylesheet, add_stats, descriptor_name,
+    descriptor_value, page_descriptor_allowed, parse_descriptors, parse_margin_rule, parse_rule_for_insert, parse_selector_in, starts_with_at_rule,
 };
 use crate::stylist::{RuleSet, SheetId};
 
@@ -140,10 +140,12 @@ impl Engine {
                     InsertError::Limit => CssomError::Limit,
                 })?;
                 let current = self.stylist.sheet(sheet).ok_or(CssomError::NotFound)?;
-                if kind == ListKind::TopLevel {
-                    check_top_level_insert(&current.rules, index, &rule)?;
+                if kind == ListKind::TopLevel
+                    && let Some(ListRef::Rules(list)) = resolve_list(current, path)
+                {
+                    check_top_level_insert(list, index, &rule)?;
                 }
-                if let Some(s) = self.stylist.sheet_mut(sheet) {
+                if let Some(s) = self.stylist.sheet_mut(sheet).and_then(|s| owner_mut(s, path)) {
                     add_stats(&mut s.stats, stats);
                     if let Some(namespaces) = namespaces {
                         s.namespaces = namespaces;
@@ -197,7 +199,7 @@ impl Engine {
                 let removed = rules.remove(index);
                 let targets = self.edited_rule_targets(sheet, &removed);
                 self.after_edit(sheet, path, index, SourceChange::Removed, None);
-                if let (Rule::Namespace { .. }, Some(s)) = (&removed, self.stylist.sheet_mut(sheet)) {
+                if let (Rule::Namespace { .. }, Some(s)) = (&removed, self.stylist.sheet_mut(sheet).and_then(|s| owner_mut(s, path))) {
                     s.namespaces = namespaces_of(&s.rules, &mut self.atoms);
                 }
                 self.invalidate_targets(targets, SheetRules::Old);
@@ -522,5 +524,102 @@ impl Engine {
             self.dirty = true;
         }
         Ok(())
+    }
+}
+
+fn resolve_url(base: Option<&url::Url>, written: &str) -> Option<url::Url> {
+    match base {
+        Some(base) => base.join(written).ok(),
+        None => url::Url::parse(written).ok(),
+    }
+}
+
+struct ImportWalk<'a> {
+    path: Vec<usize>,
+    chain: Vec<url::Url>,
+    out: &'a mut Vec<ImportRequest>,
+}
+
+impl ImportWalk<'_> {
+    fn collect(&mut self, rules: &[Rule], base: Option<&url::Url>) {
+        if self.path.len() >= crate::limits::IMPORT_DEPTH {
+            return;
+        }
+        for (index, rule) in rules.iter().enumerate() {
+            let Rule::Import(import) = rule else { continue };
+            if !import.enabled() {
+                continue;
+            }
+            let resolved = resolve_url(base, &import.url);
+            self.path.push(index);
+            match &import.state {
+                ImportState::Pending => {
+                    if resolved.as_ref().is_none_or(|url| !self.chain.contains(url)) {
+                        let url = resolved.map_or_else(|| import.url.to_string(), |u| u.to_string());
+                        self.out.push(ImportRequest { path: self.path.clone(), url });
+                    }
+                }
+                ImportState::Loaded(loaded) => {
+                    let url = loaded.url.as_deref().cloned().or(resolved);
+                    let pushed = url.clone().map(|u| self.chain.push(u)).is_some();
+                    self.collect(&loaded.sheet.rules, url.as_ref());
+                    if pushed {
+                        self.chain.pop();
+                    }
+                }
+                ImportState::Failed => {}
+            }
+            self.path.pop();
+        }
+    }
+}
+
+impl Engine {
+    fn sheet_url(&self, sheet: SheetId) -> Option<Arc<url::Url>> {
+        self.stylist.sheet_base(sheet).flatten().or_else(|| self.base.clone())
+    }
+
+    pub fn pending_imports(&self, sheet: SheetId) -> Vec<ImportRequest> {
+        let mut out = Vec::new();
+        let Some(s) = self.stylist.sheet(sheet) else { return out };
+        let base = self.sheet_url(sheet);
+        let mut walk = ImportWalk { path: Vec::new(), chain: base.iter().map(|b| (**b).clone()).collect(), out: &mut out };
+        walk.collect(&s.rules, base.as_deref());
+        out
+    }
+
+    pub fn set_import_sheet(&mut self, sheet: SheetId, path: &[usize], url: &str, text: Option<&str>, base_url: Option<&str>) -> bool {
+        if !self.pending_imports(sheet).iter().any(|r| r.path == path && r.url == url) {
+            return false;
+        }
+        let Some(origin) = self.stylist.sheet_origin(sheet) else { return false };
+        let state = match text {
+            None => ImportState::Failed,
+            Some(text) => {
+                let bytes = self.stylist.sheet_bytes(sheet).unwrap_or_default().saturating_add(text.len());
+                if !self.stylist.fits(bytes, Some(sheet)) {
+                    log::warn!("acss: an imported style sheet was refused: the document is at its source size limit");
+                    ImportState::Failed
+                } else {
+                    self.stylist.set_sheet_bytes(sheet, bytes);
+                    let parsed = Stylesheet::parse(text, &mut self.atoms, parse_mode(origin));
+                    let url = base_url.and_then(|b| url::Url::parse(b).ok()).or_else(|| url::Url::parse(url).ok()).map(Arc::new);
+                    ImportState::Loaded(Box::new(ImportedSheet { sheet: parsed, url }))
+                }
+            }
+        };
+        let loaded = matches!(state, ImportState::Loaded(_));
+        let Some(Rule::Import(import)) = self.stylist.sheet_mut(sheet).and_then(|s| resolve_rule_mut(s, path)) else { return false };
+        import.state = state;
+        let index = path.last().copied().unwrap_or_default();
+        self.after_edit(sheet, path.get(..path.len().saturating_sub(1)).unwrap_or_default(), index, SourceChange::Changed, None);
+        if loaded {
+            let targets = match self.stylist.sheet(sheet).and_then(|s| resolve(s, path)) {
+                Some(NodeRef::Rule(rule)) => self.edited_rule_targets(sheet, rule),
+                _ => None,
+            };
+            self.invalidate_targets(targets, SheetRules::New);
+        }
+        true
     }
 }

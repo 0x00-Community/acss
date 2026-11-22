@@ -109,6 +109,40 @@ pub(crate) struct ImportRule {
     pub media: Arc<MediaList>,
     pub supports: Option<(bool, Box<str>)>,
     pub layer: Option<Option<LayerName>>,
+    pub state: ImportState,
+}
+
+#[derive(Debug)]
+pub(crate) enum ImportState {
+    Pending,
+    Loaded(Box<ImportedSheet>),
+    Failed,
+}
+
+#[derive(Debug)]
+pub(crate) struct ImportedSheet {
+    pub sheet: Stylesheet,
+    pub url: Option<Arc<url::Url>>,
+}
+
+impl ImportRule {
+    pub fn enabled(&self) -> bool {
+        self.supports.as_ref().is_none_or(|(enabled, _)| *enabled)
+    }
+
+    pub fn loaded(&self) -> Option<&ImportedSheet> {
+        match &self.state {
+            ImportState::Loaded(sheet) => Some(sheet),
+            ImportState::Pending | ImportState::Failed => None,
+        }
+    }
+
+    pub fn loaded_mut(&mut self) -> Option<&mut ImportedSheet> {
+        match &mut self.state {
+            ImportState::Loaded(sheet) => Some(sheet),
+            ImportState::Pending | ImportState::Failed => None,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -346,7 +380,7 @@ fn import_prelude(input: &mut Parser, mode: ParseMode) -> PResult<ImportRule> {
         })?),
         Err(_) => None,
     };
-    Ok(ImportRule { url, media: Arc::new(MediaList::parse(input)), supports, layer })
+    Ok(ImportRule { url, media: Arc::new(MediaList::parse(input)), supports, layer, state: ImportState::Pending })
 }
 
 fn import_supports(text: &str, mode: ParseMode) -> bool {

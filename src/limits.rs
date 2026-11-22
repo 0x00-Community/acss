@@ -62,6 +62,7 @@ pub const GRID_LINE_NAMES: usize = 1024;
 pub const GRID_REPEAT: i32 = 10_000;
 pub const PATH_COMMANDS: usize = 65_536;
 pub const SHEETS: usize = 65_535;
+pub const IMPORT_DEPTH: usize = 16;
 pub const RULES: usize = 1_048_576;
 pub const SHEET_BYTES: usize = 256 * 1024 * 1024;
 pub const LAYERS: usize = 65_535;
