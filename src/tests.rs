@@ -5239,6 +5239,22 @@ fn a_long_font_size_cycle_through_custom_properties_stays_linear() {
 }
 
 #[test]
+fn many_references_back_into_a_deep_cycle_stay_linear() {
+    let n = 20_000;
+    let chain: String = (0..n).map(|i| format!("--c{i}: var(--c{}); ", i + 1)).collect();
+    let back = vec!["var(--c0)"; 20_000].join(" ");
+    let css = format!("div {{ {chain} --c{n}: {back}; --after: var(--c5, ok) }}");
+    let started = std::time::Instant::now();
+    let mut p = Page::new();
+    p.sheet(&css);
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[])]);
+    assert_eq!(p.value(ids[1], "--c0"), "");
+    assert_eq!(p.value(ids[1], &format!("--c{n}")), "");
+    assert_eq!(p.value(ids[1], "--after"), "ok");
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+}
+
+#[test]
 fn has_with_sibling_combinators_inside_the_anchor_stays_incremental() {
     let mut p = Page::new();
     p.sheet("div { color: grey } .x:has(:is(.peer ~ .t)) { color: green }");

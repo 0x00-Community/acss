@@ -730,10 +730,14 @@ pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<P
     let n = pending.len();
     let mut state = vec![Resolution::Unresolved; n];
     let mut cyclic = vec![false; n];
+    let mut stack_at = vec![0usize; n];
     let mut stack: Vec<usize> = Vec::new();
     for root in 0..n {
         if state.get(root) != Some(&Resolution::Unresolved) {
             continue;
+        }
+        if let Some(at) = stack_at.get_mut(root) {
+            *at = stack.len();
         }
         stack.push(root);
         if let Some(s) = state.get_mut(root) {
@@ -756,18 +760,19 @@ pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<P
                 *budget = sub.budget;
                 (result, sub.tainted, sub.needs, sub.cycles)
             };
-            for w in cycles.iter().filter_map(&position) {
-                let from = stack.iter().rposition(|&u| u == w).unwrap_or(stack.len().saturating_sub(1));
-                for u in stack.get(from..).unwrap_or_default() {
-                    if let Some(c) = cyclic.get_mut(*u) {
-                        *c = true;
-                    }
+            let lowest = cycles.iter().filter_map(&position).filter_map(|w| stack_at.get(w).copied()).min();
+            for u in lowest.and_then(|from| stack.get(from..)).unwrap_or_default() {
+                if let Some(c) = cyclic.get_mut(*u) {
+                    *c = true;
                 }
             }
             if let Some((needed, walked)) = needs {
                 *budget = budget.saturating_sub(walked);
                 match position(&needed) {
                     Some(w) if state.get(w) == Some(&Resolution::Unresolved) => {
+                        if let Some(at) = stack_at.get_mut(w) {
+                            *at = stack.len();
+                        }
                         stack.push(w);
                         if let Some(s) = state.get_mut(w) {
                             *s = Resolution::InProgress;
