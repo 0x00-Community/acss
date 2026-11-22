@@ -72,6 +72,7 @@ pub(crate) struct ParseCache {
     substituted: crate::hash::FastMap<SubstitutionKey, Vec<Substituted>>,
     substituted_len: usize,
     owned: crate::hash::FastMap<u64, Arc<Unparsed>>,
+    registry: usize,
     #[cfg(test)]
     pub stats: SubstitutionStats,
 }
@@ -99,6 +100,14 @@ impl ParseCache {
         self.substituted.clear();
         self.substituted_len = 0;
         self.owned.clear();
+    }
+
+    fn for_registry(&mut self, registry: Option<&Arc<Registry>>) {
+        let id = registry.map_or(0, |r| Arc::as_ptr(r) as usize);
+        if id != self.registry {
+            self.clear();
+            self.registry = id;
+        }
     }
 
     fn representative(&mut self, unparsed: &Arc<Unparsed>) -> Arc<Unparsed> {
@@ -406,6 +415,9 @@ impl Applier<'_> {
             .with_resolver(&resolve)
             .recording();
         let cache = self.inputs.parsed;
+        if let Some(Ok(mut cache)) = cache.map(|c| c.try_borrow_mut()) {
+            cache.for_registry(self.inputs.registry);
+        }
         let representative = match cache.map(|c| c.try_borrow_mut()) {
             Some(Ok(mut cache)) if self.element_owned => cache.representative(unparsed),
             _ => unparsed.clone(),

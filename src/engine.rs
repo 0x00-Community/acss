@@ -373,13 +373,17 @@ struct CascadeCache {
     on: bool,
     map: crate::hash::FastMap<CacheKey, CacheEntry>,
     parsed: std::cell::RefCell<crate::cascade::ParseCache>,
+    parsed_for: Option<Device>,
 }
 
 impl CascadeCache {
-    fn begin(&mut self) {
+    fn begin(&mut self, device: &Device) {
         self.map.clear();
         let parsed = self.parsed.get_mut();
-        parsed.clear();
+        if self.parsed_for.as_ref() != Some(device) {
+            parsed.clear();
+            self.parsed_for = Some(*device);
+        }
         #[cfg(test)]
         {
             parsed.stats = Default::default();
@@ -389,7 +393,6 @@ impl CascadeCache {
 
     fn end(&mut self) {
         self.map.clear();
-        self.parsed.get_mut().clear();
         self.on = false;
     }
 }
@@ -1170,7 +1173,7 @@ impl Engine {
         self.marked.clear();
         self.marked_all = false;
         if self.stylist.shortcuts {
-            self.cache.begin();
+            self.cache.begin(&self.device);
         }
         self.stylist.begin_pass();
         self.recompute_all(host);
@@ -1969,7 +1972,7 @@ impl Engine {
     fn restyle_marked(&mut self, host: &impl Host) {
         self.stats.marked += 1;
         if self.stylist.shortcuts {
-            self.cache.begin();
+            self.cache.begin(&self.device);
         }
         self.stylist.begin_pass();
         self.restyle_marked_walk(host);
