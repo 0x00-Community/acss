@@ -303,3 +303,29 @@ fn webkit_border_image_computed_values() {
         "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)) 10% fill / 1 / 0 stretch"
     );
 }
+
+#[test]
+fn new_properties_animate_as_their_tables_say() {
+    use crate::{Composite, Driver, Keyframe, Sample};
+    let (mut p, ids) = page("", &[("div", None, &[])]);
+    let mut sample = |property: &str, from: &str, to: &str, progress: f64, read: &str| {
+        let s = Sample {
+            property: property.into(),
+            from: Keyframe::Value(from.into()),
+            from_composite: Composite::Replace,
+            to: Keyframe::Value(to.into()),
+            to_composite: Composite::Replace,
+            driver: Driver::CssAnimation,
+            progress,
+        };
+        p.engine.sample_animation(&p.dom, ids[0], &s, read).unwrap()
+    };
+    assert_eq!(sample("-webkit-mask-position-x", "10px", "30px", 0.5, "-webkit-mask-position-x"), "20px");
+    assert_eq!(sample("-webkit-mask-position-x", "10px, 0%", "30px", 0.25, "-webkit-mask-position-x"), "15px, calc(0% + 7.5px)");
+    assert_eq!(sample("mask-position", "0px 0px", "20px 40px", 0.5, "mask-position"), "10px 20px");
+    assert_eq!(sample("-webkit-text-security", "disc", "square", 0.4, "-webkit-text-security"), "disc");
+    assert_eq!(sample("-webkit-text-security", "disc", "square", 0.6, "-webkit-text-security"), "square");
+    assert_eq!(sample("position-area", "top", "left", 0.6, "position-area"), "left");
+    assert_eq!(sample("position-try", "--a", "most-width flip-x", 0.4, "position-try"), "--a");
+    assert_eq!(sample("-webkit-border-image", "url(a.png) 10", "url(b.png) 30", 0.5, "border-image-slice"), "20 fill");
+}
