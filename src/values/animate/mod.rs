@@ -100,8 +100,16 @@ fn finite(v: f64) -> Animation<f32> {
 }
 
 pub fn number(a: f32, b: f32, procedure: Procedure, cx: &AnimateContext) -> Animation<f32> {
-    let v = cx.clamp(combine(f64::from(a), f64::from(b), procedure));
-    if v.is_nan() { Err(NotAnimatable) } else { Ok(v.clamp(f64::from(f32::MIN), f64::from(f32::MAX)) as f32) }
+    Ok(wide_number(f64::from(a), f64::from(b), procedure, cx)? as f32)
+}
+
+pub fn wide_number(a: f64, b: f64, procedure: Procedure, cx: &AnimateContext) -> Animation<f64> {
+    let v = cx.clamp(combine(a, b, procedure));
+    if v.is_nan() { Err(NotAnimatable) } else { Ok(v.clamp(f64::from(f32::MIN), f64::from(f32::MAX))) }
+}
+
+pub(super) fn finite_wide(v: f64) -> Animation<f64> {
+    if v.is_finite() && v.abs() <= f64::from(f32::MAX) { Ok(v) } else { Err(NotAnimatable) }
 }
 
 pub fn integer(a: i32, b: i32, procedure: Procedure, cx: &AnimateContext) -> Animation<i32> {

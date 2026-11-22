@@ -1,4 +1,4 @@
-use super::{AnimateContext, Animated, Animation, Bound, Lerp, NotAnimatable, Procedure, finite, number};
+use super::{AnimateContext, Animated, Animation, Bound, Lerp, NotAnimatable, Procedure, finite, number, wide_number};
 use crate::limits;
 use crate::values::angle::ComputedAngle;
 use crate::values::calc::ComputedLp;
@@ -107,7 +107,7 @@ fn filter_function(a: &ComputedFilterFunction, b: &ComputedFilterFunction, proce
             Ok(ComputedFilterFunction::Amount(*k, amount(*k, *x, *y, procedure, cx)?))
         }
         (ComputedFilterFunction::HueRotate(ComputedAngle::Deg(x)), ComputedFilterFunction::HueRotate(ComputedAngle::Deg(y))) => {
-            Ok(ComputedFilterFunction::HueRotate(ComputedAngle::Deg(number(*x, *y, procedure, &cx.with(Bound::All))?)))
+            Ok(ComputedFilterFunction::HueRotate(ComputedAngle::Deg(wide_number(*x, *y, procedure, &cx.with(Bound::All))?)))
         }
         (ComputedFilterFunction::DropShadow(x), ComputedFilterFunction::DropShadow(y)) => Ok(ComputedFilterFunction::DropShadow(x.lerp(y, procedure, cx)?)),
         _ => Err(NotAnimatable),

@@ -1099,7 +1099,7 @@ impl ToComputed for OffsetRotate {
     type Computed = ComputedOffsetRotate;
     fn to_computed(&self, cx: &Context) -> ComputedOffsetRotate {
         let degrees = match self.angle.as_ref().map(|a| a.compute(cx)) {
-            Some(ComputedAngle::Deg(d)) => d,
+            Some(ComputedAngle::Deg(d)) => d as f32,
             _ => 0.0,
         };
         let degrees = super::finite(degrees + if self.reverse { 180.0 } else { 0.0 });

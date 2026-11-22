@@ -336,6 +336,16 @@ impl Leaf {
         }
     }
 
+    pub fn degrees_f64(self) -> f64 {
+        let v = f64::from(self.value);
+        match self.unit {
+            Unit::Rad => v.to_degrees(),
+            Unit::Grad => v * 0.9,
+            Unit::Turn => v * 360.0,
+            _ => v,
+        }
+    }
+
     fn canonical(self) -> Leaf {
         match self.unit.canonical_factor() {
             Some(f) => Leaf { value: self.value * f, unit: self.unit.canonical() },

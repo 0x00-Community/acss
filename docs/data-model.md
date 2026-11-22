@@ -394,7 +394,9 @@ stylo 生成代码里那种按标签直接读内存的写法, 代价是编译慢
 每个值两层类型, 和 stylo 一样:
 
 - **指定值**: 解析出来的样子, 还带着相对的东西 (`em`、`%`、`currentColor`、`calc()`).
-- **计算值**: 相对于这个元素算完的样子. 长度是 `f32` 的 CSS 像素; 百分比留着 (要排版才知道基准).
+- **计算值**: 相对于这个元素算完的样子. 长度是 `f32` 的 CSS 像素; 百分比留着 (要排版才知道基准). 角度 (`ComputedAngle::Deg`) 是 `f64` 的度:
+  `rad` / `grad` / `turn` 换成度在 `f64` 里算, 插值结果也不回落到 `f32`, 因为 `skewX()` 的 `tan` 在渐近线附近会把 `f32` 的末位误差放大到可见
+  (`transform-interpolation-001/004.html` 的 `skewX(10rad)` → `skewX(20rad)` 外推到 2 时差 9e-5, Chrome 用 `double`).
 
 每个类型实现四件事: 解析 (从 cssparser 的记号)、算 (指定值 + 上下文 → 计算值)、序列化 (两层都要, `getComputedStyle` 和 `cssText` 用)、插值
 (计算值之间, 动画用). 能按字段生成的用 `acss-derive` 派生.

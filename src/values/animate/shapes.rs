@@ -1,4 +1,4 @@
-use super::{AnimateContext, Animated, Animation, Bound, Lerp, NotAnimatable, Procedure, number};
+use super::{AnimateContext, Animated, Animation, Bound, Lerp, NotAnimatable, Procedure, number, wide_number};
 use crate::values::angle::ComputedAngle;
 use crate::values::background::ComputedPosition;
 use crate::values::calc::ComputedLp;
@@ -63,7 +63,7 @@ fn at(a: &Option<Pair>, b: &Option<Pair>, center_rule: Center, procedure: Proced
 
 fn angle(a: &ComputedAngle, b: &ComputedAngle, procedure: Procedure, cx: &AnimateContext) -> Animation<ComputedAngle> {
     match (a, b) {
-        (ComputedAngle::Deg(x), ComputedAngle::Deg(y)) => Ok(ComputedAngle::Deg(number(*x, *y, procedure, &cx.with(Bound::All))?)),
+        (ComputedAngle::Deg(x), ComputedAngle::Deg(y)) => Ok(ComputedAngle::Deg(wide_number(*x, *y, procedure, &cx.with(Bound::All))?)),
         _ => Err(NotAnimatable),
     }
 }
@@ -214,7 +214,7 @@ fn path_command(c: &PathCommand) -> Command {
             ry: Some(px(ry)),
             cw: sweep,
             large,
-            rotate: (rotation != 0.0).then_some(ComputedAngle::Deg(rotation)),
+            rotate: (rotation != 0.0).then_some(ComputedAngle::Deg(f64::from(rotation))),
         },
         Segment::Close => CommandOf::Close,
     }

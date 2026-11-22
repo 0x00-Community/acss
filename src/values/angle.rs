@@ -31,11 +31,11 @@ impl AnglePercentage {
 
     pub fn compute(&self, cx: &Context) -> ComputedAngle {
         match self {
-            AnglePercentage::Angle(v, u) => ComputedAngle::Deg(finite(Leaf { value: *v, unit: *u }.degrees())),
+            AnglePercentage::Angle(v, u) => ComputedAngle::Deg(finite_degrees(Leaf { value: *v, unit: *u }.degrees_f64())),
             AnglePercentage::Percent(p) => ComputedAngle::Percent(finite(*p)),
             AnglePercentage::Calc(c) => match c.compute(cx) {
                 Node::Leaf(l) if l.unit == Unit::Percent => ComputedAngle::Percent(finite(l.value)),
-                Node::Leaf(l) => ComputedAngle::Deg(finite(l.degrees())),
+                Node::Leaf(l) => ComputedAngle::Deg(finite_degrees(l.degrees_f64())),
                 other => ComputedAngle::Tree(Box::new(other)),
             },
         }
@@ -60,7 +60,7 @@ impl ToCss for AnglePercentage {
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum ComputedAngle {
-    Deg(f32),
+    Deg(f64),
     Percent(f32),
     Tree(Box<Node>),
 }
@@ -69,7 +69,7 @@ impl ToCss for ComputedAngle {
     fn to_css(&self, dest: &mut String) {
         match self {
             ComputedAngle::Deg(v) => {
-                write_number(dest, *v);
+                write_number(dest, *v as f32);
                 dest.push_str("deg");
             }
             ComputedAngle::Percent(p) => {
@@ -79,4 +79,8 @@ impl ToCss for ComputedAngle {
             ComputedAngle::Tree(node) => write_math(node, dest),
         }
     }
+}
+
+pub fn finite_degrees(v: f64) -> f64 {
+    if v.is_nan() { 0.0 } else { v.clamp(f64::from(f32::MIN), f64::from(f32::MAX)) }
 }

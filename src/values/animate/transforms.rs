@@ -5,7 +5,7 @@ use super::super::shape::{ComputedOffsetRotate, OffsetRotateOf};
 use super::super::transform::{
     ComputedFunction, ComputedRotate, ComputedRotateAxis, ComputedScale, ComputedTransform, ComputedTranslate, MatrixMix, Mixing, TransformOf,
 };
-use super::{AnimateContext, Animated, Animation, Bound, Lerp, NotAnimatable, Procedure, finite, number};
+use super::{AnimateContext, Animated, Animation, Bound, Lerp, NotAnimatable, Procedure, finite, finite_wide, number};
 use crate::limits;
 use std::borrow::Cow;
 
@@ -106,7 +106,7 @@ fn mix_factor(a: f64, b: f64, procedure: Procedure) -> f64 {
 
 fn degrees(angle: &ComputedAngle) -> Animation<f64> {
     match angle {
-        ComputedAngle::Deg(d) => Ok(f64::from(*d)),
+        ComputedAngle::Deg(d) => Ok(*d),
         ComputedAngle::Percent(_) | ComputedAngle::Tree(_) => Err(NotAnimatable),
     }
 }
@@ -139,7 +139,7 @@ fn rotate_axis(axis: &ComputedRotateAxis) -> Animation<Vec3> {
 }
 
 fn rotate_value(axis: Vec3, degrees: f64) -> Animation<ComputedRotate> {
-    let angle = ComputedAngle::Deg(finite(degrees)?);
+    let angle = ComputedAngle::Deg(finite_wide(degrees)?);
     let [x, y, z] = axis;
     let (x, y, z) = (finite(x)?, finite(y)?, finite(z)?);
     let named = match (x != 0.0, y != 0.0, z != 0.0) {
@@ -737,7 +737,7 @@ fn skew2(f: &ComputedFunction) -> Animation<(f64, f64)> {
 }
 
 fn deg(v: f64) -> Animation<ComputedAngle> {
-    Ok(ComputedAngle::Deg(finite(v)?))
+    Ok(ComputedAngle::Deg(finite_wide(v)?))
 }
 
 fn pair(a: &ComputedFunction, b: &ComputedFunction, procedure: Procedure, cx: &AnimateContext) -> Animation<Option<ComputedFunction>> {
@@ -846,7 +846,7 @@ mod tests {
     use crate::values::{Device, ToCss};
 
     fn rotate(axis: ComputedRotateAxis, deg: f32) -> ComputedRotate {
-        ComputedRotate::Around(axis, ComputedAngle::Deg(deg))
+        ComputedRotate::Around(axis, ComputedAngle::Deg(deg.into()))
     }
 
     fn vector(x: f32, y: f32, z: f32) -> ComputedRotateAxis {
@@ -1130,6 +1130,15 @@ mod tests {
         let m = t.to_matrix(0.0, 0.0).unwrap();
         let flat = [2, 3, 6, 7, 8, 9, 11, 14].iter().all(|&i| m[i] == 0.0) && m[10] == 1.0 && m[15] == 1.0;
         assert!(flat, "{} gave a 3D matrix {m:?}", css(t));
+    }
+
+    #[test]
+    fn interpolated_angles_match_the_written_angle_near_an_asymptote() {
+        for (progress, written) in [(-1.0, "skewX(0rad)"), (0.25, "skewX(12.5rad)"), (0.75, "skewX(17.5rad)"), (2.0, "skewX(30rad)")] {
+            let (a, e) = (at("skewX(10rad)", "skewX(20rad)", progress).to_matrix(0.0, 0.0).unwrap(), parse_transform(written).to_matrix(0.0, 0.0).unwrap());
+            assert!((a[4] - e[4]).abs() <= 1e-5, "{progress}: {} vs {}", a[4], e[4]);
+        }
+        assert!((parse_transform("skewX(30rad)").to_matrix(0.0, 0.0).unwrap()[4] - 30f64.tan() as f32).abs() <= 1e-5);
     }
 
     #[test]
