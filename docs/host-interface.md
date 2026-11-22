@@ -713,7 +713,21 @@ stylo 的网格线名是借出来的 `Atom`, 所以 acss 那边的网格模板�
 每一步都在 `acss` 特性加一个环境变量下切 (taffy 是 `ACSS_LAYOUT`, `getComputedStyle` 是 `ACSS_ANSWER`), 默认构建不动; 先有这一步的影子裁判, 差异是 0 (或列出) 再切.
 
 1. **taffy (A)**: 做了, 2026-11-21 在带 acss 的构建里默认打开 (见上「第四轮」). 盖住的属性最多 (72), 接缝最窄. 还少过的 20 条列在第四轮里.
-2. **getComputedStyle (C)**: acss 已经答不要排版的值 (`acss_answer`), 剩下要排版结果盖的那些 (`width`、inset、`transform` 的矩阵、网格轨道) 改成在 acss 的值上盖.
+2. **getComputedStyle (C)**: 做了, 2026-11-22 在带 acss 的构建里默认打开 (blitz `ANSWER_BY_DEFAULT`; 动画和过渡的值、事件也由 acss 给; `ACSS_ANSWER=0` 关).
+   blitz `resolved_style.rs` 的使用值覆盖层只有一份 (`UsedInputs`: stylo 和 acss 各一个适配), 要排版结果的 (`width`、inset、`transform` 的矩阵、网格轨道) 在 acss 的值上盖;
+   acss 没有的属性 (`position-area`、`position-try-fallbacks`、`-webkit-mask-position-x` / `-y`、`-webkit-text-security`、`-webkit-border-image`, 以及 `mask-position-x` / `-y`) 仍问 stylo.
+   裁判: 两条路对同一批元素比 (blitz `acss_and_stylo_answer_the_same_used_values`, 37 个属性 × 20 个元素, 只剩已知的 stylo 差异);
+   chrome-diff 页面集 A / B 对 Chrome 157 的样式差异 38.4% → 10.3%、39.4% → 17.3%; WPT `css/` 整轮 (`.110`, acss `d508340`) 同一个构建
+   `ACSS_LAYOUT=1` 对 `ACSS_LAYOUT=1 ACSS_ANSWER=1`: 子测试 +4343 −122. 那 171 个少过的文件 3 个 worker 各重跑 3 遍: 修之前 −196, 修之后 −62,
+   剩下的逐条定了性: 子测试改名 (名字里带着运行时读出的值: `text-decoration-inset-auto` 20、`minmax-angle-serialize` 19), 宿主没有的
+   (`resize-interactive` 10 拖拽缩放、`featureless-006` / `is-specificity-shadow` Shadow DOM、WAAPI 的 `composite` 和 `headingOffset` / `headingReset` 反射,
+   后两样 libacde 已补: Web Animations 相关的 894 个文件默认构建 +1794 −0、带 acss +1852 −0), acss 没做的 `if()` (`attr-security-if` 2) 和
+   自定义属性的过渡 (`attr-security-transition-2`, 见 incremental.md「还没做」), 和还没定的 4 条 (注册的 `<color>` 在 `step-end` 的进度 0 处
+   Chrome / Firefox 原样给关键帧值、Safari 和 acss 在 Oklab 里插; `has-with-pseudo-class` 的 option `:disabled`; `animation-iteration-event-001`;
+   `random-in-animations.tentative`). 真是 acss 错的都修了 (acss `c4661b3`…`a178a6c`). 最后一轮 (`.110`, acss `0ea9a54` + 默认打开的 blitz + libacde 的
+   WAAPI / 反射, 上面这些文件的合集 818 个, 各跑两遍): 不设变量 (新的默认) 对 `ACSS_LAYOUT=1` 子测试 +217 −23、参照测试 +34 −0 (另 32 个
+   ≤4 像素、色差 ≤2 的绘制噪声), 23 条全是上面列了名的; 对之前显式的 `ACSS_LAYOUT=1 ACSS_ANSWER=1` 只少 target6 的 `--varC` 一条 (acss `a178a6c` 修了).
+   参照测试的「少过」查过: `css/` 整轮新旧对比里 layout 67 / 69、回答 61 / 62 是这种噪声 (默认构建同一批文件也一样抖).
    `ComputedTransform::used_css(宽, 高)` (2026-11-21): 用给的盒子 (CSS 像素, 不带缩放) 解出 `transform` 的矩阵并写成 `matrix(…)` / `matrix3d(…)`,
    能写成 2D 就写 2D (照 Chrome 158: `translateZ(0)` 是 `matrix(1, 0, 0, 1, 0, 0)`、`perspective(100px)` 是 `matrix3d`, 带缩放的元素平移和百分比都不带缩放); `none` 给 `None`.
    旋转用整角的 sin / cos 直接构造 (90° 的整数倍取精确值, 像 Blink / Gecko 的图形库那样), 写出矩阵时绝对值小于 1e-12 的分量当 f64 的残差写成 0

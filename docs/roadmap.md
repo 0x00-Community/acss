@@ -46,7 +46,10 @@
   原因分类在 host-interface.md「切到 acss 的排版」; 包含块那一类已修.
   第四轮 (2026-11-21, 0.0.9 之后): acss_taffy 能排竖排 (`writing-mode` 特性, libacde 的 `acss` 特性带上它)、不依赖基准的 `calc-size()` 当长度,
   带 acss 的构建里 `ACSS_LAYOUT` 默认打开 (`0` 关). 同一个构建开关关对开: 子测试 +312 −14, 重跑确认真的少过的 20 条都有名字 (子网格 9 最多);
-  默认构建对开了的: +3392 −49. 下一步: getComputedStyle (C) 和 parley (B2), 见 host-interface.md「切换的顺序」.
+  默认构建对开了的: +3392 −49.
+  第五轮 (2026-11-22, 0.0.11): getComputedStyle (C) 换成 acss 答, 带 acss 的构建里默认打开 (动画值和事件跟着换); 数字和剩下的少过的
+  在 host-interface.md「切换的顺序」第 2 条. 为它修了 acss 的 20 多处 (`display` 的兼容值、`:heading()` 的 `headingoffset`、`var()` 环、`attr()` 污点、
+  f64 的角度、容器查询里的 `sibling-index()` …). 下一步: parley (B2).
 
 以下是阶段 3 的记录 (阶段 2 完成于 2026-11-18, 数字在 `results/stage2/acceptance.json`). acss 0.0.2 2026-11-19 发到 cargo 源 ac (用户同意), blitz 依赖 0.0.2, libacde 的子模块指到 blitz `c9f00ba9a` (`b22dc49`);
 之后的 acss 和 blitz 提交也都推了 (blitz `main` 到 `50080ef14`, libacde `dee1686` 的子模块指到它; acss 0.0.2 之后的修正要等下一次发版 blitz 才用得上). 做到了:
