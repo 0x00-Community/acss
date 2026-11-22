@@ -902,8 +902,12 @@ impl<'i> RuleBodyItemParser<'i, Option<Rule>, ()> for TopParser<'_> {
 
 impl Stylesheet {
     pub(crate) fn parse(text: &str, atoms: &mut Atoms, mode: ParseMode) -> Stylesheet {
+        Stylesheet::parse_within(text, atoms, mode, limits::PARSE_NESTING)
+    }
+
+    pub(crate) fn parse_within(text: &str, atoms: &mut Atoms, mode: ParseMode, nesting: u8) -> Stylesheet {
         let mut parser = Parser::new(text);
-        parser.set_nested_block_limit(limits::PARSE_NESTING);
+        parser.set_nested_block_limit(nesting);
         let mut top = TopParser {
             atoms,
             mode,

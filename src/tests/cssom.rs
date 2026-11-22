@@ -608,3 +608,33 @@ mod imports {
         assert!(!e.set_import_sheet(s, &[1], "http://other.test/x.css", Some(""), None));
     }
 }
+
+#[test]
+fn deep_import_chains_with_deep_blocks_stay_within_one_nesting_budget() {
+    let mut p = Page::new();
+    let ids = p.tree(&[("html", None, &[]), ("p", Some(0), &[])]);
+    let deep = |n: usize| format!("{}p {{ z-index: {n} }}{}", "@media all { ".repeat(60), "}".repeat(60));
+    let s = p.sheet(&format!("@import 'x0.css'; {}", deep(0)));
+    p.engine.set_sheet_base_url(s, Some("http://h.test/main.css"));
+    let mut level = 0;
+    while let Some(next) = p.engine.pending_imports(s).first().cloned() {
+        level += 1;
+        let text = format!("@import 'x{level}.css'; {}", deep(level));
+        assert!(p.engine.set_import_sheet(s, &next.path, &next.url, Some(&text), None));
+        assert!(level <= crate::limits::IMPORT_DEPTH);
+    }
+    assert_eq!(level, crate::limits::IMPORT_DEPTH);
+    p.value(ids[1], "z-index");
+    let mut deepest = 0;
+    let mut stack: Vec<Vec<usize>> = vec![Vec::new()];
+    while let Some(path) = stack.pop() {
+        deepest = deepest.max(path.len());
+        for i in 0..p.engine.rule_count(s, &path).unwrap_or(0) {
+            let mut child = path.clone();
+            child.push(i);
+            stack.push(child);
+        }
+    }
+    assert!(deepest <= usize::from(crate::limits::PARSE_NESTING), "rule tree {deepest} deep");
+    assert!(p.engine.sheet_css_text(s).is_some());
+}

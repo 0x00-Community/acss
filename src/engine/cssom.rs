@@ -597,14 +597,18 @@ impl Engine {
             None => ImportState::Failed,
             Some(text) => {
                 let bytes = self.stylist.sheet_bytes(sheet).unwrap_or_default().saturating_add(text.len());
+                let nesting =
+                    usize::from(crate::limits::PARSE_NESTING).checked_sub(path.len()).and_then(|left| u8::try_from(left).ok()).filter(|left| *left > 0);
                 if !self.stylist.fits(bytes, Some(sheet)) {
                     log::warn!("acss: an imported style sheet was refused: the document is at its source size limit");
                     ImportState::Failed
-                } else {
+                } else if let Some(nesting) = nesting {
                     self.stylist.set_sheet_bytes(sheet, bytes);
-                    let parsed = Stylesheet::parse(text, &mut self.atoms, parse_mode(origin));
+                    let parsed = Stylesheet::parse_within(text, &mut self.atoms, parse_mode(origin), nesting);
                     let url = base_url.and_then(|b| url::Url::parse(b).ok()).or_else(|| url::Url::parse(url).ok()).map(Arc::new);
                     ImportState::Loaded(Box::new(ImportedSheet { sheet: parsed, url }))
+                } else {
+                    ImportState::Failed
                 }
             }
         };

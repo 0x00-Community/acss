@@ -376,13 +376,7 @@ fn appendable(rules: &[Rule], depth: usize) -> bool {
 }
 
 impl Index {
-    fn add_rule(
-        &mut self,
-        rule: &StyleRule,
-        layer: u32,
-        (conditions, containers, base): RuleContext<'_>,
-        at: &RuleAt,
-    ) {
+    fn add_rule(&mut self, rule: &StyleRule, layer: u32, (conditions, containers, base): RuleContext<'_>, at: &RuleAt) {
         if self.entries.len() >= limits::RULES {
             return;
         }
@@ -667,6 +661,7 @@ struct Walk<'a> {
     containers: Option<Arc<ContainerChain>>,
     base: Option<Arc<url::Url>>,
     imports: usize,
+    depth: usize,
 }
 
 impl Stylist {
@@ -866,7 +861,10 @@ impl Stylist {
     }
 
     pub fn atoms(&self, out: &mut Vec<Atom>) {
-        fn walk(rules: &[Rule], out: &mut Vec<Atom>) {
+        fn walk(rules: &[Rule], out: &mut Vec<Atom>, depth: usize) {
+            if depth > usize::from(limits::PARSE_NESTING) {
+                return;
+            }
             for r in rules {
                 match r {
                     Rule::Style(s) => {
@@ -878,16 +876,16 @@ impl Stylist {
                             }
                             scope = current.parent.as_deref();
                         }
-                        walk(&s.nested, out);
+                        walk(&s.nested, out, depth + 1);
                     }
                     Rule::Media { rules, .. }
                     | Rule::Supports { rules, .. }
                     | Rule::LayerBlock { rules, .. }
                     | Rule::Scope { rules, .. }
-                    | Rule::Container { rules, .. } => walk(rules, out),
+                    | Rule::Container { rules, .. } => walk(rules, out, depth + 1),
                     Rule::Import(import) => {
                         if let Some(loaded) = import.loaded() {
-                            walk(&loaded.sheet.rules, out);
+                            walk(&loaded.sheet.rules, out, depth + 1);
                         }
                     }
                     Rule::StartingStyle { .. }
@@ -903,7 +901,7 @@ impl Stylist {
             }
         }
         for s in &self.sheets {
-            walk(&s.sheet.rules, out);
+            walk(&s.sheet.rules, out, 0);
         }
     }
 
@@ -923,6 +921,7 @@ impl Stylist {
                     containers: None,
                     base: None,
                     imports: 0,
+                    depth: 0,
                 };
                 let at = RuleAt::of(sheet);
                 let rules = sheet.sheet.rules.get(from..).unwrap_or_default();
@@ -945,6 +944,7 @@ impl Stylist {
                 containers: None,
                 base: None,
                 imports: 0,
+                depth: 0,
             };
             for sheet in &active {
                 walk.rules(&sheet.sheet.rules, 0, &mut |_, _, _, _, _| {}, &mut skipped_imports);
@@ -1657,6 +1657,15 @@ impl Walk<'_> {
     }
 
     fn rules(&mut self, rules: &[Rule], layer: usize, emit: &mut Emit, skipped_imports: &mut usize) {
+        if self.depth > usize::from(limits::PARSE_NESTING) {
+            return;
+        }
+        self.depth += 1;
+        self.rules_at(rules, layer, emit, skipped_imports);
+        self.depth -= 1;
+    }
+
+    fn rules_at(&mut self, rules: &[Rule], layer: usize, emit: &mut Emit, skipped_imports: &mut usize) {
         for rule in rules {
             match rule {
                 Rule::Style(s) => {
