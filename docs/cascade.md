@@ -21,7 +21,36 @@
   前后缀相同的规则留着原来的规则对象 (所以 `:has()` 锚记的键还有效), 失效只对删掉的和插进来的那段做; 规则索引还是整个重建, 不是单条插删.
   旧的表对象被别处共用、或者哈希的条数对不上规则数时, 退回整张换.)
 
-`@import` 的表由宿主取 ([host-interface.md](host-interface.md)); 深度有上限, 成环的那一条忽略.
+`@import` 的表由宿主取 ([host-interface.md](host-interface.md)「`@import`」); 深度有上限, 成环的那一条忽略.
+
+**CSSOM 和层叠用同一棵规则树** (2026-11-22). CSSOM 看得见的规则都在 `Rule` 里有自己的一种 (`@namespace`、`@font-face`、`@page` 和它的边距规则、
+`@counter-style`、`@font-feature-values`、`@font-palette-values`、`@position-try`、`@view-transition`、`@starting-style` 原来都折成 `Ignored`),
+层叠的遍历跳过不管的那些; CSSOM 的路径 (表 + 下标列表) 直接按这棵树的列表数, 没有第二份「CSSOM 树」, 所以两边不会对不上.
+样式规则里嵌套规则之后的声明 (和 `@media` 这类块里直接写的声明、`@scope` 规则体的声明) 包成的规则带 `declarations_only`, CSSOM 里是 `CSSNestedDeclarations`.
+`@scope` 记下有没有写起点 (`implicit_start`), 序列化时不写补出来的 `&`; `@scope` 规则体和界限里补出来的 `:scope` 关系 (`Complex::implicit_scope`) 序列化时也不写
+(WPT `css-nesting/nested-declarations-cssom.html` 的 `.b { }`、`css-cascade/scope-cssom.html`), 嵌套规则补出来的 `&` 照写 (WPT `css-nesting/parsing.html` 的 `& .foo`).
+
+- **插入** (`insert_rule`): 按插入位置的上下文解析这一条 (外层样式规则的嵌套链、`@scope` 的根、表的 `@namespace`; 插进导入的表时用那张表的),
+  照 CSSOM 先查下标 (IndexSize)、再解析 (Syntax)、再查位置 (`@import` 只能在 `@import` / `@layer` 语句后面, `@namespace` 只能在 `@import` / `@namespace` 中间,
+  别的规则不能插在它们前面: HierarchyRequest; 表里有别的规则时插 `@namespace`: InvalidState; 块里插 `@import` / `@namespace`: HierarchyRequest).
+  在样式规则 (或它里面的块、`@scope`) 里, 解析不成规则的文字再按声明解析, 有声明就插一条 `CSSNestedDeclarations` (CSSOM「insert a CSS rule」的 nested 那一步).
+  `@keyframes` 里是 `appendRule`: 永远加在最后; `@page` 里只收边距规则.
+- **删除** (`delete_rule`): 照 CSSOM 查下标; 表里还有别的规则时删 `@namespace` 是 InvalidState.
+- **改声明** (`rule_style_*`): 换一个新的声明块 (`Arc`), 对这条规则做失效.
+- **改选择器** (`rule_set_selector_text`): 按规则所在的上下文解析新选择器, 不合法就不动 (CSSOM 不抛错). 合法就把整条规则按「新选择器 + 原来的规则体的序列化」
+  在原来的上下文里重新解析一遍换上: 嵌套规则的 `&` 指向父规则的选择器列表 (`Nest`), 特异性在解析时就按父列表算进去了, 包出来的声明规则抄的也是父列表,
+  所以父规则换了选择器, 整棵子树都得跟着重建, 只换父规则的列表不对.
+- 失效和整表换文字的差量一样: 动到的那一条规则 (不是它的顶层祖先: 祖先是 `@layer` 时 `Targets::add_rules` 会整页重算) 改之前的目标标「重新匹配自己」, 改之后的进待确认;
+  在最后一张作者表的顶层末尾追加接着用增量的索引, 别的改动丢掉索引下次重建. `@keyframes` 的改动整页重算 (同整表换文字). 动到的顶层规则的源码哈希换成新的,
+  之后 `set_sheet_text` 给回原来的文字时不会把改过的规则对象当成没变留下来.
+- 序列化照 CSSOM 和 Chrome: 条件块 `@media screen {\n  规则\n}` (空的是 `@media  {\n}`, 媒体列表是空的时中间两个空格), 样式规则没有子规则时一行
+  (`div { color: red; }`, 空的 `div { }`), 有子规则时 `div {\n  声明\n  子规则\n}` (子规则的换行不再缩进, 规范就是这样), `@keyframes` 照条件块排,
+  关键帧 `0% { … }` (`from` / `to` 写成 `0%` / `100%`), `@font-face` / `@page` / `@counter-style` 这些一行, `@import url("…") layer(…) supports(…) 媒体;`,
+  `@namespace 前缀 url("…");`. 关键帧的 `animation-timing-function` / `animation-composition` 存在关键帧自己身上 (不在声明块里), 读 `style` 时接在声明后面.
+  `@supports` 的条件原样 (WPT `supports-conditionText.html` 要求保留原来的空白), `@container` 的条件规范化.
+- 规则体可以是声明块 (`@position-try`、样式规则) 或描述符列表 (`@font-face`、`@page`、边距规则、`@counter-style` 这些; 名字和值的原文, 去掉两头空白).
+  `@page` 只收页面描述符 (`size`、`page-orientation`、`marks`、`bleed`) 和 margin / padding / border / background / color 这几族属性 (WPT `cssom/rule-restrictions.html` 的 `transform` 不收);
+  `@font-face` 见下「`@font-face`」. 别的描述符列表不查值.
 
 UA 样式表在建 `Shared` 时编译一次, 所有文档共用, 只读.
 
@@ -256,9 +285,9 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
 - **样式表** (`src/stylesheets/`): 样式规则、`@media`、`@supports` (解析时求值, 含 `selector()` 和 `at-rule()`: `at-rule()` 只对 acss 当规则解析的
   `@media` / `@supports` / `@layer` / `@namespace` / `@import` / `@scope` / `@property` / `@keyframes` (含 `@-webkit-keyframes`) 给真 (`supports::SUPPORTED_AT_RULES`), 解析后忽略的那些做了再加. `selector()` 比样式规则里的选择器严:
   只能是一个复合选择器, 用样式表的 `@namespace` 前缀, `:is()` 这类宽容列表里有一项不认得就是假, 不认得的 `::-webkit-*` 伪元素是假 (样式规则里照兼容规则收下它, 只是从不匹配);
-  WPT `css-conditional/at-supports-*`; 括号里的条件后面还跟着别的记号 (`((color: green) bad)`) 照 Conditional 3 当 general-enclosed, 是假, 不让整条 `@supports` 作废, WPT `css-supports-042.xht`)、`@layer` (块和语句, 匿名的)、`@import` (只记地址,
-  宿主还取不来, `Engine::sheet_imports` 列出; 没加载的 `@import` 计数在 `Stylist::skipped_imports`). `@property` 解析成注册 (描述符不全、语法或初始值不合法的整条丢掉),
-  `@keyframes` 见下「`@keyframes`」; `@font-face` 这些解析后忽略并计数 (`SheetStats::ignored_at_rules`, 不含 `@keyframes`). 样式规则里嵌套的规则 (CSS Nesting) 见下「嵌套规则」 (`SheetStats::nested_style_rules` 留着, 现在总是 0). 伪元素里 `::before` / `::after` 的规则进索引 (各一个桶, 见下「伪元素」); 别的伪元素 (`::marker`、`::placeholder` …) 的规则还不进, 选择器个数
+  WPT `css-conditional/at-supports-*`; 括号里的条件后面还跟着别的记号 (`((color: green) bad)`) 照 Conditional 3 当 general-enclosed, 是假, 不让整条 `@supports` 作废, WPT `css-supports-042.xht`)、`@layer` (块和语句, 匿名的)、`@import` (2026-11-22 起宿主给文字后照它的位置、媒体、`supports()`、`layer` 层叠,
+  见 [host-interface.md](host-interface.md)「`@import`」; 没加载的计数在 `Stylist::skipped_imports`). `@property` 解析成注册 (描述符不全、语法或初始值不合法的整条丢掉),
+  `@keyframes` 见下「`@keyframes`」; `@font-face` 这些不进层叠, 计数 (`SheetStats::ignored_at_rules`, 不含 `@keyframes`), 2026-11-22 起留在规则树里给 CSSOM 和 `font_faces`. 样式规则里嵌套的规则 (CSS Nesting) 见下「嵌套规则」 (`SheetStats::nested_style_rules` 留着, 现在总是 0). 伪元素里 `::before` / `::after` 的规则进索引 (各一个桶, 见下「伪元素」); 别的伪元素 (`::marker`、`::placeholder` …) 的规则还不进, 选择器个数
   计在 `SheetStats::pseudo_element_selectors`; 影子模式的总数行把这两个数加起来报, 让「没比到的」看得见.
 - **媒体查询** (`media.rs`): Media Queries 4 的语法 (含范围写法、`not` / `only`、`and` / `or`), 三值逻辑 (认不得的特征是「不知道」, 整条不命中).
   `@media` 后面什么都不写是空列表, 和 `all` 一样命中 (WPT `mq-invalid-media-type-006.html`); 逗号之间空着的那一项才是 `not all`.
@@ -284,6 +313,14 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
 所以赢过所有 layer 里的 (css-cascade-5「Layering name-defining at-rules」); 来源之间作者的盖用户的盖 UA 的. 名字精确比较.
 加、删、改、换媒体、启停一张含 `@keyframes` 的表 (在条件块里也算) 和 `@property` 一样走整页重算 (`Targets::add_rules` 遇到它返回假).
 
+**`@font-face`** (2026-11-22, `src/stylesheets/font_face.rs`). 描述符照 css-fonts-4/5 查值并规范化, 不合法的那一条丢掉 (WPT `css-fonts/parsing/font-face-*.html`):
+`font-family` (字符串或标识符序列, 单个 CSS 全局关键字和 `default` 不行)、`src` (逗号分开的若干项, 每项是 `url()` 后面可选 `format()` (一个字符串或
+`collection` / `embedded-opentype` / `opentype` / `svg` / `truetype` / `woff` / `woff2`) 和 `tech()` (逗号列表), 或 `local(字体名)`; 坏的项丢掉,
+一项都不剩才整条无效; `url()` 写成带引号的)、`font-weight` (`auto` 或一到两个 `normal` / `bold` / 1 到 1000 的数)、`font-style` (`auto` / `normal` / `italic` /
+`oblique` 加零到两个 -90deg 到 90deg 的角度)、`font-stretch` (`font-width` 是同一个描述符; `auto` 或一到两个关键字 / 非负百分比)、`unicode-range`、
+`font-display`、`ascent-override` / `descent-override` / `line-gap-override` (`normal` 或非负百分比, 百分比照写的数字写回, `100000000000%` 不变)、`size-adjust`、
+`font-feature-settings` / `font-variation-settings` (借属性的解析和序列化). 别的名字 (`font-variant` 这些) 丢掉. 描述符不收 `!important`.
+
 **嵌套规则** (2026-11-18). 样式规则的规则体里可以再写样式规则和 `@media` / `@supports` / `@layer` 这类条件块. 做法:
 
 - 每条嵌套规则带一个指向父规则的引用 (`Nest`: 父规则的选择器列表, 加父规则自己的引用, 一条链). `&` 不展开成父选择器的拷贝: 匹配到 `&` 时拿链上的父列表对同一个元素匹配
@@ -296,7 +333,7 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
   直接写在样式规则里的条件块 (`.a { @media … { color: red } }`), 它里面的声明同样包成 `&` 规则.
 - 嵌套的深度由解析的嵌套上限管 (超了的那一块当解析失败).
 
-还没有: 嵌套规则的 CSSOM (`cssRules`、`insertRule` 进嵌套规则); 只有 `&` 的规则 (上面包出来的那种) 现在进「通配」那个桶, 每个元素都要试一次, 阶段 4 做索引时改成按父列表分桶.
+嵌套规则的 CSSOM (`cssRules`、`insertRule` 进嵌套规则、改父规则的选择器) 2026-11-22 做了, 见上「样式表」. 还没有: 只有 `&` 的规则 (上面包出来的那种) 现在进「通配」那个桶, 每个元素都要试一次, 阶段 4 做索引时改成按父列表分桶.
 
 **线宽和线型** (2026-11-19). `border-*-style` 是 `none` / `hidden`、`outline-style` 是 `none` 时, 对应的宽度读出来是 `0px` (解析值), 但计算值里留着原来的宽度: 子元素写 `border-top-width: inherit`
 拿到的是父元素声明的宽度 (WPT `css-backgrounds/border-width-computed.html`; 以前在层叠的修正里直接清零, 整轮 `css/` 对照里和 stylo 差在这). 用值的地方 (以后的排版) 要自己看线型.
@@ -314,7 +351,7 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
   单元测试 `a_scoped_rule_after_a_match_that_ran_out_still_matches`).
 - 层叠: `Priority` 在特异性和出现顺序之间多了「就近度」: 有作用域的规则是 `u32::MAX - 代数` (根离得越近越大), 没有作用域的是 0, 所以同特异性时有作用域的赢没作用域的、近的赢远的,
   特异性高的仍然先赢 (WPT `scope-proximity.html`、`scope-specificity.html`).
-- 没做: 规则的 CSSOM (`CSSScopeRule`)、Shadow DOM 相关的 (`:host` 作根等, 不在功能范围)、`@scope` 里的 `@starting-style`.
+- 没做: Shadow DOM 相关的 (`:host` 作根等, 不在功能范围)、`@scope` 里的 `@starting-style`.
 
 **伪元素** (2026-11-18, 第一片: `::before`、`::after`, 即 blitz 从 stylo 取样式的那两个). 选择器最右边的复合选择器以这个伪元素结尾 (后面再跟伪类的, 比如 `::before:hover`, 还不支持, 当不匹配并计数)
 时, 规则归这个伪元素. 元素算完自己的样式后 (`display: none` 的不算), 对索引里有规则的每个伪元素: 拿它桶里的规则对这个元素匹配 (伪元素那一段当匹配), 有命中的就以元素的样式为父做一次层叠

@@ -75,26 +75,90 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 `set_device(设备)`、`restyle(&host, now)`. 字体装好了调 `fonts_changed()` (用了字体度量单位的元素会重新层叠; 现在的 blitz-dom 不通知样式引擎).
 `random()` 的随机种子每个 `Engine` 建的时候自己取; 要可重现 (测试、截图对比、两个引擎对账) 时宿主用 `set_random_seed(种子)` 定下来, 换了种子全部重算.
 
-要从网络取的东西 acss 不取, 列出来由宿主取: `take_requests()` 给出新出现的 `@import` 地址、`@font-face` 的描述符和 `src`、计算值里的 `url()` 图片.
-取到 `@import` 的文字后 `import_loaded(句柄, 文字或失败)`.
+要从网络取的东西 acss 不取, 列出来由宿主取 (2026-11-22, 还没发版): `pending_imports(表)` 给还没加载的 `@import` (路径和网址),
+宿主取到后 `set_import_sheet(…)` 交回文字或失败, 见下「`@import`」; `font_faces(表)` 给 `@font-face` 的描述符和解析好的 `src`, 见下「`@font-face`」.
+计算值里的 `url()` 图片宿主从计算值里读.
 
 ## 样式表和 CSSOM
 
 | 调用 | 说明 |
 | --- | --- |
 | `add_sheet(文字, 来源, media, 插在哪张之前) -> SheetId` | 来源是 UA 以外的 (用户、作者); UA 样式表在建 `Shared` 时给 |
-| `set_base_url(网址)`、`set_sheet_base_url(表, 网址)` | 解析 `url()` 用的基地址: 文档的 (内联样式、呈现提示和没给自己地址的表用它) 和每张表自己的 (`<link>` 取来的表是表的网址). 计算值里的相对网址照 WHATWG URL 规则拼成绝对的 (`url` crate, 和 blitz-dom、stylo 同一个); 指定值 (CSSOM 读出来的) 保持原文 |
+| `set_base_url(网址)`、`set_sheet_base_url(表, 网址)` | 解析 `url()` 用的基地址: 文档的 (内联样式、呈现提示和没给自己地址的表用它) 和每张表自己的 (`<link>` 取来的表是表的网址). 计算值里的相对网址照 WHATWG URL 规则拼成绝对的 (`url` crate, 和 blitz-dom、stylo 同一个); 指定值 (CSSOM 读出来的) 保持原文. `@import` 和 `@font-face` 的网址也照它拼 |
 | `remove_sheet`、`set_sheet_media`、`set_sheet_disabled` | |
 | `set_sheet_text(sheet, 文字)` | `<style>` 的文字变了. 重新解析后按规则和旧的对比, 只对差量失效 (索引现在整个重建, [cascade.md](cascade.md)「整表换文字」) |
-| `insert_rule(父 (表或规则), 位置, 文字)`、`delete_rule(父, 位置)` | 单条, 代价不随表的大小涨 |
-| `rule_set_selector(rule, 文字)`、`rule_set_property(rule, 名字, 值, important)`、`rule_remove_property`、`rule_set_css_text` | 规则级的编辑 |
-| `rule_count`、`rule(父, 位置)`、`rule_css_text`、`rule_kind`、`rule_selector_text`、声明的枚举 | CSSOM 的读 |
+| `sheet_css_text(表) -> Option<String>` | 整张表 (含 CSSOM 改过的) 序列化回文字, 顶层规则之间一个换行. 宿主不再需要 stylo 的序列化 |
 
-`SheetId` 和规则的句柄带代数, 过期的句柄返回错误.
+**CSSOM** (2026-11-22, 还没发版; 做法见 [cascade.md](cascade.md)「CSSOM 和层叠用同一棵规则树」). 规则按**路径**找, 和 blitz `cssom.rs` 一样: `(SheetId, &[usize])`,
+下标从表的顶层规则列表一层层往下数, 经过 `@media`、`@supports`、`@layer` 块、`@container`、`@scope`、`@starting-style`、样式规则 (它的嵌套规则, 含
+`CSSNestedDeclarations`)、`@keyframes` (它的关键帧)、`@page` (它的边距规则) 的子列表; 空路径是表的顶层列表. 加载了的 `@import` 的子列表是导入的那张表的顶层规则
+(`CSSImportRule.styleSheet` 就按这个读写, 路径穿过 `@import` 规则). 路径不对时读返回 `None`, 写返回 `CssomError::NotFound`.
+
+| 调用 (都在 `Engine` 上) | blitz `cssom.rs` 里对应的 | 说明 |
+| --- | --- | --- |
+| `rule_count(表, 路径) -> Option<usize>` | `stylesheet_rule_count` | 这个列表有几条 (`CSSRuleList.length`) |
+| `rule_info(表, 路径) -> Option<CssRuleInfo>` | `stylesheet_rule_info` | `CssRuleInfo { interface, rule_type, css_text, has_child_rules, has_style, has_style_sheet, attributes }`. `interface` 是 `"CSSStyleRule"` 这类接口名; `rule_type` 是 `CSSRule.type`, 照 WPT `cssom/CSSRule-type.html`: 有常量的 (样式 1、import 3、media 4、font-face 5、page 6、keyframes 7、keyframe 8、margin 9、namespace 10、counter-style 11、supports 12、font-feature-values 14) 给常量, 别的 (layer、container、scope、property、nested declarations…) 给 0 (blitz 现在把 stylo 自己的枚举值原样转出去, layer 这些不是 0). `has_child_rules` 是 `cssRules` 有没有 (样式规则一直有, 没有嵌套规则时是空列表; blitz 在 stylo 上没有嵌套规则的样式规则没有列表, 往里 `insertRule` 返回 NotFound); `has_style_sheet` 只有加载了的 `@import` 是真. `attributes` 是这个接口的字符串属性: `selectorText` (样式规则、`@page`)、`conditionText` (`@media` / `@supports` / `@container`; `@container` 只有一个条件时另有 `containerName`、`containerQuery`)、`name` (`@keyframes`、`@layer` 块、`@property`、`@counter-style`、`@position-try`、`@font-palette-values`、边距规则)、`keyText`、`nameList`、`href` / `media` / `layerName` / `supportsText` (`@import`)、`namespaceURI` / `prefix`、`syntax` / `inherits` / `initialValue`、`start` / `end` (`@scope`)、`fontFamily`、`basePalette` / `overrideColors`、`navigation` / `types`、`@counter-style` 的各描述符 (`system`、`symbols`、`additiveSymbols`、`speakAs`…). 值是 `null` 的属性 (`layerName`、`supportsText`、`initialValue`、`start`、`end`) 不给, 宿主当 `null`. `CssRuleInfo::attribute(名字)` 查一个 |
+| `rule_css_text(表, 路径) -> Option<String>` | (`stylesheet_rule_info` 的 `css_text`) | 只要 `cssText` 时不用拼整个 `CssRuleInfo` |
+| `insert_rule(表, 路径, 文字, 下标) -> Result<usize, CssomError>` | `stylesheet_insert_rule` | 路径是插进去的那个列表 (父). `CSSStyleSheet.insertRule`、`CSSGroupingRule.insertRule` (样式规则也是), 插进 `@keyframes` 是 `appendRule` (忽略下标, 加在最后, 返回新的下标). 错误照 CSSOM 的顺序: 下标大于条数 IndexSize, 解析不成 Syntax, 位置不对 HierarchyRequest, `@namespace` 和别的规则同表 InvalidState, 嵌套层数用完 (路径长加文字里的块嵌套超过 64, 见 [stability.md](stability.md)) 或表的总字节超了 `Limit`. 样式规则里给声明文字会插一条 `CSSNestedDeclarations`. 插了 `@import` 后宿主再问一次 `pending_imports` |
+| `delete_rule(表, 路径, 下标) -> Result<(), CssomError>` | `stylesheet_delete_rule` | 同上; `CSSKeyframesRule.deleteRule(键)` 宿主先 `keyframes_find_rule` 找下标 |
+| `rule_style_css_text(表, 路径) -> Option<String>` | `stylesheet_rule_style_css_text` | 规则的 `style.cssText`. 有 `style` 的: 样式规则、`CSSNestedDeclarations`、关键帧、`@position-try`、`@page`、边距规则、`@font-face` |
+| `rule_style_property_names(表, 路径) -> Option<Vec<String>>` | `stylesheet_rule_style_property_names` | `style.length` / `item()`: 简写展开成长写, 按声明的顺序 |
+| `rule_style_get_property(表, 路径, 名字) -> Option<(String, bool)>` | `stylesheet_rule_style_get_property` | `getPropertyValue` (简写由长写拼回, 拼不回是空串) 和 `getPropertyPriority` 是不是 `important`; 不认识的名字是 `("", false)` |
+| `rule_style_set_property(表, 路径, 名字, 值, important) -> Result<(), CssomError>` | `stylesheet_rule_style_set_property` | 不合法的值 / 名字不改、返回 `Ok` (CSSOM 不抛错); 空值等于删. 关键帧不收 `!important` 和不能动画的属性 (`animation-name`…), `animation-timing-function` / `animation-composition` 存成关键帧自己的缓动和合成; `@page` 只收页面描述符和 margin / padding / border / background / color; `@font-face` 照描述符的语法查 ([cascade.md](cascade.md)「`@font-face`」). 对没有 `style` 的规则返回 NotSupported |
+| `rule_style_remove_property(表, 路径, 名字) -> Result<String, CssomError>` | `stylesheet_rule_style_remove_property` | 返回删之前的值 |
+| `rule_style_set_css_text(表, 路径, 文字) -> Result<(), CssomError>` | `stylesheet_rule_style_set_css_text` | 整个换; 文字里的嵌套规则不收 (WPT `css-nesting/cssom.html`). blitz 换之前对文字做 `webkit_compat`, acss 不做 (`-webkit-` 别名 acss 自己认) |
+| `rule_set_selector_text(表, 路径, 文字) -> Result<(), CssomError>` | `stylesheet_rule_set_selector_text` | 按规则所在的上下文解析 (嵌套规则是相对选择器); 不合法不改、返回 `Ok`; 不是样式规则 (含 `CSSNestedDeclarations`) 返回 NotSupported. 嵌套规则跟着新的父选择器重建 |
+| `keyframe_set_key_text(表, 路径, 文字) -> Result<(), CssomError>` | (没有) | `CSSKeyframeRule.keyText` 的写; 不合法 Syntax (WPT `CSSKeyframeRule-keyText.html`) |
+| `keyframes_set_name(表, 路径, 名字) -> Result<(), CssomError>` | (没有) | `CSSKeyframesRule.name` 的写; 序列化时不是合法标识符的名字 (`none`、`initial`…) 写成字符串 |
+| `keyframes_find_rule(表, 路径, 键) -> Option<usize>` | (没有) | `findRule`: 键和关键帧的偏移列表完全一样的最后一个 |
+
+`CssomError` 是 `NotFound`、`Syntax`、`IndexSize`、`HierarchyRequest`、`InvalidState`、`NotSupported`、`Limit`; `dom_exception_name()` 给 DOMException 的名字
+(`Limit` 是 `QuotaExceededError`). 改动的失效和 `set_sheet_text` 的差量一样只对动到的那条规则做.
+
+**`@import`** (2026-11-22, 还没发版). acss 解析出 `@import` 的网址、`layer` / `layer(名字)`、`supports(…)` 和媒体列表, 不取文字:
+
+| 调用 | 说明 |
+| --- | --- |
+| `pending_imports(表) -> Vec<ImportRequest>` | `ImportRequest { path, url }`: 还没加载 (也没失败) 的 `@import` 规则的路径, 和照表的基地址 (`set_sheet_base_url`, 没给就是文档的) 拼好的网址; 两个都没有时是原文. 已加载的表里的 `@import` 也列出, 路径穿过上一层 `@import`, 网址按上一层表的网址拼. `supports()` 不成立的不列 (blitz 也不取); 深度到 16 的和成环的 (网址和这张表、链上任何一层一样) 不列. 宿主在 `add_sheet`、`set_sheet_text`、`insert_rule`、`set_import_sheet` 之后问 |
+| `set_import_sheet(表, 路径, 网址, Some(文字) / None, 最终网址) -> bool` | 交回取到的文字, `None` 是取失败了 (不再列出). 路径和网址要和 `pending_imports` 给的一样、而且这条还在等, 否则返回 `false` 不动 (中间表被改过、规则挪了, 晚到的回应不会落到别的规则上). 最终网址是重定向之后的, 给 `None` 就用请求的网址; 导入的表里的相对网址按它拼. 文字算进表的总字节, 超了当失败 |
+
+加载了的表在 `@import` 的位置层叠: 在它的媒体列表和 `supports()` 里 (`value_source` 报成外面的条件), 有 `layer` 的在那个 layer 里 (匿名 `layer` 是一个新的匿名层).
+blitz 现在在 net.rs 里自己取 (`StylesheetLoader`, `MAX_IMPORT_DEPTH` 16), 换成 acss 后网络这部分照旧在宿主, 只是解析和挂接交给 acss.
+
+**`@font-face`** (2026-11-22, 还没发版). `font_faces(表) -> Vec<FontFaceRule>` 给这张表现在生效的字体:
+顶层的、`@media` 成立的里面的、`@supports` 成立的里面的、`@layer` 块里的, 和加载了的 `@import` (媒体、`supports()` 成立) 里的, 照文档顺序 (浏览器对条件块里的
+`@font-face` 也这样用). 结果随设备变 (`@media`), 宿主在 `set_device` 和表变了之后重新读. `FontFaceRule`:
+
+| 字段 | 说明 |
+| --- | --- |
+| `path: Vec<usize>` | 规则的 CSSOM 路径 |
+| `family: Option<String>` | `font-family`, 去掉引号 |
+| `sources: Vec<FontFaceSource>` | `src` 里合法的项: `Url { url (按表或导入的表的网址拼成绝对的, 拼不了是原文), format (小写的关键字或字符串, 没写是 None), tech (小写) }` 或 `Local(名字)`. 选哪个格式、跳过不支持的, 宿主照 blitz 现在的办法做 |
+| `weight: Option<(f32, f32)>` | 范围, 单个值两头一样; `auto` 或没写是 `None`; `normal` 400、`bold` 700 (blitz 现在取下界) |
+| `style: Option<FontFaceStyle>` | `Normal` / `Italic` / `Oblique(起, 止)` (度, 没写角度是 14deg) |
+| `stretch: Option<(f32, f32)>` | 百分比, 关键字换成百分比 |
+| `unicode_range: Vec<(u32, u32)>`、`display: FontDisplay` | `FontDisplay` 默认 `Auto` |
+| `ascent_override` / `descent_override` / `line_gap_override: Option<f32>`、`size_adjust: f32` | 比例 (90% 是 0.9), `normal` 是 `None`; `size_adjust` 默认 1 |
+| `feature_settings: Vec<(String, i32)>`、`variation_settings: Vec<(String, f32)>` | 标签和值 |
 
 **`el.style` 也是 acss 的.** 内联样式的声明块按 CSSOM 的 `CSSStyleDeclaration` 给读写: 条数、第几条的属性名、`property_value(名字)` (规范化后的序列化,
 简写由长写拼回)、`property_priority`、`css_text`; 写是上面「元素表」里的 `set_inline_property` / `remove_inline_property` / `set_inline_style`, 非法的值
-不收, 返回「没改」. 规则的 `style` 是同一套接口. `getComputedStyle` 的对象要能列出全部属性名 (`computed_property_names()`), 每个名字都有值.
+不收, 返回「没改」. 规则的 `style` 是同一套接口.
+
+blitz 现在的 `element.style` 是对 `style` 属性的文字做字符串进出 (`resolved_style.rs`), acss 有一样的自由函数 (2026-11-22, 还没发版), 都用 acss 自己的声明块解析和序列化:
+
+| 函数 | blitz 里对应的 | 说明 |
+| --- | --- | --- |
+| `declaration_is_valid(名字, 值) -> bool` | `css_declaration_is_valid` | 名字认得、值能解析 (不带 `!important`) |
+| `style_attr_serialize(文字) -> String` | `style_attr_serialize` | `cssText` 的读: 解析后规范地写回 |
+| `style_attr_get_property(文字, 名字) -> String` | `style_attr_get_property` | `getPropertyValue`, 简写由长写拼回 |
+| `style_attr_property_names(文字) -> Vec<String>`、`style_attr_property_priority(文字, 名字) -> bool` | (没有) | `length` / `item()`、`getPropertyPriority` |
+| `style_attr_set_property(文字, 名字, 值, important) -> Option<String>` | `style_attr_set_property` | 新的文字; 名字不认得或值不合法是 `None` (CSSOM 不改); 空值等于删; 没变也给 `Some` |
+| `style_attr_remove_property(文字, 名字) -> Option<(String, String)>` | `style_attr_remove_property` | (新的文字, 删之前的值); 名字不认得是 `None` |
+| `css_supports_declaration(名字, 值) -> bool` | `css_supports_declaration` | `CSS.supports(名字, 值)`: 名字两头不能有空白, 值里不能有 `!` (优先级不是属性的值); `Engine::supports_declaration` 2026-11-22 起也是这样 (以前收 `!important`) |
+
+cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-size`、`max-size` 也不): 没有浏览器发了这三个, WPT
+`css-nesting/nested-declarations-cssom.html` 要的是 `width: 100px; height: 200px;` (属性表里这三条写着 `folds = false`; `getPropertyValue("size")` 照样拼得出). `getComputedStyle` 的对象要能列出全部属性名 (`computed_property_names()`), 每个名字都有值.
 
 宿主的 JS 绑定只做转发, 不解析 CSS、不存声明的文字. 2026-11-17 的基线说明了为什么: 同一个引擎 (stylo, servo 模式) 在 Servo 里过 73.4%, 在 acdert 里只过 29.3%,
 差的几乎全在原来用 JS 写的这一层 ([verification.md](verification.md)「裁判」).
@@ -165,9 +229,9 @@ servo 模式的 stylo 解析时就把 `@container` 规则丢了, 影子模式交
 | `matched_rules(node, 伪元素)` | DevTools 的 `getMatchedStylesForNode` (现在返回空): 每条命中规则的表、位置、选择器文字、特异性、来源. 命中列表里本来就有 |
 | `value_source(&host, node, 伪元素, 长写名) -> Option<ValueSource>` (0.0.3 起) | 影子模式给差异分类, 以后也给 DevTools: 这个长写的值是谁给的. `Rule` 带表的 id、来源 (UA / 用户 / 作者)、是不是 `!important`、选择器文字 (单个复合选择器, 嵌套规则里是带 `&` 的原文)、声明的值 (指定值的序列化, 带 `var()` 的就是 `var(…)` 原文) 和外面套着的条件 (由外到内: `Media(查询文字)`、`Supports(条件原文)`、`Layer(名字, 匿名层是 None)`、`Scope`); 别的是 `Inline { important }`、`Hints`、`Animation` (动画层, 现在只有 `sample_animation` 的关键帧会有, 0.0.6 起)、`Inherited` (没有声明, 属性可继承, 有父元素)、`Initial`. 逻辑属性按元素的书写方向换成物理属性再查; 简写、自定义属性和不认识的名字给 `None`. 是在真正的层叠里记下最后胜出的那条 (经过 `revert` / `revert-layer` / `revert-rule` 往下找之后的那条), 不是另算一遍; 要的时候对这一个元素重新层叠一次, 平时的重算不记, 也不变慢 (2026-11-19, Mac release, 3754 个元素的页整页重算 40 次取最小: 改前 20.8 ms 左右, 改后 20.5 ms 左右, 在噪声里). 不管的: 层叠之后的修正 (`display` 的块化、`overflow` 的配对、`text-align: match-parent` 等) 改了值时仍报原来那条声明; 值经 `var()` 来时只报用 `var()` 的那条, 不追自定义属性是谁给的 |
 | `sample_animation(&host, node, &Sample, 读哪个属性) -> Option<String>` (还没发版) | 阶段 5 的裁判 (`tests/wpt_interpolation.rs`), 以后真正的动画也走同一套插值: 在元素现在的样式上采样一个效果 (`Sample`: 属性、起止关键帧 `Keyframe::Value(文字)` / `Neutral`、各自的 `Composite`、`Driver` 是 CSS 动画 / Web Animations / CSS 过渡 (带 `all`、`allow_discrete`)、进度) 在进度处的值, 返回 `读哪个属性` (长写或简写) 的计算值, 不留状态. 做法见 [incremental.md](incremental.md)「动画和过渡」的「现在做到的」. 自定义属性现在给 `None` |
-| `supports(条件)`、`supports_declaration(名字, 值)` | `CSS.supports`、`@supports` |
+| `supports(条件)`、`supports_declaration(名字, 值)` | `CSS.supports`、`@supports`. 两个参数的那种照 `css_supports_declaration` (见上「`el.style` 也是 acss 的」) |
 | `media_matches(文字)` | `matchMedia` |
-| `parse_color(文字) -> sRGB`、`parse_transform(文字) -> 矩阵` | canvas、DOMMatrix |
+| `parse_color(文字) -> Option<[f64; 4]>` (自由函数, 2026-11-22, 还没发版)、`parse_transform(文字) -> 矩阵` (还没有) | canvas 的 `fillStyle` / `strokeStyle`、DOMMatrix. 颜色是 sRGB 的 r、g、b、a, 各夹到 0 到 1. `currentcolor` 当不透明的黑 (libacde 现在用 stylo 也是对黑解析); 系统颜色和 `light-dark()` 取浅色那一支, 等于 `color-scheme: normal` 的元素 |
 | `matches(node, 选择器)`、`closest`、`query_first(根, 选择器)`、`query_all` | 选择器 API. 解析结果按文字缓存 (现在每次调用都重新解析) |
 
 ## 计算值的类型归谁
