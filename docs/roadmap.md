@@ -62,7 +62,7 @@
   晚上: `scroll()` / `view()` 时间线、`animation-range-*` 和简写 `animation-range`、带命名空间的 `attr()`、`ident()`、`url()` 的请求修饰符、`white-space-trim`, 修了
   表格上的 `-webkit-*` 对齐、字号关键字表 (照 WPT 和 Chrome 的整数表).
 - 样式表、媒体查询、`@supports` (含 `at-rule()`, `selector()` 照规范比样式规则严)、`@layer`、嵌套规则、`@scope`、规则索引、层叠 (含 `revert-layer`、`revert-rule`、`var()` 替换出的全局关键字)、
-  伪元素的样式 (`::before` / `::after` / `::selection` 预先算, 其余六种按需算)、计算值、整页重算 (见 [cascade.md](cascade.md)).
+  伪元素的样式 (`::before` / `::after` 预先算, 其余按需算; `::selection` 2026-11-23 起也按需算)、计算值、整页重算 (见 [cascade.md](cascade.md)).
 - 裁判 (数字在 `results/stage3/`, 每一批提交前过 `scripts/judge/gate.sh`, 逐个调用比, 没有回退才提交): WPT 解析类调用 16734 / 23774 过、计算值类 13044 / 13265 过 (加了行内排版、文字间距和节奏一批之后; 之前 16273 / 23308 和 12837 / 13055), 另有 970 次的期望值是测试现场
   从引擎自己读出来再拼的 (单列, 969 过); 2026-11-19 凌晨是 14301 / 22757 和 10796 / 12873, 白天 16025 / 23111 和 12695 / 12951. 没过的解析类里 6664 次是锚点定位 (`anchor()`、`anchor-size()`, 在后面的阶段), 其余主要是
   `color-layers()` (试验中). `@property` 语法 242 / 242. 模糊测试三个目标 (冒烟版每次 `cargo test` 跑, cargo-fuzz 版在 `.234` 上长跑).

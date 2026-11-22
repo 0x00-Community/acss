@@ -1513,7 +1513,8 @@ mod cascade {
         assert_eq!(stored(&p), 10);
         let (mut p, ids) = page("::selection { color: red }", &spec);
         p.engine.restyle(&p.dom);
-        assert_eq!(ids.iter().filter(|id| p.engine.pseudo_style(**id, Pseudo::Selection).is_some()).count(), ids.len());
+        assert_eq!(ids.iter().filter(|id| p.engine.pseudo_style(**id, Pseudo::Selection).is_some()).count(), 0, "::selection is computed on demand");
+        assert_eq!(p.engine.pseudo_computed_value(&p.dom, ids[5], Pseudo::Selection, "color").as_deref(), Some("rgb(255, 0, 0)"));
     }
 
     #[test]

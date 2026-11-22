@@ -294,7 +294,7 @@ impl Pseudo {
         Pseudo::Backdrop,
     ];
 
-    pub const EAGER: [Pseudo; 3] = [Pseudo::Before, Pseudo::After, Pseudo::Selection];
+    pub const EAGER: [Pseudo; 2] = [Pseudo::Before, Pseudo::After];
 
     pub fn index(self) -> usize {
         match self {

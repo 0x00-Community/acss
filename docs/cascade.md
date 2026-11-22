@@ -369,11 +369,11 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
 `::marker` 只收适用的属性 (字体、`line-height`、`white-space` 的长写、`color`、`content`、`quotes`、`direction`、`unicode-bidi`、动画和过渡、一组文字属性和 `cursor`; 清单照 css-lists 和 WPT
 `css-pseudo/parsing/marker-supported-properties.html`), 别的声明在层叠前丢掉. 还没做的: 其余伪元素的适用属性清单 (现在全收)、高亮类伪元素 (`::selection`) 从父元素的同名伪元素继承 (现在从元素继承)、
 `::first-line` / `::first-letter` 的样式谁来用 (blitz 不排首行首字)、带参数的和 `::part()` / `::slotted()` 这类.
-预先算并存下来的只有三种 (2026-11-19): `::before` / `::after` 在命中的声明块里有 `content` 时 (没有的话 `content` 是 `none`, 不生成盒子, 不用层叠), 和 `::selection` (和 stylo 一样每个元素都算).
+预先算并存下来的只有两种: `::before` / `::after` 在命中的声明块里有 `content` 时 (没有的话 `content` 是 `none`, 不生成盒子, 不用层叠). `::selection` 2026-11-19 起也预先算 (和 servo 模式的 stylo 一样, 为了影子模式能比), 2026-11-23 改成要的时候算 (和 Chrome、Gecko 一样; stylo 删了, blitz 不读它): 测试页都有 `::selection` 规则, 每个元素多一次层叠.
 别的伪元素, 以及没声明 `content` 的 `::before` / `::after`, 要的时候算、不存: `Engine::pseudo_style_of(&host, node, 伪元素)` (`getComputedStyle(el, "::marker")`、blitz 要的 `::placeholder` 走这里);
 `pseudo_style(node, 伪元素)` 只读存下来的. 原因和数字: Tailwind 的重置规则是 `*, ::after, ::before, ::backdrop, ::file-selector-button { … }`, 全都预先算的话每个元素多 4 到 5 次层叠.
 5001 个元素、这条重置规则加一条 `::selection` 规则, 整页重算 (Mac, release, `cargo test --release` 里计时): 只有元素规则 24.8 ms; 七种伪元素全预先算 81.2 ms (存 25005 份伪元素样式);
-现在 30.3 ms (存 5001 份, 都是 `::selection`). `::selection` 每个元素一次层叠的开销还在, 阶段 4 做共享时一起看.
+当时 30.3 ms (存 5001 份, 都是 `::selection`); `::selection` 改成按需算之后这一份也不存了.
 - **层叠** (`src/cascade.rs`): 层叠的级别从低到高: UA 普通、用户普通、呈现提示、作者普通、内联普通、作者 important、内联 important、用户 important、
   UA important. 同级内比 layer (important 时 layer 反过来)、特异性、出现顺序. layer 的先后按第一次出现建树, 后序编号: 子 layer 在父 layer 自己的规则之前,
   不在任何 layer 里的规则最后. `revert` 退到更低的来源 (UA 里的 `revert` 等于 `unset`), `revert-layer` 退到同一来源里声明得更早的 layer (不分是不是 `!important`: 带 `!important` 的 `revert-layer` 也是回到更早的 layer 的规则里去挑, 而不是回到 `!important` 次序里排在它下面的更晚的 layer; WPT `css-cascade/revert-layer-005.html`), 再往下是更低的来源; 内联样式排在所有 layer 之上, 呈现提示在所有 layer 之下. `revert-rule` (2026-11-19) 退到层叠次序里紧挨着的下一条规则: 当这条规则不存在, 接着往下挑 (跨不跨 layer、来源都按次序来; 带 `!important` 的也是往次序更低的去, WPT `css-cascade/revert-rule-*.html`); 下面没有了就是 `unset`.
