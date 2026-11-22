@@ -54,11 +54,12 @@ fn ident(text: &str, out: &mut String) {
 fn ns(ns: &NsMatch, out: &mut String) {
     match ns {
         NsMatch::NoNamespace => out.push('|'),
+        NsMatch::Any => out.push_str("*|"),
         NsMatch::Url { prefix: Some(prefix), .. } => {
             ident(prefix, out);
             out.push('|');
         }
-        _ => {}
+        NsMatch::Unspecified | NsMatch::Url { prefix: None, .. } => {}
     }
 }
 
@@ -73,7 +74,7 @@ fn compound(c: &Compound, out: &mut String) {
     for simple in &c.0 {
         match simple {
             Simple::Universal(n) => {
-                if only || *n == NsMatch::NoNamespace || matches!(n, NsMatch::Url { prefix: Some(_), .. }) {
+                if only || matches!(n, NsMatch::NoNamespace | NsMatch::Any | NsMatch::Url { prefix: Some(_), .. }) {
                     ns(n, out);
                     out.push('*');
                 }

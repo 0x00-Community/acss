@@ -488,6 +488,23 @@ fn key_text_and_keyframes_name_setters() {
 }
 
 #[test]
+fn any_namespace_is_written_only_when_a_default_namespace_is_declared() {
+    for (prelude, cases) in [
+        ("@namespace ns url(ns);", [("*|e", "e"), ("*|*", "*"), ("*|*.c", ".c"), ("*|e:hover", "e:hover"), ("|e", "|e"), ("ns|e", "ns|e")]),
+        (
+            "@namespace url(d); @namespace ns url(ns);",
+            [("*|e", "*|e"), ("*|*", "*|*"), ("*|*.c", "*|*.c"), ("*|e:hover", "*|e:hover"), ("|e", "|e"), ("ns|e", "ns|e")],
+        ),
+    ] {
+        for (written, read) in cases {
+            let (e, s) = sheet(&format!("{prelude} {written} {{}}"));
+            let last = e.rule_count(s, &[]).unwrap_or_default() - 1;
+            assert_eq!(info(&e, s, &[last]).attribute("selectorText"), Some(read), "{prelude} {written}");
+        }
+    }
+}
+
+#[test]
 fn selector_text_setter_rebuilds_nested_rules() {
     let (mut e, s) = sheet(NESTED_SAMPLE);
     e.rule_set_selector_text(s, &[0, 0], "div.b .c &").unwrap();

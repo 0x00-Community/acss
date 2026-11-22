@@ -399,7 +399,8 @@ fn type_selector<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>) -> Result<O
             let after = p.state();
             match p.next_including_whitespace() {
                 Ok(Token::Delim('|')) => match &first {
-                    Token::Delim('*') => Some(NsMatch::Any),
+                    Token::Delim('*') if matches!(ctx.default_namespace(), NsMatch::Url { .. }) => Some(NsMatch::Any),
+                    Token::Delim('*') => Some(NsMatch::Unspecified),
                     Token::Ident(prefix) => match ctx.prefixed(prefix) {
                         Some(ns) => Some(ns),
                         None => return Err(invalid(p)),
