@@ -191,7 +191,7 @@ fn keyword_led(text: &str) -> bool {
     matches!(text.split_whitespace().next(), Some("left" | "right" | "top" | "bottom" | "center" | "x-start" | "x-end" | "y-start" | "y-end"))
 }
 
-fn position_pair(x: &str, y: &str) -> String {
+pub(crate) fn position_pair(x: &str, y: &str) -> String {
     if offset_form(x) && !keyword_led(y) {
         return format!("{x} top {y}");
     }

@@ -1,19 +1,20 @@
 use cssparser::Parser;
 
 use super::Declaration;
+use super::background::position_pair;
 use crate::limits;
 use crate::values::background::{
     List, Position, PositionComponent, PositionX, PositionY, Repeat, RepeatKeyword, Size, SizeLength, SizeOf, parse_position, split_top_level,
 };
 use crate::values::image::Image;
 use crate::values::length::LengthPercentage;
-use crate::values::mask::{Composite, CoordBox, MaskClip, MaskMode};
-use crate::values::transform::PositionPair;
+use crate::values::mask::{Composite, CoordBox, MaskClip, MaskMode, MaskPositionX, MaskPositionY, physical};
 use crate::values::{PResult, Parse, invalid};
 
 struct Layer {
     image: Image,
-    position: PositionPair,
+    x: MaskPositionX,
+    y: MaskPositionY,
     size: Size,
     repeat: Repeat,
     origin: CoordBox,
@@ -38,7 +39,7 @@ fn layer(input: &mut Parser) -> PResult<Layer> {
         {
             image = Some(i);
         } else if position.is_none()
-            && let Ok(p) = input.try_parse(parse_position)
+            && let Ok(p) = input.try_parse(parse_mask_layer_position)
         {
             position = Some(p);
             if input.try_parse(|i| i.expect_delim('/')).is_ok() {
@@ -83,7 +84,8 @@ fn layer(input: &mut Parser) -> PResult<Layer> {
     let (x, y) = position.unwrap_or_else(|| (PositionX(Position::x(zero())), PositionY(Position::y(zero()))));
     Ok(Layer {
         image: image.unwrap_or(Image::None),
-        position: PositionPair { x, y },
+        x: MaskPositionX(x),
+        y: MaskPositionY(y),
         size: size.unwrap_or(SizeOf::Explicit(SizeLength::Auto, SizeLength::Auto)),
         repeat: repeat.unwrap_or(Repeat { x: RepeatKeyword::Repeat, y: RepeatKeyword::Repeat }),
         origin,
@@ -93,8 +95,30 @@ fn layer(input: &mut Parser) -> PResult<Layer> {
     })
 }
 
+fn parse_mask_layer_position(input: &mut Parser) -> PResult<(PositionX, PositionY)> {
+    let (x, y) = parse_position(input)?;
+    if physical(&x.0) && physical(&y.0) { Ok((x, y)) } else { invalid() }
+}
+
+pub fn parse_mask_position(input: &mut Parser) -> PResult<Vec<Declaration>> {
+    let (mut xs, mut ys) = (Vec::new(), Vec::new());
+    loop {
+        if xs.len() == limits::BACKGROUND_LAYERS {
+            return invalid();
+        }
+        let (x, y) = parse_mask_layer_position(input)?;
+        xs.push(MaskPositionX(x));
+        ys.push(MaskPositionY(y));
+        if input.try_parse(|i| i.expect_comma()).is_err() {
+            break;
+        }
+    }
+    input.expect_exhausted()?;
+    Ok(vec![Declaration::WebkitMaskPositionX(List(xs)), Declaration::WebkitMaskPositionY(List(ys))])
+}
+
 pub fn parse_mask(input: &mut Parser) -> PResult<Vec<Declaration>> {
-    let (mut images, mut positions, mut sizes, mut repeats) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut images, mut xs, mut ys, mut sizes, mut repeats) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let (mut origins, mut clips, mut composites, mut modes) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     loop {
         if images.len() == limits::BACKGROUND_LAYERS {
@@ -102,7 +126,8 @@ pub fn parse_mask(input: &mut Parser) -> PResult<Vec<Declaration>> {
         }
         let l = layer(input)?;
         images.push(l.image);
-        positions.push(l.position);
+        xs.push(l.x);
+        ys.push(l.y);
         sizes.push(l.size);
         repeats.push(l.repeat);
         origins.push(l.origin);
@@ -116,7 +141,8 @@ pub fn parse_mask(input: &mut Parser) -> PResult<Vec<Declaration>> {
     input.expect_exhausted()?;
     Ok(vec![
         Declaration::MaskImage(List(images)),
-        Declaration::MaskPosition(List(positions)),
+        Declaration::WebkitMaskPositionX(List(xs)),
+        Declaration::WebkitMaskPositionY(List(ys)),
         Declaration::MaskSize(List(sizes)),
         Declaration::MaskRepeat(List(repeats)),
         Declaration::MaskOrigin(List(origins)),
@@ -128,7 +154,7 @@ pub fn parse_mask(input: &mut Parser) -> PResult<Vec<Declaration>> {
 
 pub fn join_mask(texts: &[String]) -> String {
     let split: Vec<Vec<String>> = texts.iter().map(|t| split_top_level(t)).collect();
-    let [image, position, size, repeat, origin, clip, composite, mode] = split.as_slice() else { return String::new() };
+    let [image, x, y, size, repeat, origin, clip, composite, mode] = split.as_slice() else { return String::new() };
     let n = image.len();
     if split.iter().any(|l| l.len() != n) {
         return String::new();
@@ -136,7 +162,8 @@ pub fn join_mask(texts: &[String]) -> String {
     let at = |list: &[String], i: usize| list.get(i).cloned().unwrap_or_default();
     let mut layers = Vec::with_capacity(n);
     for i in 0..n {
-        let (image, position, size, repeat) = (at(image, i), at(position, i), at(size, i), at(repeat, i));
+        let (image, x, y, size, repeat) = (at(image, i), at(x, i), at(y, i), at(size, i), at(repeat, i));
+        let position = position_pair(&x, &y);
         let (origin, clip, composite, mode) = (at(origin, i), at(clip, i), at(composite, i), at(mode, i));
         let mut parts: Vec<String> = Vec::new();
         if image != "none" {
@@ -144,7 +171,7 @@ pub fn join_mask(texts: &[String]) -> String {
         }
         if size != "auto" {
             parts.push(format!("{position} / {size}"));
-        } else if position != "0% 0%" {
+        } else if x != "0%" || y != "0%" {
             parts.push(position);
         }
         if repeat != "repeat" {

@@ -189,7 +189,8 @@ lerped!(
     crate::values::transform::TransformOrigin => All,
     crate::values::OffsetPosition => All,
     crate::values::OffsetAnchor => All,
-    crate::values::MaskPositions => All,
+    crate::values::MaskPositionsX => All,
+    crate::values::MaskPositionsY => All,
     crate::values::BorderSpacing => NonNegative,
 );
 

@@ -171,3 +171,82 @@ fn position_try_shorthand() {
     assert_eq!(specified("position-try-order", "normal most-width"), "");
     assert_eq!(computed("position-try", "most-height flip-y, flip-x"), "most-height flip-y, flip-x");
 }
+
+#[test]
+fn webkit_mask_position_longhands_parse_like_chrome() {
+    for (value, expected) in [
+        ("10px", "10px"),
+        ("left", "left"),
+        ("right", "right"),
+        ("center", "center"),
+        ("right 10px", "right 10px"),
+        ("left 10px", "left 10px"),
+        ("10px, 20%", "10px, 20%"),
+        ("calc(10px + 5%)", "calc(5% + 10px)"),
+    ] {
+        assert_eq!(specified("-webkit-mask-position-x", value), expected, "{value}");
+    }
+    for bad in ["x-start", "x-end", "left top", "top", "10"] {
+        assert_eq!(specified("-webkit-mask-position-x", bad), "", "{bad}");
+    }
+    for (value, expected) in [("10px", "10px"), ("top", "top"), ("bottom 5px", "bottom 5px"), ("center", "center")] {
+        assert_eq!(specified("-webkit-mask-position-y", value), expected, "{value}");
+    }
+    for bad in ["y-start", "left"] {
+        assert_eq!(specified("-webkit-mask-position-y", bad), "", "{bad}");
+    }
+    for bad in ["x-start", "x-start y-end", "left 10px top", "1px 2px 3px"] {
+        assert_eq!(specified("mask-position", bad), "", "{bad}");
+        assert_eq!(specified("mask", bad), "", "{bad}");
+    }
+}
+
+#[test]
+fn mask_position_is_a_shorthand_of_the_webkit_longhands() {
+    let cases: &[(&str, &str, &str)] = &[
+        ("-webkit-mask-position-x: 10px", "mask-position", ""),
+        ("-webkit-mask-position-x: 10px", "-webkit-mask-position-x", "10px"),
+        ("-webkit-mask-position-x: 10px; -webkit-mask-position-y: top", "mask-position", "10px top"),
+        ("mask-position: 10%", "-webkit-mask-position-x", "10%"),
+        ("mask-position: 10%", "-webkit-mask-position-y", "center"),
+        ("mask-position: 10%", "mask-position", "10% center"),
+        ("mask-position: right 30% top 60px", "-webkit-mask-position-x", "right 30%"),
+        ("mask-position: right 30% top 60px", "-webkit-mask-position-y", "top 60px"),
+        ("mask-position: bottom left, right 20%", "-webkit-mask-position-x", "left, right"),
+        ("mask-position: bottom left, right 20%", "-webkit-mask-position-y", "bottom, 20%"),
+        ("mask-position: bottom left, right 20%", "mask-position", "left bottom, right 20%"),
+        ("-webkit-mask-position: 1px 2px", "-webkit-mask-position-y", "2px"),
+        ("mask-position: 10px 20px; -webkit-mask-position-x: 30px", "mask-position", "30px 20px"),
+        ("mask: url(a.png) right 10px bottom 5px", "-webkit-mask-position-x", "right 10px"),
+        ("mask: url(a.png) right 10px bottom 5px", "-webkit-mask-position-y", "bottom 5px"),
+        ("mask: url(a.png) right 10px bottom 5px", "mask", "url(\"a.png\") right 10px bottom 5px"),
+        ("mask: none; -webkit-mask-position-x: right 10px", "mask", "right 10px top 0%"),
+        ("mask: none", "mask-position", "0% 0%"),
+    ];
+    for (style, property, expected) in cases {
+        assert_eq!(&DeclarationBlock::parse(style).property_value(property), expected, "{style} -> {property}");
+    }
+    assert_eq!(DeclarationBlock::parse("-webkit-mask-position-x: 10px").css_text(), "-webkit-mask-position-x: 10px;");
+    assert_eq!(DeclarationBlock::parse("-webkit-mask-position-x: 10px; -webkit-mask-position-y: 20px").css_text(), "mask-position: 10px 20px;");
+    assert_eq!(DeclarationBlock::parse("mask-position: 10px 20px; -webkit-mask-position-x: 30px").css_text(), "mask-position: 30px 20px;");
+}
+
+#[test]
+fn webkit_mask_position_computed_values() {
+    let read = |css: &str, property: &str| {
+        let (mut p, ids) = page(&format!("div {{ {css} }}"), &[("div", None, &[])]);
+        p.value(ids[0], property)
+    };
+    assert_eq!(read("", "-webkit-mask-position-x"), "0%");
+    assert_eq!(read("", "-webkit-mask-position-y"), "0%");
+    assert_eq!(read("", "mask-position"), "0% 0%");
+    let css = "mask-position: right 10px bottom 5px, center";
+    assert_eq!(read(css, "-webkit-mask-position-x"), "calc(100% - 10px), 50%");
+    assert_eq!(read(css, "-webkit-mask-position-y"), "calc(100% - 5px), 50%");
+    assert_eq!(read(css, "mask-position"), "calc(100% - 10px) calc(100% - 5px), 50% 50%");
+    assert_eq!(read("font-size: 10px; -webkit-mask-position-x: 2em", "-webkit-mask-position-x"), "20px");
+    let (mut p, ids) = page("#t { mask-position: 10px 20px } #t.b { -webkit-mask-position-x: 30px }", &[("div", None, &[("id", "t"), ("class", "b")])]);
+    assert_eq!(p.value(ids[0], "mask-position"), "30px 20px");
+    assert_eq!(p.value(ids[0], "-webkit-mask-position-x"), "30px");
+    assert_eq!(p.value(ids[0], "-webkit-mask-position-y"), "20px");
+}

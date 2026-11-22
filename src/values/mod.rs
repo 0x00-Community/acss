@@ -71,7 +71,7 @@ pub use inline::{
 };
 pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};
 pub use list::ListStyleType;
-pub use mask::{Composites, MaskClips, MaskModes, MaskOrigins, MaskPositions};
+pub use mask::{Composites, MaskClips, MaskModes, MaskOrigins, MaskPositionsX, MaskPositionsY};
 pub use misc::{
     BlockEllipsis, BorderClip, DynamicRangeLimit, FitTolerance, HyphenateLimitLines, ImageResolution, MaxLines, PathLength, RubyPosition, TextAlignAll,
     TextCombineUpright, TextFit, ViewTransitionGroup, WordSpaceTransform,

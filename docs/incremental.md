@@ -420,8 +420,8 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   `border-spacing` 逐分量插. 间隔装饰的 `column-rule-width/-color`、`row-rule-width/-color` 照 css-gaps-1「Interpolation of list values」:
   整数次的 `repeat()` 先展开 (结果也是展开的); 没有 `repeat(auto, …)` 时整个当可重复列表; 两边都有时, 它前面和后面展开后的项数要各自相等, 逐项插,
   `repeat(auto, …)` 里面的当可重复列表; 只有一边有时不能插值. 宽度插值后照边框宽度的规则对齐设备像素. 展开和补齐后的项数有上限 (`ANIMATED_LIST_ITEMS`,
-  [stability.md](stability.md)「上限」), 超了这一对当离散. `mask-position` (`MaskPositions`) 和 `mask-size` 的插值写好了, 但属性表里它们是
-  `animation = "discrete"` (规范和 webref 是可重复列表), 表没改前不插.
+  [stability.md](stability.md)「上限」), 超了这一对当离散. 遮罩的位置 (`-webkit-mask-position-x` / `-y`, 2026-11-23 起照 Chrome 拆成两个长写, 简写 `mask-position` 按两个长写各插各的,
+  和 `background-position` 一样) 和 `mask-size` 也是可重复列表.
 - **形状** (`src/values/animate/shapes.rs`, `clip-path`、`shape-outside`、`offset-path`、`border-shape`、`object-view-box`、`d`、`corner-*-shape`):
   照 css-shapes-1「Interpolation of Basic Shapes」「Interpolating shape()」. 参考框要一样 (只写框、没有形状的不插), 形状函数要同一种. `inset()`
   (`xywh()`、`rect()` 计算值已是 `inset()`, 所以三种互相能插) 逐边插, 圆角缺的当 0; `circle()` / `ellipse()` 的半径两边都是长度才插 (关键字和省掉的
@@ -435,8 +435,8 @@ stylo 没有直接盖这条路: 它每帧把动画值做成声明块, 换进规�
   0 到 1 的「半角」值插, 夹到 0 到 1 再换回来 (0 是 `-infinity`, 1 是 `infinity`); 规范没定义 `add`, 返回错 (按原值). `add` 对别的形状是逐个数相加.
   还不插的: 长度是 `calc()` 树 (不是 px 加 %) 的、位置是逻辑边的、角度不是 `deg` 的, 都当离散. 为了 `path()` 对 `shape()` 时分得出 `by` / `to`,
   `shape-outside` 的计算值留原样的相对命令, 序列化时才换成绝对命令 ([data-model.md](data-model.md)「属性表」里基本形状的那段).
-  [stability.md](stability.md)「上限」), 超了这一对当离散. `mask-position` (`MaskPositions`) 和 `mask-size` 同上
-  (属性表原来写的是离散, 2026-11-19 照规范和 webref 改成可重复列表).
+  [stability.md](stability.md)「上限」), 超了这一对当离散. 遮罩的位置和 `mask-size` 同上
+  (属性表原来写的是离散, 2026-11-19 照规范和 webref 改成可重复列表; 位置 2026-11-23 拆成 `-webkit-mask-position-x` / `-y`).
 - **做法的规矩** (按物理长写一个个来): 表里不能动画的 (`none`): CSS 动画和 Web Animations 不碰, 留元素现在的值; 过渡不开始, 直接是终值.
   插值失败的 (离散): 动画在进度 0.5 处从起值翻到终值; 过渡只有 `allow-discrete` 时这样翻, 否则不开始、直接是终值. `add` / `accumulate`: 先把关键帧的值和元素现在的值
   按那种做法合起来, 再插值; 合不了的照原值. 中性关键帧本身就是元素现在的值, 不管它标的是哪种做法都不再和现在的值合.

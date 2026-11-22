@@ -59,7 +59,7 @@ reason = "css-text-4 defines white-space as normal | pre | pre-wrap | pre-line |
 [[exception]]
 property = "mask"
 field = "longhands"
-reason = "css-masking-1 says the mask shorthand also resets mask-border to its initial value, and WPT css-masking/parsing/mask-valid.sub.html (test_shorthand_value) and mask-shorthand-subproperties-reset.html check the mask-border longhands after setting mask; webref lists only the mask-layer longhands. Our table keeps five mask-border longhands as reset-only longhands (resets in shorthands.toml), like border and border-image; not mask-border-mode, because mask-valid.sub.html's 'should not set unrelated longhands' check expects mask to leave it alone (mask-shorthand-subproperties-reset.html would reset it, but only if the engine supports it, and it is not a judged call). The user agreed to this exception on 2026-11-19"
+reason = "css-masking-1 says the mask shorthand also resets mask-border to its initial value, and WPT css-masking/parsing/mask-valid.sub.html (test_shorthand_value) and mask-shorthand-subproperties-reset.html check the mask-border longhands after setting mask; webref lists only the mask-layer longhands. Our table keeps five mask-border longhands as reset-only longhands (resets in shorthands.toml), like border and border-image; not mask-border-mode, because mask-valid.sub.html's 'should not set unrelated longhands' check expects mask to leave it alone (mask-shorthand-subproperties-reset.html would reset it, but only if the engine supports it, and it is not a judged call). The user agreed to this exception on 2026-11-19. Since 2026-11-23 the list also has -webkit-mask-position-x and -webkit-mask-position-y where webref has mask-position (see the mask-position entry)"
 
 [[exception]]
 property = "text-box"
@@ -70,3 +70,18 @@ reason = "css-inline-3 defines text-box as normal | <'text-box-trim'> || <'text-
 property = "-webkit-text-security"
 field = "exists"
 reason = "a non-standard WebKit / Blink property that no specification defines, so webref does not list it; Chrome and Safari support it (none | circle | disc | square, inherited) and Chrome's UA style sheet uses it for password inputs. Added on 2026-11-23 so getComputedStyle no longer needs Stylo for it; the user's confirmation of this exception is pending"
+
+[[exception]]
+property = "mask-position"
+field = "longhands"
+reason = "css-masking-1 and webref define mask-position as a longhand; Chrome makes it a shorthand of -webkit-mask-position-x and -webkit-mask-position-y (each cascades on its own: a later -webkit-mask-position-x overrides only the x part, and el.style lists the two longhands), and getComputedStyle answers all three names. acss follows Chrome since 2026-11-23 so the -webkit- names read back and cascade as in Chrome without Stylo (docs/data-model.md, mask section); the WPT mask-position calls still pass. The user's confirmation of this exception is pending"
+
+[[exception]]
+property = "-webkit-mask-position-x"
+field = "exists"
+reason = "a Blink / WebKit longhand (the x half of mask-position, see the mask-position entry) that no specification defines, so webref does not list it. The user's confirmation of this exception is pending"
+
+[[exception]]
+property = "-webkit-mask-position-y"
+field = "exists"
+reason = "same as -webkit-mask-position-x, for the y half"

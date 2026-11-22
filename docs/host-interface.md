@@ -330,7 +330,7 @@ stylo 把这个简写的其余长写都写成空值 (`font-size: ;`), 所以样�
 | 去重合计 | 185 (183 个 CSS 长写, 加 stylo 的两个内部字段) | 149 | 34 | 2 |
 
 「一样」是 acss 算了同样的信息, 换的时候只改类型名和枚举名 (长度是 `f32` 像素和 `ComputedLp`, 颜色 `to_srgb`); 「形状不同」是 acss 算了, 但使用方要多做一步;
-「没有」是 acss 不给. 183 个 CSS 长写 acss 都算了 (stylo 的 `mask-position-x` / `-y` 在 acss 里合成一个 `mask-position`, 算在形状不同里).
+「没有」是 acss 不给. 183 个 CSS 长写 acss 都算了 (stylo 的 `mask-position-x` / `-y` 在 acss 里 2026-11-23 之前合成一个 `mask-position`, 算在形状不同里; 之后照 Chrome 是 `-webkit-mask-position-x` / `-y` 两个长写, 只差名字).
 **只有 A 的这一栏由裁判验过** (下「排版的影子裁判」); B 到 F 是读两边类型名做的第一遍判断, 没逐个比 (`content`、`filter`、`box-shadow`、`transform`、`font-family` 这些都标了「一样」, 没验), 换到哪个使用方时由那一步的裁判核对. 阶段 2 时估的「约 205 个属性」含 C 的通用路径, 显式读的是这 183 个. 没有使用方读的: `counter-*`、`quotes`、`text-shadow`、`user-select`、
 `mix-blend-mode`、`border-image-*`、`transition-*` / `animation-*` (stylo 自己的动画用)、`cursor` (只经 F 的字符串).
 
@@ -347,7 +347,7 @@ stylo 把这个简写的其余长写都写成空值 (`font-size: ;`), 所以样�
 - `display`: acss 是 `Pair { outside, inside, list_item }` / `Internal` / `Contents` / `None`, stylo 是内外两段位; stylo 的 `table-caption` 是「外 caption、内 flow」,
   acss 是 `Internal(TableCaption)`.
 - 图和形状: `background-image`、`mask-image`、`list-style-image` 里的渐变和 `clip-path` 的形状都是 acss 自己的模型, blitz-paint 的 `gradient.rs`、`render/clip_path.rs` 要照着改写.
-- `outline-color` 多一个 `auto`; `mask-position` acss 是一个长写, stylo 拆成 `-x` / `-y`; `text-align` 的 `-webkit-*` 对 stylo 的 `-moz-*`.
+- `outline-color` 多一个 `auto`; `mask-position` stylo 拆成 `mask-position-x` / `-y`, acss (2026-11-23 起) 照 Chrome 拆成 `-webkit-mask-position-x` / `-y`, 名字不同; `text-align` 的 `-webkit-*` 对 stylo 的 `-moz-*`.
 
 acss 没有的两个不是 CSS 属性: stylo 的 `-x-lang` (B 的 `text-transform`、B2 给 parley 的语言) 由宿主按 `lang` 属性给, acss 不放进计算值; `original-display` (块化之前的 display,
 B2 用来认行内块) acss 不留.
@@ -464,8 +464,8 @@ B2 用来认行内块) acss 不留.
 | `mask-image` |  | 2 |  |  | 1 | 3 |  | 形不同: 渐变和图是 acss 自己的模型 |
 | `mask-mode` |  |  |  |  |  | 1 |  | 同 |
 | `mask-origin` |  |  |  |  |  | 1 |  | 同 |
-| `mask-position-x` |  |  |  |  |  | 1 |  | 形不同: acss 是一个长写 `mask-position` |
-| `mask-position-y` |  |  |  |  |  | 1 |  | 形不同: acss 是一个长写 `mask-position` |
+| `mask-position-x` |  |  |  |  |  | 1 |  | 形不同: acss 2026-11-23 前是一个长写 `mask-position`, 之后是 `-webkit-mask-position-x` |
+| `mask-position-y` |  |  |  |  |  | 1 |  | 形不同: acss 2026-11-23 前是一个长写 `mask-position`, 之后是 `-webkit-mask-position-y` |
 | `mask-repeat` |  |  |  |  |  | 1 |  | 同 |
 | `mask-size` |  |  |  |  |  | 1 |  | 同 |
 | `mask-type` |  |  |  |  | 1 |  |  | 同 |
@@ -780,8 +780,8 @@ stylo 的网格线名是借出来的 `Atom`, 所以 acss 那边的网格模板�
 1. **taffy (A)**: 做了, 2026-11-21 在带 acss 的构建里默认打开 (见上「第四轮」). 盖住的属性最多 (72), 接缝最窄. 还少过的 20 条列在第四轮里.
 2. **getComputedStyle (C)**: 做了, 2026-11-22 在带 acss 的构建里默认打开 (blitz `ANSWER_BY_DEFAULT`; 动画和过渡的值、事件也由 acss 给; `ACSS_ANSWER=0` 关).
    blitz `resolved_style.rs` 的使用值覆盖层只有一份 (`UsedInputs`: stylo 和 acss 各一个适配), 要排版结果的 (`width`、inset、`transform` 的矩阵、网格轨道) 在 acss 的值上盖;
-   acss 没有的属性 (`-webkit-mask-position-x` / `-y`、`-webkit-border-image`, 以及 `mask-position-x` / `-y`) 仍问 stylo
-   (`-webkit-text-security`、`position-area`、`position-try-fallbacks` 2026-11-23 acss 补了, blitz 的 `knows()` 看 `value()` 有没有值, 换成 acss 的版本后自动由 acss 答).
+   acss 没有的属性 (`-webkit-border-image`, 以及 Chrome 没有的 `mask-position-x` / `-y`) 仍问 stylo
+   (`-webkit-text-security`、`position-area`、`position-try-fallbacks`、`-webkit-mask-position-x` / `-y` 2026-11-23 acss 补了, blitz 的 `knows()` 看 `value()` 有没有值, 换成 acss 的版本后自动由 acss 答).
    裁判: 两条路对同一批元素比 (blitz `acss_and_stylo_answer_the_same_used_values`, 37 个属性 × 20 个元素, 只剩已知的 stylo 差异);
    chrome-diff 页面集 A / B 对 Chrome 157 的样式差异 38.4% → 10.3%、39.4% → 17.3%; WPT `css/` 整轮 (`.110`, acss `d508340`) 同一个构建
    `ACSS_LAYOUT=1` 对 `ACSS_LAYOUT=1 ACSS_ANSWER=1`: 子测试 +4343 −122. 那 171 个少过的文件 3 个 worker 各重跑 3 遍: 修之前 −196, 修之后 −62,

@@ -344,7 +344,17 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
 还不过的: `sibling-index()` (2 条)、`image()` (1 条). `offset-path` 和别的 `offset-*` 还没做 (会用这里的基本形状).
 
 遮罩 (2026-11-18): `mask-image`、`mask-mode`、`mask-repeat`、`mask-position`、`mask-clip`、`mask-origin`、`mask-size`、`mask-composite` 和简写 `mask`, 都是按层的列表, 图、平铺、尺寸用背景的类型.
-`mask-position` 照规范和 Chrome 是一个长写 (一串 `<position>`); stylo 把它拆成 `mask-position-x` / `-y`, 影子模式里这一项按名字对不上 (acss 的记在 `stylo_lacks`, stylo 的两个不是初始值时记在「没比到的」).
+遮罩的位置 (2026-11-23 起) 照 Chrome: 长写是 `-webkit-mask-position-x` / `-y` (按层的列表, 每项是 `left` / `center` / `right` (竖的是 `top` / `center` / `bottom`)、
+「边 + 偏移」(`right 10px`) 或长度百分比; 不收 `x-start` 这类逻辑关键字, 也不收不带单位的数), `mask-position` (别名 `-webkit-mask-position`) 是它们的简写 (写法 `mask-position`:
+逗号分隔的 `<position>`, 不收三个值的写法和逻辑关键字; 序列化和 `background-position` 一样把每层的 x、y 拼起来, 一个轴写成「边 + 偏移」时另一个轴也写成关键字形式),
+`mask` 简写设这两个长写. 规范 (css-masking-1) 和 webref 里 `mask-position` 是一个长写 (一串 `<position>`), 2026-11-23 之前 acss 也这样; 改成 Chrome 的模型是因为
+`-webkit-mask-position-x` 这两个名字要能单独设、单独层叠、读回来和 Chrome 一样: 本机 Chrome 158 实测 `el.style` 设了 `mask-position` 列出的是这两个长写,
+`#t { mask-position: 10px 20px } #t.b { -webkit-mask-position-x: 30px }` 算出 `30px 20px`, 只设 x 时 `mask-position` 读出空串、`cssText` 写 `-webkit-mask-position-x: 10px;`.
+只有把它们当长写才层叠得对 (简写只能在解析时展开, 不能读别的规则里的另一半). 例外文件因此多了三条 (`mask-position` 的长写、两个 `-webkit-` 名字不在 webref), 待用户确认.
+WPT 的 `mask-position-valid.html` / `-invalid.html`、`mask-valid.sub.html` 里查 `mask-position` 的调用、`mask-position-interpolation.html` 改之前改之后都过 (简写按长写读出来).
+计算值: 每项算成长度百分比 (`right 10px` 是 `calc(100% - 10px)`, 和 Chrome 一样), `mask-position` 的计算值是两个长写拼起来. 和 Chrome 不一样的: 计算值的项数是写的项数,
+Chrome 是 `mask-image` 的层数 (WPT 的其他按层属性也是按写的项数期望的, 和 `background-position-x` 一样); x、y 项数不同时 `mask-position` 读出空串, Chrome 照各自的写法拼
+(`10px top, 20px`). stylo 把 `mask-position` 拆成不带前缀的 `mask-position-x` / `-y` (Chrome 没有这两个名字), 影子模式里这一项按名字对不上.
 简写每层的顺序是「图 位置 / 尺寸 平铺 origin clip 合成 模式」, 省掉初始值, 全是初始值写 `none`; origin 和 clip 相同时只写一个, origin 是 `border-box` 而 clip 是 `no-clip` 时只写 `no-clip`.
 没做的: `image()`. 简写重置 `mask-border-*` 见下「遮罩边框」.
 

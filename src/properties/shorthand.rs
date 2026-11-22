@@ -658,6 +658,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         Form::Background => return super::background::parse_background(input),
         Form::BgPosition => return super::background::parse_position(input),
         Form::Mask => return super::mask::parse_mask(input),
+        Form::MaskPosition => return super::mask::parse_mask_position(input),
         Form::ListStyle => return super::list::parse_list_style(input),
         Form::TextDecoration => return super::decoration::parse_text_decoration(input),
         Form::BorderRadius => return super::decoration::parse_border_radius(input),
@@ -738,6 +739,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         | Form::WhiteSpace
         | Form::BgPosition
         | Form::Mask
+        | Form::MaskPosition
         | Form::Background
         | Form::ListStyle
         | Form::TextDecoration
@@ -846,7 +848,7 @@ fn set_texts(id: ShorthandId, texts: &[String]) -> Option<&[String]> {
 fn join_sets(id: ShorthandId, texts: &[String]) -> String {
     let initial = |i: usize| id.longhands().get(i).map_or("", |l| l.initial_css());
     match (id.form(), texts) {
-        (Form::BgPosition, [x, y]) => super::background::join_position(x, y),
+        (Form::BgPosition | Form::MaskPosition, [x, y]) => super::background::join_position(x, y),
         (Form::Background, texts) => super::background::join_background(texts),
         (Form::Mask, texts) => super::mask::join_mask(texts),
         (Form::ListStyle, [position, image, kind]) => super::list::join_list_style(position, image, kind),

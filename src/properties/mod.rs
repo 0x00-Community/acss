@@ -216,6 +216,7 @@ pub enum Form {
     BgPosition,
     Background,
     Mask,
+    MaskPosition,
     ListStyle,
     TextDecoration,
     BorderRadius,
