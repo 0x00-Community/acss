@@ -124,6 +124,17 @@ pub(crate) enum ImportState {
 pub(crate) struct ImportedSheet {
     pub sheet: Stylesheet,
     pub url: Option<Arc<url::Url>>,
+    pub bytes: usize,
+}
+
+pub(crate) fn imported_bytes(rules: &[Rule]) -> usize {
+    rules
+        .iter()
+        .filter_map(|rule| match rule {
+            Rule::Import(import) => import.loaded().map(|l| l.bytes.saturating_add(imported_bytes(&l.sheet.rules))),
+            _ => None,
+        })
+        .fold(0, usize::saturating_add)
 }
 
 impl ImportRule {

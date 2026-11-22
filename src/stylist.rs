@@ -797,7 +797,7 @@ impl Stylist {
         old.sources.splice(prefix..old_len - suffix, sources);
         old.stats = new.stats;
         old.namespaces = std::mem::take(&mut new.namespaces);
-        s.bytes = bytes;
+        s.bytes = bytes.saturating_add(crate::stylesheets::imported_bytes(&old.rules));
         match (removed.is_empty(), added_len, suffix) {
             (true, 0, _) => {}
             (true, _, 0) => self.index_appended(id, prefix),

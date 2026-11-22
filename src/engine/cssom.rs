@@ -4,14 +4,14 @@ use super::{Engine, SheetRules, parse_mode};
 use crate::cssom::{CssRuleInfo, CssomError, ImportRequest};
 use crate::properties::{Animation, DeclarationBlock};
 use crate::stylesheets::cssom::{
-    ListKind, ListMut, ListRef, NodeRef, insert_context, keyframe_block_css, node_css_text, owner_mut, resolve, resolve_list, resolve_list_mut,
+    ListKind, ListMut, ListRef, NodeRef, insert_context, keyframe_block_css, keyframe_css, node_css_text, owner_mut, resolve, resolve_list, resolve_list_mut,
     resolve_rule_mut, rule_css_text, rule_info, sheet_css_text,
 };
 use crate::stylesheets::font_face::{self, FontFaceRule};
 use crate::stylesheets::keyframes::{KeyframeBlock, KeyframesRule, parse_keyframe, parse_keyframe_declarations};
 use crate::stylesheets::{
     Descriptor, DescriptorBody, Descriptors, FontFaceBody, ImportState, ImportedSheet, InsertError, OtherKind, Rule, SourceChange, Stylesheet, add_stats,
-    descriptor_name, descriptor_value, page_descriptor_allowed, parse_descriptors, parse_margin_rule, parse_rule_for_insert, parse_selector_in,
+    descriptor_name, descriptor_value, imported_bytes, page_descriptor_allowed, parse_descriptors, parse_margin_rule, parse_rule_for_insert, parse_selector_in,
     starts_with_at_rule,
 };
 use crate::stylist::{RuleSet, SheetId};
@@ -101,8 +101,8 @@ impl Engine {
 
     pub fn insert_rule(&mut self, sheet: SheetId, path: &[usize], text: &str, index: usize) -> Result<usize, CssomError> {
         let origin = self.stylist.sheet_origin(sheet).ok_or(CssomError::NotFound)?;
-        let bytes = self.stylist.sheet_bytes(sheet).ok_or(CssomError::NotFound)?.saturating_add(text.len());
-        if !self.stylist.fits(bytes, Some(sheet)) {
+        let held = self.stylist.sheet_bytes(sheet).ok_or(CssomError::NotFound)?;
+        if !self.stylist.fits(held.saturating_add(text.len()), Some(sheet)) {
             return Err(CssomError::Limit);
         }
         let current = self.stylist.sheet(sheet).ok_or(CssomError::NotFound)?;
@@ -114,6 +114,10 @@ impl Engine {
             let Some(ListRef::Keyframes(rule)) = resolve_list(current, path) else { return Err(CssomError::NotFound) };
             let frames = rule.blocks.iter().map(|b| b.offsets.len()).sum::<usize>().saturating_add(block.offsets.len());
             if frames > crate::limits::KEYFRAMES {
+                return Err(CssomError::Limit);
+            }
+            let bytes = held.saturating_add(keyframe_css(&block).len());
+            if !self.stylist.fits(bytes, Some(sheet)) {
                 return Err(CssomError::Limit);
             }
             let mut blocks = rule.blocks.clone();
@@ -156,6 +160,10 @@ impl Engine {
                 rule
             }
         };
+        let bytes = held.saturating_add(rule_bytes(&new));
+        if !self.stylist.fits(bytes, Some(sheet)) {
+            return Err(CssomError::Limit);
+        }
         let Some(ListMut::Rules(rules)) = self.stylist.sheet_mut(sheet).and_then(|s| resolve_list_mut(s, path)) else {
             return Err(CssomError::NotFound);
         };
@@ -190,15 +198,15 @@ impl Engine {
         match self.stylist.sheet_mut(sheet).and_then(|s| resolve_list_mut(s, path)) {
             Some(ListMut::Keyframes(slot)) => {
                 let mut blocks = slot.blocks.clone();
-                if index < blocks.len() {
-                    blocks.remove(index);
-                }
+                let freed = if index < blocks.len() { keyframe_css(&blocks.remove(index)).len() } else { 0 };
                 *slot = Arc::new(KeyframesRule::new(slot.name.clone(), blocks));
+                self.release_bytes(sheet, freed);
                 self.after_edit(sheet, path, index, SourceChange::Changed, None);
                 self.dirty = true;
             }
             Some(ListMut::Rules(rules)) if index < rules.len() => {
                 let removed = rules.remove(index);
+                self.release_bytes(sheet, rule_bytes(&removed));
                 let targets = self.edited_rule_targets(sheet, &removed);
                 self.after_edit(sheet, path, index, SourceChange::Removed, None);
                 if let (Rule::Namespace { .. }, Some(s)) = (&removed, self.stylist.sheet_mut(sheet).and_then(|s| owner_mut(s, path))) {
@@ -209,6 +217,17 @@ impl Engine {
             _ => return Err(CssomError::NotFound),
         }
         Ok(())
+    }
+}
+
+fn rule_bytes(rule: &Rule) -> usize {
+    rule_css_text(rule).len().saturating_add(imported_bytes(std::slice::from_ref(rule)))
+}
+
+impl Engine {
+    fn release_bytes(&mut self, sheet: SheetId, freed: usize) {
+        let held = self.stylist.sheet_bytes(sheet).unwrap_or_default();
+        self.stylist.set_sheet_bytes(sheet, held.saturating_sub(freed));
     }
 }
 
@@ -625,7 +644,7 @@ impl Engine {
                     self.stylist.set_sheet_bytes(sheet, bytes);
                     let parsed = Stylesheet::parse_within(text, &mut self.atoms, parse_mode(origin), nesting);
                     let url = base_url.and_then(|b| url::Url::parse(b).ok()).or_else(|| url::Url::parse(url).ok()).map(Arc::new);
-                    ImportState::Loaded(Box::new(ImportedSheet { sheet: parsed, url }))
+                    ImportState::Loaded(Box::new(ImportedSheet { sheet: parsed, url, bytes: text.len() }))
                 } else {
                     ImportState::Failed
                 }
@@ -683,5 +702,12 @@ impl Engine {
         let mut walk = FaceWalk { device: &self.device, path: Vec::new(), out: Vec::new() };
         walk.collect(&s.rules, base.as_deref(), 0);
         walk.out
+    }
+}
+
+#[cfg(test)]
+impl Engine {
+    pub(crate) fn sheet_bytes(&self, sheet: SheetId) -> Option<usize> {
+        self.stylist.sheet_bytes(sheet)
     }
 }

@@ -910,6 +910,20 @@ fn rules_inserted_after_an_atom_sweep_still_match() {
 }
 
 #[test]
+fn insert_and_delete_give_their_bytes_back() {
+    let (mut e, s) = sheet(".a {} @keyframes k {} @import 'x.css';");
+    let start = e.sheet_bytes(s);
+    e.insert_rule(s, &[], "p { color: red; margin: 1px }", 2).unwrap();
+    e.insert_rule(s, &[0], "& .b { z-index: 1 }", 0).unwrap();
+    e.insert_rule(s, &[1], "50% { opacity: 0 }", 0).unwrap();
+    assert!(e.sheet_bytes(s) > start);
+    e.delete_rule(s, &[1], 0).unwrap();
+    e.delete_rule(s, &[0], 0).unwrap();
+    e.delete_rule(s, &[], 2).unwrap();
+    assert_eq!(e.sheet_bytes(s), start);
+}
+
+#[test]
 fn import_supports_can_test_selectors() {
     let (e, s) = sheet("@import 'a.css' supports(selector(a > b)); @import 'b.css' supports(selector(a !! b));");
     assert_eq!(e.pending_imports(s).iter().map(|r| r.url.as_str()).collect::<Vec<_>>(), ["a.css"]);
