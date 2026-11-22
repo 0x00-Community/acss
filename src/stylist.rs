@@ -883,9 +883,11 @@ impl Stylist {
                         }
                         walk(&s.nested, out, depth + 1);
                     }
-                    Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::LayerBlock { rules, .. } | Rule::Container { rules, .. } => {
-                        walk(rules, out, depth + 1)
-                    }
+                    Rule::Media { rules, .. }
+                    | Rule::Supports { rules, .. }
+                    | Rule::LayerBlock { rules, .. }
+                    | Rule::Container { rules, .. }
+                    | Rule::StartingStyle { rules } => walk(rules, out, depth + 1),
                     Rule::Scope { scope, rules, .. } => {
                         scope_atoms(scope, out);
                         walk(rules, out, depth + 1);
@@ -896,8 +898,7 @@ impl Stylist {
                             walk(&loaded.sheet.rules, out, depth + 1);
                         }
                     }
-                    Rule::StartingStyle { .. }
-                    | Rule::LayerStatement(_)
+                    Rule::LayerStatement(_)
                     | Rule::Namespace { .. }
                     | Rule::Property { .. }
                     | Rule::Keyframes(_)
