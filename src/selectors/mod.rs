@@ -3,7 +3,7 @@ mod parse;
 mod serialize;
 
 mod deps;
-pub(crate) use deps::{Change, Deps, HasDeps, Lookup, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Subject as DepSubject};
+pub(crate) use deps::{AncestorAttrs, Change, Deps, HasDeps, Lookup, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Subject as DepSubject};
 pub(crate) use matching::{Ctx, NthCache, matches_element, matches_one, matches_pseudo, matches_scoped, sibling_position, start_element};
 pub(crate) use parse::{ParseContext, parse_list, parse_nested_list, parse_scope_end, parse_scope_start, supports_selector};
 
@@ -54,7 +54,7 @@ impl Compound {
     fn depends_on_surroundings(&self) -> bool {
         self.0.iter().any(|s| match s {
             Simple::Structural(Structural::Root | Structural::Scope | Structural::Nesting) => false,
-            Simple::Structural(_) | Simple::Nth(_) | Simple::Attr(_) | Simple::Lang(_) | Simple::Has(_) => true,
+            Simple::Structural(_) | Simple::Nth(_) | Simple::Attr(_) | Simple::Lang(_) | Simple::Heading(_) | Simple::Has(_) => true,
             Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => list.depends_on_surroundings(),
             _ => false,
         })

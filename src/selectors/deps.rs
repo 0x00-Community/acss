@@ -202,10 +202,33 @@ struct Required {
     states: u64,
 }
 
+pub(crate) const READS_LANG: u8 = 1;
+pub(crate) const READS_HEADING: u8 = 2;
+
+#[derive(Clone, Copy, Default, Debug)]
+pub(crate) struct AncestorAttrs {
+    pub lang: Option<Atom>,
+    pub heading_offset: Option<Atom>,
+    pub heading_reset: Option<Atom>,
+}
+
+impl AncestorAttrs {
+    fn read_by(&self, name: Atom) -> u8 {
+        let mut reads = 0;
+        if Some(name) == self.lang {
+            reads |= READS_LANG;
+        }
+        if Some(name) == self.heading_offset || Some(name) == self.heading_reset {
+            reads |= READS_HEADING;
+        }
+        reads
+    }
+}
+
 #[derive(Default, Debug)]
 pub(crate) struct HasDeps {
     keys: Keys,
-    lang: bool,
+    ancestors: u8,
     every_key: bool,
     structural: bool,
     subjects: Vec<Required>,
@@ -256,7 +279,8 @@ impl HasDeps {
                         self.keys.attrs.insert(attr.name.original);
                     }
                     Simple::State(_, state) => self.keys.states |= state.bits(),
-                    Simple::Lang(_) => self.lang = true,
+                    Simple::Lang(_) => self.ancestors |= READS_LANG,
+                    Simple::Heading(_) => self.ancestors |= READS_HEADING,
                     Simple::Structural(Structural::Nesting) => {
                         if let Some(parent) = nest
                             && expanded.insert(std::ptr::from_ref(parent) as usize)
@@ -278,14 +302,14 @@ impl HasDeps {
         }
     }
 
-    pub fn hit(&self, change: &Change, lang_attr: Option<Atom>) -> bool {
+    pub fn hit(&self, change: &Change, ancestors: &AncestorAttrs) -> bool {
         if self.every_key {
             return true;
         }
         match change {
             Change::Classes(changed) => changed.iter().any(|c| self.keys.classes.contains(c)),
             Change::Id(changed) => changed.iter().any(|c| self.keys.ids.contains(c)),
-            Change::Attr(name) => self.keys.attrs.contains(name) || (self.lang && Some(*name) == lang_attr),
+            Change::Attr(name) => self.keys.attrs.contains(name) || self.ancestors & ancestors.read_by(*name) != 0,
             Change::State(bits) => self.keys.states & bits != 0,
         }
     }
@@ -312,13 +336,14 @@ pub(crate) struct Deps {
     needs: Vec<Need>,
     need_ids: FastMap<Need, u32>,
     lang_roles: u8,
+    heading_roles: u8,
     later: bool,
     next_run: u32,
     positional: bool,
     empty: bool,
     has_any: bool,
     has_sibling: bool,
-    has_lang: bool,
+    has_ancestors: u8,
     has_every_key: bool,
     has_keys: Keys,
     has_lists: FastMap<usize, HasDeps>,
@@ -433,6 +458,7 @@ impl Deps {
                 }
             }
             Simple::Lang(_) => self.lang_roles |= role,
+            Simple::Heading(_) => self.heading_roles |= role,
             Simple::Structural(Structural::Empty) => self.empty = true,
             Simple::Structural(
                 Structural::FirstChild
@@ -482,7 +508,8 @@ impl Deps {
                         self.has_keys.attrs.insert(attr.name.original);
                     }
                     Simple::State(_, state) => self.has_keys.states |= state.bits(),
-                    Simple::Lang(_) => self.has_lang = true,
+                    Simple::Lang(_) => self.has_ancestors |= READS_LANG,
+                    Simple::Heading(_) => self.has_ancestors |= READS_HEADING,
                     Simple::Structural(Structural::Nesting) => {
                         if let Some(parent) = nest
                             && self.has_expanded.insert(std::ptr::from_ref(parent) as usize)
@@ -518,7 +545,7 @@ impl Deps {
         self.has_sibling
     }
 
-    pub fn has_hit(&self, change: &Change, lang_attr: Option<Atom>) -> bool {
+    pub fn has_hit(&self, change: &Change, ancestors: &AncestorAttrs) -> bool {
         if self.has_every_key {
             return true;
         }
@@ -526,7 +553,7 @@ impl Deps {
         match change {
             Change::Classes(changed) => changed.iter().any(|c| keys.classes.contains(c)),
             Change::Id(changed) => changed.iter().any(|c| keys.ids.contains(c)),
-            Change::Attr(name) => keys.attrs.contains(name) || (self.has_lang && Some(*name) == lang_attr),
+            Change::Attr(name) => keys.attrs.contains(name) || self.has_ancestors & ancestors.read_by(*name) != 0,
             Change::State(bits) => keys.states & bits != 0,
         }
     }
@@ -574,7 +601,7 @@ impl Deps {
         if self.later { None } else { Some(self.next_run) }
     }
 
-    pub fn reach(&self, change: &Change, lang_attr: Option<Atom>, subject: &Subject) -> u8 {
+    pub fn reach(&self, change: &Change, ancestors: &AncestorAttrs, subject: &Subject) -> u8 {
         let keys = &self.own;
         let facts = Facts::of(subject, change);
         let own = match change {
@@ -590,11 +617,13 @@ impl Deps {
         if self.siblings.reached(&self.needs, &facts, change) {
             role |= ROLE_SIBLINGS;
         }
-        if let Change::Attr(name) = change
-            && self.lang_roles != 0
-            && Some(*name) == lang_attr
-        {
-            role |= ROLE_SUBTREE | (self.lang_roles & ROLE_SIBLINGS);
+        if let Change::Attr(name) = change {
+            let reads = ancestors.read_by(*name);
+            for (bit, roles) in [(READS_LANG, self.lang_roles), (READS_HEADING, self.heading_roles)] {
+                if reads & bit != 0 && roles != 0 {
+                    role |= ROLE_SUBTREE | (roles & ROLE_SIBLINGS);
+                }
+            }
         }
         role
     }
@@ -628,7 +657,7 @@ mod tests {
         let local = atoms.intern("div");
         let subject = Subject { classes: &classes, id: None, state: 0, local };
         for _ in 0..100 {
-            let role = deps.reach(&Change::Classes(&classes), None, &subject);
+            let role = deps.reach(&Change::Classes(&classes), &AncestorAttrs::default(), &subject);
             assert_ne!(role & ROLE_SUBTREE, 0);
         }
         assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
@@ -646,8 +675,8 @@ mod tests {
         let subject = Subject { classes: &classes, id: None, state: hover, local };
         let started = std::time::Instant::now();
         for _ in 0..if cfg!(debug_assertions) { 3 } else { 30 } {
-            assert_eq!(deps.reach(&Change::State(hover), None, &subject) & ROLE_SUBTREE, 0);
-            assert_eq!(deps.reach(&Change::Classes(&classes[180_000..]), None, &subject) & ROLE_SUBTREE, 0);
+            assert_eq!(deps.reach(&Change::State(hover), &AncestorAttrs::default(), &subject) & ROLE_SUBTREE, 0);
+            assert_eq!(deps.reach(&Change::Classes(&classes[180_000..]), &AncestorAttrs::default(), &subject) & ROLE_SUBTREE, 0);
         }
         assert!(started.elapsed() < std::time::Duration::from_secs(2), "took {:?}", started.elapsed());
     }
@@ -662,7 +691,7 @@ mod tests {
         assert!(entry.any && entry.needs.is_empty());
         let local = atoms.intern("div");
         let subject = Subject { classes: &[], id: None, state: crate::tree::State::HOVER.bits(), local };
-        assert_ne!(deps.reach(&Change::State(crate::tree::State::HOVER.bits()), None, &subject) & ROLE_SUBTREE, 0);
+        assert_ne!(deps.reach(&Change::State(crate::tree::State::HOVER.bits()), &AncestorAttrs::default(), &subject) & ROLE_SUBTREE, 0);
     }
 
     #[test]
@@ -672,9 +701,9 @@ mod tests {
         let local = atoms.intern("div");
         let hover = crate::tree::State::HOVER.bits();
         let plain = Subject { classes: &[], id: None, state: hover, local };
-        assert_eq!(deps.reach(&Change::State(hover), None, &plain) & (ROLE_SUBTREE | ROLE_SIBLINGS), 0);
+        assert_eq!(deps.reach(&Change::State(hover), &AncestorAttrs::default(), &plain) & (ROLE_SUBTREE | ROLE_SIBLINGS), 0);
         let group = [atoms.intern("group")];
         let grouped = Subject { classes: &group, id: None, state: hover, local };
-        assert_eq!(deps.reach(&Change::State(hover), None, &grouped) & (ROLE_SUBTREE | ROLE_SIBLINGS), ROLE_SUBTREE);
+        assert_eq!(deps.reach(&Change::State(hover), &AncestorAttrs::default(), &grouped) & (ROLE_SUBTREE | ROLE_SIBLINGS), ROLE_SUBTREE);
     }
 }

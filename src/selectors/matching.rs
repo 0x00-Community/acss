@@ -13,12 +13,14 @@ const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 pub(crate) struct NthCache {
     indices: crate::hash::FastMap<(NodeId, u8), i64>,
     langs: crate::hash::FastMap<NodeId, Option<std::sync::Arc<str>>>,
+    heading_offsets: crate::hash::FastMap<NodeId, i32>,
 }
 
 impl NthCache {
     pub fn clear(&mut self) {
         self.indices.clear();
         self.langs.clear();
+        self.heading_offsets.clear();
     }
 }
 
@@ -472,7 +474,10 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
                 return false;
             }
             let level = ctx.atoms.name(e.local).and_then(|n| n.strip_prefix('h')).and_then(|d| d.parse::<i32>().ok()).filter(|l| (1..=6).contains(l));
-            e.html && level.is_some_and(|l| levels.is_empty() || levels.contains(&l))
+            let Some(level) = level.filter(|_| e.html) else { return false };
+            let Some(offset) = heading_offset(ctx, node) else { return false };
+            let level = level.saturating_add(offset).min(MAX_HEADING_LEVEL);
+            levels.is_empty() || levels.contains(&level)
         }
         Simple::PseudoElement(_) => ctx.pseudo,
         Simple::Never(_) | Simple::Unmatchable | Simple::Unparsed(_) => false,
@@ -682,6 +687,51 @@ fn matches_has<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, anchor: NodeI
         }
     }
     false
+}
+
+const MAX_HEADING_LEVEL: i32 = 9;
+
+fn heading_offset<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId) -> Option<i32> {
+    let mut walked = Vec::new();
+    let mut cursor = Some(node);
+    let mut above = 0;
+    while let Some(current) = cursor {
+        if let Some(known) = ctx.nth.heading_offsets.get(&current) {
+            above = *known;
+            break;
+        }
+        if !ctx.charge(1) {
+            return None;
+        }
+        let html = ctx.element(current).is_some_and(|e| e.html);
+        let own = if html { ctx.host.attr(current, Some(""), "headingoffset").and_then(parse_non_negative_integer).unwrap_or(0) } else { 0 };
+        let reset = html && ctx.host.attr(current, Some(""), "headingreset").is_some();
+        walked.push((current, own, reset));
+        if reset {
+            break;
+        }
+        cursor = ctx.element(current).and_then(|e| e.parent);
+    }
+    for (n, own, reset) in walked.into_iter().rev() {
+        above = if reset { own } else { own.saturating_add(above) }.min(MAX_HEADING_LEVEL);
+        ctx.nth.heading_offsets.insert(n, above);
+    }
+    Some(above)
+}
+
+fn parse_non_negative_integer(text: &str) -> Option<i32> {
+    let text = text.trim_start_matches(|c: char| c.is_ascii_whitespace());
+    let (negative, digits) = match text.as_bytes().first() {
+        Some(b'-') => (true, text.get(1..)?),
+        Some(b'+') => (false, text.get(1..)?),
+        _ => (false, text),
+    };
+    let digits = digits.get(..digits.bytes().take_while(u8::is_ascii_digit).count())?;
+    if digits.is_empty() {
+        return None;
+    }
+    let value = digits.bytes().fold(0i32, |v, d| v.saturating_mul(10).saturating_add(i32::from(d - b'0')));
+    (!negative || value == 0).then_some(value)
 }
 
 fn lang_of<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId) -> Option<std::sync::Arc<str>> {

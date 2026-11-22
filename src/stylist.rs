@@ -8,11 +8,11 @@ use crate::limits;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration, Registry};
 use crate::properties::{DeclarationBlock, LonghandId};
+use crate::selectors::{AncestorAttrs, DepSubject, HasDeps, NsMatch, Structural};
 use crate::selectors::{
     Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, Pseudo, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Scope, SelectorList, Simple, complex_css,
     matches_one, matches_pseudo, matches_scoped, start_element,
 };
-use crate::selectors::{DepSubject, HasDeps, NsMatch, Structural};
 use crate::source::{AppliedSource, RuleCondition, RuleSource};
 use crate::stylesheets::container::ContainerChain;
 use crate::stylesheets::keyframes::KeyframesRule;
@@ -1143,9 +1143,9 @@ impl Stylist {
         Some(RuleSource { sheet: *sheet, origin: origin_of(level), important, selector: complex_css(complex), value, conditions: chain })
     }
 
-    pub fn reach(&mut self, device: &Device, change: &Change, lang: Option<Atom>, subject: &DepSubject) -> u8 {
+    pub fn reach(&mut self, device: &Device, change: &Change, ancestors: &AncestorAttrs, subject: &DepSubject) -> u8 {
         self.ensure_index(device);
-        self.index.as_ref().map_or(ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS, |i| i.deps.reach(change, lang, subject))
+        self.index.as_ref().map_or(ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS, |i| i.deps.reach(change, ancestors, subject))
     }
 
     pub fn structure(&mut self, device: &Device) -> (bool, bool) {
@@ -1170,9 +1170,9 @@ impl Stylist {
         self.index.as_ref().is_none_or(|i| i.deps.has_unlisted())
     }
 
-    pub fn has_hit(&mut self, device: &Device, change: &Change, lang: Option<Atom>) -> bool {
+    pub fn has_hit(&mut self, device: &Device, change: &Change, ancestors: &AncestorAttrs) -> bool {
         self.ensure_index(device);
-        self.index.as_ref().is_none_or(|i| i.deps.has_hit(change, lang))
+        self.index.as_ref().is_none_or(|i| i.deps.has_hit(change, ancestors))
     }
 
     pub fn sibling_reach(&mut self, device: &Device) -> Option<u32> {

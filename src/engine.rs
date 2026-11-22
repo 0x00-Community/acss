@@ -1685,8 +1685,8 @@ impl Engine {
             return;
         }
         if let HasCause::Key(change) = &cause {
-            let lang = self.atoms.get("lang");
-            if !self.stylist.has_hit(&self.device, change, lang) {
+            let ancestors = self.ancestor_attrs();
+            if !self.stylist.has_hit(&self.device, change, &ancestors) {
                 return;
             }
         }
@@ -1718,7 +1718,7 @@ impl Engine {
     }
 
     fn mark_affected_anchors(&mut self, anchors: &[NodeId], cause: &HasCause) {
-        let lang = self.atoms.get("lang");
+        let ancestors = self.ancestor_attrs();
         let mut subtree_hits: HashMap<usize, bool> = HashMap::new();
         let mut budget = limits::HAS_INVALIDATION_WORK;
         let mut marks = Vec::new();
@@ -1732,7 +1732,7 @@ impl Engine {
                 let affected = match self.stylist.has_deps(key) {
                     None => key == 0 || self.stylist.has_unlisted(),
                     Some(deps) => match cause {
-                        HasCause::Key(change) => deps.hit(change, lang),
+                        HasCause::Key(change) => deps.hit(change, &ancestors),
                         HasCause::Text => deps.structural(),
                         HasCause::Nodes(root) => {
                             deps.structural()
@@ -1788,14 +1788,22 @@ impl Engine {
         self.invalidate_has(node, HasCause::Key(change));
     }
 
+    fn ancestor_attrs(&self) -> crate::selectors::AncestorAttrs {
+        crate::selectors::AncestorAttrs {
+            lang: self.atoms.get("lang"),
+            heading_offset: self.atoms.get("headingoffset"),
+            heading_reset: self.atoms.get("headingreset"),
+        }
+    }
+
     fn mark_for_change(&mut self, node: NodeId, change: &Change) {
-        let lang = self.atoms.get("lang");
+        let ancestors = self.ancestor_attrs();
         let Some(e) = self.tree.get(node) else { return };
         let subject = crate::selectors::DepSubject { classes: &e.classes, id: e.dom_id, state: e.state.bits(), local: e.local };
         let reads_attributes = matches!(change, Change::Attr(_))
             && (e.style.as_deref().is_some_and(|s| s.uses.contains(Uses::ATTR))
                 || e.pseudo_styles.iter().flat_map(|p| p.iter()).flatten().any(|s| s.uses.contains(Uses::ATTR)));
-        let mut role = self.stylist.reach(&self.device, change, lang, &subject);
+        let mut role = self.stylist.reach(&self.device, change, &ancestors, &subject);
         if reads_attributes {
             role |= ROLE_OWN;
         }

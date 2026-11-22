@@ -1146,6 +1146,95 @@ mod cascade {
     }
 
     #[test]
+    fn heading_levels_add_headingoffset_up_to_headingreset() {
+        let spec: &[Spec] = &[
+            ("html", None, &[]),
+            ("div", Some(0), &[("headingoffset", "1")]),
+            ("h1", Some(1), &[]),
+            ("h3", Some(1), &[]),
+            ("div", Some(1), &[("headingoffset", "2")]),
+            ("h1", Some(4), &[]),
+            ("div", Some(4), &[("headingreset", "")]),
+            ("h1", Some(6), &[]),
+            ("h1", Some(4), &[("headingoffset", "2"), ("headingreset", "")]),
+            ("div", Some(0), &[("headingoffset", "8")]),
+            ("h2", Some(9), &[]),
+            ("div", Some(0), &[("headingoffset", "-3")]),
+            ("h2", Some(11), &[]),
+            ("h1", Some(0), &[("headingoffset", " +2px")]),
+            ("h1", Some(0), &[("headingoffset", "-0")]),
+            ("h1", Some(0), &[("headingoffset", "x")]),
+            ("h1", Some(0), &[("headingoffset", "99999999999999999999")]),
+        ];
+        let (mut p, ids) = page("", spec);
+        let mut level = |node: NodeId| (1..=9).find(|l| p.engine.matches(&p.dom, node, &format!(":heading({l})")).unwrap());
+        let expected = [(2, 2), (3, 4), (5, 4), (7, 1), (8, 3), (10, 9), (12, 2), (13, 3), (14, 1), (15, 1), (16, 9)];
+        for (i, want) in expected {
+            assert_eq!(level(ids[i]), Some(want), "element {i}");
+        }
+        assert!(p.engine.matches(&p.dom, ids[10], ":heading").unwrap(), "a level past 6 is still a heading");
+        assert!(!p.engine.matches(&p.dom, ids[1], ":heading").unwrap());
+    }
+
+    #[test]
+    fn cousins_under_different_headingoffsets_do_not_share_hits() {
+        let mut spec: Vec<Spec> = vec![("html", None, &[]), ("body", Some(0), &[])];
+        for offset in [&[("headingoffset", "1")][..], &[("headingoffset", "2")][..], &[("headingoffset", "1")][..], &[("headingoffset", "2")][..]] {
+            let parent = spec.len();
+            spec.push(("section", Some(1), offset));
+            spec.push(("h1", Some(parent), &[]));
+        }
+        let (mut p, ids) = page(":heading(2) { color: green } :heading(3) { color: blue }", &spec);
+        let colors: Vec<String> = [3, 5, 7, 9].iter().map(|&i| p.value(ids[i], "color")).collect();
+        assert_eq!(colors, ["rgb(0, 128, 0)", "rgb(0, 0, 255)", "rgb(0, 128, 0)", "rgb(0, 0, 255)"]);
+        p.assert_clean();
+    }
+
+    #[test]
+    fn headingoffset_changes_restyle_heading_selectors_in_has() {
+        let css = "div { color: grey }
+            #ancestor:has(:heading(1)) ~ #one { color: red }
+            #ancestor:has(:heading(2)) ~ #two { color: orange }
+            #ancestor:has(:heading(3)) ~ #three { color: yellow }
+            #ancestor:has(:heading(1, 2)) ~ #both { color: green }
+            :heading(2) + .after { color: blue }";
+        let spec: &[Spec] = &[
+            ("html", None, &[]),
+            ("body", Some(0), &[]),
+            ("div", Some(1), &[("id", "ancestor")]),
+            ("h1", Some(2), &[]),
+            ("div", Some(2), &[("class", "after")]),
+            ("div", Some(1), &[("id", "one")]),
+            ("div", Some(1), &[("id", "two")]),
+            ("div", Some(1), &[("id", "three")]),
+            ("div", Some(1), &[("id", "both")]),
+        ];
+        let (mut p, ids) = page(css, spec);
+        let (grey, red, orange, yellow, green, blue) =
+            ("rgb(128, 128, 128)", "rgb(255, 0, 0)", "rgb(255, 165, 0)", "rgb(255, 255, 0)", "rgb(0, 128, 0)", "rgb(0, 0, 255)");
+        let check = |p: &mut Page, step: &str, want: [&str; 5]| {
+            let got: Vec<String> = [5, 6, 7, 8, 4].iter().map(|&i| p.value(ids[i], "color")).collect();
+            assert_eq!(got, want, "{step}");
+            p.assert_clean();
+        };
+        check(&mut p, "initial", [red, grey, grey, green, grey]);
+        p.set_attr(ids[3], "headingoffset", Some("1"));
+        check(&mut p, "h1[headingoffset=1]", [grey, orange, grey, green, blue]);
+        p.set_attr(ids[3], "headingoffset", Some("2"));
+        check(&mut p, "h1[headingoffset=2]", [grey, grey, yellow, grey, grey]);
+        p.set_attr(ids[3], "headingoffset", None);
+        check(&mut p, "offset removed", [red, grey, grey, green, grey]);
+        p.set_attr(ids[2], "headingoffset", Some("1"));
+        check(&mut p, "ancestor[headingoffset=1]", [grey, orange, grey, green, blue]);
+        p.set_attr(ids[3], "headingreset", Some(""));
+        check(&mut p, "h1[headingreset]", [red, grey, grey, green, grey]);
+        p.set_attr(ids[3], "headingreset", None);
+        p.set_attr(ids[2], "headingoffset", None);
+        p.set_attr(ids[1], "headingoffset", Some("2"));
+        check(&mut p, "body[headingoffset=2]", [grey, grey, yellow, grey, grey]);
+    }
+
+    #[test]
     fn shared_styles_respect_the_display_seen_through_contents() {
         let spec: &[Spec] = &[
             ("div", None, &[]),
@@ -4569,7 +4658,7 @@ mod selector_limits {
         p.append(ids[0], h2);
         let mut steps = |selector: &str| p.engine.match_steps(&p.dom, h2, selector).unwrap();
         assert_eq!(steps(":lang(en, fr)"), (true, 4, 0), "the test, one step up to find the language, one per range compared");
-        assert_eq!(steps(":heading(1, 3, 2)"), (true, 4, 0), "the test and one per level");
+        assert_eq!(steps(":heading(1, 3, 2)"), (true, 6, 0), "the test, one per level and one per element walked for headingoffset (the h2 and the div)");
         assert_eq!(steps(&format!("[title={long}]")), (true, 3, 0), "one more step per 64 bytes of the value");
     }
 
