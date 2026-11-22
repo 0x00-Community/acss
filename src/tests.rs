@@ -1177,6 +1177,19 @@ mod cascade {
     }
 
     #[test]
+    fn matches_sees_heading_attribute_changes_without_a_restyle() {
+        let spec: &[Spec] = &[("html", None, &[]), ("div", Some(0), &[("headingoffset", "8")]), ("dialog", Some(1), &[]), ("h1", Some(2), &[])];
+        let (mut p, ids) = page("", spec);
+        assert!(p.engine.matches(&p.dom, ids[3], ":heading(9)").unwrap());
+        p.set_attr(ids[2], "headingreset", Some(""));
+        assert!(p.engine.matches(&p.dom, ids[3], ":heading(1)").unwrap());
+        p.set_attr(ids[2], "headingreset", None);
+        p.set_attr(ids[1], "headingoffset", Some("2"));
+        assert!(p.engine.matches(&p.dom, ids[3], ":heading(3)").unwrap());
+        assert!(!p.engine.matches(&p.dom, ids[3], ":heading(9)").unwrap());
+    }
+
+    #[test]
     fn cousins_under_different_headingoffsets_do_not_share_hits() {
         let mut spec: Vec<Spec> = vec![("html", None, &[]), ("body", Some(0), &[])];
         for offset in [&[("headingoffset", "1")][..], &[("headingoffset", "2")][..], &[("headingoffset", "1")][..], &[("headingoffset", "2")][..]] {
