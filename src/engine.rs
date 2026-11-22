@@ -684,7 +684,7 @@ impl Engine {
     }
 
     pub fn supports_declaration(&self, name: &str, value: &str) -> bool {
-        crate::stylesheets::supports::declaration_supported(name, value, ParseMode::Author)
+        crate::cssom::css_supports_declaration(name, value)
     }
 
     pub fn media_matches(&self, query: &str) -> bool {

@@ -45,3 +45,70 @@ pub struct ImportRequest {
     pub path: Vec<usize>,
     pub url: String,
 }
+
+fn known_property(name: &str) -> bool {
+    crate::properties::PropertyId::parse(name).is_some()
+}
+
+pub fn declaration_is_valid(property: &str, value: &str) -> bool {
+    known_property(property) && crate::properties::DeclarationBlock::default().set_property(property, value, "")
+}
+
+pub fn css_supports_declaration(property: &str, value: &str) -> bool {
+    if property.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c')) != property {
+        return false;
+    }
+    let mut tokens = cssparser::Parser::new(value);
+    while let Ok(token) = tokens.next() {
+        if matches!(token, cssparser::Token::Delim('!')) {
+            return false;
+        }
+    }
+    crate::stylesheets::supports::declaration_supported(property, value, crate::properties::ParseMode::Author)
+}
+
+fn style_block(text: &str) -> crate::properties::DeclarationBlock {
+    crate::properties::DeclarationBlock::parse(text)
+}
+
+pub fn style_attr_serialize(text: &str) -> String {
+    style_block(text).css_text()
+}
+
+pub fn style_attr_property_names(text: &str) -> Vec<String> {
+    let block = style_block(text);
+    (0..block.len()).filter_map(|i| block.item(i)).collect()
+}
+
+pub fn style_attr_get_property(text: &str, property: &str) -> String {
+    style_block(text).property_value(property)
+}
+
+pub fn style_attr_property_priority(text: &str, property: &str) -> bool {
+    style_block(text).property_priority(property) == "important"
+}
+
+pub fn style_attr_set_property(text: &str, property: &str, value: &str, important: bool) -> Option<String> {
+    if !known_property(property) {
+        return None;
+    }
+    let mut block = style_block(text);
+    if crate::properties::custom::trim_css(value).is_empty() {
+        block.remove_property(property);
+        return Some(block.css_text());
+    }
+    if !declaration_is_valid(property, value) {
+        return None;
+    }
+    block.set_property(property, value, if important { "important" } else { "" });
+    Some(block.css_text())
+}
+
+pub fn style_attr_remove_property(text: &str, property: &str) -> Option<(String, String)> {
+    if !known_property(property) {
+        return None;
+    }
+    let mut block = style_block(text);
+    let old = block.remove_property(property);
+    Some((block.css_text(), old))
+}

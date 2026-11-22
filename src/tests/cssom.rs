@@ -822,3 +822,36 @@ mod font_faces {
         assert_eq!(e.rule_style_css_text(s, &[1]).as_deref(), Some("font-family: X; src: url(\"x.ttf\");"));
     }
 }
+
+#[test]
+fn style_attribute_helpers_match_css_style_declaration() {
+    use crate::cssom::*;
+    assert_eq!(style_attr_serialize(""), "");
+    assert_eq!(style_attr_serialize("left: 10px"), "left: 10px;");
+    assert_eq!(style_attr_serialize("left: 10px; right: 20px"), "left: 10px; right: 20px;");
+    assert_eq!(style_attr_serialize("color: red; margin: 1px; color: bogus"), "color: red; margin: 1px;");
+    assert_eq!(style_attr_get_property("padding: 10px !important; padding-left: 20px;", "padding-left"), "10px");
+    assert!(style_attr_property_priority("padding: 10px !important", "padding"));
+    assert_eq!(style_attr_property_names("margin: 1px; --x: 2"), ["margin-top", "margin-right", "margin-bottom", "margin-left", "--x"]);
+    assert_eq!(style_attr_get_property("margin: 1px 2px", "margin"), "1px 2px");
+    assert_eq!(style_attr_get_property("margin: 1px", "bogus"), "");
+    assert_eq!(style_attr_set_property("width: 10px", "height", "20px", false).as_deref(), Some("width: 10px; height: 20px;"));
+    assert_eq!(style_attr_set_property("width: 10px", "width", "10px", false).as_deref(), Some("width: 10px;"));
+    assert_eq!(style_attr_set_property("width: 10px", "width", "bogus", false), None);
+    assert_eq!(style_attr_set_property("width: 10px", "bogus", "1px", false), None);
+    assert_eq!(style_attr_set_property("width: 10px", "width", "20px !important", false), None);
+    assert_eq!(style_attr_set_property("width: 10px", "width", "  ", false).as_deref(), Some(""));
+    assert_eq!(style_attr_set_property("", "color", "red", true).as_deref(), Some("color: red !important;"));
+    assert_eq!(style_attr_set_property("", "--x", " a  b ", false).as_deref(), Some("--x: a  b;"));
+    assert_eq!(style_attr_remove_property("margin: 1px; color: red", "margin"), Some(("color: red;".into(), "1px".into())));
+    assert_eq!(style_attr_remove_property("color: red", "bogus"), None);
+    assert!(declaration_is_valid("color", "red"));
+    assert!(!declaration_is_valid("color", "bogus"));
+    assert!(!declaration_is_valid("bogus", "red"));
+    assert!(css_supports_declaration("color", "red"));
+    assert!(css_supports_declaration("--foo", "blah"));
+    assert!(!css_supports_declaration("color", "red !important"));
+    assert!(!css_supports_declaration(" color", "red"));
+    assert!(!css_supports_declaration("unicode-range", "U+0-7F"));
+    assert!(!css_supports_declaration("width", "blah"));
+}
