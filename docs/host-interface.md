@@ -774,9 +774,26 @@ stylo 的网格线名是借出来的 `Atom`, 所以 acss 那边的网格模板�
 加载器拒掉所有网络请求 (图都不加载, 两种一样), 每页每 800px 一张 RGBA 和 PNG; `cmp.py 输出根目录` 比 `stylo-1`、`stylo-2`、`acss-1`、`acss-2` 四份. `.110` 上的环境在
 `~/acde-test/stage6` (从 `acss-lib2` 拷的, acdev 的 `Cargo.toml` 末尾加了 acss 的 path 补丁).
 
-### 切换的顺序 (提议)
+### 切换的顺序
 
-每一步都在 `acss` 特性加一个环境变量下切 (taffy 是 `ACSS_LAYOUT`, `getComputedStyle` 是 `ACSS_ANSWER`), 默认构建不动; 先有这一步的影子裁判, 差异是 0 (或列出) 再切.
+2026-11-23 六步都做完了, blitz 里不再有 stylo (blitz `0a803a105`…`2ed2f0188`, libacde `10786ff0`): `stylo.rs`、`stylo_taffy`、影子模式、
+`ACSS_LAYOUT` / `ACSS_ANSWER` / `ACSS_SHADOW` 都删了, workspace 里没有 stylo、`selectors`、`stylo_*` 依赖. 宿主怎么接 acss 的 (blitz 现在的做法):
+
+- **样式表**直接交给 acss (blitz `sheets.rs`): UA 表各加一次; 每个 `<style>` / `<link>` 一张作者表, 按树序插 (`add_sheet` 的 `before`),
+  `media` 属性给 `set_sheet_media`, `<link disabled>` 给 `set_sheet_disabled`, `<style>` 的父元素给 `set_sheet_scope_root`; 原文直接给, 不再先改写
+  (以前给 stylo 补的 `webkit_compat` 删了, `-webkit-box` / `-webkit-line-clamp` acss 自己认). `@import` 照 `pending_imports` 去取, 取回的 (或失败) 交
+  `set_import_sheet`, 深度、回环和总字节数的上限在 acss; `<link>` 的 `load` 事件等它的 `@import` 都回来. `@font-face` 从 `font_faces` 拿.
+- **设备**: 每次 `resolve` 开头最多 `set_device` 一次 (视口、缩放、配色、`print`), 排版用的视口尺寸也从 `device()` 读, 和媒体查询看到的一致.
+- **CSSOM** 全走规则路径接口 (`rule_count`、`rule_info`、`insert_rule`…); 插进来的 `@import` / `@font-face` 照上面取.
+  行内样式就是 `style` 属性的原文: `CSSStyleDeclaration` 的编辑用 `style_attr_set_property` 等改写属性文字.
+- **选择器 API** (`querySelector[All]`、`matches`、`closest`) 用 `query_first` / `query_all` / `matches` / `closest`: 根是 `scope` 的元素孩子,
+  `:scope` 是 `scope` 本身 (文档时没有).
+- **getComputedStyle** 只读 acss (使用值覆盖层不变); `::placeholder` 的样式用 `pseudo_style_of` 按需算.
+- **元素状态** (`:hover` 等) 是 blitz 自己的位标志, 改了调 `replace_state`; 没有快照, 也没有 restyle hint 和 dirty 标记: 失效全由 acss 的改动清单定.
+- **动画事件**: 页面开始听 (libacde `wantAnimationEvents`) 之前, 每次重算后把 `take_events` 的丢掉.
+
+下面是切换时的记录. 每一步当时都在 `acss` 特性加一个环境变量下切 (taffy 是 `ACSS_LAYOUT`, `getComputedStyle` 是 `ACSS_ANSWER`), 默认构建不动;
+先有这一步的影子裁判, 差异是 0 (或列出) 再切.
 
 1. **taffy (A)**: 做了, 2026-11-21 在带 acss 的构建里默认打开 (见上「第四轮」). 盖住的属性最多 (72), 接缝最窄. 还少过的 20 条列在第四轮里.
 2. **getComputedStyle (C)**: 做了, 2026-11-22 在带 acss 的构建里默认打开 (blitz `ANSWER_BY_DEFAULT`; 动画和过渡的值、事件也由 acss 给; `ACSS_ANSWER=0` 关).
@@ -800,7 +817,10 @@ stylo 的网格线名是借出来的 `Atom`, 所以 acss 那边的网格模板�
    旋转用整角的 sin / cos 直接构造 (90° 的整数倍取精确值, 像 Blink / Gecko 的图形库那样), 写出矩阵时绝对值小于 1e-12 的分量当 f64 的残差写成 0
    (Chrome 用 f32 算矩阵, 这类残差本来就不出现): `rotate(-90deg)` 是 `matrix(0, -1, 1, 0, 0, 0)`, `rotate3d(1, 1, 0, 90deg)` 的第 11 项是 0.
    F 读的字符串跟着走.
-3. **parley (B2)**: 35 个属性, 只有 2 个形状不同, 但缺 `original-display` 和元素语言; 要先有文字样式的裁判 (两边建 parley 的 `TextStyle` 逐字段比, 做法同上).
-4. **排版的直接读 (B)**: 建盒、表格、列表、影响范围、层叠上下文; 改动分散, 放在 taffy 和 parley 之后, 那时剩下的读法少.
-5. **绘制 (E)**: 71 个属性, 渐变、形状、`background-clip: text` (上面「阶段 6 要带上的」) 在这里; 裁判比 blitz-paint 的绘制命令或截图.
-6. D 剩下的 (SVG 序列化、滚动条、命中测试) 跟着换, 最后删 `stylo.rs`、`stylo_taffy` 和 stylo 依赖.
+3. **parley (B2)**: 做了 (2026-11-22). 35 个属性, 文字样式的裁判 (两边建 parley 的 `TextStyle` 逐字段比) 在页面集上 2.03 万个盒子转换差 0.
+4. **排版的直接读 (B)**: 做了 (2026-11-22). 建盒、表格、列表、层叠上下文读 acss; 改动的影响由 blitz 自己的 `RestyleDamage` 按 acss 的
+   `Affects` 和新旧样式算 (blitz `layout/damage.rs`); `display` 的 `run-in` 当块盒 (blitz 不并入后面的块).
+5. **绘制 (E)**: 做了 (2026-11-22). blitz-paint 只读 acss; 裁判比绘制命令 (56 次绘制、3.88 万条命令, 差的都定了性, 见 blitz `0432a575c` 之后的提交说明),
+   `background-clip: text` 和 `-webkit-text-fill-color` 跟着接通.
+6. **D 剩下的和删 stylo**: 做了 (2026-11-23). SVG 序列化、滚动条、命中测试、`matchMedia` 读 acss; 删 `stylo.rs`、`stylo_taffy` 和 stylo 依赖.
+   整轮 WPT 的数字见 roadmap.md「阶段 6」.
