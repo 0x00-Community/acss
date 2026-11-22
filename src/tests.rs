@@ -267,6 +267,7 @@ impl Page {
 }
 
 mod cssom;
+mod props;
 
 #[test]
 fn links_follow_inserts_and_removes() {

@@ -65,3 +65,8 @@ reason = "css-masking-1 says the mask shorthand also resets mask-border to its i
 property = "text-box"
 field = "longhands"
 reason = "css-inline-3 defines text-box as normal | <'text-box-trim'> || <'text-box-edge'>, the shorthand of those two (an omitted trim is trim-both, an omitted edge auto), and WPT css-inline/text-box-trim/parsing/text-box-*.html test it as such; webref 8.7.9 lists no longhands for it. The user agreed to this exception on 2026-11-19"
+
+[[exception]]
+property = "-webkit-text-security"
+field = "exists"
+reason = "a non-standard WebKit / Blink property that no specification defines, so webref does not list it; Chrome and Safari support it (none | circle | disc | square, inherited) and Chrome's UA style sheet uses it for password inputs. Added on 2026-11-23 so getComputedStyle no longer needs Stylo for it; the user's confirmation of this exception is pending"

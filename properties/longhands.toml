@@ -3387,6 +3387,16 @@ affects = "repaint"
 spec = "https://compat.spec.whatwg.org/#propdef--webkit-text-stroke-color"
 
 [[longhand]]
+name = "-webkit-text-security"
+keywords = ["none", "circle", "disc", "square"]
+initial = "none"
+inherited = true
+group = "inherited_text"
+animation = "discrete"
+affects = "layout"
+spec = "https://developer.mozilla.org/en-US/docs/Web/CSS/-webkit-text-security"
+
+[[longhand]]
 name = "text-emphasis-style"
 value = "TextEmphasisStyle"
 initial = "none"

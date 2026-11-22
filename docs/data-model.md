@@ -226,7 +226,7 @@ WPT 剩的: `scroll-snap-stop: before` (1 条, webref 没有这个值).
 (`ComputedStyle::custom_taint`, 随继承走, 重新声明成普通值就摘掉), 之后被引用时这一段带污染; 注册成非 `*` 语法的自定义属性, 带污染的值里有上面那些函数时在计算值时无效 (取初始值).
 不这样的话页面能用 `image-set(attr(...))` 把元素属性里的数据拼进请求地址发出去. 还没做: 过渡和动画里自定义属性的值不带污染 (WPT `attr-security-transition-2.html`).
 
-`text-justify` (`distribute` 算成 `inter-character`)、`text-decoration-inset`、`view-transition-name`、`view-transition-class` (2026-11-19): 只有值. 整轮 `css/` 对照里 stylo 有而表里没有的属性剩下: `offset-path`、四个 `corner-*-shape`、锚点定位的两个 (`position-area`、`position-try-fallbacks`)、`math-depth`、`animation-range-start` / `-end`、blitz 自己的 `flex-line-count`、`-moz-min-font-size-ratio`、`-webkit-text-security`.
+`text-justify` (`distribute` 算成 `inter-character`)、`text-decoration-inset`、`view-transition-name`、`view-transition-class` (2026-11-19): 只有值. 整轮 `css/` 对照里 stylo 有而表里没有的属性剩下: `offset-path`、四个 `corner-*-shape`、锚点定位的两个 (`position-area`、`position-try-fallbacks`)、`math-depth`、`animation-range-start` / `-end`、blitz 自己的 `flex-line-count`、`-moz-min-font-size-ratio`、`-webkit-text-security` (后来补了的见下「补给 getComputedStyle 的」).
 
 间隔装饰 (2026-11-19, css-gaps-1, `values/gaps.rs` 和 `properties/gaps.rs`): `column-rule-width` / `-style` / `-color` 改成列表, 加了 `row-rule-*` 三个.
 列表是逗号分隔的项, 一项是一个值或 `repeat(<次数> | auto, <值>#)`; `repeat()` 不展开, 次数可以是 `calc()` (计算值取整、至少 1), 整个列表至多一个 `repeat(auto, …)`,
@@ -374,6 +374,11 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
 `line-clamp`、`text-fit`、`dynamic-range-limit`、`link-parameters`、`box-shadow-*` 的长写、`corner*` / `border-shape`.
 和 WPT 冲突照 webref 的 (5 条): `reading-flow` 的 `grid-lanes-*` 三个值 (tentative 测试, webref 没有)、`scroll-marker-group` 种类写在位置前面 (`links after`、`tabs before`;
 webref 的文法是 `||`, 任意顺序都收, tentative 测试要拒).
+
+补给 getComputedStyle 的 (2026-11-23, blitz 在 acss 答 `getComputedStyle` 时这几个还要问 stylo, 见 [host-interface.md](host-interface.md)「切换的顺序」):
+`-webkit-text-security` (`none` / `circle` / `disc` / `square`, 继承, 离散, 影响排版): 没有规范, Chrome 和 Safari 都有, 照钉住之外的本机 Chrome 158 实测 (解析不分大小写、
+写成小写, `auto` 无效, 孩子继承). webref 没有它, 例外文件记了一条 (`exists`), 待用户确认. Chrome 的 UA 样式表给 `input[type=password]` 写了 `disc !important`,
+blitz 给的 UA 样式表里没有, 要的话在 blitz 那边加.
 
 **数据从哪来.** 名字、是否继承、初始值、动画类型、简写展开成哪些、逻辑属性组, 初版从 W3C 的 webref (`@webref/css`) 取. 2026-11-17 查的 8.7.9 版:
 822 个属性, 170 个简写, 64 个别名; 仓库 (w3c/webref) 的许可证是 MIT, 版权 2020 W3C. 取来的数据旁边放它的许可证文本和版本号. 值的类型、组、
