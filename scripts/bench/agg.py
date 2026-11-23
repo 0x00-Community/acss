@@ -18,7 +18,7 @@ ops = [('class-remove','class-remove'),('class-restore','class-restore'),('hidde
  ('subtree100-insert','subtree100-insert'),('subtree100-remove','subtree100-remove'),('full','full'),
  ('tick-idle','tick-idle'),('anim-leaf-50','anim-leaf-50'),('anim-leaf-500','anim-leaf-500'),('anim-page-50','anim-page-50'),('anim-page-500','anim-page-500'),
  ('transition-start','transition-start'),('transition-frame','transition-frame')]
-def f(v): return ('%.3f' % v) if v < 10 else ('%.1f' % v)
+def f(v): return ('%.4f' % v) if v < 1 else ('%.3f' % v) if v < 10 else ('%.1f' % v)
 for page in pages:
     print('##', page)
     for a, s in ops:
