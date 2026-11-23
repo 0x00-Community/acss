@@ -101,7 +101,7 @@ fn numeric(id: LonghandId) -> bool {
 
 fn leaked_float(ident: &str) -> bool {
     let ident = ident.strip_prefix('-').unwrap_or(ident);
-    ident.starts_with("NaN") || (ident.starts_with("inf") && !ident.starts_with("infinity"))
+    ident.starts_with("NaN") || (ident.starts_with("inf") && !ident.starts_with("infinity") && ident != "infinite")
 }
 
 fn non_finite(input: &mut cssparser::Parser) -> bool {
