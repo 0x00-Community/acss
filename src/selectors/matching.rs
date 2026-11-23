@@ -761,13 +761,13 @@ fn lang_of<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId) -> Option<std::sync::Arc
     found
 }
 
-fn matches_lang<H: Host>(ctx: &mut Ctx<'_, H>, ranges: &[Box<str>], node: NodeId) -> bool {
+fn matches_lang<H: Host>(ctx: &mut Ctx<'_, H>, ranges: &[super::LangRange], node: NodeId) -> bool {
     let Some(lang) = lang_of(ctx, node) else { return false };
     for range in ranges {
-        if !ctx.charge(1 + range.len() / limits::MATCH_BYTES_PER_STEP) {
+        if !ctx.charge(1 + range.text.len() / limits::MATCH_BYTES_PER_STEP) {
             return false;
         }
-        if extended_filter(range, &lang) {
+        if extended_filter(&range.text, &lang) {
             return true;
         }
     }

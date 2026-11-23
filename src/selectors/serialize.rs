@@ -149,11 +149,10 @@ fn compound(c: &Compound, out: &mut String) {
                     if i > 0 {
                         out.push_str(", ");
                     }
-                    let mut probe = String::new();
-                    if !r.is_empty() && serialize_identifier(r, &mut probe).is_ok() && probe.as_str() == &**r {
-                        out.push_str(r);
+                    if r.quoted || r.text.is_empty() {
+                        let _ = serialize_string(&r.text, out);
                     } else {
-                        let _ = serialize_string(r, out);
+                        let _ = serialize_identifier(&r.text, out);
                     }
                 }
                 out.push(')');

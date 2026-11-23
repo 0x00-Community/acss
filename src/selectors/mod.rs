@@ -468,6 +468,12 @@ pub(crate) enum Structural {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LangRange {
+    pub text: Box<str>,
+    pub quoted: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Simple {
     Universal(NsMatch),
     Type(NsMatch, Name),
@@ -481,7 +487,7 @@ pub(crate) enum Simple {
     Where(SelectorList),
     Not(SelectorList),
     Has(SelectorList),
-    Lang(Vec<Box<str>>),
+    Lang(Vec<LangRange>),
     Never(Box<str>),
     Heading(Vec<i32>),
     Unparsed(Box<str>),

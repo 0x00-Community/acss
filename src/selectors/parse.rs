@@ -568,8 +568,12 @@ fn functional<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, 
         }
         "lang" => {
             let ranges = p.parse_comma_separated(|p| {
-                let range: Box<str> = p.expect_ident_or_string()?.as_ref().into();
-                Ok::<_, Error>(range)
+                let token = p.next()?.clone();
+                match token {
+                    Token::Ident(text) => Ok(super::LangRange { text: text.as_ref().into(), quoted: false }),
+                    Token::QuotedString(text) => Ok(super::LangRange { text: text.as_ref().into(), quoted: true }),
+                    _ => Err(invalid(p)),
+                }
             })?;
             Simple::Lang(ranges)
         }

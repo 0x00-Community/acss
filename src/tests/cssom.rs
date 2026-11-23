@@ -538,6 +538,19 @@ fn any_namespace_is_written_only_when_a_default_namespace_is_declared() {
 }
 
 #[test]
+fn lang_ranges_keep_whether_they_were_identifiers_or_strings() {
+    for (written, read) in [
+        (":lang(ja)", ":lang(ja)"),
+        (":lang( j\\ a )", ":lang(j\\ a)"),
+        (":lang(\"de-DE\", en)", ":lang(\"de-DE\", en)"),
+        (":lang(\"*-CH\")", ":lang(\"*-CH\")"),
+    ] {
+        let (e, s) = sheet(&format!("{written} {{}}"));
+        assert_eq!(info(&e, s, &[0]).attribute("selectorText"), Some(read), "{written}");
+    }
+}
+
+#[test]
 fn a_prefix_bound_to_the_default_namespace_is_written_as_no_prefix() {
     let prelude = "@namespace url(d); @namespace nsd url(d); @namespace ns url(ns);";
     for (written, read) in [
