@@ -13,7 +13,7 @@ use cssparser::{AtRuleParser, CowRcStr, Parser, ParserState, QualifiedRuleParser
 use crate::atom::Atoms;
 use crate::limits;
 use crate::properties::Declaration;
-use crate::properties::block::parse_declaration;
+use crate::properties::block::{BlockBuilder, parse_declaration};
 use crate::properties::custom::Name;
 use crate::properties::registry::Registration;
 use crate::properties::{DeclarationBlock, ParseMode};
@@ -627,8 +627,8 @@ struct TopParser<'a> {
     namespaces: Arc<Namespaces>,
     style: Option<StyleContext>,
     scope: Option<Arc<Scope>>,
-    lead: DeclarationBlock,
-    pending: DeclarationBlock,
+    lead: BlockBuilder,
+    pending: BlockBuilder,
     seen_rule: bool,
     out: Vec<Rule>,
 }
@@ -658,7 +658,7 @@ impl TopParser<'_> {
         if self.pending.is_empty() {
             return;
         }
-        let block = std::mem::take(&mut self.pending);
+        let block = std::mem::take(&mut self.pending).finish();
         self.out.push(Rule::Style(StyleRule {
             selectors: style.nest.list.clone(),
             block: Arc::new(block),
@@ -691,8 +691,8 @@ impl TopParser<'_> {
             namespaces: Arc::clone(&self.namespaces),
             style,
             scope,
-            lead: DeclarationBlock::default(),
-            pending: DeclarationBlock::default(),
+            lead: BlockBuilder::default(),
+            pending: BlockBuilder::default(),
             seen_rule: false,
             out: Vec::new(),
         };
@@ -713,7 +713,7 @@ impl TopParser<'_> {
         self.stats.ignored_at_rules += inner.ignored_at_rules;
         self.stats.invalid_rules += inner.invalid_rules;
         self.stats.pseudo_element_selectors += inner.pseudo_element_selectors;
-        (nested.lead, nested.out)
+        (nested.lead.finish(), nested.out)
     }
 
     fn in_style_rule(&self) -> bool {
@@ -1040,8 +1040,8 @@ impl Stylesheet {
             namespaces: Arc::new(Namespaces::default()),
             style: None,
             scope: None,
-            lead: DeclarationBlock::default(),
-            pending: DeclarationBlock::default(),
+            lead: BlockBuilder::default(),
+            pending: BlockBuilder::default(),
             seen_rule: false,
             out: Vec::new(),
         };
@@ -1212,8 +1212,8 @@ pub(crate) fn parse_rule_for_insert(
         namespaces: Arc::clone(&ctx.namespaces),
         style: ctx.nest.as_ref().map(|(nest, scoped)| StyleContext { nest: nest.clone(), own: false, scoped: *scoped, in_style_rule: ctx.in_style_rule }),
         scope: ctx.scope.clone(),
-        lead: DeclarationBlock::default(),
-        pending: DeclarationBlock::default(),
+        lead: BlockBuilder::default(),
+        pending: BlockBuilder::default(),
         seen_rule: false,
         out: Vec::new(),
     };

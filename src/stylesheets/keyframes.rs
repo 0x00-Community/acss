@@ -4,7 +4,7 @@ use std::sync::Arc;
 use cssparser::{AtRuleParser, CowRcStr, Parser, ParserState, QualifiedRuleParser, RuleBodyItemParser, RuleBodyParser, Token};
 
 use crate::limits;
-use crate::properties::block::parse_declaration;
+use crate::properties::block::{BlockBuilder, parse_declaration};
 use crate::properties::{Animation, CssWide, Declaration, DeclarationBlock, LonghandId, ParseMode, PropertyId};
 use crate::selectors::Namespaces;
 use crate::values::animation::{Composition, Easing};
@@ -49,11 +49,11 @@ impl KeyframesRule {
                     .and_then(|list| list.iter().copied().find(|i| frames.get(*i).is_some_and(|f| f.timing == b.timing && f.composition == b.composition)));
                 match same.and_then(|i| frames.get_mut(i)) {
                     Some(frame) => {
-                        let mut merged = (*frame.block).clone();
+                        let mut merged = BlockBuilder::from((*frame.block).clone());
                         for entry in b.block.entries() {
                             merged.push_parsed(entry.decl.clone(), false);
                         }
-                        frame.block = Arc::new(merged);
+                        frame.block = Arc::new(merged.finish());
                     }
                     None => {
                         at.entry(offset.to_bits()).or_default().push(frames.len());
@@ -116,7 +116,7 @@ fn offsets(input: &mut Parser) -> PResult<Box<[f64]>> {
 }
 
 struct Declarations {
-    block: DeclarationBlock,
+    block: BlockBuilder,
     timing: Option<Easing>,
     composition: Option<Composition>,
     mode: ParseMode,
@@ -202,7 +202,7 @@ impl<'i> QualifiedRuleParser<'i> for Blocks<'_> {
     }
 
     fn parse_block(&mut self, offsets: Box<[f64]>, _start: &ParserState, input: &mut Parser<'i>) -> PResult<()> {
-        let mut declarations = Declarations { block: DeclarationBlock::default(), timing: None, composition: None, mode: self.mode };
+        let mut declarations = Declarations { block: BlockBuilder::default(), timing: None, composition: None, mode: self.mode };
         RuleBodyParser::new(input, &mut declarations).for_each(drop);
         let frames = self.frames.saturating_add(offsets.len());
         if frames > limits::KEYFRAMES {
@@ -210,13 +210,13 @@ impl<'i> QualifiedRuleParser<'i> for Blocks<'_> {
         }
         self.frames = frames;
         let block = if self.namespaces.prefixes.is_empty() {
-            declarations.block
+            declarations.block.finish()
         } else {
-            let mut with = DeclarationBlock::default();
-            for decl in super::with_namespaces(declarations.block.entries().iter().map(|e| e.decl.clone()).collect(), self.namespaces) {
+            let mut with = BlockBuilder::default();
+            for decl in super::with_namespaces(declarations.block.finish().entries().iter().map(|e| e.decl.clone()).collect(), self.namespaces) {
                 with.push_parsed(decl, false);
             }
-            with
+            with.finish()
         };
         self.out.push(KeyframeBlock { offsets, block: Arc::new(block), timing: declarations.timing, composition: declarations.composition });
         Ok(())
@@ -260,16 +260,16 @@ pub(crate) fn parse_keyframe_declarations(
 ) -> (DeclarationBlock, Option<Easing>, Option<Composition>) {
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
-    let mut declarations = Declarations { block: DeclarationBlock::default(), timing: None, composition: None, mode };
+    let mut declarations = Declarations { block: BlockBuilder::default(), timing: None, composition: None, mode };
     RuleBodyParser::new(&mut parser, &mut declarations).for_each(drop);
     let block = if namespaces.prefixes.is_empty() {
-        declarations.block
+        declarations.block.finish()
     } else {
-        let mut with = DeclarationBlock::default();
-        for decl in super::with_namespaces(declarations.block.entries().iter().map(|e| e.decl.clone()).collect(), namespaces) {
+        let mut with = BlockBuilder::default();
+        for decl in super::with_namespaces(declarations.block.finish().entries().iter().map(|e| e.decl.clone()).collect(), namespaces) {
             with.push_parsed(decl, false);
         }
-        with
+        with.finish()
     };
     (block, declarations.timing, declarations.composition)
 }

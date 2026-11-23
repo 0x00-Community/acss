@@ -356,6 +356,10 @@ fn cases_found_by_cargo_fuzz() {
     let started = std::time::Instant::now();
     fuzz_props::declaration(&slow);
     assert!(started.elapsed().as_secs() < 5, "all: var() input took {:?}", started.elapsed());
+    let repeated = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/fuzz/incremental-repeated-declarations-timeout.bin")).unwrap_or_default();
+    let started = std::time::Instant::now();
+    fuzz_props::incremental(&repeated);
+    assert!(started.elapsed().as_secs() < 5, "repeated declarations input took {:?}", started.elapsed());
     fuzz_props::declaration("--\u{1c}: :".as_bytes());
     fuzz_props::declaration(b"transition:inf4\0");
     fuzz_props::declaration(b"animation:\"\0\0\0r\0\0@BZ+B ");

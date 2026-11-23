@@ -230,15 +230,71 @@ impl<'i> RuleBodyItemParser<'i, (Vec<Declaration>, bool), ()> for BlockParser {
 fn parse_body(input: &mut Parser, block: &mut DeclarationBlock, rules: bool, mode: ParseMode) -> usize {
     input.set_nested_block_limit(limits::PARSE_NESTING);
     let mut parser = BlockParser { rules, nested_rules: 0, mode };
+    let mut builder = BlockBuilder::from(std::mem::take(block));
     {
         let body = RuleBodyParser::new(input, &mut parser);
         for (decls, important) in body.flatten() {
             for decl in decls {
-                block.push_parsed(decl, important);
+                builder.push_parsed(decl, important);
             }
         }
     }
+    *block = builder.finish();
     parser.nested_rules
+}
+
+#[derive(Default)]
+pub(crate) struct BlockBuilder {
+    slots: Vec<Option<Entry>>,
+    at: HashMap<Key, usize>,
+    customs: usize,
+}
+
+impl BlockBuilder {
+    pub(crate) fn push_parsed(&mut self, decl: Declaration, important: bool) {
+        let Some(key) = Key::of(&decl) else { return };
+        match self.at.get(&key).copied() {
+            Some(i) => {
+                let Some(slot) = self.slots.get_mut(i) else { return };
+                if slot.as_ref().is_some_and(|e| e.important) && !important {
+                    return;
+                }
+                *slot = None;
+            }
+            None => {
+                if matches!(key, Key::Custom(_)) {
+                    if self.customs >= limits::BLOCK_CUSTOM_PROPERTIES {
+                        return;
+                    }
+                    self.customs += 1;
+                }
+            }
+        }
+        self.at.insert(key, self.slots.len());
+        self.slots.push(Some(Entry { decl, important }));
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.at.is_empty()
+    }
+
+    pub(crate) fn finish(self) -> DeclarationBlock {
+        let mut block = DeclarationBlock::default();
+        for entry in self.slots.into_iter().flatten() {
+            block.append(entry);
+        }
+        block
+    }
+}
+
+impl From<DeclarationBlock> for BlockBuilder {
+    fn from(block: DeclarationBlock) -> BlockBuilder {
+        let mut builder = BlockBuilder::default();
+        for entry in block.entries {
+            builder.push_parsed(entry.decl, entry.important);
+        }
+        builder
+    }
 }
 
 pub fn parse_declarations(input: &mut Parser, block: &mut DeclarationBlock, mode: ParseMode) {
@@ -306,13 +362,6 @@ impl DeclarationBlock {
         }
     }
 
-    fn remove_at(&mut self, i: usize) {
-        if i < self.entries.len() {
-            self.entries.remove(i);
-            self.reindex();
-        }
-    }
-
     fn append(&mut self, entry: Entry) {
         let Some(key) = Key::of(&entry.decl) else { return };
         match &key {
@@ -323,17 +372,6 @@ impl DeclarationBlock {
         self.important |= entry.important;
         self.index.insert(key, self.entries.len());
         self.entries.push(entry);
-    }
-
-    pub(crate) fn push_parsed(&mut self, decl: Declaration, important: bool) {
-        let Some(key) = Key::of(&decl) else { return };
-        if let Some(i) = self.position(&key) {
-            if self.entries.get(i).is_some_and(|e| e.important) && !important {
-                return;
-            }
-            self.remove_at(i);
-        }
-        self.append(Entry { decl, important });
     }
 
     fn set_in_place(&mut self, decl: Declaration, important: bool) -> bool {
@@ -520,6 +558,25 @@ impl DeclarationBlock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_declarations_parse_in_linear_time() {
+        let text = "all: inherit; color: red; --x: 1; ".repeat(3000);
+        let started = std::time::Instant::now();
+        let block = DeclarationBlock::parse(&text);
+        assert!(started.elapsed().as_secs() < 3, "took {:?}", started.elapsed());
+        assert_eq!(block.entries().len(), DeclarationBlock::parse("all: inherit; color: red; --x: 1;").entries().len());
+        assert_eq!(block.property_value("color"), "red");
+        assert_eq!(block.property_value("--x"), "1");
+    }
+
+    #[test]
+    fn a_repeated_declaration_moves_to_the_end_unless_it_loses_to_important() {
+        let block = DeclarationBlock::parse("color: red; margin-top: 1px; color: blue");
+        assert_eq!(block.css_text(), "margin-top: 1px; color: blue;");
+        let block = DeclarationBlock::parse("color: red !important; margin-top: 1px; color: blue");
+        assert_eq!(block.css_text(), "color: red !important; margin-top: 1px;");
+    }
 
     #[test]
     fn cssom_round_trip() {
