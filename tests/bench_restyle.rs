@@ -229,11 +229,23 @@ fn restyle_bench() {
                 dom.engine.set_sheet_text(last_sheet, &last_text);
                 settle(&mut dom);
             }
+            let mut insert = Stat::new();
+            for k in 0..runs + warm {
+                let c = if k < warm { &mut Stat::new() } else { &mut insert };
+                let rule = rule_of(k);
+                let at = dom.engine.rule_count(last_sheet, &[]).unwrap();
+                timed(&mut dom, c, |d| {
+                    d.engine.insert_rule(last_sheet, &[], &rule, at).unwrap();
+                });
+                dom.engine.delete_rule(last_sheet, &[], at).unwrap();
+                settle(&mut dom);
+            }
             if matching {
                 println!("PROBE acss {page} {tag}@{probe_pos} outline-color after insert = {probe_value}");
             }
             report(&page, &format!("{op}-add_sheet"), add);
             report(&page, &format!("{op}-append_sheet_text"), append);
+            report(&page, &format!("{op}-insertRule"), insert);
         }
 
         let sub = dom.create(acss::HTML_NAMESPACE, "div");

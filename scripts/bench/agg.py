@@ -13,6 +13,7 @@ def med(k, i=0):
     return (statistics.median(x[i] for x in r), min(x[i] for x in r), max(x[i] for x in r), sorted(x[2] for x in r)[len(r)//2]) if r else None
 pages = ['synthetic', 'wikipedia', 'stripe', 'tailwind', 'mdn']
 ops = [('class-remove','class-remove'),('class-restore','class-restore'),('hidden-class-remove','hidden-class-remove'),('hover-on','hover-on'),('hover-off','hover-off'),
+ ('rule-nothing-insertRule','rule-nothing-insertRule'),('rule-600-insertRule','rule-600-insertRule'),
  ('rule-nothing-add_sheet','rule-nothing-insertRule'),('rule-nothing-append_sheet_text','rule-nothing-insertRule'),('rule-600-add_sheet','rule-600-insertRule'),('rule-600-append_sheet_text','rule-600-insertRule'),
  ('subtree100-insert','subtree100-insert'),('subtree100-remove','subtree100-remove'),('full','full'),
  ('tick-idle','tick-idle'),('anim-leaf-50','anim-leaf-50'),('anim-leaf-500','anim-leaf-500'),('anim-page-50','anim-page-50'),('anim-page-500','anim-page-500'),

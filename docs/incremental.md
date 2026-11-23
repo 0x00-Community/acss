@@ -50,8 +50,9 @@
   `StyleThreading::Sequential`), 两边都是默认的 release 配置, rustc 1.99.1). 同一份 HTML 两边都用 html5ever 解析, UA 表都是 blitz 的 `default.css`, 视口 800×600.
   页: 上面的合成页 (3605 个元素) 和冻结的 Wikipedia (6503)、Stripe (3025)、Tailwind (2202)、MDN (5052, 显示的只有 355). 每页两边先打印元素数、表数、挑中的元素和标签,
   两边一致才算. 操作: (a) 往最后一张 `<style>` 插一条什么都不命中的规则; (b) 插一条命中「个数最接近 600 的标签」的规则 (`outline-color`, 合成页 `div` 600 个,
-  Wikipedia `li` 754、Stripe `path` 390、Tailwind `span` 575、MDN `span` 324), 读回一个元素的值确认生效; stylo 用 `insertRule`, acss 没有单条插规则的接口, 测两种:
-  加一张一条规则的表 (`add_sheet`)、给那张表换上追加了一条的文字 (`set_sheet_text`); (c) 文档顺序后一半里第一个有 class 且有样式的元素, 把 class 清空 / 还原
+  Wikipedia `li` 754、Stripe `path` 390、Tailwind `span` 575、MDN `span` 324), 读回一个元素的值确认生效; stylo 用 `insertRule`; acss 测三种:
+  CSSOM 的 `insert_rule` 插在最后一张表末尾 (`insertRule`, 和 stylo 是同一个操作, 2026-11-23 加; 以前误以为 acss 没有这个接口)、加一张一条规则的表 (`add_sheet`)、
+  给那张表换上追加了一条的文字 (`set_sheet_text`, 要重新分词整张表, 不是 stylo 那一行的同类操作, 只留作参考); (c) 文档顺序后一半里第一个有 class 且有样式的元素, 把 class 清空 / 还原
   (另测一个 `display: none` 里的); (d) 同一个元素 `:hover` 开 / 关; (e) 在它前面插入 / 删掉一棵 100 个元素的子树 (`div` 里 99 个 `span.x`, 建节点不计时);
   (f) 整页重算 (stylo 给根 `restyle_subtree`, acss `rebuild` 后 `restyle`). 计时 = 改动的调用 + 样式那一步 (stylo `resolve_stylist`, 里面有它的失效和规则表重建;
   acss `restyle`, 它的标记在改动的调用里), 不含排版. 每种 101 次 (先空跑 5 次), 两个方向分开计, 撤销不计时; 每页改前的 acss、改后的 acss、stylo 交替跑, 整套跑 3 遍,
