@@ -167,6 +167,7 @@ pub const RESTYLE_SUBTREE: u8 = 1 << 1;
 pub const RESTYLE_DESCENDANTS: u8 = 1 << 2;
 pub const RESTYLE_ANIMATIONS: u8 = 1 << 3;
 pub const RESTYLE_APPENDED: u8 = 1 << 4;
+pub const RESTYLE_DECLARATIONS: u8 = 1 << 5;
 
 pub const CHILD_POSITION_SELF: u8 = 1;
 pub const CHILD_POSITION_SUBTREE: u8 = 1 << 1;

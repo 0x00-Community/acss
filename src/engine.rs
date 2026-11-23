@@ -21,8 +21,8 @@ use crate::stylesheets::{MediaList, Origin, Stylesheet};
 use crate::stylist::{KeyCounts, RuleSet, SharedRules, SheetId, Spliced, Stylist, Subject, Targets};
 use crate::tree::{
     CHILD_ANCHORS, CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLING_USES, CHILD_SIBLINGS_SELF,
-    CHILD_SIBLINGS_SUBTREE, Element, MatchTable, NodeId, PseudoStyles, RESTYLE_ANIMATIONS, RESTYLE_APPENDED, RESTYLE_DESCENDANTS, RESTYLE_SELF,
-    RESTYLE_SUBTREE, State, Tree,
+    CHILD_SIBLINGS_SUBTREE, Element, MatchTable, NodeId, PseudoStyles, RESTYLE_ANIMATIONS, RESTYLE_APPENDED, RESTYLE_DECLARATIONS, RESTYLE_DESCENDANTS,
+    RESTYLE_SELF, RESTYLE_SUBTREE, State, Tree,
 };
 use crate::values::font::{FontFace, FontMetrics};
 use crate::values::{Device, Display, Uses};
@@ -796,7 +796,7 @@ impl Engine {
         let block = text.map(|t| Arc::new(DeclarationBlock::parse(t)));
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         element.inline = block.filter(|b| !b.is_empty());
-        self.mark(node, RESTYLE_SELF);
+        self.mark(node, RESTYLE_DECLARATIONS);
         Ok(())
     }
 
@@ -810,7 +810,7 @@ impl Engine {
         let changed = block.set_property(name, value, priority);
         if changed {
             element.inline = if block.is_empty() { None } else { Some(Arc::new(block)) };
-            self.mark(node, RESTYLE_SELF);
+            self.mark(node, RESTYLE_DECLARATIONS);
         }
         Ok(changed)
     }
@@ -822,7 +822,7 @@ impl Engine {
         let old = block.remove_property(name);
         if block.len() != current.len() {
             element.inline = if block.is_empty() { None } else { Some(Arc::new(block)) };
-            self.mark(node, RESTYLE_SELF);
+            self.mark(node, RESTYLE_DECLARATIONS);
         }
         Ok(old)
     }
@@ -831,7 +831,7 @@ impl Engine {
         let block = declarations.map(|t| Arc::new(DeclarationBlock::parse_in(t, ParseMode::UserAgent)));
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         element.hints = block.filter(|b| !b.is_empty());
-        self.mark(node, RESTYLE_SELF);
+        self.mark(node, RESTYLE_DECLARATIONS);
         Ok(())
     }
 
@@ -2172,10 +2172,10 @@ impl Engine {
                 other => other,
             };
             let flags = std::mem::take(&mut element.restyle);
-            let reuse = force == Force::None && flags & !RESTYLE_DESCENDANTS == RESTYLE_APPENDED;
+            let reuse = force != Force::Subtree && flags & (RESTYLE_SELF | RESTYLE_SUBTREE) == 0;
             let own = if flags & RESTYLE_SUBTREE != 0 {
                 Force::Subtree
-            } else if flags & (RESTYLE_SELF | RESTYLE_APPENDED) != 0 {
+            } else if flags & (RESTYLE_SELF | RESTYLE_APPENDED | RESTYLE_DECLARATIONS) != 0 {
                 Force::Cascade
             } else if flags & RESTYLE_ANIMATIONS != 0 {
                 Force::Animations
