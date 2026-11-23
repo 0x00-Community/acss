@@ -103,14 +103,17 @@ pub fn close_open_blocks(text: &str) -> Option<String> {
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     walk(&mut parser, 0, &mut closers).ok()?;
-    if tail.contains('\n') && closers.starts_with(['"', '\'']) {
+    let in_string = closers.starts_with(['"', '\'']);
+    if tail.contains('\n') && in_string {
         closers.replace_range(..1, "\n");
     }
     let mut out = String::with_capacity(text.len() + closers.len() + 3);
     match text.strip_suffix('\\') {
         Some(body) if !body.ends_with('\\') || body.chars().rev().take_while(|c| *c == '\\').count() % 2 == 0 => {
             out.push_str(body);
-            out.push('\u{fffd}');
+            if !in_string {
+                out.push('\u{fffd}');
+            }
         }
         _ => out.push_str(text),
     }
@@ -193,6 +196,11 @@ mod tests {
         assert_eq!(close_open_blocks("url(\"a(\"").as_deref(), Some("url(\"a(\")"));
         assert_eq!(close_open_blocks("calc(\\31 url(unset:where()").as_deref(), Some("calc(\\31 url(unset:where()))"));
         assert_eq!(close_open_blocks("a\\").as_deref(), Some("a\u{fffd}"));
+        assert_eq!(close_open_blocks("\"a\\").as_deref(), Some("\"a\""));
+        assert_eq!(close_open_blocks("'a\\\\\\").as_deref(), Some("'a\\\\'"));
+        assert_eq!(close_open_blocks("url(a\\").as_deref(), Some("url(a\u{fffd})"));
+        assert_eq!(close_open_blocks("\"a\\").as_deref(), Some("\"a\""));
+        assert_eq!(close_open_blocks("url(a\\").as_deref(), Some("url(a\u{fffd})"));
         assert_eq!(close_open_blocks("a\0b\r\nc\rd\u{c}e").as_deref(), Some("a\u{fffd}b\nc\nd\ne"));
     }
 
