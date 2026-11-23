@@ -482,10 +482,12 @@ impl Applier<'_> {
                     Some(Declaration::Wide(_, w @ (CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule))) => return Some(*w),
                     Some(Declaration::Wide(_, w)) => self.wide(groups, target, *w),
                     Some(Declaration::Unparsed(..)) | None => self.wide(groups, target, CssWide::Unset),
+                    Some(d) if d.anchor_unresolvable() => self.wide(groups, target, CssWide::Unset),
                     Some(d) => apply(groups, target, d, cx),
                 }
             }
             Declaration::Custom(..) => {}
+            typed if typed.anchor_unresolvable() => self.wide(groups, target, CssWide::Unset),
             typed => apply(groups, target, typed, cx),
         }
         self.uses = self.uses.union(cx.uses.get());

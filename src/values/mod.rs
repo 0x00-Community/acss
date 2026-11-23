@@ -103,6 +103,11 @@ pub trait Parse: Sized {
     fn parse(input: &mut Parser) -> PResult<Self>;
 }
 
+pub trait ParseAnchored: Sized {
+    fn parse_anchored(input: &mut Parser, anchors: calc::Anchors) -> PResult<Self>;
+    fn anchor_unresolvable(&self) -> bool;
+}
+
 pub trait ToCss {
     fn to_css(&self, dest: &mut String);
 

@@ -480,6 +480,79 @@ pub enum Node {
     Invert(Box<Node>),
     Func(Func, Vec<Node>),
     Random(Box<Random>),
+    Anchor(Box<Anchor>),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct Anchors {
+    pub side: bool,
+    pub size: bool,
+}
+
+impl Anchors {
+    pub const NONE: Anchors = Anchors { side: false, size: false };
+
+    pub fn allows(self, name: &str) -> bool {
+        (self.side && name.eq_ignore_ascii_case("anchor")) || (self.size && name.eq_ignore_ascii_case("anchor-size"))
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum AnchorQuery {
+    Side(&'static str),
+    SidePercent(f32),
+    SideMath(Box<Node>),
+    Size(&'static str),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Anchor {
+    pub size: bool,
+    pub name: Option<Box<str>>,
+    pub query: Option<AnchorQuery>,
+    pub fallback: Option<Node>,
+}
+
+const ANCHOR_SIDES: &[&str] = &["inside", "outside", "top", "left", "right", "bottom", "start", "end", "self-start", "self-end", "center"];
+const ANCHOR_SIZES: &[&str] = &["width", "height", "block", "inline", "self-block", "self-inline"];
+
+impl Anchor {
+    pub(crate) fn map(&self, f: &dyn Fn(&Node) -> Node) -> Anchor {
+        Anchor { size: self.size, name: self.name.clone(), query: self.query.clone(), fallback: self.fallback.as_ref().map(f) }
+    }
+
+    fn write(&self, dest: &mut String) {
+        dest.push_str(if self.size { "anchor-size(" } else { "anchor(" });
+        let mut parts = 0;
+        if let Some(name) = &self.name {
+            let _ = cssparser::serialize_identifier(name, dest);
+            parts += 1;
+        }
+        if let Some(query) = &self.query {
+            if parts > 0 {
+                dest.push(' ');
+            }
+            match query {
+                AnchorQuery::Side(word) | AnchorQuery::Size(word) => dest.push_str(word),
+                AnchorQuery::SidePercent(p) => {
+                    write_number(dest, *p);
+                    dest.push('%');
+                }
+                AnchorQuery::SideMath(node) => write_math(node, dest),
+            }
+            parts += 1;
+        }
+        if let Some(fallback) = &self.fallback {
+            if parts > 0 {
+                dest.push_str(", ");
+            }
+            match fallback {
+                Node::Leaf(l) => l.to_css(dest),
+                other => write_math(other, dest),
+            }
+        }
+        dest.push(')');
+    }
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -536,6 +609,7 @@ struct ParseState {
     channels: &'static [&'static str],
     size: bool,
     random: bool,
+    anchors: Anchors,
 }
 
 impl ParseState {
@@ -573,8 +647,20 @@ pub fn parse_math_function(input: &mut Parser, name: &str, accept: Accept) -> PR
 }
 
 pub fn parse_math_function_with_channels(input: &mut Parser, name: &str, accept: Accept, channels: &'static [&'static str]) -> PResult<Calc> {
-    let mut state = ParseState { accept, nodes: 0, depth: 0, channels, size: false, random: false };
-    let node = parse_function_body(input, name, &mut state)?;
+    parse_math_function_in(input, name, accept, channels, Anchors::NONE)
+}
+
+pub fn parse_math_function_anchored(input: &mut Parser, name: &str, accept: Accept, anchors: Anchors) -> PResult<Calc> {
+    parse_math_function_in(input, name, accept, &[], anchors)
+}
+
+fn parse_math_function_in(input: &mut Parser, name: &str, accept: Accept, channels: &'static [&'static str], anchors: Anchors) -> PResult<Calc> {
+    let mut state = ParseState { accept, nodes: 0, depth: 0, channels, size: false, random: false, anchors };
+    let node = if anchors.allows(name) {
+        parse_anchor(input, name.eq_ignore_ascii_case("anchor-size"), &mut state)?
+    } else {
+        parse_function_body(input, name, &mut state)?
+    };
     let ty = type_of(&node, &state).ok_or_else(|| cssparser::ParseError::custom(()))?;
     if !accept.matches(&ty) {
         return invalid();
@@ -583,7 +669,7 @@ pub fn parse_math_function_with_channels(input: &mut Parser, name: &str, accept:
 }
 
 pub fn parse_length_sum(input: &mut Parser, size: bool) -> PResult<Node> {
-    let mut state = ParseState { accept: Accept::LengthPercentage, nodes: 0, depth: 0, channels: &[], size, random: false };
+    let mut state = ParseState { accept: Accept::LengthPercentage, nodes: 0, depth: 0, channels: &[], size, random: false, anchors: Anchors::NONE };
     let node = parse_sum(input, &mut state)?;
     let ty = type_of(&node, &state).ok_or_else(|| cssparser::ParseError::custom(()))?;
     if !Accept::LengthPercentage.matches(&ty) {
@@ -661,6 +747,89 @@ fn parse_function_body(input: &mut Parser, name: &str, state: &mut ParseState) -
     });
     state.depth = state.depth.saturating_sub(1);
     result
+}
+
+fn parse_anchor(input: &mut Parser, size: bool, state: &mut ParseState) -> PResult<Node> {
+    state.depth = state.depth.saturating_add(1);
+    if state.depth > limits::PARSE_NESTING {
+        return invalid();
+    }
+    state.count()?;
+    let result = input.parse_nested_block(|input| {
+        let mut name = None;
+        let mut query = None;
+        for _ in 0..2 {
+            if name.is_none()
+                && let Ok(ident) = input.try_parse(|i| -> PResult<Box<str>> {
+                    let ident = i.expect_ident()?;
+                    if ident.starts_with("--") { Ok(Box::from(&**ident)) } else { invalid() }
+                })
+            {
+                name = Some(ident);
+                continue;
+            }
+            if query.is_none()
+                && let Ok(q) = input.try_parse(|i| anchor_query(i, size))
+            {
+                query = Some(q);
+                continue;
+            }
+            break;
+        }
+        if !size && query.is_none() {
+            return invalid();
+        }
+        let fallback = if input.is_exhausted() {
+            None
+        } else if name.is_none() && query.is_none() {
+            Some(anchor_fallback(input, state)?)
+        } else {
+            input.expect_comma()?;
+            Some(anchor_fallback(input, state)?)
+        };
+        input.expect_exhausted()?;
+        Ok(Node::Anchor(Box::new(Anchor { size, name, query, fallback })))
+    });
+    state.depth = state.depth.saturating_sub(1);
+    result
+}
+
+fn anchor_query(input: &mut Parser, size: bool) -> PResult<AnchorQuery> {
+    match input.next()?.clone() {
+        Token::Ident(ident) => {
+            let words = if size { ANCHOR_SIZES } else { ANCHOR_SIDES };
+            let Some(word) = words.iter().find(|w| ident.eq_ignore_ascii_case(w)) else { return invalid() };
+            Ok(if size { AnchorQuery::Size(word) } else { AnchorQuery::Side(word) })
+        }
+        Token::Percentage { unit_value, .. } if !size => Ok(AnchorQuery::SidePercent(unit_value * 100.0)),
+        Token::Function(name) if !size && is_math_function(&name) => {
+            let name = name.to_string();
+            Ok(AnchorQuery::SideMath(Box::new(parse_math_function(input, &name, Accept::Percentage)?.node)))
+        }
+        _ => invalid(),
+    }
+}
+
+fn anchor_fallback(input: &mut Parser, state: &mut ParseState) -> PResult<Node> {
+    if input
+        .try_parse(|i| -> PResult<()> {
+            if matches!(i.next()?, Token::Number { value, .. } if *value == 0.0) {
+                i.expect_exhausted()?;
+                Ok(())
+            } else {
+                invalid()
+            }
+        })
+        .is_ok()
+    {
+        return Ok(Node::Leaf(Leaf { value: 0.0, unit: Unit::Px }));
+    }
+    let node = parse_sum(input, state)?;
+    let ty = type_of(&node, state).ok_or_else(|| cssparser::ParseError::custom(()))?;
+    if !Accept::LengthPercentage.matches(&ty) {
+        return invalid();
+    }
+    Ok(node)
 }
 
 fn parse_random(input: &mut Parser, state: &mut ParseState) -> PResult<Node> {
@@ -784,6 +953,10 @@ fn parse_value(input: &mut Parser, state: &mut ParseState) -> PResult<Node> {
             let name = name.to_string();
             return parse_function_body(input, &name, state);
         }
+        Token::Function(ref name) if state.anchors.allows(name) => {
+            let size = name.eq_ignore_ascii_case("anchor-size");
+            return parse_anchor(input, size, state);
+        }
         _ => return invalid(),
     };
     Ok(Node::Leaf(leaf))
@@ -794,7 +967,7 @@ fn type_of(node: &Node, state: &ParseState) -> Option<CssType> {
         Node::Leaf(l) => state.leaf_type(l),
         Node::NoneArg => None,
         Node::Channel(_) => Some(CssType::default()),
-        Node::Size => Some(CssType::of(Base::Length)),
+        Node::Size | Node::Anchor(_) => Some(CssType::of(Base::Length)),
         Node::Sum(items) => {
             let mut it = items.iter();
             let mut t = type_of(it.next()?, state)?;
@@ -890,7 +1063,42 @@ pub(crate) fn has_percent(node: &Node) -> bool {
         Node::Sum(items) | Node::Product(items) | Node::Func(_, items) => items.iter().any(has_percent),
         Node::Negate(n) | Node::Invert(n) => has_percent(n),
         Node::Random(r) => r.any(&has_percent),
+        Node::Anchor(a) => a.fallback.as_ref().is_some_and(has_percent),
         Node::NoneArg | Node::Channel(_) | Node::Size => false,
+    }
+}
+
+pub(crate) fn has_anchor(node: &Node) -> bool {
+    match node {
+        Node::Anchor(_) => true,
+        Node::Sum(items) | Node::Product(items) | Node::Func(_, items) => items.iter().any(has_anchor),
+        Node::Negate(n) | Node::Invert(n) => has_anchor(n),
+        Node::Random(r) => r.any(&has_anchor),
+        Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
+    }
+}
+
+pub(crate) fn anchor_unresolvable(node: &Node) -> bool {
+    match node {
+        Node::Anchor(a) => a.fallback.as_ref().is_none_or(anchor_unresolvable),
+        Node::Sum(items) | Node::Product(items) | Node::Func(_, items) => items.iter().any(anchor_unresolvable),
+        Node::Negate(n) | Node::Invert(n) => anchor_unresolvable(n),
+        Node::Random(r) => r.any(&anchor_unresolvable),
+        Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
+    }
+}
+
+fn without_anchors(node: &Node) -> Node {
+    let each = |items: &[Node]| items.iter().map(without_anchors).collect();
+    match node {
+        Node::Anchor(a) => a.fallback.as_ref().map_or(Node::Leaf(Leaf { value: 0.0, unit: Unit::Px }), without_anchors),
+        Node::Sum(items) => Node::Sum(each(items)),
+        Node::Product(items) => Node::Product(each(items)),
+        Node::Func(f, items) => Node::Func(*f, each(items)),
+        Node::Negate(n) => Node::Negate(Box::new(without_anchors(n))),
+        Node::Invert(n) => Node::Invert(Box::new(without_anchors(n))),
+        Node::Random(r) => Node::Random(Box::new(r.map(&without_anchors))),
+        Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => node.clone(),
     }
 }
 
@@ -1127,6 +1335,7 @@ pub fn simplify_with(node: Node, resolve: &dyn Fn(Leaf) -> Leaf, percent_compara
         Node::NoneArg => Node::NoneArg,
         Node::Channel(c) => Node::Channel(c),
         Node::Size => Node::Size,
+        Node::Anchor(a) => Node::Anchor(Box::new(a.map(&|n| simplify(n.clone(), resolve)))),
         Node::Negate(child) => match simplify(*child, resolve) {
             Node::Leaf(l) => Node::Leaf(Leaf { value: -l.value, unit: l.unit }),
             Node::Negate(inner) => *inner,
@@ -1336,6 +1545,7 @@ fn write_node(node: &Node, dest: &mut String, root: bool) {
         Node::NoneArg => dest.push_str("none"),
         Node::Channel(c) => dest.push_str(c),
         Node::Size => dest.push_str("size"),
+        Node::Anchor(a) => a.write(dest),
         Node::Negate(child) => {
             dest.push_str("(-1 * ");
             write_node(child, dest, false);
@@ -1456,7 +1666,7 @@ pub fn write_sum(node: &Node, dest: &mut String) {
 
 pub fn write_math(node: &Node, dest: &mut String) {
     match node {
-        Node::Func(..) | Node::Random(_) => write_node(node, dest, true),
+        Node::Func(..) | Node::Random(_) | Node::Anchor(_) => write_node(node, dest, true),
         _ => {
             dest.push_str("calc(");
             write_node(node, dest, true);
@@ -1546,11 +1756,19 @@ impl LengthResolver<'_, '_> {
 }
 
 impl Calc {
+    fn resolved_node(&self) -> std::borrow::Cow<'_, Node> {
+        if has_anchor(&self.node) { std::borrow::Cow::Owned(without_anchors(&self.node)) } else { std::borrow::Cow::Borrowed(&self.node) }
+    }
+
+    pub fn anchor_unresolvable(&self) -> bool {
+        anchor_unresolvable(&self.node)
+    }
+
     pub fn compute(&self, cx: &Context) -> Node {
         let resolver = LengthResolver { cx };
         let percent_as_number = self.accept == Accept::NumberOrPercentage;
         simplify_computed(
-            with_random_bases(with_tree_counts(&self.node, cx), cx),
+            with_random_bases(with_tree_counts(&self.resolved_node(), cx), cx),
             &|l| resolver.resolve_leaf(l, percent_as_number),
             self.accept.percent_comparable(),
         )
@@ -1558,7 +1776,11 @@ impl Calc {
 
     pub fn compute_keeping_percentages(&self, cx: &Context) -> Node {
         let resolver = LengthResolver { cx };
-        simplify_computed(with_random_bases(with_tree_counts(&self.node, cx), cx), &|l| resolver.resolve_leaf(l, false), self.accept.percent_comparable())
+        simplify_computed(
+            with_random_bases(with_tree_counts(&self.resolved_node(), cx), cx),
+            &|l| resolver.resolve_leaf(l, false),
+            self.accept.percent_comparable(),
+        )
     }
 
     pub fn compute_number(&self, cx: &Context) -> f32 {
@@ -1573,7 +1795,7 @@ impl Calc {
         let resolve = |l: Leaf| {
             if l.unit == Unit::Percent { Leaf { value: l.value / 100.0 * percent_basis, unit: Unit::Px } } else { resolver.resolve_leaf(l, false) }
         };
-        match simplify_computed(with_random_bases(with_tree_counts(&self.node, cx), cx), &resolve, false) {
+        match simplify_computed(with_random_bases(with_tree_counts(&self.resolved_node(), cx), cx), &resolve, false) {
             Node::Leaf(l) if l.unit == Unit::Number => l.value,
             _ => f32::NAN,
         }
@@ -1615,6 +1837,7 @@ fn counts_tree(node: &Node) -> bool {
         Node::Func(_, items) | Node::Sum(items) | Node::Product(items) => items.iter().any(counts_tree),
         Node::Negate(n) | Node::Invert(n) => counts_tree(n),
         Node::Random(r) => r.any(&counts_tree),
+        Node::Anchor(a) => a.fallback.as_ref().is_some_and(counts_tree),
         Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
     }
 }
@@ -1625,6 +1848,7 @@ fn tree_counting(node: &Node) -> bool {
         Node::Func(_, items) | Node::Sum(items) | Node::Product(items) => items.iter().any(tree_counting),
         Node::Negate(n) | Node::Invert(n) => tree_counting(n),
         Node::Random(r) => r.any(&tree_counting),
+        Node::Anchor(a) => a.fallback.as_ref().is_some_and(tree_counting),
         Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
     }
 }
@@ -1634,6 +1858,7 @@ fn has_random(node: &Node) -> bool {
         Node::Random(_) => true,
         Node::Func(_, items) | Node::Sum(items) | Node::Product(items) => items.iter().any(has_random),
         Node::Negate(n) | Node::Invert(n) => has_random(n),
+        Node::Anchor(a) => a.fallback.as_ref().is_some_and(has_random),
         Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
     }
 }
@@ -1659,6 +1884,7 @@ fn with_random_bases(node: Node, cx: &Context) -> Node {
             Node::Product(items) => Node::Product(each(items)),
             Node::Negate(n) => Node::Negate(Box::new(replace(n, base))),
             Node::Invert(n) => Node::Invert(Box::new(replace(n, base))),
+            Node::Anchor(a) => Node::Anchor(Box::new(a.map(&|n| replace(n, base)))),
             Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => node.clone(),
         }
     }
@@ -1683,6 +1909,7 @@ fn with_tree_counts(node: &Node, cx: &Context) -> Node {
             Node::Negate(n) => Node::Negate(Box::new(replace(n, index, count))),
             Node::Invert(n) => Node::Invert(Box::new(replace(n, index, count))),
             Node::Random(r) => Node::Random(Box::new(r.map(&|n| replace(n, index, count)))),
+            Node::Anchor(a) => Node::Anchor(Box::new(a.map(&|n| replace(n, index, count)))),
             Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => node.clone(),
         }
     }
@@ -1700,6 +1927,7 @@ fn substitute_channels(node: &Node, value: &dyn Fn(&str) -> f32) -> Node {
         Node::Invert(n) => Node::Invert(Box::new(substitute_channels(n, value))),
         Node::Func(f, args) => Node::Func(*f, each(args)),
         Node::Random(r) => Node::Random(Box::new(r.map(&|n| substitute_channels(n, value)))),
+        Node::Anchor(a) => Node::Anchor(Box::new(a.map(&|n| substitute_channels(n, value)))),
     }
 }
 

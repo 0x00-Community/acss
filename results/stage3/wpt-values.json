@@ -13,7 +13,7 @@
       1836
     ],
     "test_valid_value": [
-      10138,
+      16802,
       17020
     ]
   },
@@ -199,7 +199,7 @@
       14
     ],
     "block-size": [
-      18,
+      144,
       144
     ],
     "block-step": [
@@ -491,7 +491,7 @@
       27
     ],
     "bottom": [
-      7,
+      427,
       427
     ],
     "box-decoration-break": [
@@ -1095,7 +1095,7 @@
       29
     ],
     "height": [
-      75,
+      201,
       201
     ],
     "hyphenate-character": [
@@ -1131,35 +1131,35 @@
       24
     ],
     "inline-size": [
-      28,
+      154,
       154
     ],
     "inset": [
-      31,
+      157,
       157
     ],
     "inset-block": [
-      28,
+      154,
       154
     ],
     "inset-block-end": [
-      12,
+      432,
       432
     ],
     "inset-block-start": [
-      12,
+      432,
       432
     ],
     "inset-inline": [
-      27,
+      153,
       153
     ],
     "inset-inline-end": [
-      12,
+      432,
       432
     ],
     "inset-inline-start": [
-      12,
+      432,
       432
     ],
     "interactivity": [
@@ -1187,7 +1187,7 @@
       46
     ],
     "left": [
-      32,
+      452,
       452
     ],
     "letter-spacing": [
@@ -1227,47 +1227,47 @@
       37
     ],
     "margin": [
-      32,
+      158,
       158
     ],
     "margin-block": [
-      13,
+      139,
       139
     ],
     "margin-block-end": [
-      2,
+      128,
       128
     ],
     "margin-block-start": [
-      3,
+      129,
       129
     ],
     "margin-bottom": [
-      2,
+      128,
       128
     ],
     "margin-inline": [
-      11,
+      137,
       137
     ],
     "margin-inline-end": [
-      2,
+      128,
       128
     ],
     "margin-inline-start": [
-      2,
+      128,
       128
     ],
     "margin-left": [
-      70,
+      201,
       201
     ],
     "margin-right": [
-      3,
+      129,
       129
     ],
     "margin-top": [
-      56,
+      182,
       196
     ],
     "margin-trim": [
@@ -1323,15 +1323,15 @@
       1
     ],
     "max-block-size": [
-      18,
+      144,
       144
     ],
     "max-height": [
-      39,
+      165,
       165
     ],
     "max-inline-size": [
-      18,
+      144,
       144
     ],
     "max-lines": [
@@ -1343,19 +1343,19 @@
       39
     ],
     "max-width": [
-      39,
+      170,
       170
     ],
     "min-block-size": [
-      18,
+      144,
       144
     ],
     "min-height": [
-      26,
+      152,
       152
     ],
     "min-inline-size": [
-      18,
+      144,
       144
     ],
     "min-size": [
@@ -1363,7 +1363,7 @@
       39
     ],
     "min-width": [
-      26,
+      152,
       152
     ],
     "mix-blend-mode": [
@@ -1615,7 +1615,7 @@
       8
     ],
     "right": [
-      7,
+      427,
       427
     ],
     "rotate": [
@@ -2103,7 +2103,7 @@
       21
     ],
     "top": [
-      97,
+      524,
       524
     ],
     "transform": [
@@ -2195,7 +2195,7 @@
       7
     ],
     "width": [
-      271,
+      408,
       408
     ],
     "will-change": [
@@ -2240,8 +2240,6 @@
     ]
   },
   "failures_by_feature": {
-    "anchor() (anchor positioning)": 2359,
-    "anchor-size() (anchor positioning)": 4305,
     "color-layers()": 153,
     "display: grid-lanes (tentative)": 9,
     "other": 49,
@@ -2253,6 +2251,6 @@
     "files with a script error (calls before it still count)": 1,
     "property not in our table": 333
   },
-  "passed": 22143,
+  "passed": 28807,
   "recorded": 44457
 }

@@ -196,6 +196,7 @@ pub(crate) fn measure(node: &Node) -> (usize, usize, usize) {
             Node::Negate(c) | Node::Invert(c) => stack.push((c, level + 1)),
             Node::Size => sizes = sizes.saturating_add(1),
             Node::Random(r) => stack.extend(r.children().map(|c| (c, level + 1))),
+            Node::Anchor(a) => stack.extend(a.fallback.iter().map(|c| (c, level + 1))),
             Node::Leaf(_) | Node::NoneArg | Node::Channel(_) => {}
         }
     }
@@ -214,7 +215,7 @@ fn drop_zero_sizes(node: &Node) -> Node {
         Node::Sum(items) => Node::Sum(each(items)),
         Node::Product(items) => Node::Product(each(items)),
         Node::Negate(n) => Node::Negate(Box::new(drop_zero_sizes(n))),
-        Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size | Node::Invert(_) | Node::Func(..) | Node::Random(_) => node.clone(),
+        Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size | Node::Invert(_) | Node::Func(..) | Node::Random(_) | Node::Anchor(_) => node.clone(),
     }
 }
 
@@ -228,7 +229,7 @@ fn finite_factor(node: &Node) -> bool {
         Node::Size => true,
         Node::Negate(n) => finite_factor(n),
         Node::Product(items) | Node::Sum(items) => items.iter().all(finite_factor),
-        Node::Invert(_) | Node::Func(..) | Node::Random(_) | Node::NoneArg | Node::Channel(_) => false,
+        Node::Invert(_) | Node::Func(..) | Node::Random(_) | Node::Anchor(_) | Node::NoneArg | Node::Channel(_) => false,
     }
 }
 
@@ -253,6 +254,7 @@ fn replace_size(node: &Node, value: &Node) -> Node {
         Node::Invert(n) => Node::Invert(Box::new(replace_size(n, value))),
         Node::Func(f, args) => Node::Func(*f, each(args)),
         Node::Random(r) => Node::Random(Box::new(r.map(&|n| replace_size(n, value)))),
+        Node::Anchor(a) => Node::Anchor(Box::new(a.map(&|n| replace_size(n, value)))),
     }
 }
 
@@ -267,6 +269,7 @@ fn depercentify(node: &Node) -> Node {
         Node::Invert(n) => Node::Invert(Box::new(depercentify(n))),
         Node::Func(f, args) => Node::Func(*f, each(args)),
         Node::Random(r) => Node::Random(Box::new(r.map(&depercentify))),
+        Node::Anchor(a) => Node::Anchor(Box::new(a.map(&depercentify))),
     }
 }
 

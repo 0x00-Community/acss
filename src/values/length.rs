@@ -1,8 +1,8 @@
 use cssparser::{Parser, Token};
 
-use super::calc::{Accept, Calc, ComputedLp, LengthResolver, Unit, is_math_function, parse_math_function};
+use super::calc::{Accept, Anchors, Calc, ComputedLp, LengthResolver, Unit, is_math_function, parse_math_function_anchored};
 use super::calc_size::{self, CalcSize, Keywords};
-use super::{Context, PResult, Parse, ToComputed, ToCss, invalid, resolved_as_computed, write_number};
+use super::{Context, PResult, Parse, ParseAnchored, ToComputed, ToCss, invalid, resolved_as_computed, write_number};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Range {
@@ -23,6 +23,10 @@ impl LengthPercentage {
     }
 
     pub fn parse_with(input: &mut Parser, range: Range, percent: bool) -> PResult<Self> {
+        Self::parse_anchored(input, range, percent, Anchors::NONE)
+    }
+
+    pub fn parse_anchored(input: &mut Parser, range: Range, percent: bool, anchors: Anchors) -> PResult<Self> {
         let token = input.next()?.clone();
         let ok = |v: f32| range == Range::All || v >= 0.0;
         match token {
@@ -32,13 +36,17 @@ impl LengthPercentage {
             },
             Token::Percentage { unit_value, .. } if percent && ok(unit_value) => Ok(LengthPercentage::Percentage(unit_value * 100.0)),
             Token::Number { value: 0.0, .. } => Ok(LengthPercentage::Length(0.0, Unit::Px)),
-            Token::Function(ref name) if is_math_function(name) => {
+            Token::Function(ref name) if is_math_function(name) || anchors.allows(name) => {
                 let name = name.to_string();
                 let accept = if percent { Accept::LengthPercentage } else { Accept::Length };
-                Ok(LengthPercentage::Calc(Box::new(parse_math_function(input, &name, accept)?)))
+                Ok(LengthPercentage::Calc(Box::new(parse_math_function_anchored(input, &name, accept, anchors)?)))
             }
             _ => invalid(),
         }
+    }
+
+    pub fn anchor_unresolvable(&self) -> bool {
+        matches!(self, LengthPercentage::Calc(c) if c.anchor_unresolvable())
     }
 
     pub fn compute(&self, cx: &Context, range: Range) -> ComputedLp {
@@ -89,10 +97,20 @@ pub enum ComputedMargin {
 
 impl Parse for Margin {
     fn parse(input: &mut Parser) -> PResult<Self> {
+        Self::parse_anchored(input, Anchors::NONE)
+    }
+}
+
+impl ParseAnchored for Margin {
+    fn parse_anchored(input: &mut Parser, anchors: Anchors) -> PResult<Self> {
         if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
             return Ok(Margin::Auto);
         }
-        Ok(Margin::Lp(LengthPercentage::parse(input)?))
+        Ok(Margin::Lp(LengthPercentage::parse_anchored(input, Range::All, true, anchors)?))
+    }
+
+    fn anchor_unresolvable(&self) -> bool {
+        matches!(self, Margin::Lp(lp) if lp.anchor_unresolvable())
     }
 }
 
@@ -141,11 +159,11 @@ pub enum SizeOf<L> {
 
 pub type ComputedSize = SizeOf<ComputedLp>;
 
-fn parse_size(input: &mut Parser, empty: &str) -> PResult<SizeOf<LengthPercentage>> {
+fn parse_size(input: &mut Parser, empty: &str, anchors: Anchors) -> PResult<SizeOf<LengthPercentage>> {
     if let Ok(calc) = input.try_parse(|i| calc_size::parse(i, Keywords { auto: empty == "auto", content: false })) {
         return Ok(SizeOf::CalcSize(Box::new(calc)));
     }
-    if let Ok(lp) = input.try_parse(|i| LengthPercentage::parse_with(i, Range::NonNegative, true)) {
+    if let Ok(lp) = input.try_parse(|i| LengthPercentage::parse_anchored(i, Range::NonNegative, true, anchors)) {
         return Ok(SizeOf::Lp(lp));
     }
     let token = input.next()?.clone();
@@ -160,7 +178,7 @@ fn parse_size(input: &mut Parser, empty: &str) -> PResult<SizeOf<LengthPercentag
             _ => return invalid(),
         }),
         Token::Function(ref name) if name.eq_ignore_ascii_case("fit-content") => {
-            input.parse_nested_block(|i| Ok(SizeOf::FitContentFn(LengthPercentage::parse_with(i, Range::NonNegative, true)?)))
+            input.parse_nested_block(|i| Ok(SizeOf::FitContentFn(LengthPercentage::parse_anchored(i, Range::NonNegative, true, anchors)?)))
         }
         _ => invalid(),
     }
@@ -209,7 +227,20 @@ macro_rules! size_type {
 
         impl Parse for $name {
             fn parse(input: &mut Parser) -> PResult<Self> {
-                Ok($name(parse_size(input, $empty)?))
+                Ok($name(parse_size(input, $empty, Anchors::NONE)?))
+            }
+        }
+
+        impl ParseAnchored for $name {
+            fn parse_anchored(input: &mut Parser, anchors: Anchors) -> PResult<Self> {
+                Ok($name(parse_size(input, $empty, anchors)?))
+            }
+
+            fn anchor_unresolvable(&self) -> bool {
+                match &self.0 {
+                    SizeOf::Lp(lp) | SizeOf::FitContentFn(lp) => lp.anchor_unresolvable(),
+                    _ => false,
+                }
             }
         }
 

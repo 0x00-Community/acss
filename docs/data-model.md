@@ -65,6 +65,7 @@
 | 动画类型 (`animation`) | `none` 不可动画 / `discrete` 离散 / `interpolate` 按计算值插值 / `special` 特殊 |
 | 影响什么 (`affects`) | `rebuild` 重建盒 / `layout` 排版 / `overflow` 溢出 / `stacking` 层叠上下文 / `repaint` 重画 / `none` 无 ([incremental.md](incremental.md)「影响范围」) |
 | 逻辑属性 (`logical`、`physical`) | 逻辑的那个写 `logical = { group, side }` (side 是 block-start / block-end / inline-start / inline-end), 同组的四个物理属性写 `physical = { group, side }` (top / right / bottom / left). 同组的值类型必须一样 (build.rs 查), 层叠时按书写模式换过去 |
+| 锚点函数 (`anchor_functions`) | 2026-11-24. 这个属性的值里哪里能写 `<length-percentage>`, 哪里就还能写哪些锚点函数: `anchor` (`anchor()`, css-anchor-position-1 只给 inset 属性) 和 `anchor-size` (`anchor-size()`, 尺寸、inset、外边距属性). 生成的解析对它们调 `ParseAnchored::parse_anchored`, 把允许的函数一路传到 `calc()` 的解析 (`calc::Anchors`), 别的属性 (包括同样用 `Margin` 类型的 `text-underline-offset`、`padding-*`) 不认. 怎么算见 [cascade.md](cascade.md)「锚点函数」 |
 | 解析值 (`resolved`) | `layout`: `getComputedStyle` 给的是排版后的实际值 (CSSOM 的「resolved value」), 不用宿主就判不了 |
 | 标记 (`early`、`direct`) | `early`: 先算的 (别的属性的计算依赖它). `direct`: 动画值能直接盖在基础样式上, 不用重新层叠 ([incremental.md](incremental.md)「跑着的 CSS 动画」的「每帧的快路」). 以后加: 哪些伪元素上有效 |
 | 规范链接 (`spec`) | |

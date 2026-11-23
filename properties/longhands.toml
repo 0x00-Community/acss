@@ -354,6 +354,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "size", side = "horizontal" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-width"
 
 [[longhand]]
@@ -367,6 +368,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "margin", side = "top" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-box-4/#propdef-margin-top"
 
 [[longhand]]
@@ -380,6 +382,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "margin", side = "right" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-box-4/#propdef-margin-right"
 
 [[longhand]]
@@ -393,6 +396,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "margin", side = "bottom" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-box-4/#propdef-margin-bottom"
 
 [[longhand]]
@@ -406,6 +410,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "margin", side = "left" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-box-4/#propdef-margin-left"
 
 [[longhand]]
@@ -417,6 +422,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "margin", side = "block-start" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-logical-1/#propdef-margin-block-start"
 
 [[longhand]]
@@ -428,6 +434,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "margin", side = "block-end" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-logical-1/#propdef-margin-block-end"
 
 [[longhand]]
@@ -439,6 +446,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "margin", side = "inline-start" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-logical-1/#propdef-margin-inline-start"
 
 [[longhand]]
@@ -450,6 +458,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "margin", side = "inline-end" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-logical-1/#propdef-margin-inline-end"
 
 [[longhand]]
@@ -559,6 +568,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "size", side = "vertical" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-height"
 
 [[longhand]]
@@ -570,6 +580,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "size", side = "inline" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-inline-size"
 
 [[longhand]]
@@ -581,6 +592,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "size", side = "block" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-block-size"
 
 [[longhand]]
@@ -594,6 +606,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "min-size", side = "horizontal" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-min-width"
 
 [[longhand]]
@@ -607,6 +620,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "min-size", side = "vertical" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-min-height"
 
 [[longhand]]
@@ -618,6 +632,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "min-size", side = "inline" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-min-inline-size"
 
 [[longhand]]
@@ -629,6 +644,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "min-size", side = "block" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-min-block-size"
 
 [[longhand]]
@@ -642,6 +658,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "max-size", side = "horizontal" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-max-width"
 
 [[longhand]]
@@ -655,6 +672,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "max-size", side = "vertical" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-max-height"
 
 [[longhand]]
@@ -666,6 +684,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "max-size", side = "inline" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-max-inline-size"
 
 [[longhand]]
@@ -677,6 +696,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "max-size", side = "block" }
+anchor_functions = ["anchor-size"]
 spec = "https://drafts.csswg.org/css-sizing-3/#propdef-max-block-size"
 
 [[longhand]]
@@ -690,6 +710,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "inset", side = "top" }
+anchor_functions = ["anchor", "anchor-size"]
 spec = "https://drafts.csswg.org/css-position-3/#propdef-top"
 
 [[longhand]]
@@ -703,6 +724,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "inset", side = "right" }
+anchor_functions = ["anchor", "anchor-size"]
 spec = "https://drafts.csswg.org/css-position-3/#propdef-right"
 
 [[longhand]]
@@ -716,6 +738,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "inset", side = "bottom" }
+anchor_functions = ["anchor", "anchor-size"]
 spec = "https://drafts.csswg.org/css-position-3/#propdef-bottom"
 
 [[longhand]]
@@ -729,6 +752,7 @@ affects = "layout"
 direct = true
 resolved = "layout"
 physical = { group = "inset", side = "left" }
+anchor_functions = ["anchor", "anchor-size"]
 spec = "https://drafts.csswg.org/css-position-3/#propdef-left"
 
 [[longhand]]
@@ -740,6 +764,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "inset", side = "block-start" }
+anchor_functions = ["anchor", "anchor-size"]
 spec = "https://drafts.csswg.org/css-logical-1/#propdef-inset-block-start"
 
 [[longhand]]
@@ -751,6 +776,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "inset", side = "block-end" }
+anchor_functions = ["anchor", "anchor-size"]
 spec = "https://drafts.csswg.org/css-logical-1/#propdef-inset-block-end"
 
 [[longhand]]
@@ -762,6 +788,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "inset", side = "inline-start" }
+anchor_functions = ["anchor", "anchor-size"]
 spec = "https://drafts.csswg.org/css-logical-1/#propdef-inset-inline-start"
 
 [[longhand]]
@@ -773,6 +800,7 @@ animation = "interpolate"
 affects = "layout"
 resolved = "layout"
 logical = { group = "inset", side = "inline-end" }
+anchor_functions = ["anchor", "anchor-size"]
 spec = "https://drafts.csswg.org/css-logical-1/#propdef-inset-inline-end"
 
 [[longhand]]

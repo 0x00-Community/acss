@@ -329,3 +329,54 @@ fn new_properties_animate_as_their_tables_say() {
     assert_eq!(sample("position-try", "--a", "most-width flip-x", 0.4, "position-try"), "--a");
     assert_eq!(sample("-webkit-border-image", "url(a.png) 10", "url(b.png) 30", 0.5, "border-image-slice"), "20 fill");
 }
+
+#[test]
+fn anchor_functions_parse_where_the_spec_allows_them() {
+    let cases = [
+        ("left", "anchor(--foo top, 10px)", "anchor(--foo top, 10px)"),
+        ("left", "anchor(top --foo)", "anchor(--foo top)"),
+        ("left", "anchor(50%)", "anchor(50%)"),
+        ("left", "anchor(min(50%, 100%))", "anchor(calc(50%))"),
+        ("left", "anchor(inside, anchor(--bar left, calc(50% + 1px)))", "anchor(inside, anchor(--bar left, calc(50% + 1px)))"),
+        ("top", "calc(anchor(--foo left, 1px) + 10%)", "calc(10% + anchor(--foo left, 1px))"),
+        ("top", "calc((anchor(--foo top) + anchor(--bar bottom)) / 2)", "calc(0.5 * (anchor(--foo top) + anchor(--bar bottom)))"),
+        ("top", "calc(anchor(--foo left, 0))", "anchor(--foo left, 0px)"),
+        ("width", "anchor-size()", "anchor-size()"),
+        ("width", "anchor-size(10px)", "anchor-size(10px)"),
+        ("width", "anchor-size(width --foo, 50%)", "anchor-size(--foo width, 50%)"),
+        ("max-height", "anchor-size(self-block)", "anchor-size(self-block)"),
+        ("margin-left", "anchor-size(--foo inline)", "anchor-size(--foo inline)"),
+        ("inset-block-start", "anchor-size(height)", "anchor-size(height)"),
+    ];
+    for (property, value, expected) in cases {
+        assert_eq!(specified(property, value), expected, "{property}: {value}");
+    }
+    for (property, value) in [
+        ("width", "anchor(--foo top)"),
+        ("margin-left", "anchor(top)"),
+        ("padding-left", "anchor-size(width)"),
+        ("text-underline-offset", "anchor-size(width)"),
+        ("left", "anchor(--foo)"),
+        ("left", "anchor(foo top)"),
+        ("width", "anchor-size(width, calc(0))"),
+        ("left", "anchor(left, 1)"),
+        ("width", "anchor-size(top)"),
+        ("left", "anchor(width)"),
+    ] {
+        assert_eq!(specified(property, value), "", "{property}: {value}");
+    }
+    assert_eq!(specified("inset", "anchor(--a top, 1px)"), "anchor(--a top, 1px)");
+    assert_eq!(specified("margin", "anchor-size(width) 2px"), "anchor-size(width) 2px");
+}
+
+#[test]
+fn anchor_functions_without_an_anchor_use_their_fallback_or_unset() {
+    assert_eq!(computed("left", "anchor(--a top, 10px)"), "10px");
+    assert_eq!(computed("left", "anchor(--a top, anchor(--b bottom, 3px))"), "3px");
+    assert_eq!(computed("width", "calc(anchor-size(width, 20px) + 5px)"), "25px");
+    assert_eq!(computed("width", "anchor-size(width)"), "auto");
+    assert_eq!(computed("margin-left", "anchor-size(--a width)"), "0px");
+    assert_eq!(computed("left", "anchor(--a top, anchor(--b bottom))"), "auto");
+    let (mut p, ids) = page("div { width: 7px } div.x { width: anchor-size(height) }", &[("div", None, &[("class", "x")])]);
+    assert_eq!(p.value(ids[0], "width"), "auto");
+}

@@ -33,6 +33,8 @@ struct Longhand {
     resolved: Option<String>,
     logical: Option<Side>,
     physical: Option<Side>,
+    #[serde(default)]
+    anchor_functions: Vec<String>,
     spec: String,
 }
 
@@ -234,6 +236,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             && r != "layout"
         {
             return Err(format!("{}: unknown resolved kind {r}", l.name).into());
+        }
+        if let Some(f) = l.anchor_functions.iter().find(|f| !matches!(f.as_str(), "anchor" | "anchor-size")) {
+            return Err(format!("{}: unknown anchor function {f}", l.name).into());
+        }
+        if !l.anchor_functions.is_empty() && l.value.is_none() {
+            return Err(format!("{}: anchor functions need a value type that implements ParseAnchored", l.name).into());
         }
         lookup(ANIMATIONS, &l.animation, "animation", &l.name)?;
         lookup(AFFECTS, &l.affects, "affects", &l.name)?;
@@ -449,9 +457,28 @@ fn main() -> Result<(), Box<dyn Error>> {
     writeln!(s, "pub fn parse_longhand_value(id: LonghandId, input: &mut cssparser::Parser) -> crate::values::PResult<Declaration> {{")?;
     writeln!(s, "    use crate::values::Parse;\n    match id {{")?;
     for p in &props {
-        writeln!(s, "        LonghandId::{} => Ok(Declaration::{}({}::parse(input)?)),", p.variant, p.variant, p.specified)?;
+        if p.l.anchor_functions.is_empty() {
+            writeln!(s, "        LonghandId::{} => Ok(Declaration::{}({}::parse(input)?)),", p.variant, p.variant, p.specified)?;
+        } else {
+            let has = |f: &str| p.l.anchor_functions.iter().any(|a| a == f);
+            writeln!(
+                s,
+                "        LonghandId::{} => Ok(Declaration::{}(<{} as crate::values::ParseAnchored>::parse_anchored(input, crate::values::calc::Anchors {{ side: {}, size: {} }})?)),",
+                p.variant,
+                p.variant,
+                p.specified,
+                has("anchor"),
+                has("anchor-size")
+            )?;
+        }
     }
     writeln!(s, "    }}\n}}\n")?;
+
+    writeln!(s, "impl Declaration {{\n    pub fn anchor_unresolvable(&self) -> bool {{\n        match self {{")?;
+    for p in props.iter().filter(|p| !p.l.anchor_functions.is_empty()) {
+        writeln!(s, "            Declaration::{}(v) => crate::values::ParseAnchored::anchor_unresolvable(v),", p.variant)?;
+    }
+    writeln!(s, "            _ => false,\n        }}\n    }}\n}}\n")?;
 
     writeln!(s, "pub fn parse_ua_longhand_value(id: LonghandId, input: &mut cssparser::Parser) -> crate::values::PResult<Declaration> {{")?;
     writeln!(s, "    match id {{")?;
