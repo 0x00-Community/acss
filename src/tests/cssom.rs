@@ -538,6 +538,28 @@ fn any_namespace_is_written_only_when_a_default_namespace_is_declared() {
 }
 
 #[test]
+fn a_prefix_bound_to_the_default_namespace_is_written_as_no_prefix() {
+    let prelude = "@namespace url(d); @namespace nsd url(d); @namespace ns url(ns);";
+    for (written, read) in [
+        ("nsd|e", "e"),
+        ("nsd|*", "*"),
+        ("nsd|e.c", "e.c"),
+        ("nsd|e::before", "e::before"),
+        ("nsd|*.c", ".c"),
+        ("nsd|*#i", "#i"),
+        ("nsd|*:hover", ":hover"),
+        ("nsd|*::before", "::before"),
+        ("nsd|*[attr]", "[attr]"),
+        ("ns|e", "ns|e"),
+        ("*|e", "*|e"),
+    ] {
+        let (e, s) = sheet(&format!("{prelude} {written} {{}}"));
+        let last = e.rule_count(s, &[]).unwrap_or_default() - 1;
+        assert_eq!(info(&e, s, &[last]).attribute("selectorText"), Some(read), "{written}");
+    }
+}
+
+#[test]
 fn selector_text_setter_rebuilds_nested_rules() {
     let (mut e, s) = sheet(NESTED_SAMPLE);
     e.rule_set_selector_text(s, &[0, 0], "div.b .c &").unwrap();

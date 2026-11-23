@@ -29,8 +29,10 @@ impl<'a> ParseContext<'a> {
     }
 
     fn prefixed(&self, prefix: &str) -> Option<NsMatch> {
-        let (atom, url) = self.namespaces?.prefixes.get(prefix)?;
-        Some(NsMatch::Url { prefix: Some(prefix.into()), atom: *atom, url: url.clone() })
+        let namespaces = self.namespaces?;
+        let (atom, url) = namespaces.prefixes.get(prefix)?;
+        let is_default = namespaces.default.as_ref().is_some_and(|(_, default)| default == url);
+        Some(NsMatch::Url { prefix: (!is_default).then(|| prefix.into()), atom: *atom, url: url.clone() })
     }
 
     fn default_namespace(&self) -> NsMatch {
