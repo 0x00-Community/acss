@@ -22,17 +22,17 @@ fn page_dump() {
         };
         let mut all = vec![root];
         dom.descendants(root, &mut all);
-        let mut engine = std::mem::take(&mut dom.engine);
-        engine.restyle(&dom);
-        for i in all.into_iter().filter(|i| dom.is_element(*i)) {
-            let local = &dom.nodes[i].local;
+        dom.restyle();
+        let engine = &mut dom.engine;
+        for i in all.into_iter().filter(|i| dom.tree.is_element(*i)) {
+            let local = &dom.tree.nodes[i].local;
             if matches!(local.as_str(), "head" | "meta" | "title" | "script" | "style" | "link") {
                 continue;
             }
-            let label = format!("<{local} id={:?} class={:?}>", dom.attr_value(i, "", "id").unwrap_or(""), dom.attr_value(i, "", "class").unwrap_or(""));
-            let values: Vec<String> = props.iter().map(|p| format!("{p}={}", engine.computed_value(&dom, id(i), p).unwrap_or_default())).collect();
+            let label =
+                format!("<{local} id={:?} class={:?}>", dom.tree.attr_value(i, "", "id").unwrap_or(""), dom.tree.attr_value(i, "", "class").unwrap_or(""));
+            let values: Vec<String> = props.iter().map(|p| format!("{p}={}", engine.computed_value(&dom.tree, id(i), p).unwrap_or_default())).collect();
             println!("   {label} {}", values.join(" "));
         }
-        dom.engine = engine;
     }
 }

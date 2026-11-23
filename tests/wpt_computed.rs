@@ -190,10 +190,8 @@ impl Page {
     }
 
     fn computed(&mut self, node: NodeId, property: &str) -> String {
-        let mut engine = std::mem::take(&mut self.dom.engine);
-        engine.restyle(&self.dom);
-        let value = engine.computed_value(&self.dom, node, &dashed(property));
-        self.dom.engine = engine;
+        self.dom.engine.restyle(&self.dom.tree);
+        let value = self.dom.engine.computed_value(&self.dom.tree, node, &dashed(property));
         value.unwrap_or_default()
     }
 
@@ -236,10 +234,8 @@ impl Page {
         if layout_resolved(&property) {
             return Err(READ_LAYOUT);
         }
-        let mut engine = std::mem::take(&mut self.dom.engine);
-        engine.restyle(&self.dom);
-        let value = engine.computed_value(&self.dom, node, &property);
-        self.dom.engine = engine;
+        self.dom.engine.restyle(&self.dom.tree);
+        let value = self.dom.engine.computed_value(&self.dom.tree, node, &property);
         value.ok_or(READ_NO_PROPERTY)
     }
 
@@ -337,14 +333,12 @@ fn pseudo_value(page: &mut Page, target: NodeId, pseudo: acss::Pseudo, property:
         return Err(format!("CSS.supports({property}, {specified:?}) is false"));
     }
     let read_with = |page: &mut Page, value: &str| {
-        let mut engine = std::mem::take(&mut page.dom.engine);
-        let sheet = engine.add_sheet(&format!("#target{} {{ {property}: {value} }}", pseudo.selector()), Origin::Author, "", None);
-        engine.restyle(&page.dom);
-        let read = engine.pseudo_computed_value(&page.dom, target, pseudo, property);
+        let sheet = page.dom.engine.add_sheet(&format!("#target{} {{ {property}: {value} }}", pseudo.selector()), Origin::Author, "", None);
+        page.dom.engine.restyle(&page.dom.tree);
+        let read = page.dom.engine.pseudo_computed_value(&page.dom.tree, target, pseudo, property);
         if let Some(sheet) = sheet {
-            engine.remove_sheet(sheet);
+            page.dom.engine.remove_sheet(sheet);
         }
-        page.dom.engine = engine;
         read
     };
     let Some(read) = read_with(page, specified) else { return Err(format!("no {} style", pseudo.selector())) };

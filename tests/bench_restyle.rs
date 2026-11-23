@@ -53,21 +53,16 @@ fn timed(dom: &mut Dom, stat: &mut Stat, change: impl FnOnce(&mut Dom)) {
     let t0 = Instant::now();
     change(dom);
     let t1 = Instant::now();
-    let host = std::mem::take(&mut dom.engine);
-    let mut engine = host;
-    engine.restyle(&*dom);
+    dom.restyle();
     let t2 = Instant::now();
-    stat.work.push(restyled(&engine, before));
-    stat.full.push(engine.restyle_stats().full - before.full);
-    dom.engine = engine;
+    stat.work.push(restyled(&dom.engine, before));
+    stat.full.push(dom.engine.restyle_stats().full - before.full);
     stat.change.push((t2 - t0).as_secs_f64() * 1000.0);
     stat.style.push((t2 - t1).as_secs_f64() * 1000.0);
 }
 
 fn settle(dom: &mut Dom) {
-    let mut engine = std::mem::take(&mut dom.engine);
-    engine.restyle(&*dom);
-    dom.engine = engine;
+    dom.restyle();
 }
 
 fn elements(dom: &Dom, root: usize) -> Vec<usize> {
@@ -262,9 +257,7 @@ fn restyle_bench() {
 
         let mut full = Stat::new();
         for k in 0..(runs + warm) * usize::from(wants("full")) {
-            let mut engine = std::mem::take(&mut dom.engine);
-            engine.rebuild(&dom);
-            dom.engine = engine;
+            dom.engine.rebuild(&dom.tree);
             let stat = if k < warm { &mut Stat::new() } else { &mut full };
             timed(&mut dom, stat, |_| {});
         }

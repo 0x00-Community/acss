@@ -92,9 +92,7 @@ fn wpt_parentnode_query_selector_all() {
             let q = string(s, "selector");
             let expect = strings(s, "expect");
             valid_run += 1;
-            let mut engine = std::mem::take(&mut dom.engine);
-            let result = engine.query_all(&dom, &roots, scope, &q);
-            dom.engine = engine;
+            let result = dom.engine.query_all(&dom.tree, &roots, scope, &q);
             let got = match result {
                 Ok(found) => found,
                 Err(_) => {

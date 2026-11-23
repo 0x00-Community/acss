@@ -683,10 +683,8 @@ impl Page {
     }
 
     fn computed(&mut self, node: NodeId, property: &str) -> String {
-        let mut engine = std::mem::take(&mut self.dom.engine);
-        engine.restyle(&self.dom);
-        let value = engine.computed_value(&self.dom, node, &dashed(property));
-        self.dom.engine = engine;
+        self.dom.engine.restyle(&self.dom.tree);
+        let value = self.dom.engine.computed_value(&self.dom.tree, node, &dashed(property));
         value.unwrap_or_default()
     }
 
@@ -714,10 +712,8 @@ impl Page {
         if let Keyframe::Value(v) = expect {
             self.set(node, read, v);
         }
-        let mut engine = std::mem::take(&mut self.dom.engine);
-        engine.restyle(&self.dom);
-        let style = engine.style(node).or_else(|| engine.style_of_undisplayed(&self.dom, node));
-        self.dom.engine = engine;
+        self.dom.engine.restyle(&self.dom.tree);
+        let style = self.dom.engine.style(node).or_else(|| self.dom.engine.style_of_undisplayed(&self.dom.tree, node));
         self.restore();
         style
     }
@@ -799,10 +795,8 @@ fn css_animation(page: &mut Page, target: NodeId, sample: &Sample) -> Option<Arc
     page.set(target, "animation-duration", "100s");
     page.set(target, "animation-delay", "-50s");
     page.set(target, "animation-timing-function", &create_easing(sample.progress));
-    let mut engine = std::mem::take(&mut page.dom.engine);
-    engine.restyle(&page.dom);
-    let style = engine.style(target);
-    page.dom.engine = engine;
+    page.dom.engine.restyle(&page.dom.tree);
+    let style = page.dom.engine.style(target);
     page.dom.engine.remove_sheet(sheet);
     style
 }
@@ -823,11 +817,8 @@ fn css_transition(page: &mut Page, target: NodeId, sample: &Sample, all: bool, a
         page.set(target, "transition-behavior", "allow-discrete");
     }
     page.set(target, &property, &value(&sample.to));
-    let mut engine = std::mem::take(&mut page.dom.engine);
-    engine.restyle(&page.dom);
-    let style = engine.style(target);
-    page.dom.engine = engine;
-    style
+    page.dom.engine.restyle(&page.dom.tree);
+    page.dom.engine.style(target)
 }
 
 fn sample(page: &mut Page, target: NodeId, sample: &Sample) -> Option<Arc<ComputedStyle>> {
@@ -862,10 +853,7 @@ fn sample(page: &mut Page, target: NodeId, sample: &Sample) -> Option<Arc<Comput
         driver,
         progress: sample.progress,
     };
-    let mut engine = std::mem::take(&mut page.dom.engine);
-    let style = engine.sample_animation_style(&page.dom, target, &request);
-    page.dom.engine = engine;
-    style
+    page.dom.engine.sample_animation_style(&page.dom.tree, target, &request)
 }
 
 fn endpoints(page: &mut Page, target: NodeId, sample: &Sample, read: &str) -> Option<String> {

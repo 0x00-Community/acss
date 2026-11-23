@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::cell::{Ref, RefCell};
 use std::collections::HashMap;
+use std::ops::{Deref, DerefMut};
 
 use std::path::Path;
 
@@ -167,11 +168,29 @@ pub struct Node {
     pub state: State,
 }
 
-pub struct Dom {
+pub struct Nodes {
     pub nodes: Vec<Node>,
     pub document: usize,
-    pub engine: Engine,
     pub templates: HashMap<usize, usize>,
+}
+
+pub struct Dom {
+    pub tree: Nodes,
+    pub engine: Engine,
+}
+
+impl Deref for Dom {
+    type Target = Nodes;
+
+    fn deref(&self) -> &Nodes {
+        &self.tree
+    }
+}
+
+impl DerefMut for Dom {
+    fn deref_mut(&mut self) -> &mut Nodes {
+        &mut self.tree
+    }
 }
 
 pub fn id(i: usize) -> NodeId {
@@ -202,7 +221,7 @@ impl Dom {
             })
             .collect();
         let templates = raw.iter().enumerate().filter_map(|(i, r)| r.template.map(|t| (i, t))).collect();
-        let mut dom = Dom { nodes, document: 0, engine, templates };
+        let mut dom = Dom { tree: Nodes { nodes, document: 0, templates }, engine };
         for (i, node) in raw.iter().enumerate() {
             if node.element {
                 dom.created(i);
@@ -221,12 +240,8 @@ impl Dom {
         dom
     }
 
-    pub fn is_element(&self, i: usize) -> bool {
-        self.nodes.get(i).is_some_and(|n| n.element)
-    }
-
-    pub fn attr_value(&self, i: usize, ns: &str, local: &str) -> Option<&str> {
-        self.nodes[i].attrs.iter().find(|(n, l, _)| n == ns && l == local).map(|(_, _, v)| v.as_str())
+    pub fn restyle(&mut self) {
+        self.engine.restyle(&self.tree);
     }
 
     pub fn created(&mut self, i: usize) {
@@ -239,10 +254,6 @@ impl Dom {
         let class = self.attr_value(i, "", "class").map(str::to_owned);
         self.engine.set_id(id(i), dom_id.as_deref()).unwrap();
         self.engine.set_classes(id(i), class.as_deref()).unwrap();
-    }
-
-    pub fn text_count(&self, i: usize) -> u32 {
-        self.nodes[i].children.iter().filter(|c| !self.nodes[**c].element && !self.nodes[**c].text.is_empty()).count() as u32
     }
 
     pub fn append(&mut self, parent: usize, child: usize) {
@@ -328,27 +339,6 @@ impl Dom {
         new
     }
 
-    pub fn template_contents(&self, i: usize) -> Option<usize> {
-        self.templates.get(&i).copied()
-    }
-
-    pub fn descendants(&self, i: usize, out: &mut Vec<usize>) {
-        for &c in &self.nodes[i].children {
-            out.push(c);
-            self.descendants(c, out);
-        }
-    }
-
-    pub fn by_id(&self, i: usize, wanted: &str) -> Option<usize> {
-        let mut all = vec![i];
-        self.descendants(i, &mut all);
-        all.into_iter().find(|n| self.is_element(*n) && self.attr_value(*n, "", "id") == Some(wanted))
-    }
-
-    pub fn element_children(&self, i: usize) -> Vec<NodeId> {
-        self.nodes[i].children.iter().copied().filter(|c| self.is_element(*c)).map(id).collect()
-    }
-
     pub fn html_states(&mut self, root: usize) {
         let mut all = vec![root];
         self.descendants(root, &mut all);
@@ -378,6 +368,41 @@ impl Dom {
             self.set_state(i, state);
         }
     }
+}
+
+impl Nodes {
+    pub fn is_element(&self, i: usize) -> bool {
+        self.nodes.get(i).is_some_and(|n| n.element)
+    }
+
+    pub fn attr_value(&self, i: usize, ns: &str, local: &str) -> Option<&str> {
+        self.nodes[i].attrs.iter().find(|(n, l, _)| n == ns && l == local).map(|(_, _, v)| v.as_str())
+    }
+
+    pub fn text_count(&self, i: usize) -> u32 {
+        self.nodes[i].children.iter().filter(|c| !self.nodes[**c].element && !self.nodes[**c].text.is_empty()).count() as u32
+    }
+
+    pub fn template_contents(&self, i: usize) -> Option<usize> {
+        self.templates.get(&i).copied()
+    }
+
+    pub fn descendants(&self, i: usize, out: &mut Vec<usize>) {
+        for &c in &self.nodes[i].children {
+            out.push(c);
+            self.descendants(c, out);
+        }
+    }
+
+    pub fn by_id(&self, i: usize, wanted: &str) -> Option<usize> {
+        let mut all = vec![i];
+        self.descendants(i, &mut all);
+        all.into_iter().find(|n| self.is_element(*n) && self.attr_value(*n, "", "id") == Some(wanted))
+    }
+
+    pub fn element_children(&self, i: usize) -> Vec<NodeId> {
+        self.nodes[i].children.iter().copied().filter(|c| self.is_element(*c)).map(id).collect()
+    }
 
     pub fn in_disabled_fieldset(&self, i: usize) -> bool {
         let mut child = i;
@@ -394,7 +419,7 @@ impl Dom {
     }
 }
 
-impl Host for Dom {
+impl Host for Nodes {
     fn document_element(&self) -> Option<NodeId> {
         self.nodes[self.document].children.iter().copied().find(|c| self.is_element(*c)).map(id)
     }
