@@ -278,6 +278,15 @@ struct IndexEntry {
 const REVALIDATE_ALWAYS: u8 = 1;
 const REVALIDATE_FOR_COUSINS: u8 = 1 << 1;
 
+fn applied(entry: &IndexEntry, id: u32, proximity: u32, important: bool) -> Applied {
+    let priority = if important {
+        Priority { level: entry.important, layer: u32::MAX - entry.layer, specificity: entry.specificity, proximity, order: entry.order }
+    } else {
+        Priority { level: entry.normal, layer: entry.layer, specificity: entry.specificity, proximity, order: entry.order }
+    };
+    Applied { priority, important, block: entry.block.clone(), base: entry.base.clone(), source: AppliedSource::rule(id) }
+}
+
 fn signature(e: &crate::tree::Element) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = crate::hash::FastHasher::default();
@@ -598,6 +607,7 @@ pub(crate) struct Stylist {
     sharing: Option<Sharing>,
     marks: Marks,
     last_registry: Option<Arc<Registry>>,
+    generation: u64,
 }
 
 impl Default for Stylist {
@@ -616,6 +626,7 @@ impl Default for Stylist {
             sharing: None,
             marks: Marks::default(),
             last_registry: None,
+            generation: 0,
         }
     }
 }
@@ -1008,6 +1019,25 @@ impl Stylist {
         };
         self.last_registry = index.shared.clone();
         self.index = Some(Box::new(index));
+        self.generation = self.generation.wrapping_add(1);
+    }
+
+    pub fn matched_at(&mut self, device: &Device) -> (u64, u32) {
+        self.ensure_index(device);
+        self.matched_now()
+    }
+
+    pub fn matched_now(&self) -> (u64, u32) {
+        (self.generation, self.index.as_ref().map_or(0, |i| i.entries.len() as u32))
+    }
+
+    pub fn restore(&self, rules: &[(u32, bool, u32)], spare: usize) -> Option<Vec<Applied>> {
+        let index = self.index.as_ref()?;
+        let mut out = Vec::with_capacity(rules.len() + spare);
+        for &(id, important, proximity) in rules {
+            out.push(applied(index.entries.get(id as usize)?, id, proximity, important));
+        }
+        Some(out)
     }
 
     fn index_appended(&mut self, id: SheetId, from: usize) {
@@ -1030,9 +1060,14 @@ impl Stylist {
         let Stylist { index, filters, sharing, shortcuts, has_anchors, child_flags, marks, queried_containers, .. } = self;
         let shortcuts = *shortcuts;
         let Some(index) = index.as_ref() else { return Vec::new() };
+        let from = match subject {
+            Subject::Appended(_, from) => Some(from),
+            _ => None,
+        };
         let (node, pseudo) = match subject {
             Subject::Element(node) => (node, None),
             Subject::Pseudo(node, pseudo) => (node, Some(pseudo)),
+            Subject::Appended(node, _) => (node, None),
         };
         let Some(e) = tree.get(node) else { return Vec::new() };
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
@@ -1045,7 +1080,7 @@ impl Stylist {
             .and_then(|p| tree.get(p))
             .and_then(|p| p.style.as_ref())
             .map(|style| Arc::as_ptr(style) as usize)
-            .filter(|_| pseudo.is_none() && e.dom_id.is_none() && sharing.is_some() && tree.document_element != Some(node));
+            .filter(|_| from.is_none() && pseudo.is_none() && e.dom_id.is_none() && sharing.is_some() && tree.document_element != Some(node));
         let signature = parent.map(|_| signature(e));
         if let (Some(parent), Some(signature), Some(sharing)) = (parent, &signature, sharing.as_ref())
             && let Some(list) = sharing.by_parent.get(&parent)
@@ -1083,9 +1118,13 @@ impl Stylist {
         let mut out = Vec::new();
         let mut revalidation = Vec::new();
         let mut visit = |list: &[Slot]| {
+            let list = match from {
+                Some(from) => list.get(list.partition_point(|slot| slot.id < from)..).unwrap_or_default(),
+                None => list,
+            };
             for slot in list {
                 let id = slot.id;
-                if !marks.first(id) {
+                if from.is_some_and(|from| id < from) || !marks.first(id) {
                     continue;
                 }
                 if filters.rejects(&slot.ancestors, tree, node) {
@@ -1100,27 +1139,9 @@ impl Stylist {
                     revalidation.push((id, matched, entry.revalidate));
                 }
                 let Some(proximity) = matched else { continue };
-                out.push(Applied {
-                    priority: Priority { level: entry.normal, layer: entry.layer, specificity: entry.specificity, proximity, order: entry.order },
-                    important: false,
-                    block: entry.block.clone(),
-                    base: entry.base.clone(),
-                    source: AppliedSource::rule(id),
-                });
+                out.push(applied(entry, id, proximity, false));
                 if entry.block.has_important() {
-                    out.push(Applied {
-                        priority: Priority {
-                            level: entry.important,
-                            layer: u32::MAX - entry.layer,
-                            specificity: entry.specificity,
-                            proximity,
-                            order: entry.order,
-                        },
-                        important: true,
-                        block: entry.block.clone(),
-                        base: entry.base.clone(),
-                        source: AppliedSource::rule(id),
-                    });
+                    out.push(applied(entry, id, proximity, true));
                 }
             }
         };
@@ -1533,6 +1554,7 @@ impl Targets {
 pub(crate) enum Subject {
     Element(NodeId),
     Pseudo(NodeId, Pseudo),
+    Appended(NodeId, u32),
 }
 
 impl Buckets {

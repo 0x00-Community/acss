@@ -1316,6 +1316,35 @@ mod cascade {
     }
 
     #[test]
+    fn appended_rules_reuse_the_stored_match_list() {
+        let spec: &[Spec] = &[
+            ("div", None, &[("class", "root")]),
+            ("p", Some(0), &[("class", "a b")]),
+            ("p", Some(0), &[("class", "a")]),
+            ("span", Some(1), &[("class", "b")]),
+            ("p", Some(0), &[("class", "c")]),
+        ];
+        let (mut p, ids) = page(".a { color: blue } .b { margin-left: 1px } p:first-child { padding-top: 2px } .a:not(.c) { width: 5px !important }", spec);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
+        let before = p.engine.restyle_stats();
+        p.sheet("p { outline-color: rgb(1, 2, 3) } .a { color: green; width: 9px } .b { margin-left: 3px !important }");
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[1], "width"), "5px");
+        assert_eq!(p.value(ids[1], "margin-left"), "3px");
+        assert_eq!(p.value(ids[1], "padding-top"), "2px");
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[2], "margin-left"), "0px");
+        assert_eq!(p.value(ids[3], "margin-left"), "3px");
+        assert_eq!(p.value(ids[4], "outline-color"), "rgb(1, 2, 3)");
+        assert!(p.engine.restyle_stats().reused_matches - before.reused_matches >= 3);
+        let before = p.engine.restyle_stats();
+        p.sheet(".c { color: purple }");
+        assert_eq!(p.value(ids[4], "color"), "rgb(128, 0, 128)");
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        assert!(p.engine.restyle_stats().reused_matches - before.reused_matches >= 1);
+    }
+
+    #[test]
     fn specificity_order_and_importance() {
         let (mut p, ids) = page(
             "#x { color: green } .a { color: blue } div { color: red } span { color: red !important } span { color: blue }",

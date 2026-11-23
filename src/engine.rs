@@ -20,8 +20,8 @@ use crate::stylesheets::keyframes::KeyframesRule;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
 use crate::stylist::{KeyCounts, RuleSet, SheetId, Spliced, Stylist, Subject, Targets};
 use crate::tree::{
-    CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, Element, NodeId,
-    PseudoStyles, RESTYLE_ANIMATIONS, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE, State, Tree,
+    CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, Element, MatchTable, NodeId,
+    PseudoStyles, RESTYLE_ANIMATIONS, RESTYLE_APPENDED, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE, State, Tree,
 };
 use crate::values::font::{FontFace, FontMetrics};
 use crate::values::{Device, Display, Uses};
@@ -204,6 +204,7 @@ pub struct Engine {
     events_dropped: bool,
     atoms: Atoms,
     ancestor_names: crate::selectors::AncestorAttrs,
+    matched: MatchTable,
     tree: Tree,
     selectors: SelectorCache,
     broken: bool,
@@ -270,6 +271,7 @@ impl Default for Engine {
             events_dropped: false,
             atoms,
             ancestor_names,
+            matched: MatchTable::default(),
             tree: Tree::default(),
             selectors: SelectorCache::default(),
             broken: false,
@@ -350,6 +352,7 @@ pub struct RestyleStats {
     pub full: u64,
     pub marked: u64,
     pub elements: u64,
+    pub reused_matches: u64,
 }
 
 enum HasCause<'a> {
@@ -643,7 +646,7 @@ impl Engine {
         self.record_has_anchors(&anchors.0);
         self.record_child_flags(&anchors.1);
         for node in hits {
-            self.mark(node, RESTYLE_SELF);
+            self.mark(node, RESTYLE_APPENDED);
         }
     }
 
@@ -828,6 +831,36 @@ impl Engine {
         }
     }
 
+    fn collect_element(&mut self, host: &impl Host, node: NodeId, reuse: bool) -> Vec<crate::stylist::Applied> {
+        let reused = if reuse {
+            let (generation, watermark) = self.stylist.matched_at(&self.device);
+            let stylist = &self.stylist;
+            self.matched
+                .get(node)
+                .filter(|m| m.generation == generation && m.watermark <= watermark)
+                .and_then(|m| stylist.restore(&m.rules, 8).map(|old| (old, m.watermark)))
+        } else {
+            None
+        };
+        let applied = match reused {
+            Some((mut old, from)) => {
+                self.stats.reused_matches += 1;
+                old.extend(self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, Subject::Appended(node, from)));
+                #[cfg(test)]
+                {
+                    let full = self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, Subject::Element(node));
+                    let ids = |list: &[crate::stylist::Applied]| list.iter().map(|a| (a.source.raw(), a.important, a.priority)).collect::<Vec<_>>();
+                    assert_eq!(ids(&old), ids(&full), "reused match list differs from a full collect");
+                }
+                old
+            }
+            None => self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, Subject::Element(node)),
+        };
+        let (generation, watermark) = self.stylist.matched_now();
+        self.matched.record(node, generation, watermark, applied.iter().map(|a| (a.source.raw(), a.important, a.priority.proximity)));
+        applied
+    }
+
     fn compute(
         &mut self,
         host: &impl Host,
@@ -848,7 +881,7 @@ impl Engine {
         trace: Option<&Trace>,
         layer: Option<AnimationLayer>,
     ) -> Option<Arc<ComputedStyle>> {
-        self.compute_inner(host, node, around, (pseudo, trace), layer, None)
+        self.compute_inner(host, node, around, (pseudo, trace), (layer, None), false)
     }
 
     fn compute_animated(
@@ -864,7 +897,7 @@ impl Engine {
             Some(block) => AnimationLayer::Both(block, animated),
             None => AnimationLayer::Computed(animated),
         };
-        let style = self.compute_inner(host, node, around, (pseudo, None), Some(layer), Some(&mut important))?;
+        let style = self.compute_inner(host, node, around, (pseudo, None), (Some(layer), Some(&mut important)), false)?;
         Some((style, important))
     }
 
@@ -874,8 +907,8 @@ impl Engine {
         node: NodeId,
         around: Around,
         (pseudo, trace): (Option<(Pseudo, Eagerness)>, Option<&Trace>),
-        layer: Option<AnimationLayer>,
-        important: Option<&mut LonghandSet>,
+        (layer, important): (Option<AnimationLayer>, Option<&mut LonghandSet>),
+        reuse: bool,
     ) -> Option<Arc<ComputedStyle>> {
         let (animation, animated) = match layer {
             Some(AnimationLayer::Declarations(block)) => (Some(block), None),
@@ -898,7 +931,11 @@ impl Engine {
             Some(p) if eager && p.generated() => self.stylist.may_generate(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, (node, p)),
             _ => true,
         };
-        let applied = if generates { self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, subject) } else { Vec::new() };
+        let applied = match (generates, pseudo) {
+            (false, _) => Vec::new(),
+            (true, Some(_)) => self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, subject),
+            (true, None) => self.collect_element(host, node, reuse && self.stylist.shortcuts),
+        };
         let anchors = std::mem::take(&mut self.stylist.has_anchors);
         self.record_has_anchors(&anchors);
         self.stylist.has_anchors = anchors;
@@ -2029,9 +2066,10 @@ impl Engine {
                 other => other,
             };
             let flags = std::mem::take(&mut element.restyle);
+            let reuse = force == Force::None && flags & !RESTYLE_DESCENDANTS == RESTYLE_APPENDED;
             let own = if flags & RESTYLE_SUBTREE != 0 {
                 Force::Subtree
-            } else if flags & RESTYLE_SELF != 0 {
+            } else if flags & (RESTYLE_SELF | RESTYLE_APPENDED) != 0 {
                 Force::Cascade
             } else if flags & RESTYLE_ANIMATIONS != 0 {
                 Force::Animations
@@ -2058,7 +2096,8 @@ impl Engine {
                     (true, _, Some(old)) => old,
                     (_, Some(base), _) => self.animate_style(host, Key::element(node), around, base, true),
                     _ => {
-                        let Some(computed) = self.compute(host, node, around, None, None) else { continue };
+                        let reuse = reuse && old.is_some();
+                        let Some(computed) = self.compute_inner(host, node, around, (None, None), (None, None), reuse) else { continue };
                         self.animate_style(host, Key::element(node), around, computed, false)
                     }
                 };
@@ -2134,6 +2173,7 @@ impl Engine {
                 e.pseudo_styles = None;
                 e.restyle = 0;
             }
+            self.matched.forget(current);
         }
     }
 
@@ -2318,6 +2358,9 @@ impl Engine {
                     element.style = None;
                     element.pseudo_styles = None;
                 }
+            }
+            if !in_document {
+                self.matched.forget(node);
             }
         }
     }

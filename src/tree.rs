@@ -112,6 +112,50 @@ pub struct Element {
     pub child_flags: u8,
 }
 
+pub struct Matched {
+    pub node: NodeId,
+    pub generation: u64,
+    pub watermark: u32,
+    pub rules: Vec<(u32, bool, u32)>,
+}
+
+#[derive(Default)]
+pub struct MatchTable {
+    slots: Vec<Option<Matched>>,
+}
+
+impl MatchTable {
+    pub fn get(&self, node: NodeId) -> Option<&Matched> {
+        self.slots.get(node.slot())?.as_ref().filter(|m| m.node == node)
+    }
+
+    pub fn record(&mut self, node: NodeId, generation: u64, watermark: u32, rules: impl IntoIterator<Item = (u32, bool, u32)>) {
+        let slot = node.slot();
+        if self.slots.len() <= slot {
+            self.slots.resize_with(slot.saturating_add(1), || None);
+        }
+        let Some(cell) = self.slots.get_mut(slot) else { return };
+        match cell {
+            Some(m) => {
+                m.node = node;
+                m.generation = generation;
+                m.watermark = watermark;
+                m.rules.clear();
+                m.rules.extend(rules);
+            }
+            None => *cell = Some(Matched { node, generation, watermark, rules: rules.into_iter().collect() }),
+        }
+    }
+
+    pub fn forget(&mut self, node: NodeId) {
+        if let Some(cell) = self.slots.get_mut(node.slot())
+            && cell.as_ref().is_some_and(|m| m.node == node)
+        {
+            *cell = None;
+        }
+    }
+}
+
 impl Element {
     pub fn folds_case(&self) -> bool {
         self.html && !self.xml
@@ -122,6 +166,7 @@ pub const RESTYLE_SELF: u8 = 1;
 pub const RESTYLE_SUBTREE: u8 = 1 << 1;
 pub const RESTYLE_DESCENDANTS: u8 = 1 << 2;
 pub const RESTYLE_ANIMATIONS: u8 = 1 << 3;
+pub const RESTYLE_APPENDED: u8 = 1 << 4;
 
 pub const CHILD_POSITION_SELF: u8 = 1;
 pub const CHILD_POSITION_SUBTREE: u8 = 1 << 1;

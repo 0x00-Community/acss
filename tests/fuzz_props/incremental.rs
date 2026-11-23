@@ -901,7 +901,7 @@ pub fn incremental(data: &[u8]) {
             .count();
         eprintln!("PSEUDO animated or transitioning {pseudo_animated} events {}", engines.pseudo_events);
         eprintln!(
-            "STATS animated {animated} nodes {} connected {} sheets {} steps {} restyles {} full {} marked {} elements {} now {} ticking restyles {}",
+            "STATS animated {animated} nodes {} connected {} sheets {} steps {} restyles {} full {} marked {} elements {} reused matches {} now {} ticking restyles {}",
             doc.nodes.len(),
             styled,
             doc.sheets.len(),
@@ -910,6 +910,7 @@ pub fn incremental(data: &[u8]) {
             engine.restyle_stats().full,
             engine.restyle_stats().marked,
             engine.restyle_stats().elements,
+            engine.restyle_stats().reused_matches,
             doc.now,
             ticking
         );
