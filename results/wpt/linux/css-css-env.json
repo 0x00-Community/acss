@@ -1,13 +1,13 @@
 {
   "/css/css-env/at-supports.tentative.html": "OK",
-  "/css/css-env/env-fallback-braces.html": {"status":"OK","fail":["e.style['color'] = \"env(missing-name, {rgb(1, 2, 3)} rgb(4, 5, 6))\" should not set the property value","e.style['font-family'] = \"env(missing-name, {Arial}, sans-serif)\" should not set the property value"]},
+  "/css/css-env/env-fallback-braces.html": "OK",
   "/css/css-env/env-fallback-substitution.html": "OK",
   "/css/css-env/env-in-custom-properties.tentative.html": "OK",
-  "/css/css-env/env-parsing.html": {"status":"OK","fail":["e.style['width'] = \"env()\" should not set the property value","e.style['width'] = \"env(, 10px)\" should not set the property value","e.style['width'] = \"env(--x {--y})\" should not set the property value","e.style['width'] = \"env(--x {--y}, 10px)\" should not set the property value","e.style['width'] = \"env({--x} --y)\" should not set the property value","e.style['width'] = \"env({})\" should not set the property value","e.style['width'] = \"env({}, 10px)\" should not set the property value"]},
+  "/css/css-env/env-parsing.html": "OK",
   "/css/css-env/env-revert-rule.html": "OK",
   "/css/css-env/fallback-nested-var.tentative.html": "OK",
-  "/css/css-env/indexed-env.tentative.html": {"status":"OK","fail":["CSS Environment variable value \"env(test {0})\" must not successfully parse","CSS Environment variable value \"env(test {0}, 10px)\" must not successfully parse","CSS Environment variable value \"env({test} 0)\" must not successfully parse"]},
-  "/css/css-env/seralization-round-tripping.tentative.html": {"status":"OK","fail":["Test style seralization round tripping with CSS env vars"]},
+  "/css/css-env/indexed-env.tentative.html": "OK",
+  "/css/css-env/seralization-round-tripping.tentative.html": "OK",
   "/css/css-env/supports-script.tentative.html": "OK",
   "/css/css-env/syntax.tentative.html": "OK",
   "/css/css-env/unknown-env-names-override-previous.tentative.html": "OK"

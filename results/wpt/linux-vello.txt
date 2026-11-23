@@ -1,1 +1,1 @@
-stock
+patched: vello_shaders-0.12.0-area-fixed.patch 54905617735e

@@ -1,6 +1,6 @@
 {
   "/css/css-forced-color-adjust/inheritance.html": "OK",
   "/css/css-forced-color-adjust/parsing/forced-color-adjust-computed.html": "OK",
-  "/css/css-forced-color-adjust/parsing/forced-color-adjust-invalid.html": {"status":"OK","fail":["e.style['forced-color-adjust'] = \"1\" should not set the property value","e.style['forced-color-adjust'] = \"auto auto\" should not set the property value","e.style['forced-color-adjust'] = \"auto none\" should not set the property value","e.style['forced-color-adjust'] = \"default\" should not set the property value","e.style['forced-color-adjust'] = \"none auto\" should not set the property value","e.style['forced-color-adjust'] = \"none none\" should not set the property value"]},
+  "/css/css-forced-color-adjust/parsing/forced-color-adjust-invalid.html": "OK",
   "/css/css-forced-color-adjust/parsing/forced-color-adjust-valid.html": "OK"
 }
