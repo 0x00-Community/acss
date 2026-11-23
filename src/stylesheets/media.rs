@@ -578,6 +578,10 @@ pub(crate) fn media_context(device: &Device) -> Context<'_> {
     }
 }
 
+fn preference(reduce: bool) -> Value {
+    Value::Ident(if reduce { "reduce" } else { "no-preference" }.into())
+}
+
 fn actual(name: &str, device: &Device) -> Option<Value> {
     Some(match name {
         "width" | "device-width" => Value::Number(f64::from(device.width)),
@@ -591,7 +595,8 @@ fn actual(name: &str, device: &Device) -> Option<Value> {
         "orientation" => Value::Ident(if device.height >= device.width { "portrait" } else { "landscape" }.into()),
         "prefers-color-scheme" => Value::Ident(if device.dark { "dark" } else { "light" }.into()),
         "prefers-reduced-motion" => Value::Ident(if device.reduced_motion { "reduce" } else { "no-preference" }.into()),
-        "prefers-reduced-transparency" | "prefers-reduced-data" => Value::Ident("no-preference".into()),
+        "prefers-reduced-transparency" => preference(device.reduced_transparency),
+        "prefers-reduced-data" => Value::Ident("no-preference".into()),
         "prefers-contrast" => Value::Ident(if device.more_contrast { "more" } else { "no-preference" }.into()),
         "forced-colors" | "inverted-colors" => Value::Ident("none".into()),
         "hover" | "any-hover" => Value::Ident(if device.hover { "hover" } else { "none" }.into()),
@@ -780,6 +785,18 @@ mod tests {
         assert!(!holds("(width > 1px) and (height > 1px) or (color)", &d));
         assert!(holds("(aspect-ratio: 4/3)", &d));
         assert!(holds("(resolution: 96dpi)", &d));
+    }
+
+    #[test]
+    fn reduced_transparency_follows_the_device() {
+        let d = Device::default();
+        assert!(holds("(prefers-reduced-transparency: no-preference)", &d));
+        assert!(!holds("(prefers-reduced-transparency: reduce)", &d));
+        assert!(!holds("(prefers-reduced-transparency)", &d));
+        let reduced = Device { reduced_transparency: true, ..Device::default() };
+        assert!(holds("(prefers-reduced-transparency: reduce)", &reduced));
+        assert!(!holds("(prefers-reduced-transparency: no-preference)", &reduced));
+        assert!(holds("(prefers-reduced-transparency)", &reduced));
     }
 
     #[test]

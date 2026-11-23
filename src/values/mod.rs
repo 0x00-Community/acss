@@ -133,6 +133,7 @@ pub struct Device {
     pub print: bool,
     pub hover: bool,
     pub fine_pointer: bool,
+    pub reduced_transparency: bool,
 }
 
 impl Default for Device {
@@ -147,6 +148,7 @@ impl Default for Device {
             print: false,
             hover: true,
             fine_pointer: true,
+            reduced_transparency: false,
         }
     }
 }

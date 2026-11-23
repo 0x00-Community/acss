@@ -73,6 +73,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 
 设备 (视口的 CSS 像素大小、设备像素比、配色方案、媒体类型、指针能力、`prefers-reduced-motion` 这类偏好) 和时钟 (秒, `f64`) 由宿主当参数给:
 `set_device(设备)`、`restyle(&host, now)`. 字体装好了调 `fonts_changed()` (用了字体度量单位的元素会重新层叠; 现在的 blitz-dom 不通知样式引擎).
+`Device.reduced_transparency` (默认 `false`, 2026-11-23, 还没发版) 是系统的"减少透明度", `@media (prefers-reduced-transparency: reduce)` 照它成立
+(原来一律当 `no-preference`); 宿主改了它要 `set_device`, 和配色方案一样触发重算.
 `random()` 的随机种子每个 `Engine` 建的时候自己取; 要可重现 (测试、截图对比、两个引擎对账) 时宿主用 `set_random_seed(种子)` 定下来, 换了种子全部重算.
 
 要从网络取的东西 acss 不取, 列出来由宿主取 (2026-11-22, 还没发版): `pending_imports(表)` 给还没加载的 `@import` (路径和网址),
