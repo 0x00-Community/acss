@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { cpus, hostname, loadavg, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -113,6 +114,7 @@ function stat(samples: number[]): Stat {
 
 function runtimeRss(host: Host): { rss: number; anon: number } | null {
   const marker = join(host.work, 'data', 'judge')
+  if (process.platform === 'darwin') return darwinRss(host, marker)
   for (const pid of readdirSync('/proc')) {
     if (!/^\d+$/.test(pid)) continue
     try {
@@ -123,6 +125,19 @@ function runtimeRss(host: Host): { rss: number; anon: number } | null {
       const kb = (field: string) => Number(new RegExp(`^${field}:\\s+(\\d+) kB`, 'm').exec(status)?.[1] ?? NaN)
       return { rss: kb('VmRSS'), anon: kb('RssAnon') }
     } catch {}
+  }
+  return null
+}
+
+function darwinRss(host: Host, marker: string): { rss: number; anon: number } | null {
+  const listing = spawnSync('ps', ['-axwwE', '-o', 'pid=,rss=,command='], { encoding: 'utf8' }).stdout ?? ''
+  for (const line of listing.split('\n')) {
+    const found = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)
+    if (!found || !found[3]!.startsWith(`${host.acdert} app `) || !found[3]!.includes(marker)) continue
+    const summary = spawnSync('vmmap', ['--summary', found[1]!], { encoding: 'utf8' }).stdout ?? ''
+    const footprint = /^Physical footprint:\s+([\d.]+)([KMG])/m.exec(summary)
+    const scale = { K: 1, M: 1024, G: 1024 * 1024 }[footprint?.[2] as 'K' | 'M' | 'G'] ?? NaN
+    return { rss: Number(found[2]), anon: footprint ? Number(footprint[1]) * scale : NaN }
   }
   return null
 }
@@ -139,12 +154,12 @@ const { values } = parseArgs({
     rounds: { type: 'string', default: '5' },
   },
 })
-if (!values.acdert || !values.app || !values.out) {
-  console.error('usage: bun scripts/judge/perf.ts --acdert BIN_WITH_PHASE_TIMES --app DIST --out DIR [--pages DIR] [--label L] [--engine TEXT] [--launches N] [--rounds N]')
+if (!values.acdert || !values.out) {
+  console.error('usage: bun scripts/judge/perf.ts --acdert BIN_WITH_PHASE_TIMES --out DIR [--app DIST (a runtime older than 11-18 only)] [--pages DIR] [--label L] [--engine TEXT] [--launches N] [--rounds N]')
   process.exit(2)
 }
 const out = resolve(values.out)
-const host: Host = { acdert: resolve(values.acdert), app: resolve(values.app), work: join(out, '_work', `${values.label}-perf`) }
+const host: Host = { acdert: resolve(values.acdert), app: values.app ? resolve(values.app) : '', work: join(out, '_work', `${values.label}-perf`) }
 const launches = Number(values.launches)
 const rounds = Number(values.rounds)
 
