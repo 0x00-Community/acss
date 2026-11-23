@@ -57,7 +57,7 @@
   `@supports` 的条件原样 (WPT `supports-conditionText.html` 要求保留原来的空白), `@container` 的条件规范化.
 - 规则体可以是声明块 (`@position-try`、样式规则) 或描述符列表 (`@font-face`、`@page`、边距规则、`@counter-style` 这些; 名字和值的原文, 去掉两头空白).
   `@page` 只收页面描述符 (`size`、`page-orientation`、`marks`、`bleed`) 和 margin / padding / border / background / color 这几族属性 (WPT `cssom/rule-restrictions.html` 的 `transform` 不收);
-  `@font-face` 见下「`@font-face`」. 别的描述符列表不查值.
+  `@font-face` 见下「`@font-face`」, `@counter-style` 见下「`@counter-style`」. 别的描述符列表不查值.
 
 UA 样式表在建 `Shared` 时编译一次, 所有文档共用, 只读.
 
@@ -358,6 +358,14 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
 `oblique` 加零到两个 -90deg 到 90deg 的角度)、`font-stretch` (`font-width` 是同一个描述符; `auto` 或一到两个关键字 / 非负百分比)、`unicode-range`、
 `font-display`、`ascent-override` / `descent-override` / `line-gap-override` (`normal` 或非负百分比, 百分比照写的数字写回, `100000000000%` 不变)、`size-adjust`、
 `font-feature-settings` / `font-variation-settings` (借属性的解析和序列化). 别的名字 (`font-variant` 这些) 丢掉. 描述符不收 `!important`.
+
+**`@counter-style`** (2026-11-23, `src/stylesheets/counter_style.rs`). 名字是 `<counter-style-name>` (自定义标识符, 不能是 CSS 全局关键字、`default`、`none`),
+另外 `decimal`、`disc`、`square`、`circle`、`disclosure-open`、`disclosure-closed` 不能重定义 (不分大小写), 名字不合法整条规则丢掉. 描述符照 css-counter-styles-3 查值并规范化,
+不合法的那一条丢掉 (WPT `css-counter-styles/counter-style-at-rule/*-syntax.html`): `system` (`cyclic` / `numeric` / `alphabetic` / `symbolic` / `additive`、`fixed` 加可选整数、
+`extends 名字`)、`symbols` (一个以上的符号)、`negative` (一到两个符号)、`prefix` / `suffix` (一个符号)、`range` (`auto` 或逗号分开的若干对 `整数 | infinite`, 下界大于上界整条无效)、
+`pad` (非负整数和符号, 先后随意, 写回成「整数 符号」)、`additive-symbols` (逗号分开的「非负整数 符号」, 先后随意, 权重必须严格递减)、`fallback` (名字)、
+`speak-as` (`auto` / `bullets` / `numbers` / `words` / `spell-out` 或名字). 符号是字符串 (写回成双引号)、自定义标识符或图像 (借 `list-style-image` 的解析和序列化,
+`url()` 写成带引号的). 整数可以是 `calc()`, 这时不查范围和先后. 描述符不收 `!important`. 有没有必需的描述符 (`symbols` 个数这些) 不影响规则留在 CSSOM 里.
 
 **嵌套规则** (2026-11-18). 样式规则的规则体里可以再写样式规则和 `@media` / `@supports` / `@layer` 这类条件块. 做法:
 

@@ -1076,3 +1076,91 @@ fn import_supports_can_test_selectors() {
     let (e, s) = sheet("@import 'a.css' supports(selector(a > b)); @import 'b.css' supports(selector(a !! b));");
     assert_eq!(e.pending_imports(s).iter().map(|r| r.url.as_str()).collect::<Vec<_>>(), ["a.css"]);
 }
+
+mod counter_styles {
+    use super::*;
+
+    fn text(css: &str) -> Option<String> {
+        let (e, s) = sheet(css);
+        e.rule_css_text(s, &[0])
+    }
+
+    fn written(descriptor: &str, value: &str) -> Option<String> {
+        let rule = text(&format!("@counter-style foo {{ {descriptor}: {value}; }}"))?;
+        let at = rule.find(&format!("{descriptor}: "))?;
+        let tail = rule.get(at + descriptor.len() + 2..)?;
+        Some(tail.split(';').next().unwrap_or_default().to_string())
+    }
+
+    #[test]
+    fn descriptors_follow_the_wpt_syntax_tests() {
+        let valid: &[(&str, &str, &str)] = &[
+            ("system", "cyclic", "cyclic"),
+            ("system", "fixed", "fixed"),
+            ("system", "fixed 100", "fixed 100"),
+            ("system", "fixed -1", "fixed -1"),
+            ("system", "ADDITIVE", "additive"),
+            ("system", "extends bar", "extends bar"),
+            ("system", "extends foo\\{\\}bar", "extends foo\\{\\}bar"),
+            ("negative", "\"X\"", "\"X\""),
+            ("negative", "'X' \"X\"", "\"X\" \"X\""),
+            ("prefix", "\"initial\"", "\"initial\""),
+            ("prefix", "custom-ident", "custom-ident"),
+            ("suffix", "url(https://example.com/foo.png)", "url(\"https://example.com/foo.png\")"),
+            ("suffix", "linear-gradient(yellow, blue)", "linear-gradient(yellow, blue)"),
+            ("range", "auto", "auto"),
+            ("range", "infinite infinite", "infinite infinite"),
+            ("range", "infinite 0, 5 10, 100 infinite", "infinite 0, 5 10, 100 infinite"),
+            ("range", "infinite 10, 5 20, 15 infinite", "infinite 10, 5 20, 15 infinite"),
+            ("pad", "0 \"X\"", "0 \"X\""),
+            ("pad", "\"X\" 10", "10 \"X\""),
+            ("symbols", "ident \"X\" url(\"foo.jpg\")", "ident \"X\" url(\"foo.jpg\")"),
+            ("additive-symbols", "\"X\" 1", "1 \"X\""),
+            ("additive-symbols", "5 \"V\", 1 \"I\"", "5 \"V\", 1 \"I\""),
+            ("speak-as", "spell-out", "spell-out"),
+            ("speak-as", "spellout", "spellout"),
+            ("fallback", "foo\\{\\}bar", "foo\\{\\}bar"),
+        ];
+        for (descriptor, value, expected) in valid {
+            assert_eq!(written(descriptor, value).as_deref(), Some(*expected), "{descriptor}: {value}");
+        }
+        let invalid: &[(&str, &str)] = &[
+            ("system", "float"),
+            ("system", "cyclic cyclic"),
+            ("system", "extends none"),
+            ("system", "extends inherit"),
+            ("negative", "\"X\" \"X\" \"X\""),
+            ("prefix", "initial"),
+            ("prefix", "foo bar"),
+            ("prefix", "\"X\" !important"),
+            ("range", "0 -1"),
+            ("pad", "10"),
+            ("pad", "-1 \"X\""),
+            ("pad", "10 \"X\" \"Y\""),
+            ("pad", "10 10 \"X\""),
+            ("symbols", "default \"X\""),
+            ("symbols", "revert-layer \"X\""),
+            ("additive-symbols", "-1 \"X\""),
+            ("additive-symbols", "1 \"I\", 5 \"V\""),
+            ("additive-symbols", "1 \"X\", 1 \"Y\""),
+            ("speak-as", "bullets numbers"),
+            ("speak-as", "none"),
+            ("fallback", "\"bar\""),
+            ("fallback", "none"),
+            ("fallback", "unset"),
+        ];
+        for (descriptor, value) in invalid {
+            assert_eq!(written(descriptor, value), None, "{descriptor}: {value}");
+        }
+    }
+
+    #[test]
+    fn reserved_names_drop_the_rule() {
+        for name in ["foo", "decimal-leading-zero", "lower-alpha", "ethiopic-numeric"] {
+            assert!(text(&format!("@counter-style {name} {{ system: cyclic; symbols: X; }}")).is_some(), "{name}");
+        }
+        for name in ["none", "initial", "unset", "decimal", "DISC", "square", "circle", "disclosure-open", "disclosure-closed"] {
+            assert_eq!(text(&format!("@counter-style {name} {{ system: cyclic; symbols: X; }}")), None, "{name}");
+        }
+    }
+}

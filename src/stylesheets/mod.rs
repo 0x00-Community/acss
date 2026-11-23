@@ -1,4 +1,5 @@
 pub(crate) mod container;
+pub(crate) mod counter_style;
 pub(crate) mod cssom;
 pub mod font_face;
 pub mod keyframes;
@@ -15,7 +16,7 @@ use crate::properties::Declaration;
 use crate::properties::block::parse_declaration;
 use crate::properties::custom::Name;
 use crate::properties::registry::Registration;
-use crate::properties::{CssWide, DeclarationBlock, ParseMode};
+use crate::properties::{DeclarationBlock, ParseMode};
 use crate::selectors::{
     Namespaces, Nest, ParseContext, Scope, SelectorList, parse_list, parse_nested_list, parse_scope_end, parse_scope_start, supports_selector,
 };
@@ -271,6 +272,7 @@ pub(crate) enum DescriptorBody {
     Page,
     FeatureValues,
     FontFace,
+    CounterStyle,
 }
 
 struct DescriptorParser {
@@ -317,6 +319,10 @@ impl<'i> cssparser::DeclarationParser<'i> for DescriptorParser {
                 Some((name, value)) if !important => (Box::from(name), Box::from(value)),
                 _ => return invalid(),
             },
+            DescriptorBody::CounterStyle => match counter_style::normalize(&name, &value) {
+                Some((name, value)) if !important => (Box::from(name), Box::from(value)),
+                _ => return invalid(),
+            },
             _ => (name, value),
         };
         self.out.push(Descriptor { name, value, important });
@@ -334,7 +340,7 @@ impl<'i> AtRuleParser<'i> for DescriptorParser {
         let allowed = match self.body {
             DescriptorBody::Page => MARGIN_RULES.contains(&lower.as_str()),
             DescriptorBody::FeatureValues => FEATURE_VALUE_BLOCKS.contains(&lower.as_str()),
-            DescriptorBody::Plain | DescriptorBody::FontFace => false,
+            DescriptorBody::Plain | DescriptorBody::FontFace | DescriptorBody::CounterStyle => false,
         };
         if !allowed {
             return invalid();
@@ -361,7 +367,7 @@ impl<'i> AtRuleParser<'i> for DescriptorParser {
                     None => self.feature_values.push((name, parser.out)),
                 }
             }
-            DescriptorBody::Plain | DescriptorBody::FontFace => return invalid(),
+            DescriptorBody::Plain | DescriptorBody::FontFace | DescriptorBody::CounterStyle => return invalid(),
         }
         Ok(())
     }
@@ -848,7 +854,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
             "counter-style" if !self.in_style_rule() => {
                 let name = input.expect_ident()?.clone();
                 input.expect_exhausted()?;
-                if name.eq_ignore_ascii_case("none") || CssWide::from_ident(&name).is_some() {
+                if !counter_style::rule_name_allowed(&name) {
                     return invalid();
                 }
                 Ok(Prelude::Other(OtherKind::CounterStyle, Box::from(name.as_ref())))
@@ -968,7 +974,8 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 let body = match kind {
                     OtherKind::Page => DescriptorBody::Page,
                     OtherKind::FontFeatureValues => DescriptorBody::FeatureValues,
-                    OtherKind::CounterStyle | OtherKind::FontPaletteValues | OtherKind::ViewTransition => DescriptorBody::Plain,
+                    OtherKind::CounterStyle => DescriptorBody::CounterStyle,
+                    OtherKind::FontPaletteValues | OtherKind::ViewTransition => DescriptorBody::Plain,
                 };
                 let parsed = descriptor_block(input, body);
                 self.stats.ignored_at_rules += 1;
