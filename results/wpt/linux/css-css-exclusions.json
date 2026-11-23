@@ -1,0 +1,14 @@
+{
+  "/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-01.xht": "FAIL",
+  "/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-02.xht": "FAIL",
+  "/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-03.xht": "FAIL",
+  "/css/css-exclusions/css3-exclusions/exclusions-wrap-flow-04.xht": "FAIL",
+  "/css/css-exclusions/inheritance.html": {"status":"OK","fail":["Property wrap-flow does not inherit","Property wrap-flow has initial value auto","Property wrap-through does not inherit","Property wrap-through has initial value wrap"]},
+  "/css/css-exclusions/wrap-flow-001.html": "ERROR",
+  "/css/css-exclusions/wrap-flow-002.html": "ERROR",
+  "/css/css-exclusions/wrap-flow-003.html": "ERROR",
+  "/css/css-exclusions/wrap-flow-004.html": "ERROR",
+  "/css/css-exclusions/wrap-flow-005.html": "ERROR",
+  "/css/css-exclusions/wrap-flow-006.html": "ERROR",
+  "/css/css-exclusions/wrap-through-001.html": "ERROR"
+}

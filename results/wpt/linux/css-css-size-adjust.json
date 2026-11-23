@@ -1,0 +1,7 @@
+{
+  "/css/css-size-adjust/animations/text-size-adjust-interpolation.html": "OK",
+  "/css/css-size-adjust/inheritance.html": "OK",
+  "/css/css-size-adjust/parsing/text-size-adjust-computed.html": "OK",
+  "/css/css-size-adjust/parsing/text-size-adjust-invalid.html": {"status":"OK","fail":["e.style['text-size-adjust'] = \"-100%\" should not set the property value","e.style['text-size-adjust'] = \"0\" should not set the property value","e.style['text-size-adjust'] = \"10px\" should not set the property value","e.style['text-size-adjust'] = \"reverse\" should not set the property value"]},
+  "/css/css-size-adjust/parsing/text-size-adjust-valid.html": {"status":"OK","fail":["e.style['text-size-adjust'] = \"calc(10% + 5%)\" should set the property value"]}
+}

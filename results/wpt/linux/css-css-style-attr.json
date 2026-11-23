@@ -1,0 +1,18 @@
+{
+  "/css/css-style-attr/style-attr-braces-001.xht": "PASS",
+  "/css/css-style-attr/style-attr-braces-002-quirks.htm": "PASS",
+  "/css/css-style-attr/style-attr-braces-002.xht": "PASS",
+  "/css/css-style-attr/style-attr-braces-003.xht": "PASS",
+  "/css/css-style-attr/style-attr-cascade-001.xht": "PASS",
+  "/css/css-style-attr/style-attr-cascade-002.xht": "PASS",
+  "/css/css-style-attr/style-attr-cascade-003.xht": "PASS",
+  "/css/css-style-attr/style-attr-cascade-004.xht": "PASS",
+  "/css/css-style-attr/style-attr-cascade-005.xht": "PASS",
+  "/css/css-style-attr/style-attr-cascade-006.xht": "PASS",
+  "/css/css-style-attr/style-attr-cascade-007.xht": "PASS",
+  "/css/css-style-attr/style-attr-specificity-001.xht": "PASS",
+  "/css/css-style-attr/style-attr-specificity-002.xht": "PASS",
+  "/css/css-style-attr/style-attr-urls-001.xht": "FAIL",
+  "/css/css-style-attr/style-attr-urls-002.xht": "FAIL",
+  "/css/css-style-attr/style-attr-urls-003.xht": "PASS"
+}

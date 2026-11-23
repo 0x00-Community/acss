@@ -1,0 +1,3 @@
+{
+  "/css/css-paint-api/idlharness.html": {"status":"OK","fail":["CSS namespace: attribute paintWorklet"]}
+}

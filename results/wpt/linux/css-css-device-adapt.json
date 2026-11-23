@@ -1,0 +1,9 @@
+{
+  "/css/css-device-adapt/documentElement-clientWidth-on-minimum-scale-size.tentative.html": "OK",
+  "/css/css-device-adapt/viewport-clamp-initial-scale-to-max.tentative.html": {"status":"OK","fail":["Page with meta viewport \"width=device-width, initial-scale=10.0, maximum-scale=2.0\" should scale to 2.0."]},
+  "/css/css-device-adapt/viewport-clamp-initial-scale-to-min.tentative.html": {"status":"OK","fail":["Page with meta viewport \"width=device-width, initial-scale=1.0, minimum-scale=2.0\" should scale to 2.0."]},
+  "/css/css-device-adapt/viewport-should-not-affect-devicePixelRatio.html": "OK",
+  "/css/css-device-adapt/viewport-user-scalable-no-clamp-to-max.tentative.html": "OK",
+  "/css/css-device-adapt/viewport-user-scalable-no-clamp-to-min.tentative.html": "OK",
+  "/css/css-device-adapt/viewport-user-scalable-no-wide-content.tentative.html": "OK"
+}
