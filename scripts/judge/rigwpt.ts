@@ -9,11 +9,15 @@
 //   bun scripts/judge/rigwpt.ts setup    --hosts A,B           WPT checkout + manifest + worker apps on each machine
 //   bun scripts/judge/rigwpt.ts build    --hosts A,B --name N [--acss REV | --acss-dir DIR | --acss none] [--acdev REV] [--libacde DIR] [--tree T]
 //   bun scripts/judge/rigwpt.ts run      --hosts A,B --name N --label L [--dirs css,html/rendering] [--full | --quick]
+//   bun scripts/judge/rigwpt.ts sync     --hosts A,B [source options as build]   sources to the machines, no build (a new machine)
 //   bun scripts/judge/rigwpt.ts runner   --hosts A,B           copy the --libacde tree's scripts/wpt to every machine (no build)
 //   bun scripts/judge/rigwpt.ts check    L                     check a collected run against the baseline again
 //   bun scripts/judge/rigwpt.ts retry    L --hosts A,B --name N  run a collected run's regressions again (as run does)
 //   bun scripts/judge/rigwpt.ts baseline L1 L2 …               write the baseline from collected runs (flaky = differs)
 //                                                              and the quick sample (results/wpt/linux-quick.json)
+//
+// --extra='--shots shots --kinds reftest' passes more options to run.ts on every machine (written with '=': the value
+// starts with '--').
 //
 // Regressed tests are run again (--retries, default 2) on the machine that ran them: only those that regress every
 // time are reported as regressions, the rest as flaky (retry.md beside check.md).
@@ -76,6 +80,10 @@ const QUICK = `${values.baseline!.replace(/\/+$/, '')}-quick.json`
 const WPT_CHECKOUT = 'acde-test/acss-base/wpt-state/checkout'
 const MANIFEST = 'acde-test/acss-base/wpt-state/MANIFEST.json'
 
+// a machine is HOST (user ahpx) or USER@HOST; a machine without rsync in PATH may keep one in ~/.local/bin
+const at = (h: string) => (h.includes('@') ? h : `ahpx@${h}`)
+const RSYNC_PATH = '--rsync-path=PATH=$HOME/.local/bin:$PATH rsync'
+const RSYNC_REMOTE = `'${RSYNC_PATH}'`
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const log = (s: string) => console.log(`[${new Date().toTimeString().slice(0, 8)}] ${s}`)
 
@@ -89,7 +97,7 @@ async function sh(cmd: string[], opts: { input?: string; quiet?: boolean } = {})
 
 // a bash script on a machine, fed through stdin so nothing in it is quoted twice
 const remote = (host: string, script: string) =>
-  sh(['ssh', '-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=10', '-o', 'ServerAliveCountMax=3', '-o', 'BatchMode=yes', `ahpx@${host}`, 'bash -s'], { input: `set -euo pipefail\nR=$HOME/${R}\n${script}` })
+  sh(['ssh', '-o', 'ConnectTimeout=20', '-o', 'ServerAliveInterval=10', '-o', 'ServerAliveCountMax=3', '-o', 'BatchMode=yes', at(host), 'bash -s'], { input: `set -euo pipefail\nR=$HOME/${R}\n${script}` })
 
 const ENV = `export PATH=$HOME/.cargo/bin:$HOME/.bun/bin:$PATH BUN_INSTALL=$R/bun-home WPT_STATE=$R/state WPT_DIR=$HOME/${WPT_CHECKOUT}`
 
@@ -142,7 +150,7 @@ async function stage(): Promise<{ dir: string; sources: string[] }> {
 // rsync without times: unchanged files keep the machine's mtime, so cargo rebuilds only what changed
 async function push(dir: string, host: string) {
   await remote(host, `mkdir -p $R/${TREE} $R/bin $R/logs $R/state`)
-  await sh(['rsync', '-rlc', '--delete', '--filter=P node_modules/', '--exclude=.git', `${dir}/`, `ahpx@${host}:${R}/${TREE}/`], { quiet: true })
+  await sh(['rsync', RSYNC_PATH, '-rlc', '--delete', '--filter=P node_modules/', '--exclude=.git', `${dir}/`, `${at(host)}:${R}/${TREE}/`], { quiet: true })
   // the JS the build bundles; in the default tree also the runner's driver (acdev's npm package beside libacde, linked)
   await remote(host, `${ENV}
 mkdir -p $BUN_INSTALL
@@ -162,6 +170,16 @@ function acToken(): string {
 
 // ---- build --------------------------------------------------------------------------------------------------
 
+async function sync() {
+  const { dir, sources } = await stage()
+  log(`sources:\n  ${sources.join('\n  ')}`)
+  try {
+    await Promise.all(HOSTS.map(async (h) => push(dir, h).then(() => log(`${h}: sources synced (${TREE})`))))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
 async function build() {
   if (!values.name) throw new Error('--name is required')
   const name = values.name
@@ -177,9 +195,9 @@ async function build() {
   log(`${builder}: building ${name}`)
   const t0 = Date.now()
   // the path patch changes Cargo.lock: the machine's copy is not a checkout, nothing is kept from it.
-  // A run of ours on the builder waits the build out: a build beside a run makes its timeouts and flaky reftests.
+  // The build takes the same lock as our runs: a build beside a run makes its timeouts and flaky reftests.
   await remote(builder!, `${ENV}
-w=0; while [ -e $HOME/acde-test/LOCK-wptq ]; do [ $w -ge ${Number(values['wait-locks'])} ] && { echo "a wptq run holds the builder: $(cat $HOME/acde-test/LOCK-wptq)"; exit 3; }; sleep 60; w=$((w+1)); done
+mkdir -p $R/logs; exec 9>$R/run.flock; flock 9
 # a new tree starts from a copy of the default target (btrfs: reflinks), so the crates it shares are not built again
 [ -d $R/${TARGET} ] || cp -a --reflink=auto $R/target $R/${TARGET}
 cd $R/${TREE}/acdev
@@ -203,12 +221,12 @@ awk '/^name = "acss"$/{p=1;next} p&&/^source = /{bad=1} /^$/{p=0} END{exit bad}'
   for (const h of others) {
     // machine to machine first (the rigs have keys into each other), through the Mac if that is refused
     try {
-      await remote(builder!, `ssh -o BatchMode=yes -o ConnectTimeout=10 ahpx@${h} mkdir -p ${R}/bin/${name} && scp -q $R/bin/${name}/{acdev,SOURCES,SHA256} ahpx@${h}:${R}/bin/${name}/`)
+      await remote(builder!, `ssh -o BatchMode=yes -o ConnectTimeout=10 ${at(h)} mkdir -p ${R}/bin/${name} && scp -q $R/bin/${name}/{acdev,SOURCES,SHA256} ${at(h)}:${R}/bin/${name}/`)
     } catch {
       const tmp = mkdtempSync(join(tmpdir(), 'wptq-bin-'))
-      await sh(['scp', '-q', `ahpx@${builder}:${R}/bin/${name}/acdev`, `ahpx@${builder}:${R}/bin/${name}/SOURCES`, `ahpx@${builder}:${R}/bin/${name}/SHA256`, `${tmp}/`])
+      await sh(['scp', '-q', `${at(builder!)}:${R}/bin/${name}/acdev`, `${at(builder!)}:${R}/bin/${name}/SOURCES`, `${at(builder!)}:${R}/bin/${name}/SHA256`, `${tmp}/`])
       await remote(h, `mkdir -p $R/bin/${name}`)
-      await sh(['scp', '-q', `${tmp}/acdev`, `${tmp}/SOURCES`, `${tmp}/SHA256`, `ahpx@${h}:${R}/bin/${name}/`])
+      await sh(['scp', '-q', `${tmp}/acdev`, `${tmp}/SOURCES`, `${tmp}/SHA256`, `${at(h)}:${R}/bin/${name}/`])
       rmSync(tmp, { recursive: true, force: true })
     }
     const got = (await remote(h, `sha256sum $R/bin/${name}/acdev | cut -d' ' -f1`)).trim()
@@ -217,11 +235,12 @@ awk '/^name = "acss"$/{p=1;next} p&&/^source = /{bad=1} /^$/{p=0} END{exit bad}'
   }
 }
 
-// the runner alone: scripts/wpt of the --libacde tree into the default tree on every machine. A run that is going has
+// the runner alone: scripts/wpt of the --libacde tree into the default tree on every machine (not node_modules: the
+// machine's own install links the driver from its acdev tree). A run that is going has
 // its modules loaded already; the next one uses the new files.
 async function runner() {
   for (const h of HOSTS) {
-    await sh(['rsync', '-rlc', '--delete', '--filter=P node_modules/', `${values.libacde}/scripts/wpt/`, `ahpx@${h}:${R}/src/libacde/scripts/wpt/`])
+    await sh(['rsync', RSYNC_PATH, '-rlc', '--delete', '--exclude=node_modules/', `${values.libacde}/scripts/wpt/`, `${at(h)}:${R}/src/libacde/scripts/wpt/`])
     log(`${h}: runner synced from ${values.libacde} (${(await sh(['git', '-C', values.libacde!, 'log', '-1', '--format=%h %s'])).trim()})`)
   }
 }
@@ -237,7 +256,7 @@ async function setup() {
     if (ready[i]) continue
     log(`${h}: copying the WPT checkout from ${source}`)
     await remote(h, `mkdir -p $HOME/$(dirname ${WPT_CHECKOUT})`)
-    await remote(source, `rsync -a --delete -e 'ssh -o BatchMode=yes' $HOME/${WPT_CHECKOUT}/ ahpx@${h}:${WPT_CHECKOUT}/ && rsync -a $HOME/${MANIFEST} ahpx@${h}:${MANIFEST}`)
+    await remote(source, `rsync -a --delete -e 'ssh -o BatchMode=yes' $HOME/${WPT_CHECKOUT}/ ${at(h)}:${WPT_CHECKOUT}/ ${RSYNC_REMOTE} && rsync -a $HOME/${MANIFEST} ${at(h)}:${MANIFEST} ${RSYNC_REMOTE}`)
   }
   await Promise.all(
     HOSTS.map(async (h) => {
@@ -317,13 +336,18 @@ async function runShards() {
   const skip = !values.full && existsSync(values.baseline!)
   const select = values.tests ? `--tests $R/logs/${label}-tests.json` : `--dirs ${values.dirs}`
   for (const h of HOSTS) {
-    if (skip) await sh(['rsync', '-rc', '--delete', `${values.baseline}/`, `ahpx@${h}:${R}/baseline/`])
-    if (values.tests) await sh(['scp', '-q', values.tests!, `ahpx@${h}:${R}/logs/${label}-tests.json`])
+    // each run its own copy: runs submitted together would otherwise sync into one directory at the same time
+    if (skip) await sh(['rsync', RSYNC_PATH, '-rc', '--delete', `${values.baseline}/`, `${at(h)}:${R}/logs/${label}-baseline/`])
+    if (values.tests) await sh(['scp', '-q', values.tests!, `${at(h)}:${R}/logs/${label}-tests.json`])
   }
-  const jobs = HOSTS.map((host, i) => ({ host, shard: `${i + 1}/${n}`, args: `--workers ${WORKERS} --shard ${i + 1}/${n} ${select} ${skip ? '--skip-slow $R/baseline' : ''} ${values.extra}` }))
+  const jobs = HOSTS.map((host, i) => ({ host, shard: `${i + 1}/${n}`, args: `--workers ${WORKERS} --shard ${i + 1}/${n} ${select} ${skip ? `--skip-slow $R/logs/${label}-baseline` : ''} ${values.extra}` }))
   log(`${label}: ${n} shard(s) of ${name}${skip ? ', known timeouts skipped' : ', full'}${values.quick ? ', quick sample' : ''}`)
   await launch(label, name, jobs)
-  await collect(label, name, jobs)
+  const lost = await collect(label, name, jobs)
+  if (lost.length) {
+    process.exitCode = 1
+    return
+  }
   if (!existsSync(values.baseline!)) {
     log(`no baseline in ${values.baseline}: nothing to check against (write one with: rigwpt.ts baseline ${label} …)`)
     return
@@ -334,7 +358,8 @@ async function runShards() {
 }
 
 // shard results into _local/wptq-state/results/<label>/{shard-i,…} and merged into results.jsonl / selected.json
-async function collect(label: string, name: string, jobs: Job[]) {
+async function collect(label: string, name: string, jobs: Job[]): Promise<string[]> {
+  const lost: string[] = []
   const out = join(LOCAL, 'results', label)
   mkdirSync(out, { recursive: true })
   const results: string[] = []
@@ -345,11 +370,11 @@ async function collect(label: string, name: string, jobs: Job[]) {
     mkdirSync(dir, { recursive: true })
     // a shard that never got as far as its results directory still leaves its log; check() then reports its tests as not run
     if ((await remote(h, `test -d $R/state/results/${label} && echo yes || echo no`)).trim() === 'yes')
-      await sh(['rsync', '-a', `ahpx@${h}:${R}/state/results/${label}/`, `${dir}/`, '--exclude=wptserve.log'])
-    await sh(['rsync', '-a', `ahpx@${h}:${R}/logs/${label}.log`, `ahpx@${h}:${R}/bin/${name}/SOURCES`, `${dir}/`])
+      await sh(['rsync', RSYNC_PATH, '-a', `${at(h)}:${R}/state/results/${label}/`, `${dir}/`, '--exclude=wptserve.log'])
+    await sh(['rsync', RSYNC_PATH, '-a', `${at(h)}:${R}/logs/${label}.log`, `${at(h)}:${R}/bin/${name}/SOURCES`, `${dir}/`])
     if (existsSync(join(dir, 'results.jsonl'))) results.push(readFileSync(join(dir, 'results.jsonl'), 'utf8'))
     if (existsSync(join(dir, 'selected.json'))) for (const u of JSON.parse(readFileSync(join(dir, 'selected.json'), 'utf8')) as string[]) selected.add(u)
-    else log(`${h}: shard ${shard} wrote no selected.json (did it start?)`)
+    else lost.push(`${h} (shard ${shard})`)
     const meta = existsSync(join(dir, 'meta.json')) ? JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')) : null
     shards.push({ host: h, shard, workers: meta?.workers, seconds: meta?.seconds ?? null })
   }
@@ -357,6 +382,9 @@ async function collect(label: string, name: string, jobs: Job[]) {
   writeFileSync(join(out, 'selected.json'), JSON.stringify([...selected].sort()) + '\n')
   writeFileSync(join(out, 'meta.json'), JSON.stringify({ label, name, hosts: jobs.map((j) => j.host), full: values.full, quick: values.quick, dirs: values.tests ? null : values.dirs, tests: values.tests || null, shards, sources: readFileSync(join(out, 'shard-1', 'SOURCES'), 'utf8').trim().split('\n') }, null, 2) + '\n')
   log(`collected ${results.join('').split('\n').filter(Boolean).length} results for ${selected.size} selected tests -> ${out}`)
+  // a shard that never started has no selected.json, so its tests are not even counted as missing: the run is void
+  if (lost.length) log(`FAILED: no selected.json from ${lost.join(', ')}; see its ${label}.log under ${out}`)
+  return lost
 }
 
 type Verdict = { regressed: Map<string, string[]>; missing: number }
@@ -401,7 +429,7 @@ async function retry(label: string, name: string, first: Verdict) {
       if (!urls.length) continue
       const file = join(tmpdir(), `${again}-${i + 1}.json`)
       writeFileSync(file, JSON.stringify(urls))
-      await sh(['scp', '-q', file, `ahpx@${host}:${R}/logs/${again}-tests.json`])
+      await sh(['scp', '-q', file, `${at(host)}:${R}/logs/${again}-tests.json`])
       rmSync(file)
       jobs.push({ host, shard: `retry ${k} of ${i + 1}/${HOSTS.length}`, args: `--workers ${Math.min(WORKERS, urls.length)} --tests $R/logs/${again}-tests.json` })
     }
@@ -409,8 +437,10 @@ async function retry(label: string, name: string, first: Verdict) {
     await launch(again, name, jobs)
     await collect(again, name, jobs)
     const verdict = check(again, true)
-    for (const u of still) if (!verdict.regressed.has(u)) passedOn.set(u, k)
-    still = new Set([...still].filter((u) => verdict.regressed.has(u)))
+    // only a result that matches the expectation takes a test out: one with no result (a worker died) stays a regression
+    const ran = new Set(readFileSync(join(LOCAL, 'results', again, 'results.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).url as string))
+    for (const u of still) if (ran.has(u) && !verdict.regressed.has(u)) passedOn.set(u, k)
+    still = new Set([...still].filter((u) => !passedOn.has(u)))
   }
   // 1–2 pixels off by one level is what the renderer's own nondeterminism looks like (see docs/verification.md): those are
   // still regressions, listed apart so the others are read first
@@ -492,6 +522,7 @@ const command = positionals[0]
 if (command === 'setup') await setup()
 else if (command === 'build') await build()
 else if (command === 'runner') await runner()
+else if (command === 'sync') await sync()
 else if (command === 'run') await runShards()
 else if (command === 'go') {
   await build()
