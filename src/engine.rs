@@ -20,8 +20,9 @@ use crate::stylesheets::keyframes::KeyframesRule;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
 use crate::stylist::{KeyCounts, RuleSet, SheetId, Spliced, Stylist, Subject, Targets};
 use crate::tree::{
-    CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, Element, MatchTable, NodeId,
-    PseudoStyles, RESTYLE_ANIMATIONS, RESTYLE_APPENDED, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE, State, Tree,
+    CHILD_ANCHORS, CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLING_USES, CHILD_SIBLINGS_SELF,
+    CHILD_SIBLINGS_SUBTREE, Element, MatchTable, NodeId, PseudoStyles, RESTYLE_ANIMATIONS, RESTYLE_APPENDED, RESTYLE_DESCENDANTS, RESTYLE_SELF,
+    RESTYLE_SUBTREE, State, Tree,
 };
 use crate::values::font::{FontFace, FontMetrics};
 use crate::values::{Device, Display, Uses};
@@ -812,6 +813,10 @@ impl Engine {
     fn record_has_anchors(&mut self, anchors: &[(NodeId, u8, usize)]) {
         for &(anchor, role, key) in anchors {
             let stylist = &self.stylist;
+            let parent = self.tree.get(anchor).and_then(|e| e.parent);
+            if let Some(p) = parent.and_then(|p| self.tree.get_mut(p)) {
+                p.child_flags |= CHILD_ANCHORS;
+            }
             let Some(e) = self.tree.get_mut(anchor) else { continue };
             let lists = &mut e.has_anchor;
             if let Some(entry) = lists.iter_mut().find(|(k, _)| *k == key) {
@@ -902,6 +907,24 @@ impl Engine {
     }
 
     fn compute_inner(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        around: Around,
+        subject: (Option<(Pseudo, Eagerness)>, Option<&Trace>),
+        animation: (Option<AnimationLayer>, Option<&mut LonghandSet>),
+        reuse: bool,
+    ) -> Option<Arc<ComputedStyle>> {
+        let style = self.compute_style(host, node, around, subject, animation, reuse)?;
+        if style.uses.contains(Uses::SIBLINGS)
+            && let Some(p) = self.tree.get(node).and_then(|e| e.parent).and_then(|p| self.tree.get_mut(p))
+        {
+            p.child_flags |= CHILD_SIBLING_USES;
+        }
+        Some(style)
+    }
+
+    fn compute_style(
         &mut self,
         host: &impl Host,
         node: NodeId,
@@ -1800,7 +1823,9 @@ impl Engine {
             if steps > limit {
                 break;
             }
-            if sibling {
+            let siblings_anchored =
+                self.tree.get(current).and_then(|e| e.parent).and_then(|p| self.tree.get(p)).is_some_and(|p| p.child_flags & CHILD_ANCHORS != 0);
+            if sibling && siblings_anchored {
                 let mut previous = self.tree.get(current).and_then(|e| e.prev);
                 while let Some(p) = previous {
                     let element = self.tree.get(p);
@@ -1946,11 +1971,14 @@ impl Engine {
         if has_any {
             let mut anchors = vec![parent];
             self.anchors_around(parent, has_sibling, &mut anchors);
-            if has_sibling {
+            if has_sibling && self.tree.get(parent).is_some_and(|p| p.child_flags & CHILD_ANCHORS != 0) {
                 let mut child = self.tree.get(parent).and_then(|e| e.first_child);
                 while let Some(c) = child {
-                    anchors.push(c);
-                    child = self.tree.get(c).and_then(|e| e.next);
+                    let element = self.tree.get(c);
+                    if element.is_some_and(|e| !e.has_anchor.is_empty()) {
+                        anchors.push(c);
+                    }
+                    child = element.and_then(|e| e.next);
                 }
             }
             self.mark_affected_anchors(&anchors, &HasCause::Nodes(moved));
@@ -1968,10 +1996,12 @@ impl Engine {
             self.mark(node, RESTYLE_SUBTREE);
         }
         let mut children = Vec::new();
-        let mut cursor = first;
-        while let Some(c) = cursor {
-            children.push(c);
-            cursor = self.tree.get(c).and_then(|e| e.next);
+        if flags & (CHILD_POSITION_SELF | CHILD_POSITION_SUBTREE | CHILD_SIBLING_USES) != 0 {
+            let mut cursor = first;
+            while let Some(c) = cursor {
+                children.push(c);
+                cursor = self.tree.get(c).and_then(|e| e.next);
+            }
         }
         if flags & (CHILD_POSITION_SELF | CHILD_POSITION_SUBTREE) != 0 {
             let how = if flags & CHILD_POSITION_SUBTREE != 0 { RESTYLE_SUBTREE } else { RESTYLE_SELF };
@@ -2001,7 +2031,7 @@ impl Engine {
                 self.mark(p, how);
             }
         }
-        for c in &children {
+        for c in children.iter().filter(|_| flags & CHILD_SIBLING_USES != 0) {
             let uses_siblings = self
                 .tree
                 .get(*c)
@@ -2302,10 +2332,15 @@ impl Engine {
     }
 
     fn link(&mut self, node: NodeId, parent: NodeId, prev: Option<NodeId>, next: Option<NodeId>) {
+        let mut anchored = false;
         if let Some(element) = self.tree.get_mut(node) {
             element.parent = Some(parent);
             element.prev = prev;
             element.next = next;
+            anchored = !element.has_anchor.is_empty();
+        }
+        if anchored && let Some(p) = self.tree.get_mut(parent) {
+            p.child_flags |= CHILD_ANCHORS;
         }
         self.set_next_of(parent, prev, Some(node));
         self.set_prev_of(parent, next, Some(node));

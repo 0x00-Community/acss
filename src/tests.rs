@@ -5342,6 +5342,52 @@ fn has_with_sibling_combinators_inside_the_anchor_stays_incremental() {
 }
 
 #[test]
+fn an_anchor_moved_to_a_new_parent_still_sees_new_siblings() {
+    let mut p = Page::new();
+    p.sheet("div { color: grey } .a:has(+ .b) { color: green }");
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[]), ("div", Some(1), &[("class", "a")]), ("div", Some(0), &[]), ("span", Some(3), &[])]);
+    let (a, target) = (ids[2], ids[3]);
+    let (grey, green) = ("rgb(128, 128, 128)", "rgb(0, 128, 0)");
+    assert_eq!(p.value(a, "color"), grey);
+    p.detach(a);
+    p.insert(target, a, 0);
+    assert_eq!(p.value(a, "color"), grey);
+    let b = p.element("div");
+    p.set_attr(b, "class", Some("b"));
+    p.insert(target, b, 1);
+    assert_eq!(p.value(a, "color"), green, "the moved anchor's new parent learns it has an anchored child");
+    p.drop_subtree(b);
+    assert_eq!(p.value(a, "color"), grey);
+}
+
+#[test]
+fn appending_children_rechecks_only_children_that_use_sibling_positions() {
+    let mut p = Page::new();
+    p.sheet("div { width: calc(sibling-index() * 10px) } span { width: 5px }");
+    let ids = p.tree(&[
+        ("html", None, &[]),
+        ("section", Some(0), &[]),
+        ("div", Some(1), &[]),
+        ("div", Some(1), &[]),
+        ("section", Some(0), &[]),
+        ("span", Some(4), &[]),
+    ]);
+    let (first, second, other) = (ids[2], ids[3], ids[5]);
+    assert_eq!(p.value(second, "width"), "20px");
+    let front = p.element("div");
+    p.insert(ids[1], front, 0);
+    assert_eq!(p.value(first, "width"), "20px");
+    assert_eq!(p.value(second, "width"), "30px");
+    let restyled = p.engine.restyle_stats().elements;
+    for _ in 0..50 {
+        let s = p.element("span");
+        p.append(ids[4], s);
+    }
+    assert_eq!(p.value(other, "width"), "5px");
+    assert_eq!(p.engine.restyle_stats().elements - restyled, 50, "only the appended spans restyle; their siblings use no positions");
+}
+
+#[test]
 fn container_queries_follow_the_nearest_eligible_container() {
     let mut page = Page::new();
     page.sheet(

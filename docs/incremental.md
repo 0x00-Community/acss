@@ -326,6 +326,13 @@
 (兄弟方向时加每层前面的兄弟), 碰到有记录的锚, 只看参数里出现了这个键的那些 `:has()`. 插删一棵子树: 看参数里有结构的, 或者这棵子树里有元素满足
 某个相对选择器最右一段的要求的 (新来的元素才可能让 `:has()` 变真, 删掉的才可能让它变假; 别的元素的祖先没变). 文字孩子数变了: 只看参数里有结构的.
 命中的锚按角色标. 表里找不到的键 (那条规则已经不在了) 不算, 除非依赖表因为嵌套太深漏记了某些 `:has()`, 那时都算.
+插删一个孩子不再按孩子数付钱 (2026-11-23, WPT `css/selectors/invalidation/has-complexity.html` 在运行时里卡死): 以前每插删一个孩子都要把父的所有孩子过一遍两次,
+一次是 `:has()` 的参数有 `+` / `~` 时把所有孩子当候选锚, 一次是看哪个孩子的样式用了 `sibling-index()` / `sibling-count()` (`Uses::SIBLINGS`), 往一个父下逐个加 2.5 万个孩子就是 O(n²)
+(这个测试在 acss 的测试 DOM 里: 8000 个 0.63 s, 2.5 万个约 6 s). 现在父的孩子标记 (`child_flags`) 多两位: `CHILD_ANCHORS` 是「有孩子在匹配时记过锚」
+(记锚时给锚的父打上; 带着锚的记录插到别的父下时也给新父打上, 现在的路径上插进来的元素总会被重算、重新记锚, 这一步是防漏的), `CHILD_SIBLING_USES` 是「有孩子 (或它的伪元素)
+的样式用了兄弟位置」(算出样式时给父打上); 没有这一位就不过孩子, 过的时候也只收有锚记录的. 往上找锚时, 某一层的前面兄弟也只在那一层的父有 `CHILD_ANCHORS` 时才看.
+两位都只加不清 (多了只是多看几眼, 不会漏). 同一个测试: 2.5 万个 9 ms. 测试 `an_anchor_moved_to_a_new_parent_still_sees_new_siblings`、
+`appending_children_rechecks_only_children_that_use_sibling_positions` (后者去掉打标记那一步就报错).
 嵌套规则里 `:has()` 的参数里的 `&` 按父选择器展开记键 (2026-11-21): `.a { :has(&) { … } }` 记 `a`, `dd:hover { dt:has(~ &) { … } }` 记悬停位; 之前 `&` 什么键也不记,
 给孩子加 `.a` 时锚上的 `:has()` 不重算 (WPT `css-nesting/invalidation-003.html`、`selectors/invalidation/has-with-nesting-parent-containing-hover.html`).
 `:has()` 的参数离开锚的子树时整页重算 (2026-11-21): 参数里的 `:is()` / `:where()` / `:not()` 里有带组合符的选择器 (`:has(#d:not(.p + .c ~ .d .e))` 里的 `.d` 可以是锚的祖先,

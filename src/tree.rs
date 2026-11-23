@@ -174,6 +174,8 @@ pub const CHILD_SIBLINGS_SELF: u8 = 1 << 2;
 pub const CHILD_SIBLINGS_SUBTREE: u8 = 1 << 3;
 pub const CHILD_EDGE_SELF: u8 = 1 << 4;
 pub const CHILD_EDGE_SUBTREE: u8 = 1 << 5;
+pub const CHILD_ANCHORS: u8 = 1 << 6;
+pub const CHILD_SIBLING_USES: u8 = 1 << 7;
 
 #[derive(Default)]
 pub struct Tree {
