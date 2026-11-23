@@ -230,3 +230,18 @@ fn mixes() {
         assert_eq!(c.to_computed(&cx).css(), *computed, "{text}");
     }
 }
+
+#[test]
+fn the_device_accent_drives_accentcolor_and_its_text() {
+    let computed = |device: &Device, text: &str| parse(text).unwrap().to_computed(&cx(device)).css();
+    let unset = Device::default();
+    assert_eq!(computed(&unset, "AccentColor"), "rgb(0, 117, 255)");
+    assert_eq!(computed(&unset, "AccentColorText"), "rgb(255, 255, 255)");
+    let light = Device { accent: Some([255, 214, 10]), ..Device::default() };
+    assert_eq!(computed(&light, "AccentColor"), "rgb(255, 214, 10)");
+    assert_eq!(computed(&light, "AccentColorText"), "rgb(0, 0, 0)");
+    let dark = Device { accent: Some([0, 64, 128]), ..Device::default() };
+    assert_eq!(computed(&dark, "accentcolor"), "rgb(0, 64, 128)");
+    assert_eq!(computed(&dark, "AccentColorText"), "rgb(255, 255, 255)");
+    assert_eq!(computed(&dark, "Canvas"), computed(&unset, "Canvas"), "other system colours keep their values");
+}

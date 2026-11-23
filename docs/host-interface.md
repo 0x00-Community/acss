@@ -75,6 +75,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 `set_device(设备)`、`restyle(&host, now)`. 字体装好了调 `fonts_changed()` (用了字体度量单位的元素会重新层叠; 现在的 blitz-dom 不通知样式引擎).
 `Device.reduced_transparency` (默认 `false`, 2026-11-23, 还没发版) 是系统的"减少透明度", `@media (prefers-reduced-transparency: reduce)` 照它成立
 (原来一律当 `no-preference`); 宿主改了它要 `set_device`, 和配色方案一样触发重算.
+`Device.accent` (`Option<[u8; 3]>`, 默认 `None`, 2026-11-23, 还没发版, 要随 0.0.14 发) 是系统强调色 (sRGB 字节, 宿主从设置门户的 `accent-color` 换算): 设了时系统颜色
+`AccentColor` 就是它, `AccentColorText` 按对比度取白或黑 (同 `contrast-color()`); 没设时两者照旧取 `named::SYSTEM` 的默认值. 宿主改了它要 `set_device`, 整树重算.
 `random()` 的随机种子每个 `Engine` 建的时候自己取; 要可重现 (测试、截图对比、两个引擎对账) 时宿主用 `set_random_seed(种子)` 定下来, 换了种子全部重算.
 
 要从网络取的东西 acss 不取, 列出来由宿主取 (2026-11-22, 还没发版): `pending_imports(表)` 给还没加载的 `@import` (路径和网址),

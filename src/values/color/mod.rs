@@ -740,7 +740,15 @@ fn contrast(color: &AbsoluteColor) -> AbsoluteColor {
     if with_white >= with_black { AbsoluteColor::rgb_u32(0xffffff) } else { AbsoluteColor::BLACK }
 }
 
-fn system_color(name: &str, dark: bool) -> AbsoluteColor {
+fn system_color(name: &str, dark: bool, accent: Option<[u8; 3]>) -> AbsoluteColor {
+    if let Some([r, g, b]) = accent {
+        let chosen = AbsoluteColor::rgb_u32(u32::from_be_bytes([0, r, g, b]));
+        match name {
+            "accentcolor" => return chosen,
+            "accentcolortext" => return contrast(&chosen),
+            _ => {}
+        }
+    }
     named::SYSTEM
         .iter()
         .find(|(n, _, _)| *n == name)
@@ -755,7 +763,7 @@ impl ToComputed for Color {
             Color::Named(_, c) => ComputedColor::Absolute(*c),
             Color::System(name) => {
                 cx.note(Uses::COLOR_SCHEME);
-                ComputedColor::Absolute(system_color(name, cx.dark))
+                ComputedColor::Absolute(system_color(name, cx.dark, cx.device.accent))
             }
             Color::Function(f) => ComputedColor::Absolute(f.absolute(Some(cx)).unwrap_or(AbsoluteColor::TRANSPARENT)),
             Color::LightDark(a, b) => {

@@ -134,6 +134,7 @@ pub struct Device {
     pub hover: bool,
     pub fine_pointer: bool,
     pub reduced_transparency: bool,
+    pub accent: Option<[u8; 3]>,
 }
 
 impl Default for Device {
@@ -149,6 +150,7 @@ impl Default for Device {
             hover: true,
             fine_pointer: true,
             reduced_transparency: false,
+            accent: None,
         }
     }
 }
