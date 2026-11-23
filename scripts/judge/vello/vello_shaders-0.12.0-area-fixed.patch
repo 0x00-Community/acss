@@ -1,0 +1,50 @@
+--- a/shader/fine.wgsl
++++ b/shader/fine.wgsl
+@@ -1008,13 +1008,23 @@
+ // to wire this so it's a dynamic choice (even per-path).
+ //
+ // FIXME: This should return an array when https://github.com/gfx-rs/naga/issues/1930 is fixed.
++// acde: the area is summed in fixed point (1/1048576 of a pixel). path_count gives each segment its slot in a tile
++// with an atomic, so the order of a tile's segments changes from run to run on GPUs that schedule differently
++// (Intel on Mesa does); summed in f32 that order changes the last bits of the area, and a pixel near a rounding
++// boundary came out one level apart between two renders of the same scene. Integer sums do not depend on order.
++// i32 addition wraps, so partial sums may overflow; only a pixel's final area must fit: |winding| < 2048.
++// 2^20 rather than 2^16: with coarser steps the per-segment rounding put a test and its reference (the same shape
++// split into other segments) on different sides of a rounding boundary in 33 WPT reftests; 2^22 and 2^24 did no better.
++const AREA_FIXED_ONE: f32 = 1048576.0;
++
+ fn fill_path(fill: CmdFill, xy: vec2<f32>, result: ptr<function, array<f32, PIXELS_PER_THREAD>>) {
+     let n_segs = fill.size_and_rule >> 1u;
+     let even_odd = (fill.size_and_rule & 1u) != 0u;
+     var area: array<f32, PIXELS_PER_THREAD>;
+-    let backdrop_f = f32(fill.backdrop);
++    var area_fixed: array<i32, PIXELS_PER_THREAD>;
++    let backdrop_fixed = fill.backdrop * 1048576;
+     for (var i = 0u; i < PIXELS_PER_THREAD; i += 1u) {
+-        area[i] = backdrop_f;
++        area_fixed[i] = backdrop_fixed;
+     }
+     for (var i = 0u; i < n_segs; i++) {
+         let seg_off = fill.seg_data + i;
+@@ -1041,14 +1051,18 @@
+                 let c = max(b, 0.0);
+                 let d = max(xmin, 0.0);
+                 let a = (b + 0.5 * (d * d - c * c) - xmin) / (xmax - xmin);
+-                area[i] += a * dy;
++                area_fixed[i] += i32(round(a * dy * AREA_FIXED_ONE));
+             }
+         }
+         let y_edge = sign(delta.x) * clamp(xy.y - segment.y_edge + 1.0, 0.0, 1.0);
+-        for (var i = 0u; i < PIXELS_PER_THREAD; i += 1u) {
+-            area[i] += y_edge;
++        let y_edge_fixed = i32(round(y_edge * AREA_FIXED_ONE));
++        for (var i = 0u; i < PIXELS_PER_THREAD; i += 1u) {
++            area_fixed[i] += y_edge_fixed;
+         }
+     }
++    for (var i = 0u; i < PIXELS_PER_THREAD; i += 1u) {
++        area[i] = f32(area_fixed[i]) / AREA_FIXED_ONE;
++    }
+     if even_odd {
+         // even-odd winding rule
+         for (var i = 0u; i < PIXELS_PER_THREAD; i += 1u) {

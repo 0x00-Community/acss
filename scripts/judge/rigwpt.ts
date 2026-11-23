@@ -28,6 +28,12 @@
 //   bun scripts/judge/rigwpt.ts go       --hosts A,B --name N --label L …   build, then run
 //
 // --acss none builds with the acss libacde's blitz names (from the registry, or none in a Stylo libacde): no path patch.
+// --vello stock builds with vello_shaders as published; the default (patched) applies scripts/judge/vello/<crate>-<version>-*.patch
+// to the published crate and builds with it, for the rigs only: libacde and acdev keep the crates.io vello, and so does
+// every build users get. The patch makes text antialiasing the same in every render on Intel/Mesa (see
+// docs/verification.md); without it ~2000 reftests flip between runs. A new vello_shaders version in acdev's Cargo.lock
+// with no patch for it stops the build: check whether upstream fixed it, then rebase the patch or drop it.
+// A run is only checked against a baseline taken with the same vello (the baseline records it in <baseline>-vello.txt).
 // --tree T keeps the sources in src-T/ and the cargo target in target-T/ (an older libacde rebuilds less, and the runner
 // in src/ is not touched while a run uses it); the default tree is src/ + target/.
 //
@@ -35,7 +41,7 @@
 // state/ the WPT state (tests.json, worker apps, results), bun-home/ the rig's own BUN_INSTALL, logs/.
 // The runner itself (scripts/wpt) comes from the --libacde tree on every machine, so runner fixes need no rebuild.
 // Local: ~/Code/dopame/_local/wptq-state is the WPT_STATE the merged runs are checked in.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -65,6 +71,7 @@ const { values, positionals } = parseArgs({
     tree: { type: 'string', default: '' },
     retries: { type: 'string', default: '2' },
     extra: { type: 'string', default: '' },
+    vello: { type: 'string', default: 'patched' },
   },
 })
 const HOSTS = values.hosts!.split(',').filter(Boolean)
@@ -76,6 +83,10 @@ const LOCAL = values.state!
 const TREE = values.tree ? `src-${values.tree}` : 'src'
 const TARGET = values.tree ? `target-${values.tree}` : 'target'
 const PATCHED = values.acss !== 'none'
+if (values.vello !== 'patched' && values.vello !== 'stock') throw new Error(`--vello ${values.vello}: patched or stock`)
+const VELLO_PATCHED = values.vello === 'patched'
+const VELLO_DIR = join(ACSS, 'scripts', 'judge', 'vello')
+const VELLO_FILE = (baseline: string) => `${baseline.replace(/\/+$/, '')}-vello.txt`
 const QUICK = `${values.baseline!.replace(/\/+$/, '')}-quick.json`
 const WPT_CHECKOUT = 'acde-test/acss-base/wpt-state/checkout'
 const MANIFEST = 'acde-test/acss-base/wpt-state/MANIFEST.json'
@@ -133,6 +144,7 @@ async function stage(): Promise<{ dir: string; sources: string[] }> {
     await exportRev(join(common, 'modules', path), sha, join(dir, 'libacde', path))
     sources.push(`libacde/${path} ${sha}`)
   }
+  sources.push(await stageVello(acdevRev, dir))
   if (values['acss-dir']) {
     const rev = (await sh(['git', '-C', values['acss-dir'], 'rev-parse', 'HEAD'])).trim()
     await exportTree(values['acss-dir'], join(dir, 'acss'))
@@ -146,6 +158,54 @@ async function stage(): Promise<{ dir: string; sources: string[] }> {
   }
   return { dir, sources }
 }
+
+// The vello_shaders acdev locks, as published, plus the rig's patch for that version (unless --vello stock), into
+// dir/vello_shaders. Returns the SOURCES line, which says which vello the binary has.
+async function stageVello(acdevRev: string, dir: string): Promise<string> {
+  const lock = await sh(['git', '-C', join(CODE, 'acdev'), 'show', `${acdevRev}:Cargo.lock`])
+  const entry = lock.split('\n\n').find((b) => b.includes('name = "vello_shaders"\n'))
+  const version = entry?.match(/^version = "([^"]+)"$/m)?.[1]
+  const checksum = entry?.match(/^checksum = "([0-9a-f]{64})"$/m)?.[1]
+  if (!version || !checksum || !entry!.includes('source = "registry+https://github.com/rust-lang/crates.io-index"'))
+    throw new Error(`acdev ${acdevRev.slice(0, 8)}: vello_shaders is not locked to a crates.io release (${entry?.replace(/\n/g, ' ') ?? 'no entry'})`)
+  if (!VELLO_PATCHED) return `vello_shaders ${version} stock`
+  const patches = readdirSync(VELLO_DIR).filter((f) => f.startsWith(`vello_shaders-${version}-`) && f.endsWith('.patch')).sort()
+  if (!patches.length)
+    throw new Error(`acdev locks vello_shaders ${version}, the rig patches are for ${readdirSync(VELLO_DIR).filter((f) => f.endsWith('.patch')).join(', ')}: check whether ${version} fixed the coverage order upstream, then rebase the patch to it or delete it (or build with --vello stock)`)
+  // the published crate: the Mac's cargo cache, else crates.io; either way it must be the one the lock names
+  const cached = readdirSync(join(homedir(), '.cargo', 'registry', 'cache'), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => join(homedir(), '.cargo', 'registry', 'cache', d.name, `vello_shaders-${version}.crate`))
+    .find((f) => existsSync(f))
+  const tmp = mkdtempSync(join(tmpdir(), 'wptq-vello-'))
+  try {
+    const crate = cached ?? join(tmp, 'vello_shaders.crate')
+    if (!cached) await sh(['curl', '-fsSL', '-o', crate, `https://static.crates.io/crates/vello_shaders/vello_shaders-${version}.crate`])
+    const sum = new Bun.CryptoHasher('sha256').update(readFileSync(crate)).digest('hex')
+    if (sum !== checksum) throw new Error(`${crate}: sha256 ${sum}, Cargo.lock says ${checksum}`)
+    const into = join(dir, 'vello_shaders')
+    mkdirSync(into, { recursive: true })
+    await sh(['tar', '-xzf', crate, '-C', into, '--strip-components=1'])
+    for (const p of patches) await sh(['patch', '-p1', '--batch', '--forward', '--quiet', '-d', into, '-i', join(VELLO_DIR, p)])
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+  const sums = await Promise.all(patches.map(async (p) => `${p} ${new Bun.CryptoHasher('sha256').update(readFileSync(join(VELLO_DIR, p))).digest('hex').slice(0, 12)}`))
+  return `vello_shaders ${version} + rig patch ${sums.join(', ')}`
+}
+
+// which vello a collected run or a baseline was built with: 'stock' or the patch line. Before the rigs recorded it,
+// a build had the published crate unless its libacde vendored a patched copy (the 2026-11-23 A/B, libacde in
+// _local/wt/vello-det): those count as 'unknown' and match no baseline.
+function velloOf(sources: string[]): string {
+  const line = sources.find((l) => l.startsWith('vello_shaders '))
+  if (line) return line.endsWith(' stock') ? 'stock' : line.replace(/^vello_shaders \S+ \+ rig patch /, 'patched: ')
+  return sources.some((l) => l.includes('vello-det')) ? 'unknown' : 'stock'
+}
+
+const baselineVello = () => (existsSync(VELLO_FILE(values.baseline!)) ? readFileSync(VELLO_FILE(values.baseline!), 'utf8').trim() : 'stock')
+const velloMismatch = (what: string, run: string, base: string) =>
+  `${what} was built with vello ${run}, the baseline ${values.baseline} with ${base}: ~2000 reftests would differ for that alone (take another baseline with --baseline DIR)`
 
 // rsync without times: unchanged files keep the machine's mtime, so cargo rebuilds only what changed
 async function push(dir: string, host: string) {
@@ -201,7 +261,9 @@ mkdir -p $R/logs; exec 9>$R/run.flock; flock 9
 # a new tree starts from a copy of the default target (btrfs: reflinks), so the crates it shares are not built again
 [ -d $R/${TARGET} ] || cp -a --reflink=auto $R/target $R/${TARGET}
 cd $R/${TREE}/acdev
-${PATCHED ? `PATCH=(--config 'patch.ac.acss.path="'$R'/${TREE}/acss"')` : 'PATCH=()'}
+PATCH=()
+${PATCHED ? `PATCH+=(--config 'patch.ac.acss.path="'$R'/${TREE}/acss"')` : ''}
+${VELLO_PATCHED ? `PATCH+=(--config 'patch.crates-io.vello_shaders.path="'$R'/${TREE}/vello_shaders"')` : ''}
 # crates the machine has not seen yet come from crates.io and the ac registry; the build itself is offline.
 # The ac registry wants a token to read acss: the Mac's read token, through stdin, only for this fetch (never on disk there)
 CARGO_REGISTRIES_AC_TOKEN=${JSON.stringify(acToken())} \
@@ -215,7 +277,9 @@ ${sources.join('\n')}
 EOF
 sha256sum $R/bin/${name}/acdev | cut -d' ' -f1 > $R/bin/${name}/SHA256
 ${PATCHED ? `# the build must have taken acss from ${TREE}/acss, not from the registry
-awk '/^name = "acss"$/{p=1;next} p&&/^source = /{bad=1} /^$/{p=0} END{exit bad}' Cargo.lock || { echo "acss came from a registry, the path patch did not apply"; exit 1; }` : `grep -A1 '^name = "acss"$' Cargo.lock | sed -n 2p >> $R/bin/${name}/SOURCES || true`}`)
+awk '/^name = "acss"$/{p=1;next} p&&/^source = /{bad=1} /^$/{p=0} END{exit bad}' Cargo.lock || { echo "acss came from a registry, the path patch did not apply"; exit 1; }` : `grep -A1 '^name = "acss"$' Cargo.lock | sed -n 2p >> $R/bin/${name}/SOURCES || true`}
+# vello_shaders from ${VELLO_PATCHED ? `${TREE}/vello_shaders (the rig patch)` : 'crates.io'}, as SOURCES says
+awk '/^name = "vello_shaders"$/{p=1;next} p&&/^source = /{reg=1} /^$/{p=0} END{exit reg ? ${VELLO_PATCHED ? 1 : 0} : ${VELLO_PATCHED ? 0 : 1}}' Cargo.lock || { echo "vello_shaders is not the ${values.vello} one: the path patch ${VELLO_PATCHED ? 'did not apply' : 'applied'}"; exit 1; }`)
   const sha = (await remote(builder!, `cat $R/bin/${name}/SHA256`)).trim()
   log(`${builder}: built in ${Math.round((Date.now() - t0) / 1000)} s, sha256 ${sha.slice(0, 16)}`)
   for (const h of others) {
@@ -334,6 +398,11 @@ async function runShards() {
     values.tests = QUICK
   }
   const skip = !values.full && existsSync(values.baseline!)
+  // a binary that cannot be checked against the baseline is refused before the run, not after it
+  if (existsSync(values.baseline!)) {
+    const run = velloOf((await remote(HOSTS[0]!, `cat $R/bin/${name}/SOURCES`)).trim().split('\n'))
+    if (run !== baselineVello()) throw new Error(velloMismatch(name, run, baselineVello()))
+  }
   const select = values.tests ? `--tests $R/logs/${label}-tests.json` : `--dirs ${values.dirs}`
   for (const h of HOSTS) {
     // each run its own copy: runs submitted together would otherwise sync into one directory at the same time
@@ -391,6 +460,8 @@ type Verdict = { regressed: Map<string, string[]>; missing: number }
 
 // regressions per test file, read back from expectations.ts's check.md
 function check(label: string, quiet = false): Verdict {
+  const run = velloOf(JSON.parse(readFileSync(join(LOCAL, 'results', label, 'meta.json'), 'utf8')).sources ?? [])
+  if (run !== baselineVello()) throw new Error(velloMismatch(label, run, baselineVello()))
   const p = Bun.spawnSync(['bun', join(values.libacde!, 'scripts', 'wpt', 'expectations.ts'), 'check', label, '--dir', values.baseline!, '--max', quiet ? '0' : values.max!], {
     env: { ...process.env, WPT_STATE: LOCAL },
     stdout: quiet ? 'ignore' : 'inherit',
@@ -478,12 +549,16 @@ function expectations(args: string[]): number {
 
 function baseline(labels: string[]) {
   if (!labels.length) throw new Error('baseline L1 [L2 …]: collected runs of the same binary, best several so flaky tests are marked')
+  const vellos = new Set<string>()
   for (const l of labels) {
     const meta = JSON.parse(readFileSync(join(LOCAL, 'results', l, 'meta.json'), 'utf8'))
     if (!meta.full) throw new Error(`${l} skipped the known timeouts: a baseline needs --full runs`)
+    vellos.add(velloOf(meta.sources ?? []))
   }
+  if (vellos.size > 1) throw new Error(`the runs were built with different vello: ${[...vellos].join(' / ')}`)
   rmSync(values.baseline!, { recursive: true, force: true })
   process.exitCode = expectations(['update', ...labels])
+  writeFileSync(VELLO_FILE(values.baseline!), `${[...vellos][0]}\n`)
   quickSample(labels)
 }
 

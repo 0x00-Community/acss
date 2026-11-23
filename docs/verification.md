@@ -373,8 +373,15 @@ stylo 不认这个属性就整条丢了; 推测, 没逐条核对; 阶段 6 acss 
 **reftest 的 1 像素噪声**: 同一个可执行文件、同一台机器, 约 2000 个 reftest 在过和不过之间跳, 差别几乎都是「1 到 2 个像素差 1」, 在第一行文字的一个
 抗锯齿像素上, 测试页和参照页谁是 127 谁是 128 每次不一样. 原因在 vello: `path_count.wgsl` 用 `atomicAdd` 把线段排进 16×16 的块, 块里线段的顺序跟着
 GPU 的调度变, `fine.wgsl` 的 `fill_path` 按这个顺序用 f32 累加覆盖率, 浮点加法不满足结合律, 末位跟着变, 正好落在取整边界上的像素就差 1. Mac (Metal)
-上 100 次渲染逐字节一样, Intel Xe (Mesa) 上会变. 改成定点整数累加之后 (libacde 本地提交, 没推), 跳过的那 2082 个 reftest 各跑三遍:
-不改 1310 个三遍不一样、每遍约 900 个不过, 改了 66 个、每遍约 70 个不过. 这个改动进主线之后要重新写基线, 那时 reftest 的退步才干净.
+上 100 次渲染逐字节一样, Intel Xe (Mesa) 上会变. 改成定点整数累加之后, 跳过的那 2082 个 reftest 各跑三遍:
+不改 1310 个三遍不一样、每遍约 900 个不过, 改了 66 个、每遍约 70 个不过.
+
+这个改动**只用在测试机上**: libacde、acdev 不 vendor vello, 用户拿到的构建一直是 crates.io 上原样的 vello_shaders. `rigwpt.ts build` 默认把
+`scripts/judge/vello/vello_shaders-<版本>-*.patch` 打到发布的 crate 上 (先按 acdev `Cargo.lock` 的 checksum 校验), 用 cargo 的命令行
+`--config patch.crates-io.vello_shaders.path=…` 编进测试用的二进制, 编完查 `Cargo.lock` 确认用的是打过补丁的那份, `SOURCES` 里记一行
+`vello_shaders … + rig patch …`. `--vello stock` 编原样的 vello, 用来对照发布版. 基线在 `results/wpt/linux-vello.txt` 记下它用的是哪种,
+`check` 拒绝拿另一种 vello 编的结果去比. acdev 锁的 vello_shaders 升了版本而这里没有对应的补丁时, 构建直接停下: 先看上游修没修,
+再把补丁移到新版本或删掉. 上游修好、版本升上去以后删掉这个目录和 `--vello`.
 
 验证 (2026-11-23, 上面那份基线, 去掉 acss `61af497` 即 `@font-feature-values` 的校验当作故意的退步):
 
