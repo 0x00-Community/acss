@@ -3,6 +3,7 @@
 
 mod custom_map;
 mod incremental;
+pub mod named;
 mod substitution;
 pub use custom_map::custom_map;
 pub use incremental::incremental;
@@ -95,32 +96,7 @@ impl Host for Tree {
 }
 
 fn numeric(id: LonghandId) -> bool {
-    !matches!(
-        id,
-        LonghandId::FontFamily
-            | LonghandId::TextOverflow
-            | LonghandId::ListStyleType
-            | LonghandId::GridRowStart
-            | LonghandId::GridRowEnd
-            | LonghandId::GridColumnStart
-            | LonghandId::GridColumnEnd
-            | LonghandId::GridTemplateColumns
-            | LonghandId::GridTemplateRows
-            | LonghandId::GridTemplateAreas
-            | LonghandId::AnimationName
-            | LonghandId::AnimationTimeline
-            | LonghandId::TransitionProperty
-            | LonghandId::Content
-            | LonghandId::CounterReset
-            | LonghandId::CounterIncrement
-            | LonghandId::CounterSet
-            | LonghandId::WillChange
-            | LonghandId::ContainerName
-            | LonghandId::ViewTransitionName
-            | LonghandId::ViewTransitionClass
-            | LonghandId::FontVariantAlternates
-            | LonghandId::FontPalette
-    )
+    !named::NAMED.contains(&id.name())
 }
 
 fn leaked_float(ident: &str) -> bool {

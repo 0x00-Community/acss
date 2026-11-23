@@ -264,4 +264,10 @@ CSS 动画的值), 两边错得一样, 差分比不出来, 只能靠单元测试
 `tests/fuzz_smoke.rs` 用固定种子从一堆 CSS 记号里随机拼输入, 每次 `cargo test` 都跑 (`FUZZ_SEED`、`FUZZ_ITERATIONS` 可调). 2026-11-18 它找出并修掉的: 自定义属性的值和
 `:is()` 里留原文的项没闭合时 (`max({...`、`url(`、结尾的 `\`、没结束的字符串和注释) 写出来再读回去不一样, 现在存的时候按分词器补全闭合; 自定义属性的值中间的 `!` 被当成
 重要标记的开头, 现在只认结尾的 `!important`; `setProperty` 的值里顶层的 `;` 和结尾的 `!important` 现在不收. 8 个种子各 6 万次输入通过.
-cargo-fuzz 的长跑在 `.234` 上做 (24 小时不崩是毕业标准之一), 还没开始.
+cargo-fuzz 的长跑在 `.234` 上做 (24 小时不崩是毕业标准之一; 脚本 `~/acde-test/acss-fuzz-run.sh`, 日志 `acss-fuzz-logs/`, 失败的输入在检出的 `fuzz/artifacts/<目标>/`).
+第一轮 (2026-11-19 夜到 11-20 夜, 代码 `7f4c626`, 四个目标各 24 小时, `nice -n 19`): `stylesheet` 456 万次、`selector` 1.28 亿次跑满不崩; `declaration` 停在
+`color-scheme: NaN…` (性质检查把作者起的名字 `NaN` 当成泄漏的浮点数: 「哪些属性的值里可以有作者起的名字」原来是手写的清单, 漏了 `color-scheme` 等十几个),
+`restyle_incremental` 停在一个超过 30 秒的输入 (另有 4 个偏慢的). 2026-11-23 在 `ed88c8e` 上重放: 超时和偏慢的输入都在 1 秒内跑完 (之后的提速修掉的);
+名字清单改成 `tests/fuzz_props/named.rs`, `tests/webref.rs` 的 `fuzz_named_longhands_follow_the_spec_grammar` 从 webref 的语法推出同一个集合
+(值的语法里递归引用到 `<custom-ident>`、`<dashed-ident>`、`<string>`、`<ident>` 或文字定义的名字类型 `<family-name>` 等的长写) 并要求两边一样, 修正后那个输入通过.
+第二轮 2026-11-23 开始, 六个目标都跑.

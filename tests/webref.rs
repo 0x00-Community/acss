@@ -6,12 +6,20 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 struct Webref {
     properties: Vec<Property>,
+    types: Vec<Type>,
+}
+
+#[derive(Deserialize)]
+struct Type {
+    name: String,
+    syntax: Option<String>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Property {
     name: String,
+    syntax: Option<String>,
     inherited: Option<String>,
     longhands: Option<Vec<String>>,
     logical_property_group: Option<String>,
@@ -111,4 +119,62 @@ fn table_agrees_with_webref() {
     println!("listed exceptions: {}", exceptions.exception.len());
     assert!(unexplained.is_empty(), "differences from webref not in properties/webref-exceptions.toml:\n{}", unexplained.join("\n"));
     assert!(stale.is_empty(), "exceptions that no longer differ:\n{}", stale.join("\n"));
+}
+
+#[path = "fuzz_props/named.rs"]
+mod named;
+
+const NAME_TYPES: &[&str] =
+    &["custom-ident", "dashed-ident", "string", "ident", "family-name", "custom-property-name", "voice-family-name", "target-name", "extension-name"];
+
+fn references(syntax: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = syntax;
+    while let Some(start) = rest.find('<') {
+        let Some(end) = rest[start..].find('>') else { break };
+        let inner = rest[start + 1..start + end].trim_matches('\'');
+        let inner = inner.split(" [").next().unwrap_or(inner);
+        out.push(inner.strip_suffix("()").unwrap_or(inner));
+        rest = &rest[start + end + 1..];
+    }
+    out
+}
+
+#[test]
+fn fuzz_named_longhands_follow_the_spec_grammar() {
+    let root = env!("CARGO_MANIFEST_DIR");
+    let webref: Webref = serde_json::from_str(&std::fs::read_to_string(format!("{root}/tests/data/webref/css.json")).unwrap()).unwrap();
+    let mut syntax: BTreeMap<&str, &str> = BTreeMap::new();
+    for property in &webref.properties {
+        if let Some(s) = &property.syntax {
+            syntax.entry(property.name.as_str()).or_insert(s.as_str());
+        }
+    }
+    let mut types: BTreeMap<&str, &str> = BTreeMap::new();
+    for t in &webref.types {
+        if let Some(s) = &t.syntax {
+            types.entry(t.name.as_str()).or_insert(s.as_str());
+        }
+    }
+    fn names<'a>(name: &'a str, syntax: &BTreeMap<&str, &'a str>, types: &BTreeMap<&str, &'a str>, seen: &mut Vec<&'a str>) -> bool {
+        if NAME_TYPES.contains(&name) {
+            return true;
+        }
+        if seen.contains(&name) {
+            return false;
+        }
+        seen.push(name);
+        let found = syntax.get(name).or_else(|| types.get(name)).is_some_and(|s| references(s).into_iter().any(|r| names(r, syntax, types, seen)));
+        seen.pop();
+        found
+    }
+    let derived: Vec<&str> = acss::properties::LonghandId::ALL
+        .iter()
+        .map(|id| id.name())
+        .filter(|name| syntax.contains_key(name) && names(name, &syntax, &types, &mut Vec::new()))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let listed: Vec<&str> = named::NAMED.iter().copied().collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    assert_eq!(listed, derived, "tests/fuzz_props/named.rs disagrees with the spec grammar");
 }
