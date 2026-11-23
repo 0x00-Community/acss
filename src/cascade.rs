@@ -72,7 +72,7 @@ pub(crate) struct ParseCache {
     substituted: crate::hash::FastMap<SubstitutionKey, Vec<Substituted>>,
     substituted_len: usize,
     owned: crate::hash::FastMap<u64, Arc<Unparsed>>,
-    registry: usize,
+    registry: Option<Arc<Registry>>,
     #[cfg(test)]
     pub stats: SubstitutionStats,
 }
@@ -103,10 +103,14 @@ impl ParseCache {
     }
 
     fn for_registry(&mut self, registry: Option<&Arc<Registry>>) {
-        let id = registry.map_or(0, |r| Arc::as_ptr(r) as usize);
-        if id != self.registry {
+        let same = match (registry, &self.registry) {
+            (None, None) => true,
+            (Some(now), Some(held)) => Arc::ptr_eq(now, held),
+            _ => false,
+        };
+        if !same {
             self.clear();
-            self.registry = id;
+            self.registry = registry.cloned();
         }
     }
 
