@@ -94,6 +94,9 @@ impl<'a, H: Host> Ctx<'a, H> {
     }
 
     fn tick(&mut self) -> bool {
+        if self.in_has {
+            return self.tick_has();
+        }
         self.element_steps = self.element_steps.saturating_add(1);
         self.element_steps <= self.step_limit || self.give_up()
     }

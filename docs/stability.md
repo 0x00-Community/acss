@@ -121,7 +121,9 @@
   `:heading()` 每个级别一步, 算 `headingoffset` 时沿祖先每走一个元素一步. 别的测试是常数加上元素自己的数据 (class 的个数、属性值的长度), 后者归 DOM 的大小管 (见下「没有上限的」).
 - `:has()` 里面: 每个参数记一步再加它里面组合符的个数 (没有候选时也记, 不然 `:has(> a, > a, …)` 这样上千个参数的列表放在一个没有孩子的元素上, 每次测试的开销跟着选择器的长度涨却一步不记)、
   每个候选、候选上测的每个简单选择器记进 `:has()` 的预算, 不记进单次匹配的预算. 不然 `:has(.x)` 在 20 万个元素以上的子树里会当不匹配,
-  `:not(:has(.x))` 跟着翻成匹配 (单元测试 `has_over_a_large_subtree_is_not_cut_by_the_per_match_budget`). 候选沿组合符往锚走的步照旧记进单次匹配和元素的预算.
+  `:not(:has(.x))` 跟着翻成匹配 (单元测试 `has_over_a_large_subtree_is_not_cut_by_the_per_match_budget`). 候选沿组合符往锚走的步 2026-11-23 起也记进 `:has()` 的预算
+  (原来记进单次匹配的: `main:has(div div span)` 下面 5 万个 `span` 每个往上走两三步就超了 20 万, WPT `selectors/invalidation/has-complexity.html` 因此答错;
+  单元测试 `has_candidates_walking_to_the_anchor_are_not_cut_by_the_per_match_budget`). 一个元素的总工作量仍是元素预算加 `:has()` 预算, 见下.
 - `@container` (2026-11-21): 规则的选择器匹配之后求它的容器条件, 记进同一次匹配和元素的预算: 每一层 `@container` 按它的条件个数记 (`@container a (…), b (…)` 记 2 步),
   找容器时往上走一个祖先记一步, 宿主问到的每个容器每个元素只记一次 (按元素去重的表, 不是每条规则一项). 预算用完时这个条件是「不知道」, 规则当不匹配.
   单元测试 `container_queries_are_charged_to_the_match_budget`: 3000 层深的元素、3000 条 `@container x (…), y (…), c (…)` (`x`、`y` 找不到, 每条要走 3 × 3000 层),

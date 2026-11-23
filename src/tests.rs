@@ -4732,8 +4732,8 @@ mod selector_limits {
         assert_eq!(steps(ids[1], ".q .a"), (false, 3, 0), "the root has no parent to try next");
         assert_eq!(
             steps(ids[0], ".p:has(.z)"),
-            (true, 3, 7),
-            "inside :has(), each argument, each candidate and each test count against the :has() budget, steps along combinators as before"
+            (true, 2, 8),
+            "inside :has(), each argument, each candidate, each test and each step along a combinator count against the :has() budget"
         );
         assert_eq!(steps(ids[0], ":has(> .z.y)"), (false, 1, 8));
         assert_eq!(steps(ids[2], ":has(> a, > b ~ c, > d)"), (false, 1, 4), "one step per argument and per combinator in it, even with no candidates");
@@ -6113,4 +6113,21 @@ fn typed_attribute_values_substitute_what_they_contain() {
     assert_eq!(page.value(ids[3], "--bare"), "\"\"");
     assert_eq!(page.value(ids[3], "--q"), "4px");
     assert_eq!(page.value(ids[4], "--x"), "");
+}
+
+#[test]
+fn has_candidates_walking_to_the_anchor_are_not_cut_by_the_per_match_budget() {
+    let mut p = Page::new();
+    p.sheet("main:has(div div span) .subject { color: purple }");
+    let ids = p.tree(&[("html", None, &[]), ("main", Some(0), &[]), ("div", Some(1), &[]), ("div", Some(1), &[("class", "subject")])]);
+    for _ in 0..(crate::limits::MATCH_STEPS as usize) / 2 {
+        let s = p.element("span");
+        p.append(ids[2], s);
+    }
+    assert_eq!(p.value(ids[3], "color"), "rgb(0, 0, 0)");
+    let div = p.element("div");
+    let span = p.element("span");
+    p.append(div, span);
+    p.append(ids[2], div);
+    assert_eq!(p.value(ids[3], "color"), "rgb(128, 0, 128)");
 }
