@@ -1164,3 +1164,26 @@ mod counter_styles {
         }
     }
 }
+
+#[test]
+fn escaped_identifiers_survive_a_serialization_round_trip() {
+    let css = r#"@import 'abc' layer(\{\});
+      @counter-style abc\{\}oops {}
+      @font-feature-values abc\{\}oops {}
+      @font-palette-values --abc\{\}oops {}
+      @keyframes abc\{\}oops {}
+      @layer abc\;oops\!;
+      @media \( {}
+      @position-try abc\{\}oops {}
+      @counter-style abc\{\}oops {}
+      @namespace abc\{\}oops "test";
+      @page abc\{\}def {}"#;
+    let texts = |css: &str| {
+        let (e, s) = sheet(css);
+        (0..e.rule_count(s, &[]).unwrap_or(0)).filter_map(|i| e.rule_css_text(s, &[i])).collect::<Vec<_>>().join("\n")
+    };
+    let first = texts(css);
+    assert!(first.contains("@media \\( {"), "{first}");
+    assert!(first.contains("@page abc\\{\\}def"), "{first}");
+    assert_eq!(texts(&first), first);
+}
