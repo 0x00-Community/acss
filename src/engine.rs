@@ -203,6 +203,7 @@ pub struct Engine {
     events: VecDeque<crate::animation::AnimationEvent>,
     events_dropped: bool,
     atoms: Atoms,
+    ancestor_names: crate::selectors::AncestorAttrs,
     tree: Tree,
     selectors: SelectorCache,
     broken: bool,
@@ -254,6 +255,12 @@ fn impact_of(old: Option<&Arc<ComputedStyle>>, new: Option<&Arc<ComputedStyle>>)
 impl Default for Engine {
     fn default() -> Self {
         let device = Device::default();
+        let mut atoms = Atoms::default();
+        let ancestor_names = crate::selectors::AncestorAttrs {
+            lang: Some(atoms.intern("lang")),
+            heading_offset: Some(atoms.intern("headingoffset")),
+            heading_reset: Some(atoms.intern("headingreset")),
+        };
         Engine {
             now: 0.0,
             running: Default::default(),
@@ -261,7 +268,8 @@ impl Default for Engine {
             before_change: Default::default(),
             events: VecDeque::new(),
             events_dropped: false,
-            atoms: Atoms::default(),
+            atoms,
+            ancestor_names,
             tree: Tree::default(),
             selectors: SelectorCache::default(),
             broken: false,
@@ -1740,7 +1748,9 @@ impl Engine {
         }
         let mut anchors = Vec::new();
         self.anchors_around(node, sibling, &mut anchors);
-        self.mark_affected_anchors(&anchors, &cause);
+        if !anchors.is_empty() {
+            self.mark_affected_anchors(&anchors, &cause);
+        }
     }
 
     fn anchors_around(&self, node: NodeId, sibling: bool, out: &mut Vec<NodeId>) {
@@ -1755,12 +1765,19 @@ impl Engine {
             if sibling {
                 let mut previous = self.tree.get(current).and_then(|e| e.prev);
                 while let Some(p) = previous {
-                    out.push(p);
-                    previous = self.tree.get(p).and_then(|e| e.prev);
+                    let element = self.tree.get(p);
+                    if element.is_some_and(|e| !e.has_anchor.is_empty()) {
+                        out.push(p);
+                    }
+                    previous = element.and_then(|e| e.prev);
                 }
             }
             let parent = self.tree.get(current).and_then(|e| e.parent);
-            out.extend(parent);
+            if let Some(p) = parent
+                && self.tree.get(p).is_some_and(|e| !e.has_anchor.is_empty())
+            {
+                out.push(p);
+            }
             cursor = parent;
         }
     }
@@ -1837,11 +1854,7 @@ impl Engine {
     }
 
     fn ancestor_attrs(&self) -> crate::selectors::AncestorAttrs {
-        crate::selectors::AncestorAttrs {
-            lang: self.atoms.get("lang"),
-            heading_offset: self.atoms.get("headingoffset"),
-            heading_reset: self.atoms.get("headingreset"),
-        }
+        self.ancestor_names
     }
 
     fn mark_for_change(&mut self, node: NodeId, change: &Change) {
@@ -2333,6 +2346,8 @@ impl Engine {
         }
         self.stylist.atoms(&mut held);
         live.extend(held);
+        let names = self.ancestor_names;
+        live.extend([names.lang, names.heading_offset, names.heading_reset].into_iter().flatten());
         let before = self.atoms.len();
         self.atoms.sweep(&live);
         log::debug!("acss: swept atoms {before} -> {}", self.atoms.len());

@@ -29,7 +29,9 @@
 | 文档 | 页面带来的 class、id、`data-*` 这类属性名 | 运行中, 每个文档一张表 | 清扫 |
 
 - 文档层要回收: React 的 `useId`、CSS-in-JS 的类名会一直产生新字符串, 桌面连着跑几周. 清扫的根是元素表 (id、class、属性名)、这个文档的选择器
-  (含选择器 API 的解析缓存里的)、快照、依赖表.
+  (含选择器 API 的解析缓存里的)、快照、依赖表, 另加引擎建好时就 intern 的三个祖先属性名 `lang`、`headingoffset`、`headingreset` (2026-11-23):
+  每次 class / id / 属性 / 状态变了, 失效都要拿改了的名字和它们比 (`:lang()`、`:heading()` 读祖先的这几个属性), 以前每次按文字查原子表 (标准库 SipHash,
+  一次变更查九到十二次), 现在存在引擎里, 清扫时算活的.
 - **原子不出 acss.** 宿主给的是文字 (`set_classes(node, "a b")`), 拿到的计算值里没有原子. 所以清扫不用问宿主「你还拿着哪些」.
 - 两个文档的文档层代号互不相干, 不能拿去比.
 - HTML 文档里 HTML 元素的标签名和属性名不分大小写, XML 文档 (XHTML、`DOMParser` 出来的 XML) 里区分 (HTML「Case-sensitivity of selectors」):
