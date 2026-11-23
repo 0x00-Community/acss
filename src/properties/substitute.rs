@@ -461,6 +461,76 @@ impl Substitution<'_> {
         Ok(syntax.specified(substituted))
     }
 
+    pub(crate) fn run_plan(&mut self, plan: &Plan) -> Option<String> {
+        let mut out = Out::new();
+        let walked = self.execute(plan, &mut out);
+        self.ranges = out.ranges;
+        walked.ok()?;
+        if self.invalid {
+            return None;
+        }
+        Some(out.text)
+    }
+
+    fn execute(&mut self, plan: &Plan, out: &mut Out) -> Result<(), ()> {
+        for piece in &plan.pieces {
+            match piece {
+                Piece::Text { text, first: Some(first), last } => out.push_token_text(text, *first, *last),
+                Piece::Text { text, first: None, last } => {
+                    out.text.push_str(text);
+                    out.last = *last;
+                }
+                Piece::Var { name, at, fallback } => {
+                    self.invalid_result = false;
+                    let Ok((value, tainted)) = self.var_reference(name, *at, fallback.as_deref()) else {
+                        if std::mem::take(&mut self.invalid_result) && self.readiness.is_some() && self.needs.is_none() {
+                            self.invalid = true;
+                            continue;
+                        }
+                        return Err(());
+                    };
+                    let start = out.text.len();
+                    self.insert(out, &value)?;
+                    if tainted {
+                        out.ranges.push((start, out.text.len()));
+                        self.taint_events += 1;
+                        self.tainted = true;
+                    }
+                }
+            }
+            if out.text.len() > limits::VAR_VALUE {
+                return Err(());
+            }
+        }
+        Ok(())
+    }
+
+    fn var_reference(&mut self, custom: &Name, at: usize, fallback: Option<&str>) -> Result<(String, bool), ()> {
+        let readiness = self.readiness.map_or(Readiness::Ready, |readiness| readiness(custom));
+        if readiness == Readiness::Unresolved {
+            self.needs = Some((custom.clone(), at));
+            return Err(());
+        }
+        let (found, tainted) = if readiness == Readiness::InProgress {
+            self.cycles.push(custom.clone());
+            self.cyclic = true;
+            (None, false)
+        } else {
+            let (found, tainted) = self.lookup(custom);
+            self.note(custom, found, tainted);
+            (found, tainted)
+        };
+        let found_tainted = found.is_some() && tainted;
+        match (found, fallback) {
+            (Some(v), _) => Ok((v.to_string(), found_tainted)),
+            (None, Some(fallback)) if !(self.cyclic && self.readiness.is_some()) => Ok((fallback.to_owned(), false)),
+            (None, _) => {
+                self.invalid_result = true;
+                Err(())
+            }
+        }
+    }
+
     pub fn run(&mut self, text: &str) -> Option<String> {
         let mut parser = Parser::new(text);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
@@ -671,6 +741,158 @@ fn strip_braces(text: &str) -> &str {
     }
 }
 
+#[derive(Debug, PartialEq)]
+pub(crate) struct Plan {
+    pieces: Box<[Piece]>,
+}
+
+#[derive(Debug, PartialEq)]
+enum Piece {
+    Text { text: Box<str>, first: Option<TokenSerializationType>, last: TokenSerializationType },
+    Var { name: Name, at: usize, fallback: Option<Box<str>> },
+}
+
+#[derive(Default)]
+struct Planner {
+    pieces: Vec<Piece>,
+    text: String,
+    first: Option<Option<TokenSerializationType>>,
+    last: TokenSerializationType,
+}
+
+impl Planner {
+    fn token(&mut self, text: &str, first: TokenSerializationType, last: TokenSerializationType) {
+        match self.first {
+            None => self.first = Some(Some(first)),
+            Some(_) if self.last.needs_separator_when_before(first) => self.text.push_str("/**/"),
+            Some(_) => {}
+        }
+        self.text.push_str(text);
+        self.last = last;
+    }
+
+    fn close(&mut self, text: &str) {
+        if self.first.is_none() {
+            self.first = Some(None);
+        }
+        self.text.push_str(text);
+        self.last = TokenSerializationType::Nothing;
+    }
+
+    fn flush(&mut self) {
+        if let Some(first) = self.first.take() {
+            self.pieces.push(Piece::Text { text: std::mem::take(&mut self.text).into(), first, last: self.last });
+        }
+    }
+}
+
+fn nested<'i, T>(input: &mut Parser<'i>, inner: impl FnOnce(&mut Parser<'i>) -> Option<T>) -> Option<T> {
+    input.parse_nested_block(|i| inner(i).ok_or_else(|| cssparser::ParseError::<()>::custom(()))).ok()
+}
+
+pub(crate) fn plan(text: &str) -> Option<Plan> {
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    let mut planner = Planner::default();
+    plan_walk(&mut parser, &mut planner, 0)?;
+    planner.flush();
+    Some(Plan { pieces: planner.pieces.into() })
+}
+
+fn plan_walk(input: &mut Parser, planner: &mut Planner, depth: u8) -> Option<()> {
+    if depth > limits::PARSE_NESTING {
+        return None;
+    }
+    loop {
+        let start = input.position();
+        let Ok(token) = input.next_including_whitespace_and_comments().cloned() else { return Some(()) };
+        let ty = token.serialization_type();
+        match token {
+            Token::Function(ref name) if super::custom::is_reference_function(name) => {
+                if !name.eq_ignore_ascii_case("var") {
+                    return None;
+                }
+                let var = nested(input, |i| plan_var(i, depth + 1))?;
+                planner.flush();
+                planner.pieces.push(var);
+            }
+            Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock => {
+                let close = match token {
+                    Token::SquareBracketBlock => "]",
+                    Token::CurlyBracketBlock => "}",
+                    _ => ")",
+                };
+                planner.token(input.slice_from(start), ty, TokenSerializationType::Nothing);
+                nested(input, |i| plan_walk(i, planner, depth + 1))?;
+                planner.close(close);
+            }
+            _ => planner.token(input.slice_from(start), ty, ty),
+        }
+    }
+}
+
+fn plan_var(input: &mut Parser, depth: u8) -> Option<Piece> {
+    if depth > limits::PARSE_NESTING {
+        return None;
+    }
+    let ident = input
+        .parse_until_before(cssparser::Delimiter::Comma, |i| {
+            let mut ident = None;
+            loop {
+                let start = i.position();
+                match i.next_including_whitespace_and_comments().cloned() {
+                    Err(_) => break,
+                    Ok(Token::WhiteSpace(_)) => {}
+                    Ok(Token::Ident(id)) if ident.is_none() && i.slice_from(start) == &*id => ident = Some(id.as_ref().to_owned()),
+                    Ok(_) => return Err(cssparser::ParseError::<()>::custom(())),
+                }
+            }
+            ident.ok_or_else(|| cssparser::ParseError::<()>::custom(()))
+        })
+        .ok()?;
+    let name = custom_name(&ident).ok()??;
+    let has_fallback = input.try_parse(|i| i.expect_comma()).is_ok();
+    let at = input.position().byte_index();
+    let fallback = if has_fallback {
+        skip_leading_blanks(input);
+        let mut out = Out::new();
+        plan_literal(input, &mut out, depth)?;
+        Some(strip_braces(trim_css(&out.text)).into())
+    } else {
+        None
+    };
+    Some(Piece::Var { name, at, fallback })
+}
+
+fn plan_literal(input: &mut Parser, out: &mut Out, depth: u8) -> Option<()> {
+    if depth > limits::PARSE_NESTING {
+        return None;
+    }
+    loop {
+        let start = input.position();
+        let Ok(token) = input.next_including_whitespace_and_comments().cloned() else { return Some(()) };
+        let ty = token.serialization_type();
+        match token {
+            Token::Function(ref name) if super::custom::is_reference_function(name) => return None,
+            Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock => {
+                let close = match token {
+                    Token::SquareBracketBlock => "]",
+                    Token::CurlyBracketBlock => "}",
+                    _ => ")",
+                };
+                out.push_token_text(input.slice_from(start), ty, TokenSerializationType::Nothing);
+                nested(input, |i| plan_literal(i, out, depth + 1))?;
+                out.text.push_str(close);
+                out.last = TokenSerializationType::Nothing;
+            }
+            _ => out.push_token_text(input.slice_from(start), ty, ty),
+        }
+        if out.text.len() > limits::VAR_VALUE {
+            return None;
+        }
+    }
+}
+
 pub fn references(text: &str) -> Vec<Name> {
     let mut found = Vec::new();
     let mut parser = Parser::new(text);
@@ -760,7 +982,10 @@ pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<P
                 let mut sub = Substitution::new(map, None, scope, *budget, Some(&*taint)).with_namespaces(value.namespaces.as_deref());
                 sub.readiness = Some(&readiness);
                 sub.cyclic = cyclic.get(v) == Some(&true);
-                let result = sub.run(&value.css);
+                let result = match value.plan.as_deref() {
+                    Some(plan) => sub.run_plan(plan),
+                    None => sub.run(&value.css),
+                };
                 *budget = sub.budget;
                 (result, sub.tainted, sub.needs, sub.cycles)
             };
@@ -934,5 +1159,152 @@ mod tests {
         );
         assert!(!m.contains_key(&Name::new("--v39")));
         assert!(m.to_map().values().flatten().all(|v| v.len() <= limits::VAR_VALUE));
+    }
+
+    type ReadinessFn = dyn Fn(&Name) -> Readiness;
+
+    #[derive(Debug, PartialEq)]
+    struct Observed {
+        result: Option<String>,
+        needs: Option<(Name, usize)>,
+        cycles: Vec<Name>,
+        cyclic: bool,
+        budget: usize,
+        ranges: Vec<(usize, usize)>,
+        tainted: bool,
+        taint_events: usize,
+        invalid: bool,
+        lookups: Option<Vec<Lookup>>,
+        element_dependent: bool,
+    }
+
+    fn observe(
+        text: &str,
+        customs: &CustomMap,
+        taint: &Taint,
+        readiness: Option<&dyn Fn(&Name) -> Readiness>,
+        budget: usize,
+        planned: bool,
+    ) -> Option<Observed> {
+        let attr = |_: &str, _: &str| None;
+        let scope = Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &attr };
+        let mut sub = Substitution::new(customs, None, &scope, budget, Some(taint)).recording();
+        sub.readiness = readiness;
+        let result = if planned { sub.run_plan(&plan(text)?) } else { sub.run(text) };
+        Some(Observed {
+            result,
+            needs: sub.needs,
+            cycles: sub.cycles,
+            cyclic: sub.cyclic,
+            budget: sub.budget,
+            ranges: sub.ranges,
+            tainted: sub.tainted,
+            taint_events: sub.taint_events,
+            invalid: sub.invalid,
+            lookups: sub.lookups,
+            element_dependent: sub.element_dependent,
+        })
+    }
+
+    fn plans_agree(texts: &[String], customs: &CustomMap) -> (usize, usize) {
+        let names: Vec<Name> = texts.iter().flat_map(|t| references(t)).collect();
+        let taint: Taint = names.iter().step_by(2).cloned().collect();
+        let mode = |n: &Name| {
+            let h = n.as_str().bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
+            [Readiness::Ready, Readiness::Unresolved, Readiness::InProgress][(h % 3) as usize]
+        };
+        let ready = |_: &Name| Readiness::Ready;
+        let readiness: [Option<&ReadinessFn>; 3] = [None, Some(&ready), Some(&mode)];
+        let (mut planned, mut total) = (0, 0);
+        for text in texts {
+            total += 1;
+            for r in readiness {
+                for budget in [limits::VAR_ELEMENT, 64, 3] {
+                    let Some(fast) = observe(text, customs, &taint, r, budget, true) else { continue };
+                    let slow = observe(text, customs, &taint, r, budget, false);
+                    assert_eq!(Some(&fast), slow.as_ref(), "plan and walk differ on {text:?}");
+                }
+            }
+            planned += usize::from(plan(text).is_some());
+        }
+        (planned, total)
+    }
+
+    fn mutations(text: &str) -> Vec<String> {
+        let mut out = vec![text.to_owned(), text.to_uppercase(), text.replace("var(", "var( "), text.replace("var(", "VAR(/**/")];
+        out.push(text.replace(')', ""));
+        out.push(text.replace(", ", ","));
+        out.push(text.replace("--", "-\\2d"));
+        out.push(format!("{text}px"));
+        out.push(format!("1{text}"));
+        out.push(format!("{text}{text}"));
+        let chars: Vec<char> = text.chars().collect();
+        for cut in [chars.len() / 3, chars.len() / 2, chars.len().saturating_sub(1)] {
+            out.push(chars.iter().take(cut).collect());
+        }
+        out
+    }
+
+    #[test]
+    fn plans_substitute_exactly_like_the_walk() {
+        let customs = map(&[("--a", "10px"), ("--b", "1"), ("--c", "red"), ("--sp", " a "), ("--ident", "foo"), ("--blk", "{x}"), ("--neg", "-1")]);
+        let texts: Vec<String> = [
+            "var(--a)",
+            "calc(var(--a) + 2px)",
+            "var(--b)px",
+            "var(--b)var(--b)",
+            "-var(--ident)",
+            "var(--neg)var(--neg)",
+            "var(--missing)",
+            "var(--missing, 3px)",
+            "var(--missing,)",
+            "var(--missing, {a b})",
+            "var(--missing,  calc(1px + (2px)) )",
+            "var(--missing, var(--c))",
+            "var(--a, var(--missing))",
+            "var({--a})",
+            "var( --a )",
+            "var(--a /**/)",
+            "var(--)",
+            "var(--a --b)",
+            "var(a)",
+            "var(--a\\62)",
+            "rgb(var(--b) var(--b) var(--b) / 50%)",
+            "[var(--ident)] {var(--blk)}",
+            "url(x) var(--sp) \"s\" #id 1e3 50% U+0-7F",
+            "var(--a)/**/var(--b)",
+            "a(b(c(d(var(--a)",
+            "env(safe-area-inset-top) var(--a)",
+            "var(--a) attr(data-x)",
+            "inherit(--a)",
+        ]
+        .iter()
+        .flat_map(|t| mutations(t))
+        .collect();
+        let (planned, total) = plans_agree(&texts, &customs);
+        assert!(planned * 2 > total, "only {planned} of {total} texts got a plan");
+    }
+
+    #[test]
+    #[ignore = "needs ACSS_PLAN_CORPUS: files whose var() uses are compared"]
+    fn plans_agree_on_a_corpus() {
+        let files = std::env::var("ACSS_PLAN_CORPUS").unwrap_or_default();
+        let mut texts = Vec::new();
+        let mut customs = CustomMap::new();
+        for file in files.split_whitespace() {
+            let Ok(css) = std::fs::read_to_string(file) else { continue };
+            for chunk in css.split([';', '{', '}']) {
+                let Some((property, value)) = chunk.split_once(':') else { continue };
+                let property = property.trim();
+                if property.starts_with("--") && !property.contains(char::is_whitespace) {
+                    customs.insert(Name::new(property), Some(Arc::from(value.trim())));
+                }
+                if value.contains("var(") {
+                    texts.extend(mutations(value.trim()));
+                }
+            }
+        }
+        let (planned, total) = plans_agree(&texts, &customs);
+        println!("PLANS {planned} of {total} texts planned, all agree with the walk");
     }
 }
