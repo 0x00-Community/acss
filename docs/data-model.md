@@ -280,6 +280,7 @@ WPT `css/css-gaps/parsing/` 的解析类和计算值类调用全过; 这些属�
 树计数函数 (2026-11-19, css-values-5): `sibling-index()`、`sibling-count()` 是没有参数的数学函数 (calc 的 `Func`, 类型是整数), 单独写和在 `calc()` 里都行
 (`calc(sibling-index())` 写回成 `sibling-index()`). 解析时留着, 计算值时按元素在兄弟里的位置换成数: `Context::siblings` 是个用到才算的回调, 走选择器那份 nth 缓存
 (一个父元素的兄弟一次走完, 两个方向的序号都记下), 所以没用到的元素不花钱. 用到的样式记 `Uses::SIBLINGS`, 阶段 4 做增量时兄弟增删要让这些元素重算.
+没有元素的地方不收它们 (2026-11-23, WPT `tree-counting/sibling-function-descriptors` / `-media-query`): `@page`、`@font-face`、`@counter-style` 的值里有就丢掉那一条 (`text::contains_function` 扫记号), 媒体查询里的特性值有就当不认识 (`Condition::Unknown`, 求值是未知); 容器查询照收 (按容器元素算).
 顺带改了 `calc()` 的化简: 乘积里夹着化不掉的项时, 两边的数和带单位的叶子照样合并 (`sibling-index() * 2rad * pi` → `360deg * sibling-index()`).
 只有一个参数的 `min()` / `max()` 化简成那个参数 (css-values-4「simplify a calculation tree」; `min(1px + 1%)` 写成 `calc(1% + 1px)`, WPT `minmax-length-percent-serialize.html`, 2026-11-20 影子模式里查出来的).
 `mod()` 结果是 0 时带第二个参数的符号, `rem()` 结果是 0 时带第一个参数的符号 (css-values-4「IEEE-754 语义」, WPT `signed-zero.html` 的 `mod(-1, -1)`、`rem(-1, 1)` 这类是 `-0`, 2026-11-20 影子模式里查出来的).

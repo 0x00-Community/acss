@@ -1591,6 +1591,10 @@ impl Calc {
         self.random
     }
 
+    pub fn has_tree_counting(&self) -> bool {
+        tree_counting(&self.node)
+    }
+
     pub fn with_channels(&self, value: &dyn Fn(&str) -> f32) -> Calc {
         Calc { node: simplify(substitute_channels(&self.node, value), &|l| l), accept: self.accept, random: self.random }
     }
@@ -1611,6 +1615,16 @@ fn counts_tree(node: &Node) -> bool {
         Node::Func(_, items) | Node::Sum(items) | Node::Product(items) => items.iter().any(counts_tree),
         Node::Negate(n) | Node::Invert(n) => counts_tree(n),
         Node::Random(r) => r.any(&counts_tree),
+        Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
+    }
+}
+
+fn tree_counting(node: &Node) -> bool {
+    match node {
+        Node::Func(Func::SiblingIndex | Func::SiblingCount, _) => true,
+        Node::Func(_, items) | Node::Sum(items) | Node::Product(items) => items.iter().any(tree_counting),
+        Node::Negate(n) | Node::Invert(n) => tree_counting(n),
+        Node::Random(r) => r.any(&tree_counting),
         Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
     }
 }

@@ -257,6 +257,9 @@ fn via_property(name: &str, value: &str) -> Option<String> {
 
 pub(crate) fn normalize(name: &str, value: &str) -> Option<(&'static str, String)> {
     let name = canonical_name(name)?;
+    if crate::text::contains_function(value, crate::text::TREE_COUNTING) {
+        return None;
+    }
     if matches!(name, "font-feature-settings" | "font-variation-settings") {
         let ident = Parser::new(value).expect_ident().ok().map(|w| w.to_ascii_lowercase());
         if ident.as_deref().is_some_and(|w| CssWide::from_ident(w).is_some()) {

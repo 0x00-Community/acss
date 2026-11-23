@@ -1187,3 +1187,20 @@ fn escaped_identifiers_survive_a_serialization_round_trip() {
     assert!(first.contains("@page abc\\{\\}def"), "{first}");
     assert_eq!(texts(&first), first);
 }
+
+#[test]
+fn tree_counting_functions_need_an_element() {
+    let (e, s) = sheet("@page { margin: 100px; margin: calc(0px * sibling-index()); }");
+    assert_eq!(e.rule_style_get_property(s, &[0], "margin").map(|v| v.0).as_deref(), Some("100px"));
+    let (e, s) = sheet("@font-face { font-weight: 300; font-weight: calc(max(0 * sibling-count(), 400)); }");
+    assert_eq!(e.rule_style_get_property(s, &[0], "font-weight").map(|v| v.0).as_deref(), Some("300"));
+    let (e, s) = sheet(
+        "@counter-style --foo { system: fixed 1; system: fixed calc(max(sibling-index(), 2)); pad: 1 --pass; pad: 1 linear-gradient(red calc(20px * sibling-index()), pink); }",
+    );
+    let text = e.rule_css_text(s, &[0]).unwrap_or_default();
+    assert!(text.contains("system: fixed 1;") && text.contains("pad: 1 --pass;"), "{text}");
+    let unknown = crate::stylesheets::media::MediaList::parse_text("(width > calc(0px * SIBLING-index()))");
+    assert!(matches!(unknown.0.first().and_then(|q| q.condition.as_ref()), Some(crate::stylesheets::media::Condition::Unknown(_))), "{unknown:?}");
+    let (e, s) = sheet("@container (width = calc(100px * sibling-index())) { p { color: red } }");
+    assert!(e.rule_css_text(s, &[0]).is_some_and(|t| t.contains("sibling-index()")));
+}

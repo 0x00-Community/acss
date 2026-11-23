@@ -287,6 +287,9 @@ const PAGE_DESCRIPTORS: &[&str] = &["size", "page-orientation", "marks", "bleed"
 const PAGE_PROPERTY_PREFIXES: &[&str] = &["margin", "padding", "border", "background"];
 
 pub(crate) fn page_descriptor_allowed(name: &str, value: &str) -> bool {
+    if crate::text::contains_function(value, crate::text::TREE_COUNTING) {
+        return false;
+    }
     if PAGE_DESCRIPTORS.contains(&name) {
         return true;
     }

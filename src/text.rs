@@ -88,6 +88,33 @@ pub fn contains_delim(text: &str, delim: char) -> bool {
     finds_delim(&mut parser, 0, delim)
 }
 
+fn finds_function(input: &mut Parser, depth: u8, names: &[&str]) -> bool {
+    if depth > limits::PARSE_NESTING {
+        return true;
+    }
+    loop {
+        match input.next() {
+            Ok(Token::Function(name)) if names.iter().any(|n| name.eq_ignore_ascii_case(n)) => return true,
+            Ok(Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock) => {
+                match input.parse_nested_block(|i| Ok::<_, cssparser::ParseError<()>>(finds_function(i, depth.saturating_add(1), names))) {
+                    Ok(false) => {}
+                    Ok(true) | Err(_) => return true,
+                }
+            }
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+    }
+}
+
+pub fn contains_function(text: &str, names: &[&str]) -> bool {
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    finds_function(&mut parser, 0, names)
+}
+
+pub(crate) const TREE_COUNTING: &[&str] = &["sibling-index", "sibling-count"];
+
 fn preprocess(text: &str) -> std::borrow::Cow<'_, str> {
     if !text.contains(['\0', '\r', '\u{c}']) {
         return std::borrow::Cow::Borrowed(text);

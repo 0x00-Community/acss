@@ -26,6 +26,9 @@ fn counter_style_name(name: &str) -> bool {
 
 pub(crate) fn normalize(name: &str, value: &str) -> Option<(&'static str, String)> {
     let name = NAMES.iter().copied().find(|n| n.eq_ignore_ascii_case(name))?;
+    if crate::text::contains_function(value, crate::text::TREE_COUNTING) {
+        return None;
+    }
     let mut parser = Parser::new(value);
     parser.set_nested_block_limit(crate::limits::PARSE_NESTING);
     let parsed = parser.parse_entirely(|i| match name {

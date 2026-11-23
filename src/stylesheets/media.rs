@@ -143,6 +143,14 @@ pub enum Value {
 }
 
 impl Value {
+    fn tree_counting(&self) -> bool {
+        match self {
+            Value::Length(LengthPercentage::Calc(c)) | Value::Calc(c) => c.has_tree_counting(),
+            Value::Ratio(a, b) => a.tree_counting() || b.tree_counting(),
+            Value::Length(_) | Value::Number(_) | Value::Resolution(..) | Value::Ident(_) => false,
+        }
+    }
+
     fn to_css(&self, dest: &mut String) {
         match self {
             Value::Length(l) => l.to_css(dest),
@@ -198,7 +206,16 @@ const CONTAINER_FEATURES: &[Feature] = &[
     Feature { name: "orientation", kind: Kind::Keywords(&["portrait", "landscape"]), range: false },
 ];
 
-type Table = &'static [Feature];
+struct Features {
+    list: &'static [Feature],
+    element: bool,
+}
+
+const MEDIA: Features = Features { list: FEATURES, element: false };
+
+const CONTAINER: Features = Features { list: CONTAINER_FEATURES, element: true };
+
+type Table = &'static Features;
 
 fn feature(name: &str, table: Table) -> Option<(&'static Feature, Option<Cmp>)> {
     let lower = name.to_ascii_lowercase();
@@ -209,11 +226,16 @@ fn feature(name: &str, table: Table) -> Option<(&'static Feature, Option<Cmp>)> 
     } else {
         (None, lower)
     };
-    let f = table.iter().find(|f| f.name == bare)?;
+    let f = table.list.iter().find(|f| f.name == bare)?;
     if prefix.is_some() && !f.range {
         return None;
     }
     Some((f, prefix))
+}
+
+fn feature_value(input: &mut Parser, kind: Kind, table: Table) -> PResult<Value> {
+    let value = parse_value(input, kind)?;
+    if !table.element && value.tree_counting() { invalid() } else { Ok(value) }
 }
 
 fn parse_value(input: &mut Parser, kind: Kind) -> PResult<Value> {
@@ -334,7 +356,7 @@ fn parse_feature(input: &mut Parser, table: Table) -> PResult<Condition> {
             return Ok(Condition::Feature { name: f.name, prefix: None, value: None });
         }
         i.expect_colon()?;
-        let value = parse_value(i, f.kind)?;
+        let value = feature_value(i, f.kind, table)?;
         i.expect_exhausted()?;
         Ok(Condition::Feature { name: f.name, prefix, value: Some(value) })
     }) {
@@ -347,17 +369,17 @@ fn parse_feature(input: &mut Parser, table: Table) -> PResult<Condition> {
             return invalid();
         }
         let cmp = comparison(i)?;
-        let value = parse_value(i, f.kind)?;
+        let value = feature_value(i, f.kind, table)?;
         i.expect_exhausted()?;
         Ok(Condition::Range { name: f.name, low: None, high: Some((cmp, value)) })
     }) {
         return Ok(c);
     }
-    let mut kinds = table.iter().filter(|f| f.range).map(|f| f.kind).collect::<Vec<_>>();
+    let mut kinds = table.list.iter().filter(|f| f.range).map(|f| f.kind).collect::<Vec<_>>();
     kinds.dedup();
     for kind in kinds {
         if let Ok(c) = input.try_parse(|i| {
-            let low = parse_value(i, kind)?;
+            let low = feature_value(i, kind, table)?;
             let c1 = comparison(i)?;
             let name = i.expect_ident()?.clone();
             let (f, prefix) = feature(&name, table).ok_or_else(|| cssparser::ParseError::<()>::custom(()))?;
@@ -372,7 +394,7 @@ fn parse_feature(input: &mut Parser, table: Table) -> PResult<Condition> {
             if !same_direction {
                 return invalid();
             }
-            let high = parse_value(i, kind)?;
+            let high = feature_value(i, kind, table)?;
             i.expect_exhausted()?;
             Ok(Condition::Range { name: f.name, low: Some((low, c1)), high: Some((c2, high)) })
         }) {
@@ -424,12 +446,12 @@ fn parse_condition(input: &mut Parser, depth: u8, allow_or: bool, table: Table) 
 }
 
 pub(crate) fn parse_container_condition(input: &mut Parser) -> PResult<Condition> {
-    parse_condition(input, 0, true, CONTAINER_FEATURES)
+    parse_condition(input, 0, true, &CONTAINER)
 }
 
 fn parse_query(input: &mut Parser) -> PResult<MediaQuery> {
     if let Ok(condition) = input.try_parse(|i| {
-        let c = parse_condition(i, 0, true, FEATURES)?;
+        let c = parse_condition(i, 0, true, &MEDIA)?;
         i.expect_exhausted()?;
         Ok::<_, cssparser::ParseError<()>>(c)
     }) {
@@ -445,7 +467,7 @@ fn parse_query(input: &mut Parser) -> PResult<MediaQuery> {
     if matches!(media_type.as_str(), "not" | "and" | "or" | "only" | "layer") {
         return invalid();
     }
-    let condition = if input.try_parse(|i| i.expect_ident_matching("and")).is_ok() { Some(parse_condition(input, 0, false, FEATURES)?) } else { None };
+    let condition = if input.try_parse(|i| i.expect_ident_matching("and")).is_ok() { Some(parse_condition(input, 0, false, &MEDIA)?) } else { None };
     input.expect_exhausted()?;
     Ok(MediaQuery { qualifier, media_type: Some(media_type), condition, never: false })
 }
