@@ -82,3 +82,4 @@ pub const CALC_SIZE_DEPTH: usize = 256;
 pub const CONTAINER_ROUNDS: u32 = 8;
 pub const WATCHED_CONTAINERS: usize = 65_536;
 pub const STYLE_CHANGES: usize = 1 << 20;
+pub const INITIAL_STYLES: usize = 8;

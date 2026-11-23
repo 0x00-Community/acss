@@ -215,10 +215,8 @@ pub(crate) fn root_context(device: &Device) -> Context<'_> {
 impl ComputedStyle {
     pub fn initial(device: &Device) -> Option<ComputedStyle> {
         let cx = root_context(device);
-        let mut values = |id: LonghandId| {
-            let mut parser = cssparser::Parser::new(id.initial_css());
-            parser.parse_entirely(|p| parse_longhand_value(id, p)).ok()
-        };
+        let parsed = initial_declarations();
+        let mut values = |id: LonghandId| parsed.get(id.index()).cloned().flatten();
         let groups = build_initial(&mut values, &cx)?;
         let axes = WritingAxes::new(*groups.writing_mode(), *groups.direction());
         let original_display = *groups.display();
@@ -358,9 +356,38 @@ fn will_change_claims(will_change: &crate::values::ui::WillChange) -> (bool, boo
     (fixed, absolute)
 }
 
+fn initial_declarations() -> &'static [Option<crate::properties::Declaration>] {
+    static PARSED: std::sync::LazyLock<Vec<Option<crate::properties::Declaration>>> = std::sync::LazyLock::new(|| {
+        LonghandId::ALL
+            .iter()
+            .map(|&id| {
+                let mut parser = cssparser::Parser::new(id.initial_css());
+                parser.parse_entirely(|p| parse_longhand_value(id, p)).ok()
+            })
+            .collect()
+    });
+    &PARSED
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn initial_values_parsed_once_compute_like_a_fresh_parse() {
+        for device in [Device::default(), Device { dark: true, width: 1280.0, ..Device::default() }] {
+            let cx = root_context(&device);
+            let mut fresh = |id: LonghandId| {
+                let mut parser = cssparser::Parser::new(id.initial_css());
+                parser.parse_entirely(|p| parse_longhand_value(id, p)).ok()
+            };
+            let groups = build_initial(&mut fresh, &cx).expect("every initial value parses");
+            let cached = ComputedStyle::initial(&device).expect("cached initial values");
+            assert!(cached.groups == groups, "{device:?}");
+        }
+        assert_eq!(initial_declarations().len(), LonghandId::COUNT);
+        assert!(initial_declarations().iter().all(Option::is_some));
+    }
 
     fn value(map: &CustomMap, name: &str) -> Option<String> {
         map.get(&Name::new(name)).cloned().flatten().map(|v| v.to_string())

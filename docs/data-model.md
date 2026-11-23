@@ -55,7 +55,7 @@
 | 值的类型 (`value` 或 `keywords`) | `values` 里的一个类型 (它的 `ToComputed::Computed` 是计算值的类型), 或者一串关键字 (生成枚举, 指定值和计算值同一个类型). 两个字段给且只给一个 |
 | 关键字的旧写法 (`keyword_aliases`) | 关键字属性才有. 哪里都认的别名, 解析时就换成 `keywords` 里的一个, 指定值和计算值都写新的 (照 Firefox; Chrome 指定值留原样, WPT 不查). 现在只有 `writing-mode` 的 SVG 1.1 写法 (`lr`、`lr-tb`、`rl`、`rl-tb` → `horizontal-tb`, `tb`、`tb-rl` → `vertical-rl`, 见 css-writing-modes-3「SVG1.1 writing-mode values」) |
 | 只在 UA 样式表里认的关键字 (`ua_keywords`、`ua_aliases`) | 关键字属性才有. `ua_keywords` 是多出来的枚举值, `ua_aliases` 把别的写法映射到 `keywords` 里的一个. 只在 UA 来源的样式表 (含里面的 `@supports` 和 `var()` 替换后的再解析) 里解析得了; 作者样式表、内联样式、`CSS.supports` 都不认, 和 Chrome 的 `-internal-*` 值一样 (WPT 查作者不能用). 现在只有 `text-align`: blitz 的 UA 表用 Gecko 的写法, `-moz-center` / `-moz-left` / `-moz-right` 当 `-webkit-*` (作者也能用, 计算值照 Chrome 写 `-webkit-center`), `-moz-center-or-inherit` 是 HTML 对 `th` 的要求「父的 `text-align` 是初始值时居中」, 修正时变成 `center` 或父的值 |
-| 初始值 (`initial`) | CSS 文字, 启动时解析一次 (有测试保证每个都解析得了) |
+| 初始值 (`initial`) | CSS 文字, 进程里解析一次 (`style::initial_declarations`, 有测试保证每个都解析得了、和现解析的算出来一样); 算好的初始样式按 `Device` 在进程里缓存 (`limits::INITIAL_STYLES` 个), 文档之间共用一个 `Arc`. 2026-11-23 之前写的是「启动时解析一次」, 实际是每个文档第一次重算各解析、各算一遍, 小页面第一次样式的一半时间花在这 |
 | 是否继承 (`inherited`) | |
 | 组 (`group`) | 计算值放在哪个组 (见下「计算值」). 逻辑属性不存, 没有组; 别的属性都有. 一个组里继承的和不继承的不能混 (build.rs 查) |
 | 动画类型 (`animation`) | `none` 不可动画 / `discrete` 离散 / `interpolate` 按计算值插值 / `special` 特殊 |

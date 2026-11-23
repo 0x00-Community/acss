@@ -33,6 +33,7 @@
 | 特异性的每一位 | 65,535 | 饱和 |
 | `@import` 的深度 (`IMPORT_DEPTH`, 2026-11-22 起真的有 `@import`) | 16; 链上已有的网址 (表自己的、上面每层 `@import` 的) 不列进 `pending_imports`, 环因此断开 | 更深的 / 成环的不列出、不加载, 这条 `@import` 不生效 |
 | 规则树的总深度 (2026-11-22): 表的顶层到最深的规则, `@import` 的每一层算一层, 和块的嵌套合在一起数 | 64 (同解析的块嵌套) | 进得了树的路只有三条, 都按剩下的预算解析: 整表解析 (64)、`insert_rule` (64 减插入位置的路径长, 用完了返回 `CssomError::Limit`)、`set_import_sheet` (64 减这条 `@import` 的路径长, 用完了当加载失败). 所以 `@import` 链 16 层、每层再嵌 60 层块, 总深度也到不了 64 以上 (单元测试 `deep_import_chains_with_deep_blocks_stay_within_one_nesting_budget`). 层叠的遍历 (`Walk::rules`) 和原子表的清扫 (`Stylist::atoms`) 另外自己数深度, 超过 64 不往下走, 防万一 |
+| 进程里缓存的初始样式 (每个 `Device` 一份, `INITIAL_STYLES`, 2026-11-23) | 8 | 最早的那份丢掉, 再要时重算 (锁坏了照常用里面的数据, 不 panic) |
 | 每个文档的样式表数 | 65,535 | 新的表不加, 返回错误 |
 | 每个文档的规则数 | 1,048,576 | 新的规则不加, 返回错误 (整表加载时丢掉超出的) |
 | 每个文档样式表源码的总字节 | 256 MiB (`add_sheet` 记原文长度, `insert_rule` 和 `@import` 记加进来的; CSSOM 就地改 (`setProperty`、`cssText`、`selectorText`、`keyText`、`name`) 先按给的文字长度查放不放得下, 改完按规则序列化的前后差记账, 2026-11-23) | 同上 (就地改放不下给 `CssomError::Limit`) |

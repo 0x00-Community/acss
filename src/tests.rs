@@ -6131,3 +6131,19 @@ fn has_candidates_walking_to_the_anchor_are_not_cut_by_the_per_match_budget() {
     p.append(ids[2], div);
     assert_eq!(p.value(ids[3], "color"), "rgb(128, 0, 128)");
 }
+
+#[test]
+fn documents_share_the_initial_style_of_a_device() {
+    let style = |device: crate::values::Device| {
+        let mut p = Page::new();
+        p.engine.set_device(device);
+        let ids = p.tree(&[("html", None, &[])]);
+        let _ = p.value(ids[0], "color");
+        p.engine.initial_style_for_tests()
+    };
+    let wide = crate::values::Device { width: 1234.0, ..crate::values::Device::default() };
+    let (a, b) = (style(wide), style(wide));
+    assert!(a.as_ref().zip(b.as_ref()).is_some_and(|(a, b)| std::sync::Arc::ptr_eq(a, b)), "one computation per device");
+    let dark = style(crate::values::Device { dark: true, ..wide });
+    assert!(a.as_ref().zip(dark.as_ref()).is_some_and(|(a, d)| !std::sync::Arc::ptr_eq(a, d)), "another device computes its own");
+}

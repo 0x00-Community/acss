@@ -298,11 +298,20 @@ impl Default for Engine {
 }
 
 fn initial_style(device: &Device) -> Option<Arc<ComputedStyle>> {
-    let style = ComputedStyle::initial(device).map(Arc::new);
-    if style.is_none() {
-        log::error!("acss: an initial value in the property table does not parse; no styles will be computed");
+    static CACHE: std::sync::Mutex<Vec<(Device, Arc<ComputedStyle>)>> = std::sync::Mutex::new(Vec::new());
+    let mut cache = CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, style)) = cache.iter().find(|(d, _)| d == device) {
+        return Some(style.clone());
     }
-    style
+    let Some(style) = ComputedStyle::initial(device).map(Arc::new) else {
+        log::error!("acss: an initial value in the property table does not parse; no styles will be computed");
+        return None;
+    };
+    if cache.len() >= limits::INITIAL_STYLES {
+        cache.remove(0);
+    }
+    cache.push((*device, style.clone()));
+    Some(style)
 }
 
 type ElementBlocks = (Option<Arc<DeclarationBlock>>, Option<Arc<DeclarationBlock>>);
@@ -471,6 +480,11 @@ impl Engine {
         let mut engine = Self::default();
         engine.add_sheet(&shared.ua, Origin::UserAgent, "", None);
         engine
+    }
+
+    #[cfg(test)]
+    pub(crate) fn initial_style_for_tests(&self) -> Option<Arc<ComputedStyle>> {
+        self.initial.clone()
     }
 
     pub fn set_device(&mut self, device: Device) {
