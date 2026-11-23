@@ -7,7 +7,7 @@ use running::Key;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
-use crate::atom::{Atom, Atoms};
+use crate::atom::{Atom, AtomBase, Atoms};
 use crate::cascade::{Animated, Inputs, ParentBox, cascade};
 use crate::limits;
 use crate::properties::custom::Name;
@@ -18,7 +18,7 @@ use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylesheets::keyframes::KeyframesRule;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
-use crate::stylist::{KeyCounts, RuleSet, SheetId, Spliced, Stylist, Subject, Targets};
+use crate::stylist::{KeyCounts, RuleSet, SharedRules, SheetId, Spliced, Stylist, Subject, Targets};
 use crate::tree::{
     CHILD_ANCHORS, CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLING_USES, CHILD_SIBLINGS_SELF,
     CHILD_SIBLINGS_SUBTREE, Element, MatchTable, NodeId, PseudoStyles, RESTYLE_ANIMATIONS, RESTYLE_APPENDED, RESTYLE_DESCENDANTS, RESTYLE_SELF,
@@ -226,6 +226,7 @@ pub struct Engine {
     containers: crate::hash::FastMap<NodeId, Option<(f32, f32)>>,
     changes: Vec<StyleChange>,
     changes_complete: bool,
+    shared_sheets: Vec<Option<SheetId>>,
 }
 
 type StoredStyles = (Option<Arc<ComputedStyle>>, Option<Box<PseudoStyles>>);
@@ -256,8 +257,13 @@ fn impact_of(old: Option<&Arc<ComputedStyle>>, new: Option<&Arc<ComputedStyle>>)
 
 impl Default for Engine {
     fn default() -> Self {
+        Self::with_atoms(Atoms::default())
+    }
+}
+
+impl Engine {
+    fn with_atoms(mut atoms: Atoms) -> Self {
         let device = Device::default();
-        let mut atoms = Atoms::default();
         let ancestor_names = crate::selectors::AncestorAttrs {
             lang: Some(atoms.intern("lang")),
             heading_offset: Some(atoms.intern("headingoffset")),
@@ -293,6 +299,7 @@ impl Default for Engine {
             containers: Default::default(),
             changes: Vec::new(),
             changes_complete: true,
+            shared_sheets: Vec::new(),
         }
     }
 }
@@ -342,12 +349,49 @@ fn own_box(style: &ComputedStyle, above: impl FnOnce() -> Option<ParentBox>) -> 
 }
 
 pub struct Shared {
-    ua: Arc<str>,
+    texts: Vec<Arc<str>>,
+    prepared: Option<Prepared>,
+}
+
+struct Prepared {
+    atoms: Arc<AtomBase>,
+    sheets: Vec<Arc<Stylesheet>>,
+    rules: Arc<SharedRules>,
 }
 
 impl Shared {
-    pub fn new(ua_sheet: &str) -> Arc<Shared> {
-        Arc::new(Shared { ua: Arc::from(ua_sheet) })
+    pub fn new(ua_sheets: &[&str]) -> Arc<Shared> {
+        let texts: Vec<Arc<str>> = ua_sheets.iter().map(|text| Arc::from(*text)).collect();
+        let prepared = Prepared::of(&texts);
+        if prepared.is_none() {
+            log::warn!("acss: the user-agent style sheets cannot be shared between documents; each document parses and indexes them itself");
+        }
+        Arc::new(Shared { texts, prepared })
+    }
+
+    pub fn len(&self) -> usize {
+        self.texts.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.texts.is_empty()
+    }
+
+    pub fn is_prepared(&self) -> bool {
+        self.prepared.is_some()
+    }
+}
+
+impl Prepared {
+    fn of(texts: &[Arc<str>]) -> Option<Prepared> {
+        let bytes = texts.iter().map(|text| text.len()).fold(0usize, usize::saturating_add);
+        if texts.len() > limits::SHEETS || bytes > limits::SHEET_BYTES {
+            return None;
+        }
+        let mut atoms = Atoms::default();
+        let sheets: Vec<Arc<Stylesheet>> = texts.iter().map(|text| Arc::new(Stylesheet::parse(text, &mut atoms, ParseMode::UserAgent))).collect();
+        let rules = SharedRules::build(&sheets.iter().map(|sheet| &**sheet).collect::<Vec<_>>())?;
+        Some(Prepared { atoms: atoms.freeze()?, sheets, rules: Arc::new(rules) })
     }
 }
 
@@ -477,9 +521,27 @@ impl Engine {
     }
 
     pub fn with_shared(shared: &Shared) -> Self {
-        let mut engine = Self::default();
-        engine.add_sheet(&shared.ua, Origin::UserAgent, "", None);
+        let Some(prepared) = &shared.prepared else {
+            let mut engine = Self::default();
+            engine.shared_sheets = shared.texts.iter().map(|text| engine.add_sheet(text, Origin::UserAgent, "", None)).collect();
+            return engine;
+        };
+        let mut engine = Self::with_atoms(Atoms::with_base(prepared.atoms.clone()));
+        engine.stylist.use_shared(prepared.rules.clone());
+        engine.shared_sheets = (0..)
+            .zip(prepared.sheets.iter().zip(&shared.texts))
+            .map(|(position, (sheet, text))| engine.stylist.add_shared(sheet.clone(), position, text.len()))
+            .collect();
         engine
+    }
+
+    pub fn shared_sheets(&self) -> &[Option<SheetId>] {
+        &self.shared_sheets
+    }
+
+    #[cfg(test)]
+    pub(crate) fn uses_shared_rules(&mut self) -> bool {
+        self.stylist.indexes_with_shared_rules(&self.device)
     }
 
     #[cfg(test)]

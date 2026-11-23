@@ -417,7 +417,7 @@ fn wpt_computed() {
     let calls_path = std::env::var("WPT_VALUES").expect("WPT_VALUES");
     let wpt = PathBuf::from(std::env::var("WPT_DIR").expect("WPT_DIR"));
     let ua_text = std::env::var("UA_SHEET").ok().and_then(|p| std::fs::read_to_string(p).ok());
-    let ua = ua_text.as_deref().map(Shared::new);
+    let ua = ua_text.as_deref().map(|text| Shared::new(&[text]));
     let files: Vec<FileCalls> = serde_json::from_str(&std::fs::read_to_string(&calls_path).unwrap()).unwrap();
     let mut report = Report::default();
     let mut total = 0;

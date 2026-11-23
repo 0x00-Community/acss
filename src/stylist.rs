@@ -46,7 +46,8 @@ pub(crate) enum RuleSet<'a> {
 pub(crate) struct Sheet {
     pub id: SheetId,
     pub origin: Origin,
-    pub sheet: Stylesheet,
+    pub sheet: Arc<Stylesheet>,
+    pub shared: Option<usize>,
     pub media: MediaList,
     pub disabled: bool,
     pub bytes: usize,
@@ -339,18 +340,37 @@ fn same_ancestry(tree: &Tree, a: NodeId, b: NodeId) -> bool {
 }
 
 #[derive(Default)]
-struct Index {
+struct Rules {
     entries: Vec<IndexEntry>,
+    contexts: Vec<(SheetId, Option<Arc<Conditions>>)>,
     wide: bool,
     siblings: bool,
     deps: Deps,
-    contexts: Vec<(SheetId, Option<Arc<Conditions>>)>,
-    registry: Registry,
-    shared: Option<Arc<Registry>>,
-    keyframes: crate::hash::FastMap<Box<str>, Arc<KeyframesRule>>,
     elements: Buckets,
     pseudo: [Buckets; Pseudo::COUNT],
     pseudo_content: [Buckets; Pseudo::COUNT],
+}
+
+pub(crate) struct SharedRules {
+    rules: Rules,
+    requires: Vec<u64>,
+    conditional: bool,
+    media: Vec<Arc<MediaList>>,
+    sheets: usize,
+    registry: Vec<(Name, Arc<Registration>)>,
+    keyframes: Vec<Arc<KeyframesRule>>,
+    order: u32,
+}
+
+#[derive(Default)]
+struct Index {
+    ua: Option<Arc<SharedRules>>,
+    active: u64,
+    first: u32,
+    own: Rules,
+    registry: Registry,
+    shared: Option<Arc<Registry>>,
+    keyframes: crate::hash::FastMap<Box<str>, Arc<KeyframesRule>>,
     order: u32,
     author_root: u32,
     pending: Vec<(SheetId, usize)>,
@@ -383,15 +403,9 @@ fn appendable(rules: &[Rule], depth: usize) -> bool {
         })
 }
 
-impl Index {
-    fn add_rule(&mut self, rule: &StyleRule, layer: u32, (conditions, containers, base): RuleContext<'_>, at: &RuleAt) {
-        if self.entries.len() >= limits::RULES {
-            return;
-        }
+impl Rules {
+    fn add_rule(&mut self, rule: &StyleRule, layer: u32, (conditions, containers, base): RuleContext<'_>, at: &RuleAt, (first, order): (u32, u32)) {
         let (selectors, block) = (&rule.selectors, &rule.block);
-        if block.is_empty() {
-            return;
-        }
         self.wide = self.wide
             || selectors.reaches_outside_parent_in(rule.nest.as_deref())
             || rule.nest.as_deref().is_some_and(Nest::reaches_outside_parent)
@@ -420,7 +434,7 @@ impl Index {
                 normal: at.normal,
                 important: at.important,
                 layer,
-                order: self.order,
+                order,
                 block: block.clone(),
                 base: base.cloned().or_else(|| at.base.clone()),
                 nest: rule.nest.clone(),
@@ -439,7 +453,7 @@ impl Index {
                     0
                 },
             };
-            let id = self.entries.len() as u32;
+            let id = first.saturating_add(self.entries.len() as u32);
             let slot = Slot { id, revalidate: entry.revalidate, ancestors: entry.ancestors };
             self.entries.push(entry);
             self.contexts.push((at.sheet, conditions.clone()));
@@ -457,7 +471,84 @@ impl Index {
                 None => self.elements.add(complex, slot),
             }
         }
+    }
+
+    fn buckets(&self, pseudo: Option<Pseudo>) -> Option<&Buckets> {
+        match pseudo {
+            Some(pseudo) => self.pseudo.get(pseudo.index()),
+            None => Some(&self.elements),
+        }
+    }
+}
+
+impl Index {
+    fn add_rule(&mut self, rule: &StyleRule, layer: u32, context: RuleContext<'_>, at: &RuleAt) {
+        if self.len() >= limits::RULES || rule.block.is_empty() {
+            return;
+        }
+        self.own.add_rule(rule, layer, context, at, (self.first, self.order));
         self.order = self.order.saturating_add(1);
+    }
+
+    fn len(&self) -> usize {
+        self.first as usize + self.own.entries.len()
+    }
+
+    fn layers(&self) -> impl Iterator<Item = &Rules> {
+        self.ua.iter().map(|ua| &ua.rules).chain(std::iter::once(&self.own))
+    }
+
+    fn is_active(&self, id: u32) -> bool {
+        id >= self.first || self.ua.as_ref().is_none_or(|ua| !ua.conditional || ua.requires.get(id as usize).is_none_or(|needs| needs & !self.active == 0))
+    }
+
+    fn entry(&self, id: u32) -> Option<&IndexEntry> {
+        match id.checked_sub(self.first) {
+            Some(own) => self.own.entries.get(own as usize),
+            None => self.ua.as_ref()?.rules.entries.get(id as usize),
+        }
+    }
+
+    fn active_entry(&self, id: u32) -> Option<&IndexEntry> {
+        if self.is_active(id) { self.entry(id) } else { None }
+    }
+
+    fn context(&self, id: u32) -> Option<&(SheetId, Option<Arc<Conditions>>)> {
+        match id.checked_sub(self.first) {
+            Some(own) => self.own.contexts.get(own as usize),
+            None => self.ua.as_ref()?.rules.contexts.get(id as usize),
+        }
+    }
+
+    fn wide(&self) -> bool {
+        self.layers().any(|rules| rules.wide)
+    }
+
+    fn siblings(&self) -> bool {
+        self.layers().any(|rules| rules.siblings)
+    }
+
+    fn any_deps(&self, test: impl Fn(&Deps) -> bool) -> bool {
+        self.layers().any(|rules| test(&rules.deps))
+    }
+
+    fn reach(&self, change: &Change, ancestors: &AncestorAttrs, subject: &DepSubject) -> u8 {
+        self.layers().fold(0, |reach, rules| reach | rules.deps.reach(change, ancestors, subject))
+    }
+
+    fn sibling_reach(&self) -> Option<u32> {
+        self.layers().try_fold(0, |reach, rules| rules.deps.sibling_reach().map(|r| reach.max(r)))
+    }
+
+    fn has_list(&self, key: usize) -> Option<&HasDeps> {
+        self.layers().find_map(|rules| rules.deps.has_list(key))
+    }
+
+    fn has_pseudo(&self, pseudo: Pseudo, content: bool) -> bool {
+        self.layers().any(|rules| {
+            let buckets = if content { &rules.pseudo_content } else { &rules.pseudo };
+            buckets.get(pseudo.index()).is_some_and(|b| b.len > 0)
+        })
     }
 }
 
@@ -595,6 +686,7 @@ impl LayerTree {
 
 pub(crate) struct Stylist {
     sheets: Vec<Sheet>,
+    shared: Option<Arc<SharedRules>>,
     next_id: u64,
     index: Option<Box<Index>>,
     registered: Registry,
@@ -614,6 +706,7 @@ impl Default for Stylist {
     fn default() -> Self {
         Stylist {
             sheets: Vec::new(),
+            shared: None,
             next_id: 1,
             index: None,
             registered: Registry::new(),
@@ -633,7 +726,7 @@ impl Default for Stylist {
 
 type RuleContext<'a> = (&'a Option<Arc<Conditions>>, &'a Option<Arc<ContainerChain>>, Option<&'a Arc<url::Url>>);
 
-type Emit<'e> = dyn FnMut(&StyleRule, u32, &Option<Arc<Conditions>>, &Option<Arc<ContainerChain>>, Option<&Arc<url::Url>>) + 'e;
+type Emit<'e> = dyn FnMut(&StyleRule, u32, &Option<Arc<Conditions>>, &Option<Arc<ContainerChain>>, Option<&Arc<url::Url>>, u64) + 'e;
 
 enum Condition {
     Media(Arc<MediaList>),
@@ -661,7 +754,11 @@ struct Conditions {
 }
 
 struct Walk<'a> {
-    device: &'a Device,
+    device: Option<&'a Device>,
+    requires: u64,
+    next_bit: u32,
+    media: Vec<Arc<MediaList>>,
+    unshareable: bool,
     layers: LayerTree,
     registering: bool,
     layer_of_node: Vec<u32>,
@@ -689,12 +786,35 @@ impl Stylist {
         }
         let id = SheetId(self.next_id);
         self.next_id += 1;
-        let entry = Sheet { id, origin, sheet, media, disabled: false, bytes, base: None, owner: None };
+        let entry = Sheet { id, origin, sheet: Arc::new(sheet), shared: None, media, disabled: false, bytes, base: None, owner: None };
         match before.and_then(|b| self.sheets.iter().position(|s| s.id == b)) {
             Some(i) => self.sheets.insert(i, entry),
             None => self.sheets.push(entry),
         }
         self.index_appended(id, 0);
+        Some(id)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn indexes_with_shared_rules(&mut self, device: &Device) -> bool {
+        self.ensure_index(device);
+        self.index.as_ref().is_some_and(|index| index.ua.is_some())
+    }
+
+    pub fn use_shared(&mut self, rules: Arc<SharedRules>) {
+        self.shared = Some(rules);
+        self.index = None;
+    }
+
+    pub fn add_shared(&mut self, sheet: Arc<Stylesheet>, position: usize, bytes: usize) -> Option<SheetId> {
+        if !self.fits(bytes, None) {
+            return None;
+        }
+        let id = SheetId(self.next_id);
+        self.next_id += 1;
+        let shared = (u64::try_from(position).ok().and_then(|p| p.checked_add(1)) == Some(id.0)).then_some(position);
+        self.sheets.push(Sheet { id, origin: Origin::UserAgent, sheet, shared, media: MediaList::default(), disabled: false, bytes, base: None, owner: None });
+        self.index = None;
         Some(id)
     }
 
@@ -711,7 +831,8 @@ impl Stylist {
         }
         match self.sheets.iter_mut().find(|s| s.id == id) {
             Some(s) => {
-                s.sheet = sheet;
+                s.sheet = Arc::new(sheet);
+                s.shared = None;
                 s.bytes = bytes;
                 self.index = None;
                 true
@@ -771,6 +892,7 @@ impl Stylist {
     pub fn set_base(&mut self, id: SheetId, base: Option<Arc<url::Url>>) -> bool {
         let Some(sheet) = self.sheets.iter_mut().find(|s| s.id == id) else { return false };
         sheet.base = base;
+        sheet.shared = None;
         self.index = None;
         true
     }
@@ -779,6 +901,7 @@ impl Stylist {
         let Some(sheet) = self.sheets.iter_mut().find(|s| s.id == id) else { return false };
         if sheet.owner != owner {
             sheet.owner = owner;
+            sheet.shared = None;
             self.index = None;
         }
         true
@@ -790,7 +913,8 @@ impl Stylist {
 
     pub fn splice(&mut self, id: SheetId, mut new: Stylesheet, bytes: usize) -> Spliced {
         let Some(s) = self.sheets.iter_mut().find(|s| s.id == id) else { return Spliced::Missing };
-        let old = &mut s.sheet;
+        let Some(old) = Arc::get_mut(&mut s.sheet) else { return Spliced::Whole(new) };
+        s.shared = None;
         let (old_len, new_len) = (old.rules.len(), new.rules.len());
         if old.sources.len() != old_len || new.sources.len() != new_len {
             return Spliced::Whole(new);
@@ -843,7 +967,7 @@ impl Stylist {
     }
 
     pub fn sheet(&self, id: SheetId) -> Option<&Stylesheet> {
-        self.sheets.iter().find(|s| s.id == id).map(|s| &s.sheet)
+        self.sheets.iter().find(|s| s.id == id).map(|s| &*s.sheet)
     }
 
     pub fn invalidate(&mut self) {
@@ -851,7 +975,10 @@ impl Stylist {
     }
 
     pub fn sheet_mut(&mut self, id: SheetId) -> Option<&mut Stylesheet> {
-        self.sheets.iter_mut().find(|s| s.id == id).map(|s| &mut s.sheet)
+        let s = self.sheets.iter_mut().find(|s| s.id == id)?;
+        let sheet = Arc::get_mut(&mut s.sheet)?;
+        s.shared = None;
+        Some(sheet)
     }
 
     pub fn sheet_base(&self, id: SheetId) -> Option<Option<Arc<url::Url>>> {
@@ -932,7 +1059,7 @@ impl Stylist {
             out.extend(namespaces.default.iter().map(|(atom, _)| *atom));
             out.extend(namespaces.prefixes.values().map(|(atom, _)| *atom));
         }
-        for s in &self.sheets {
+        for s in self.sheets.iter().filter(|s| s.shared.is_none()) {
             namespace_atoms(&s.sheet.namespaces, out);
             walk(&s.sheet.rules, out, 0);
         }
@@ -943,69 +1070,54 @@ impl Stylist {
         if let Some(index) = index {
             for (id, from) in std::mem::take(&mut index.pending) {
                 let Some(sheet) = sheets.iter().find(|s| s.id == id && !s.disabled && s.media.matches(device)) else { continue };
-                let mut walk = Walk {
-                    device,
-                    layers: LayerTree::new(),
-                    registering: false,
-                    layer_of_node: vec![index.author_root],
-                    properties: Vec::new(),
-                    keyframes: Vec::new(),
-                    conditions: None,
-                    containers: None,
-                    base: None,
-                    imports: 0,
-                    depth: 0,
-                };
+                let mut walk = Walk::new(Some(device), false);
+                walk.layer_of_node = vec![index.author_root];
                 let at = RuleAt::of(sheet);
                 let rules = sheet.sheet.rules.get(from..).unwrap_or_default();
-                walk.rules(rules, 0, &mut |rule, layer, conditions, containers, base| index.add_rule(rule, layer, (conditions, containers, base), &at), &mut 0);
+                walk.rules(
+                    rules,
+                    0,
+                    &mut |rule, layer, conditions, containers, base, _| index.add_rule(rule, layer, (conditions, containers, base), &at),
+                    &mut 0,
+                );
             }
             return;
         }
         let mut index = Index::default();
         let mut skipped_imports = 0;
-        for origin in [Origin::UserAgent, Origin::User, Origin::Author] {
-            let active: Vec<&Sheet> = self.sheets.iter().filter(|s| s.origin == origin && !s.disabled && s.media.matches(device)).collect();
-            let mut walk = Walk {
-                device,
-                layers: LayerTree::new(),
-                registering: true,
-                layer_of_node: Vec::new(),
-                properties: Vec::new(),
-                keyframes: Vec::new(),
-                conditions: None,
-                containers: None,
-                base: None,
-                imports: 0,
-                depth: 0,
-            };
-            for sheet in &active {
-                walk.rules(&sheet.sheet.rules, 0, &mut |_, _, _, _, _| {}, &mut skipped_imports);
+        let active = |origin: Origin| -> Vec<&Sheet> { self.sheets.iter().filter(|s| s.origin == origin && !s.disabled && s.media.matches(device)).collect() };
+        let ua = self.shared.as_ref().filter(|shared| {
+            let sheets = active(Origin::UserAgent);
+            sheets.len() == shared.sheets && sheets.iter().enumerate().all(|(i, s)| s.shared == Some(i))
+        });
+        if let Some(ua) = ua {
+            index.active =
+                ua.media.iter().enumerate().filter(|(_, media)| media.matches(device)).fold(0, |bits, (i, _)| bits | 1u64.checked_shl(i as u32).unwrap_or(0));
+            for (name, registration) in &ua.registry {
+                index.registry.insert(name.clone(), registration.clone());
             }
-            walk.layer_of_node = walk.layers.ranks();
-            let mut properties = std::mem::take(&mut walk.properties);
-            properties.sort_by_key(|(_, _, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
-            for (name, registration, _) in properties {
+            for rule in &ua.keyframes {
+                index.keyframes.insert(rule.name.clone(), rule.clone());
+            }
+            index.first = ua.rules.entries.len() as u32;
+            index.order = ua.order;
+            index.ua = Some(ua.clone());
+        }
+        for origin in [Origin::UserAgent, Origin::User, Origin::Author] {
+            if origin == Origin::UserAgent && index.ua.is_some() {
+                continue;
+            }
+            let sheets: Vec<(&Stylesheet, RuleAt)> = active(origin).into_iter().map(|s| (&*s.sheet, RuleAt::of(s))).collect();
+            let walked = walk_origin(Some(device), &sheets, &mut |rule, layer, context, at, _| index.add_rule(rule, layer, context, at));
+            skipped_imports += walked.skipped_imports;
+            for (name, registration) in walked.properties {
                 index.registry.insert(name, registration);
             }
-            let mut keyframes = std::mem::take(&mut walk.keyframes);
-            keyframes.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
-            for (rule, _) in keyframes {
+            for rule in walked.keyframes {
                 index.keyframes.insert(rule.name.clone(), rule);
             }
-            walk.registering = false;
-            walk.layers.anonymous = 0;
             if origin == Origin::Author {
-                index.author_root = walk.layer_of_node.first().copied().unwrap_or(0);
-            }
-            for sheet in &active {
-                let at = RuleAt::of(sheet);
-                walk.rules(
-                    &sheet.sheet.rules,
-                    0,
-                    &mut |rule, layer, conditions, containers, base| index.add_rule(rule, layer, (conditions, containers, base), &at),
-                    &mut 0,
-                );
+                index.author_root = walked.root;
             }
         }
         self.skipped_imports = skipped_imports;
@@ -1028,14 +1140,14 @@ impl Stylist {
     }
 
     pub fn matched_now(&self) -> (u64, u32) {
-        (self.generation, self.index.as_ref().map_or(0, |i| i.entries.len() as u32))
+        (self.generation, self.index.as_ref().map_or(0, |i| i.len() as u32))
     }
 
     pub fn restore(&self, rules: &[(u32, bool, u32)], spare: usize) -> Option<Vec<Applied>> {
         let index = self.index.as_ref()?;
         let mut out = Vec::with_capacity(rules.len() + spare);
         for &(id, important, proximity) in rules {
-            out.push(applied(index.entries.get(id as usize)?, id, proximity, important));
+            out.push(applied(index.entry(id)?, id, proximity, important));
         }
         Some(out)
     }
@@ -1091,7 +1203,7 @@ impl Stylist {
             {
                 let cousin = tree.get(candidate.node).and_then(|c| c.parent) != e.parent;
                 let same = candidate.revalidation.iter().filter(|(_, _, why)| cousin || why & REVALIDATE_ALWAYS != 0).all(|(id, expected, _)| {
-                    index.entries.get(*id as usize).and_then(|entry| match_entry(entry, &mut ctx, &mut filters, tree, node, None)) == *expected
+                    index.active_entry(*id).and_then(|entry| match_entry(entry, &mut ctx, &mut filters, tree, node, None)) == *expected
                 });
                 if same && !ctx.exhausted {
                     has_anchors.append(&mut ctx.anchors);
@@ -1110,11 +1222,7 @@ impl Stylist {
             }
             _ => None,
         };
-        let buckets = match pseudo {
-            Some(pseudo) => index.pseudo.get(pseudo.index()),
-            None => Some(&index.elements),
-        };
-        marks.begin(index.entries.len());
+        marks.begin(index.len());
         let mut out = Vec::new();
         let mut revalidation = Vec::new();
         let mut visit = |list: &[Slot]| {
@@ -1124,7 +1232,7 @@ impl Stylist {
             };
             for slot in list {
                 let id = slot.id;
-                if from.is_some_and(|from| id < from) || !marks.first(id) {
+                if from.is_some_and(|from| id < from) || !marks.first(id) || !index.is_active(id) {
                     continue;
                 }
                 if filters.rejects(&slot.ancestors, tree, node) {
@@ -1133,7 +1241,7 @@ impl Stylist {
                     }
                     continue;
                 }
-                let Some(entry) = index.entries.get(id as usize) else { continue };
+                let Some(entry) = index.entry(id) else { continue };
                 let matched = match_unfiltered(entry, &mut ctx, node, pseudo);
                 if entry.revalidate != 0 && keep.is_some() {
                     revalidation.push((id, matched, entry.revalidate));
@@ -1146,13 +1254,15 @@ impl Stylist {
             }
         };
         if shortcuts {
-            if let Some(buckets) = buckets {
-                buckets.each_list(e, tree.document_element == Some(node), &mut visit);
+            for rules in index.layers() {
+                if let Some(buckets) = rules.buckets(pseudo) {
+                    buckets.each_list(e, tree.document_element == Some(node), &mut visit);
+                }
             }
         } else {
-            let all: Vec<Slot> = (0..index.entries.len() as u32)
+            let all: Vec<Slot> = (0..index.len() as u32)
                 .filter_map(|id| {
-                    let entry = index.entries.get(id as usize)?;
+                    let entry = index.entry(id)?;
                     let complex = entry.selectors.0.get(entry.complex)?;
                     (complex.pseudo == pseudo).then_some(Slot { id, revalidate: entry.revalidate, ancestors: entry.ancestors })
                 })
@@ -1197,28 +1307,30 @@ impl Stylist {
             return true;
         }
         let (Some(index), Some(e)) = (index.as_ref(), tree.get(node)) else { return true };
-        let Some(buckets) = index.pseudo_content.get(pseudo.index()) else { return true };
-        if buckets.len == 0 {
+        if !index.has_pseudo(pseudo, true) {
             return false;
         }
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         ctx.recording = true;
         start_element(&mut ctx);
         let mut filters = Filters { filter: None, memo: filters, shortcuts: true };
-        marks.begin(index.entries.len());
+        marks.begin(index.len());
         let mut found = false;
-        buckets.each_list(e, tree.document_element == Some(node), &mut |list: &[Slot]| {
-            for slot in list {
-                if found {
-                    return;
+        for rules in index.layers() {
+            let Some(buckets) = rules.pseudo_content.get(pseudo.index()) else { continue };
+            buckets.each_list(e, tree.document_element == Some(node), &mut |list: &[Slot]| {
+                for slot in list {
+                    if found {
+                        return;
+                    }
+                    if !marks.first(slot.id) || !index.is_active(slot.id) || filters.rejects(&slot.ancestors, tree, node) {
+                        continue;
+                    }
+                    let Some(entry) = index.entry(slot.id) else { continue };
+                    found = match_unfiltered(entry, &mut ctx, node, Some(pseudo)).is_some();
                 }
-                if !marks.first(slot.id) || filters.rejects(&slot.ancestors, tree, node) {
-                    continue;
-                }
-                let Some(entry) = index.entries.get(slot.id as usize) else { continue };
-                found = match_unfiltered(entry, &mut ctx, node, Some(pseudo)).is_some();
-            }
-        });
+            });
+        }
         has_anchors.append(&mut ctx.anchors);
         child_flags.append(&mut ctx.child_flags);
         found || ctx.exhausted
@@ -1226,8 +1338,8 @@ impl Stylist {
 
     pub fn rule_source(&self, id: u32, important: bool, value: String) -> Option<RuleSource> {
         let index = self.index.as_ref()?;
-        let entry = index.entries.get(id as usize)?;
-        let (sheet, conditions) = index.contexts.get(id as usize)?;
+        let entry = index.entry(id)?;
+        let (sheet, conditions) = index.context(id)?;
         let complex = entry.selectors.0.get(entry.complex)?;
         let level = if important { entry.important } else { entry.normal };
         let mut chain = Vec::new();
@@ -1242,49 +1354,49 @@ impl Stylist {
 
     pub fn reach(&mut self, device: &Device, change: &Change, ancestors: &AncestorAttrs, subject: &DepSubject) -> u8 {
         self.ensure_index(device);
-        self.index.as_ref().map_or(ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS, |i| i.deps.reach(change, ancestors, subject))
+        self.index.as_ref().map_or(ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS, |i| i.reach(change, ancestors, subject))
     }
 
     pub fn structure(&mut self, device: &Device) -> (bool, bool) {
         self.ensure_index(device);
-        self.index.as_ref().map_or((true, true), |i| (i.deps.positional(), i.deps.uses_empty()))
+        self.index.as_ref().map_or((true, true), |i| (i.any_deps(Deps::positional), i.any_deps(Deps::uses_empty)))
     }
 
     pub fn has_info(&mut self, device: &Device) -> (bool, bool) {
         self.ensure_index(device);
-        self.index.as_ref().map_or((true, true), |i| (i.deps.has_any(), i.deps.has_sibling()))
+        self.index.as_ref().map_or((true, true), |i| (i.any_deps(Deps::has_any), i.any_deps(Deps::has_sibling)))
     }
 
     pub fn has_deps(&self, key: usize) -> Option<&HasDeps> {
-        self.index.as_ref()?.deps.has_list(key)
+        self.index.as_ref()?.has_list(key)
     }
 
     pub fn has_list_live(&self, key: usize) -> bool {
-        key != 0 && self.index.as_ref().is_some_and(|i| i.deps.has_list(key).is_some())
+        key != 0 && self.index.as_ref().is_some_and(|i| i.has_list(key).is_some())
     }
 
     pub fn has_unlisted(&self) -> bool {
-        self.index.as_ref().is_none_or(|i| i.deps.has_unlisted())
+        self.index.as_ref().is_none_or(|i| i.any_deps(Deps::has_unlisted))
     }
 
     pub fn has_hit(&mut self, device: &Device, change: &Change, ancestors: &AncestorAttrs) -> bool {
         self.ensure_index(device);
-        self.index.as_ref().is_none_or(|i| i.deps.has_hit(change, ancestors))
+        self.index.as_ref().is_none_or(|i| i.any_deps(|deps| deps.has_hit(change, ancestors)))
     }
 
     pub fn sibling_reach(&mut self, device: &Device) -> Option<u32> {
         self.ensure_index(device);
-        self.index.as_ref().and_then(|i| i.deps.sibling_reach())
+        self.index.as_ref().and_then(|i| i.sibling_reach())
     }
 
     pub fn looks_at_siblings(&mut self, device: &Device) -> bool {
         self.ensure_index(device);
-        self.index.as_ref().is_none_or(|i| i.siblings)
+        self.index.as_ref().is_none_or(|i| i.siblings())
     }
 
     pub fn reaches_outside_parent(&mut self, device: &Device) -> bool {
         self.ensure_index(device);
-        self.index.as_ref().is_none_or(|i| i.wide)
+        self.index.as_ref().is_none_or(|i| i.wide())
     }
 
     pub fn begin_pass(&mut self) {
@@ -1299,7 +1411,7 @@ impl Stylist {
 
     pub fn has_pseudo_rules(&mut self, device: &Device, pseudo: Pseudo) -> bool {
         self.ensure_index(device);
-        self.index.as_ref().and_then(|i| i.pseudo.get(pseudo.index())).is_some_and(|b| b.len > 0)
+        self.index.as_ref().is_some_and(|i| i.has_pseudo(pseudo, false))
     }
 }
 
@@ -1677,6 +1789,104 @@ impl Buckets {
     }
 }
 
+struct Walked {
+    properties: Vec<(Name, Arc<Registration>)>,
+    keyframes: Vec<Arc<KeyframesRule>>,
+    root: u32,
+    skipped_imports: usize,
+    unshareable: bool,
+    media: Vec<Arc<MediaList>>,
+}
+
+type EmitAt<'e> = dyn FnMut(&StyleRule, u32, RuleContext<'_>, &RuleAt, u64) + 'e;
+
+fn walk_origin(device: Option<&Device>, sheets: &[(&Stylesheet, RuleAt)], emit: &mut EmitAt<'_>) -> Walked {
+    let mut walk = Walk::new(device, true);
+    let mut skipped_imports = 0;
+    for (sheet, _) in sheets {
+        walk.rules(&sheet.rules, 0, &mut |_, _, _, _, _, _| {}, &mut skipped_imports);
+    }
+    walk.layer_of_node = walk.layers.ranks();
+    let mut properties = std::mem::take(&mut walk.properties);
+    properties.sort_by_key(|(_, _, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
+    let mut keyframes = std::mem::take(&mut walk.keyframes);
+    keyframes.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
+    walk.registering = false;
+    walk.layers.anonymous = 0;
+    walk.next_bit = 0;
+    let root = walk.layer_of_node.first().copied().unwrap_or(0);
+    for (sheet, at) in sheets {
+        walk.rules(
+            &sheet.rules,
+            0,
+            &mut |rule, layer, conditions, containers, base, requires| emit(rule, layer, (conditions, containers, base), at, requires),
+            &mut 0,
+        );
+    }
+    Walked {
+        properties: properties.into_iter().map(|(name, registration, _)| (name, registration)).collect(),
+        keyframes: keyframes.into_iter().map(|(rule, _)| rule).collect(),
+        root,
+        skipped_imports,
+        unshareable: walk.unshareable,
+        media: walk.media,
+    }
+}
+
+impl SharedRules {
+    pub(crate) fn build(sheets: &[&Stylesheet]) -> Option<SharedRules> {
+        let (normal, important) = levels(Origin::UserAgent);
+        let sheets: Vec<(&Stylesheet, RuleAt)> =
+            (1u64..).zip(sheets).map(|(id, sheet)| (*sheet, RuleAt { sheet: SheetId(id), base: None, owner: None, normal, important })).collect();
+        let mut rules = Rules::default();
+        let mut requires = Vec::new();
+        let mut order = 0u32;
+        let walked = walk_origin(None, &sheets, &mut |rule, layer, context, at, needs| {
+            if rules.entries.len() >= limits::RULES || rule.block.is_empty() {
+                return;
+            }
+            rules.add_rule(rule, layer, context, at, (0, order));
+            requires.resize(rules.entries.len(), needs);
+            order = order.saturating_add(1);
+        });
+        if walked.unshareable || walked.skipped_imports > 0 {
+            return None;
+        }
+        Some(SharedRules {
+            conditional: requires.iter().any(|needs| *needs != 0),
+            rules,
+            requires,
+            media: walked.media,
+            sheets: sheets.len(),
+            registry: walked.properties,
+            keyframes: walked.keyframes,
+            order,
+        })
+    }
+}
+
+impl<'a> Walk<'a> {
+    fn new(device: Option<&'a Device>, registering: bool) -> Walk<'a> {
+        Walk {
+            device,
+            requires: 0,
+            next_bit: 0,
+            media: Vec::new(),
+            unshareable: false,
+            layers: LayerTree::new(),
+            registering,
+            layer_of_node: Vec::new(),
+            properties: Vec::new(),
+            keyframes: Vec::new(),
+            conditions: None,
+            containers: None,
+            base: None,
+            imports: 0,
+            depth: 0,
+        }
+    }
+}
+
 impl Walk<'_> {
     fn within(&mut self, condition: impl FnOnce() -> Condition, rules: &[Rule], layer: usize, emit: &mut Emit, skipped_imports: &mut usize) {
         if self.registering {
@@ -1715,15 +1925,31 @@ impl Walk<'_> {
                 Rule::Style(s) => {
                     if !self.registering {
                         let rank = self.layer_of_node.get(layer).copied().unwrap_or(0);
-                        emit(s, rank, &self.conditions, &self.containers, self.base.as_ref());
+                        emit(s, rank, &self.conditions, &self.containers, self.base.as_ref(), self.requires);
                     }
                     self.rules(&s.nested, layer, emit, skipped_imports);
                 }
-                Rule::Media { media, rules } => {
-                    if media.matches(self.device) {
-                        self.within(|| Condition::Media(media.clone()), rules, layer, emit, skipped_imports);
+                Rule::Media { media, rules } => match self.device {
+                    Some(device) => {
+                        if media.matches(device) {
+                            self.within(|| Condition::Media(media.clone()), rules, layer, emit, skipped_imports);
+                        }
                     }
-                }
+                    None => {
+                        let Some(bit) = 1u64.checked_shl(self.next_bit) else {
+                            self.unshareable = true;
+                            continue;
+                        };
+                        self.next_bit += 1;
+                        if !self.registering {
+                            self.media.push(media.clone());
+                        }
+                        let outer = self.requires;
+                        self.requires |= bit;
+                        self.within(|| Condition::Media(media.clone()), rules, layer, emit, skipped_imports);
+                        self.requires = outer;
+                    }
+                },
                 Rule::Supports { enabled, text, rules } => {
                     if *enabled {
                         self.within(|| Condition::Supports(text.clone()), rules, layer, emit, skipped_imports);
@@ -1737,6 +1963,7 @@ impl Walk<'_> {
                     self.containers = outer;
                 }
                 Rule::LayerBlock { name, rules } => {
+                    self.unshareable |= self.requires != 0;
                     let node = match name {
                         Some(n) => self.layers.path(layer, n),
                         None => self.layers.anonymous(layer),
@@ -1744,13 +1971,15 @@ impl Walk<'_> {
                     self.within(|| Condition::Layer(name.as_ref().map(|n| n.join("."))), rules, node, emit, skipped_imports);
                 }
                 Rule::LayerStatement(names) => {
+                    self.unshareable |= self.requires != 0;
                     for n in names {
                         self.layers.path(layer, n);
                     }
                 }
+                Rule::Import(_) if self.device.is_none() => self.unshareable = true,
                 Rule::Import(import) => match import.loaded() {
                     Some(loaded) if import.enabled() && self.imports < limits::IMPORT_DEPTH => {
-                        if !import.media.matches(self.device) {
+                        if !self.device.is_some_and(|device| import.media.matches(device)) {
                             continue;
                         }
                         let base = match &loaded.url {
@@ -1789,11 +2018,13 @@ impl Walk<'_> {
                     }
                 },
                 Rule::Property { name, registration, .. } => {
+                    self.unshareable |= self.requires != 0;
                     if self.registering && self.properties.len() < limits::REGISTRATIONS {
                         self.properties.push((name.clone(), registration.clone(), layer));
                     }
                 }
                 Rule::Keyframes(rule) => {
+                    self.unshareable |= self.requires != 0;
                     if self.registering && self.keyframes.len() < limits::RULES {
                         self.keyframes.push((rule.clone(), layer));
                     }

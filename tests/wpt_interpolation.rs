@@ -1003,7 +1003,7 @@ fn wpt_interpolation() {
     let calls_path = std::env::var("WPT_INTERPOLATION").expect("WPT_INTERPOLATION");
     let wpt = PathBuf::from(std::env::var("WPT_DIR").expect("WPT_DIR"));
     let ua_text = std::env::var("UA_SHEET").ok().and_then(|p| std::fs::read_to_string(p).ok());
-    let ua = ua_text.as_deref().map(Shared::new);
+    let ua = ua_text.as_deref().map(|text| Shared::new(&[text]));
     let self_check = std::env::var("WPT_INTERPOLATION_SELF_CHECK").is_ok_and(|v| v == "1");
     let files: Vec<FileCalls> = serde_json::from_str(&std::fs::read_to_string(&calls_path).unwrap()).unwrap();
     let mut report = Report::default();

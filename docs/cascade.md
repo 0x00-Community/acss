@@ -436,7 +436,25 @@ DevTools 要的「这个元素命中了哪些规则」直接从列表读.
   `writing-mode` 的值和父盒子 (最近的不是 `display: contents` 的祖先) 不同的 `display: inline` 变 `inline-block` (css-writing-modes-4「正交流」那一节,
   2026-11-21, Chrome 158 实测: `vertical-rl` 里的 `sideways-rl` 也算不同, 父元素是 `contents` 时看再上面的盒子, 表格单元格保持 `table-cell`).
   所以引擎往下传的是「父盒子」(`ParentBox`: display 和 `writing-mode`), 不只是 display; 相似元素共用样式的缓存键里也有它.
-- **UA 样式表** 由宿主给文字 (`Shared::new(文字)`), 每个文档用自己的原子表解析一遍 (原子还没有「进程共享」那一层). 解析按来源分两种模式
+- **UA 样式表** 由宿主给文字 (`Shared::new(&[文字…])`), 建 `Shared` 时解析一次 (原子进「进程共享」那层, [data-model.md](data-model.md)「原子」),
+  再建一份**共享的规则索引** (`SharedRules`: 规则表、桶、依赖表、`@property`、`@keyframes`). 每个文档的索引分两段, 编号连着: `0..n` 是共享的那段
+  (只读, 各文档同一份), 文档自己的用户、作者规则从 `n` 往后编, 层叠顺序 (`order`) 也接着共享段往下数. 收集规则时两段的桶都走一遍, 依赖表的查询
+  两段取并 (`reach` 按位或、`sibling_reach` 取大、`:has()` 的表先查自己的再查共享的). 以前每个文档每次整个重建索引都要把 UA 表 (blitz 的
+  `default.css` 和 libacde 的 `UA_EXTRA`, 约 26 KB) 再走一遍, 每个文档还各解析一遍: chat 页 (`tests/common/html.rs` 的 `load_wpt_page`
+  连着建 2000 个文档、各重算一次, 取平均, M3 Pro, 2026-11-24) 加载 570 → 110 微秒, 第一次重算 75 → 33 微秒 (完全没有 UA 表时 30).
+  - **`@media` 不在建索引时判.** 共享的那段要对任何 `Device` 都对, 所以 UA 表里每个 `@media` 块记一位 (最多 64 个), 每条规则记它外面那些块的位;
+    文档建索引时按自己的 `Device` 算一次哪些位成立, 收集规则时位不全成立的规则跳过. 不成立的块的规则也进了依赖表和 `wide` / `siblings` 这些
+    标记, 只会多失效、不会少 (blitz 的 `default.css` 里不成立的块只多一个 `:popover-open` 的状态依赖).
+  - **共享不了就照旧.** UA 表里有 `@import`, `@media` 里有 `@layer`、`@property`、`@keyframes` (它们的生效与否会改层的顺序和注册表), 或者
+    `@media` 块超过 64 个, 或者超了表数、大小的上限: `Shared` 不准备共享的东西 (记一条警告), 每个文档像以前一样自己解析、自己建索引.
+    一个文档里 UA 来源的生效的表不正好是共享的那几张 (删了、停用了、换了文字、改了基地址、前面或后面又加了 UA 表) 时, 这个文档建索引时
+    整个照旧走一遍 (共享的表照样读, 原子在共享层里照样认), 结果一样, 只是慢. 停用后再启用又回到共享的索引. 测试 `tests::shared_ua`
+    (单元) 和 `tests/shared_ua.rs` (真页面: 共享的和不共享的引擎比每个元素的计算值、`::before` / `::after` / `::marker`、九个属性的来源,
+    三种 `Device`, 中途翻 `print`, 删第一张 UA 表, 还有 12 轮增量的改动 (每轮 6 个随机元素改 class、`hidden` / `open` / `disabled` / `type` /
+    `lang` / `dir` 这些 UA 规则看的属性, 或翻 hover / focus / checked 这些状态, 再重算比一遍, 查两段依赖表取并有没有漏失效);
+    perf 的 10 个页面和 WPT `html/rendering`、`css/css-lists` 等 8 个目录里每三个取一个共 1997 个页面, 0 处不同. 故意弄坏来验这个测试:
+    把「位不全成立的跳过」去掉, 10 个页面上报 645 处不同; 依赖表只查文档自己那段, 增量那几轮报出不同).
+  解析按来源分两种模式
   (`ParseMode`): UA 来源的表多认属性表里的 UA 专用关键字 ([data-model.md](data-model.md)「属性表」), 别的来源不认. 带 `var()` 的值记着自己的模式,
   替换后照它再解析; 换掉一张表的文字 (`set_sheet_text`) 照这张表的来源. 影子模式里 acss 拿到的必须是 blitz 给
   stylo 的同一份 UA 文字, 两边才只差在引擎上.

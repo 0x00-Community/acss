@@ -120,7 +120,7 @@ fn restyle_bench() {
         return;
     };
     let ua_text = std::fs::read_to_string(ua_path).unwrap();
-    let ua = Shared::new(&ua_text);
+    let ua = Shared::new(&[&ua_text]);
     for path in std::env::var("BENCH_PAGES").unwrap_or_default().split_whitespace() {
         let page = std::path::Path::new(path).file_stem().unwrap().to_string_lossy().to_string();
         let text = std::fs::read_to_string(path).unwrap();
@@ -495,7 +495,7 @@ fn animation_frames_match_full_restyles() {
         eprintln!("set UA_SHEET (blitz's default.css) and BENCH_PAGES (space-separated HTML files)");
         return;
     };
-    let ua = Shared::new(&std::fs::read_to_string(ua_path).unwrap());
+    let ua = Shared::new(&[&std::fs::read_to_string(ua_path).unwrap()]);
     for path in pages.split_whitespace() {
         let text = std::fs::read_to_string(path).unwrap();
         let (mut a, all, sheets) = load_page(&text, &ua, true);

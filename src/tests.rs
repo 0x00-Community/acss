@@ -1406,7 +1406,7 @@ mod cascade {
 
     #[test]
     fn revert_and_revert_layer() {
-        let shared = Shared::new("p { color: green } q { margin-top: 3px }");
+        let shared = Shared::new(&["p { color: green } q { margin-top: 3px }"]);
         let mut p = Page::new();
         p.engine = Engine::with_shared(&shared);
         p.sheet("p { color: red } p.x { color: revert } @layer l1 { q { margin-top: 7px } } @layer l2 { q { margin-top: revert-layer } } q.y { margin-top: revert }");
@@ -2207,7 +2207,7 @@ mod cascade {
 
     #[test]
     fn revert_from_var_fallback() {
-        let shared = Shared::new("body { display: block; margin: 8px }");
+        let shared = Shared::new(&["body { display: block; margin: 8px }"]);
         let mut p = Page::new();
         p.engine = Engine::with_shared(&shared);
         p.sheet("body.revert { --x:FAIL; margin: -1px; display: grid; --x: var(--unknown, revert); margin: var(--unknown, revert); display: var(--unknown, revert); }");
@@ -2269,7 +2269,7 @@ mod cascade {
 
     #[test]
     fn legacy_text_align_resets_on_tables() {
-        let shared = Shared::new("center { text-align: -moz-center }");
+        let shared = Shared::new(&["center { text-align: -moz-center }"]);
         let mut p = Page::new();
         p.engine = Engine::with_shared(&shared);
         let tables = p.tree(&[
@@ -2303,10 +2303,8 @@ mod cascade {
 
     #[test]
     fn ua_only_text_align_values() {
-        let shared = Shared::new(
-            "center { text-align: -moz-center } th { text-align: -moz-center-or-inherit }
-             @supports (text-align: -moz-center-or-inherit) { q { text-align: right } }",
-        );
+        let shared = Shared::new(&["center { text-align: -moz-center } th { text-align: -moz-center-or-inherit }
+             @supports (text-align: -moz-center-or-inherit) { q { text-align: right } }"]);
         let mut p = Page::new();
         p.engine = Engine::with_shared(&shared);
         p.sheet(
@@ -2620,7 +2618,7 @@ mod cascade {
 
     #[test]
     fn all_shorthand() {
-        let shared = Shared::new("button { display: inline-block; margin-top: 2px } div { direction: rtl; color: red }");
+        let shared = Shared::new(&["button { display: inline-block; margin-top: 2px } div { direction: rtl; color: red }"]);
         let mut p = Page::new();
         p.engine = Engine::with_shared(&shared);
         let ids = p.tree(&[("div", None, &[]), ("button", Some(0), &[("style", "all: initial")]), ("button", Some(0), &[("style", "all: inherit")])]);
@@ -3246,7 +3244,7 @@ mod cascade {
 
     #[test]
     fn user_agent_sheet_is_lowest() {
-        let shared = Shared::new("div { display: block; margin-top: 8px !important } p { color: green }");
+        let shared = Shared::new(&["div { display: block; margin-top: 8px !important } p { color: green }"]);
         let mut p = Page::new();
         p.engine = Engine::with_shared(&shared);
         p.engine.add_sheet("div { display: flex; margin-top: 1px !important }", Origin::Author, "", None);
@@ -6146,4 +6144,148 @@ fn documents_share_the_initial_style_of_a_device() {
     assert!(a.as_ref().zip(b.as_ref()).is_some_and(|(a, b)| std::sync::Arc::ptr_eq(a, b)), "one computation per device");
     let dark = style(crate::values::Device { dark: true, ..wide });
     assert!(a.as_ref().zip(dark.as_ref()).is_some_and(|(a, d)| !std::sync::Arc::ptr_eq(a, d)), "another device computes its own");
+}
+
+mod shared_ua {
+    use super::*;
+    use crate::{Device, Pseudo, Shared};
+
+    const UA: &str = "p { color: green; margin-top: 1px } \
+        @media print { p { color: red } q { margin-top: 2px } } \
+        @media (min-width: 500px) { @media print { q { margin-top: 3px } } p::before { content: 'w' } } \
+        q:has(> b) { display: block }";
+
+    fn shared_page(texts: &[&str]) -> (Page, Vec<NodeId>) {
+        let shared = Shared::new(texts);
+        let mut p = Page::new();
+        p.engine = Engine::with_shared(&shared);
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[("class", "x")]), ("q", Some(0), &[]), ("b", Some(2), &[])]);
+        (p, ids)
+    }
+
+    #[test]
+    fn shared_type_is_send_and_sync() {
+        fn sync<T: Send + Sync>() {}
+        sync::<Shared>();
+    }
+
+    #[test]
+    fn media_in_shared_rules_follows_the_device() {
+        let (mut p, ids) = shared_page(&[UA]);
+        assert!(p.engine.uses_shared_rules());
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[2], "margin-top"), "0px");
+        assert_eq!(p.value(ids[2], "display"), "block");
+        assert!(p.engine.pseudo_style(ids[1], Pseudo::Before).is_some());
+        p.engine.set_device(Device { print: true, ..Device::default() });
+        assert_eq!(p.value(ids[1], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[2], "margin-top"), "3px");
+        p.engine.set_device(Device { print: true, width: 400.0, ..Device::default() });
+        assert_eq!(p.value(ids[2], "margin-top"), "2px");
+        assert!(p.engine.pseudo_style(ids[1], Pseudo::Before).is_none());
+        assert!(p.engine.uses_shared_rules());
+    }
+
+    #[test]
+    fn author_rules_come_after_shared_rules() {
+        let (mut p, ids) = shared_page(&[UA, "q { margin-top: 5px }"]);
+        p.sheet("p { margin-top: 9px } p.x { color: revert }");
+        assert!(p.engine.uses_shared_rules());
+        assert_eq!(p.value(ids[1], "margin-top"), "9px");
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[2], "margin-top"), "5px");
+        let added = p.sheet("q { margin-top: 6px }");
+        assert_eq!(p.value(ids[2], "margin-top"), "6px");
+        p.engine.remove_sheet(added);
+        assert_eq!(p.value(ids[2], "margin-top"), "5px");
+        assert!(p.engine.uses_shared_rules());
+    }
+
+    #[test]
+    fn changing_a_shared_sheet_falls_back_to_the_document_index() {
+        let (mut p, ids) = shared_page(&[UA, "q { margin-top: 5px }"]);
+        let [Some(first), Some(second)] = p.engine.shared_sheets() else { panic!("two shared sheets") };
+        let (first, second) = (*first, *second);
+        p.engine.set_sheet_disabled(second, true);
+        assert!(!p.engine.uses_shared_rules());
+        assert_eq!(p.value(ids[2], "margin-top"), "0px");
+        p.engine.set_sheet_disabled(second, false);
+        assert!(p.engine.uses_shared_rules());
+        assert_eq!(p.value(ids[2], "margin-top"), "5px");
+        assert!(p.engine.set_sheet_text(second, "q { margin-top: 7px }"));
+        assert!(!p.engine.uses_shared_rules());
+        assert_eq!(p.value(ids[2], "margin-top"), "7px");
+        p.engine.remove_sheet(first);
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 0)");
+        assert_eq!(p.value(ids[2], "display"), "inline");
+    }
+
+    #[test]
+    fn a_user_agent_sheet_before_the_shared_ones_falls_back() {
+        let (mut p, ids) = shared_page(&[UA]);
+        let first = p.engine.shared_sheets()[0];
+        p.engine.add_sheet("p { color: blue; margin-top: 4px }", crate::Origin::UserAgent, "", first);
+        assert!(!p.engine.uses_shared_rules());
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[1], "margin-top"), "1px");
+    }
+
+    #[test]
+    fn sheets_that_cannot_be_shared_are_parsed_per_document() {
+        for text in [
+            "@media print { @layer a { p { color: red } } } p { color: green }",
+            "@media print { @keyframes k { from { opacity: 0 } } } p { color: green }",
+            "@media print { @property --x { syntax: '*'; inherits: false } } p { color: green }",
+            "@import 'x.css'; p { color: green }",
+        ] {
+            let shared = Shared::new(&[text]);
+            assert!(!shared.is_prepared(), "{text}");
+            let (mut p, ids) = shared_page(&[text]);
+            assert!(!p.engine.uses_shared_rules());
+            assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)", "{text}");
+        }
+        let many: String = (0..65).map(|i| format!("@media (min-width: {i}px) {{ p {{ order: {i} }} }}")).collect();
+        assert!(!Shared::new(&[&many]).is_prepared());
+        let (mut p, ids) = shared_page(&[&many]);
+        assert_eq!(p.value(ids[1], "order"), "64");
+        let fits: String = (0..64).map(|i| format!("@media (min-width: {i}px) {{ p {{ order: {i} }} }}")).collect();
+        let (mut p, ids) = shared_page(&[&fits]);
+        assert!(p.engine.uses_shared_rules());
+        assert_eq!(p.value(ids[1], "order"), "63");
+        p.engine.set_device(Device { width: 10.5, ..Device::default() });
+        assert_eq!(p.value(ids[1], "order"), "10");
+    }
+
+    #[test]
+    fn layers_in_shared_sheets() {
+        let ua = "@layer base, top; @layer top { p { color: blue } } @layer base { p { color: red; margin-top: 1px } } p { margin-top: 2px }";
+        let (mut p, ids) = shared_page(&[ua]);
+        assert!(p.engine.uses_shared_rules());
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[1], "margin-top"), "2px");
+        p.sheet("@layer top { p { color: red } } p.x { margin-top: revert-layer }");
+        assert_eq!(p.value(ids[1], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[1], "margin-top"), "2px");
+    }
+
+    #[test]
+    fn documents_share_atoms_and_rules_but_not_their_own_atoms() {
+        let shared = Shared::new(&[UA]);
+        let mut a = Page::new();
+        a.engine = Engine::with_shared(&shared);
+        let mut b = Page::new();
+        b.engine = Engine::with_shared(&shared);
+        let ia = a.tree(&[("div", None, &[("class", "only-a")]), ("p", Some(0), &[])]);
+        a.sheet(".only-a p { color: blue }");
+        let ib = b.tree(&[("div", None, &[("class", "only-b")]), ("p", Some(0), &[])]);
+        b.sheet(".only-b p { color: purple }");
+        assert_eq!(a.value(ia[1], "color"), "rgb(0, 0, 255)");
+        assert_eq!(b.value(ib[1], "color"), "rgb(128, 0, 128)");
+        let mut alone = Page::new();
+        alone.engine.add_sheet(UA, crate::Origin::UserAgent, "", None);
+        let ic = alone.tree(&[("div", None, &[("class", "only-a")]), ("p", Some(0), &[])]);
+        alone.sheet(".only-a p { color: blue }");
+        assert_eq!(alone.value(ic[1], "color"), "rgb(0, 0, 255)");
+        assert!(a.engine.atom_count() + 3 <= alone.engine.atom_count(), "{} vs {}", a.engine.atom_count(), alone.engine.atom_count());
+    }
 }

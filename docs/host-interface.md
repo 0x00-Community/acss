@@ -87,7 +87,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 
 | 调用 | 说明 |
 | --- | --- |
-| `add_sheet(文字, 来源, media, 插在哪张之前) -> SheetId` | 来源是 UA 以外的 (用户、作者); UA 样式表在建 `Shared` 时给 |
+| `Shared::new(&[UA 样式表的文字…])`、`Engine::with_shared(&shared)`、`shared_sheets() -> &[Option<SheetId>]` | UA 样式表在建 `Shared` 时一次全给 (顺序就是层叠顺序), 进程里建一次, 每个文档用 `with_shared` 建引擎. `shared_sheets()` 按给的顺序是每张在这个文档里的 `SheetId` (超了表数或大小的上限是 `None`), 宿主拿它删表、读统计. 后来再用 `add_sheet(…, Origin::UserAgent, …)` 加的 UA 表照常生效, 只是这个文档的规则索引就不再用共享的那份 ([cascade.md](cascade.md)「UA 样式表」). 共享的表不能经 CSSOM 改 (改规则的调用返回 `NotFound`), 换文字 (`set_sheet_text`) 可以 |
+| `add_sheet(文字, 来源, media, 插在哪张之前) -> SheetId` | 用户、作者的表, 和后加的 UA 表 |
 | `set_base_url(网址)`、`set_sheet_base_url(表, 网址)` | 解析 `url()` 用的基地址: 文档的 (内联样式、呈现提示和没给自己地址的表用它) 和每张表自己的 (`<link>` 取来的表是表的网址). 计算值里的相对网址照 WHATWG URL 规则拼成绝对的 (`url` crate, 和 blitz-dom、stylo 同一个); 指定值 (CSSOM 读出来的) 保持原文. `@import` 和 `@font-face` 的网址也照它拼 |
 | `remove_sheet`、`set_sheet_media`、`set_sheet_disabled`、`sheet_disabled` | `sheet_disabled` 读回 `CSSStyleSheet.disabled`; 没有这张表时是 `None` |
 | `set_sheet_text(sheet, 文字)` | `<style>` 的文字变了. 重新解析后按规则和旧的对比, 只对差量失效 (索引现在整个重建, [cascade.md](cascade.md)「整表换文字」) |

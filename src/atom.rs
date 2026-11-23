@@ -16,8 +16,22 @@ impl Atom {
     pub const OVERFLOW: Atom = Atom(u32::MAX);
 }
 
+#[derive(Debug)]
+pub struct AtomBase {
+    map: HashMap<Arc<str>, Atom>,
+    names: Vec<Option<Arc<str>>>,
+}
+
+impl AtomBase {
+    fn len(&self) -> u32 {
+        u32::try_from(self.names.len()).unwrap_or(u32::MAX)
+    }
+}
+
 #[derive(Default)]
 pub struct Atoms {
+    base: Option<Arc<AtomBase>>,
+    offset: u32,
     map: HashMap<Arc<str>, Atom>,
     names: Vec<Option<Arc<str>>>,
     free: Vec<u32>,
@@ -26,7 +40,21 @@ pub struct Atoms {
 }
 
 impl Atoms {
+    pub fn with_base(base: Arc<AtomBase>) -> Atoms {
+        Atoms { offset: base.len(), base: Some(base), ..Atoms::default() }
+    }
+
+    pub fn freeze(self) -> Option<Arc<AtomBase>> {
+        if self.base.is_some() || !self.free.is_empty() {
+            return None;
+        }
+        Some(Arc::new(AtomBase { map: self.map, names: self.names }))
+    }
+
     pub fn intern(&mut self, text: &str) -> Atom {
+        if let Some(atom) = self.base.as_ref().and_then(|base| base.map.get(text)) {
+            return *atom;
+        }
         if let Some(atom) = self.map.get(text) {
             return *atom;
         }
@@ -39,16 +67,18 @@ impl Atoms {
         }
         let name: Arc<str> = Arc::from(text);
         let atom = match self.free.pop() {
-            Some(index) => {
-                if let Some(slot) = self.names.get_mut(index as usize) {
+            Some(raw) => {
+                if let Some(slot) = raw.checked_sub(self.offset).and_then(|own| self.names.get_mut(own as usize)) {
                     *slot = Some(name.clone());
                 }
-                Atom(index)
+                Atom(raw)
             }
             None => {
-                let Ok(index) = u32::try_from(self.names.len()) else { return Atom::OVERFLOW };
+                let Some(raw) = u32::try_from(self.names.len()).ok().and_then(|n| n.checked_add(self.offset)).filter(|raw| *raw != u32::MAX) else {
+                    return Atom::OVERFLOW;
+                };
                 self.names.push(Some(name.clone()));
-                Atom(index)
+                Atom(raw)
             }
         };
         self.map.insert(name, atom);
@@ -56,11 +86,14 @@ impl Atoms {
     }
 
     pub fn get(&self, text: &str) -> Option<Atom> {
-        self.map.get(text).copied()
+        self.base.as_ref().and_then(|base| base.map.get(text)).or_else(|| self.map.get(text)).copied()
     }
 
     pub fn name(&self, atom: Atom) -> Option<&str> {
-        self.names.get(atom.0 as usize).and_then(|n| n.as_deref())
+        match atom.0.checked_sub(self.offset) {
+            Some(own) => self.names.get(own as usize).and_then(|n| n.as_deref()),
+            None => self.base.as_ref().and_then(|base| base.names.get(atom.0 as usize)).and_then(|n| n.as_deref()),
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -74,7 +107,8 @@ impl Atoms {
     pub fn sweep(&mut self, live: &HashSet<Atom>) {
         let dead: Vec<Atom> = self.map.values().copied().filter(|a| !live.contains(a)).collect();
         for atom in dead {
-            if let Some(slot) = self.names.get_mut(atom.0 as usize)
+            let Some(own) = atom.0.checked_sub(self.offset) else { continue };
+            if let Some(slot) = self.names.get_mut(own as usize)
                 && let Some(name) = slot.take()
             {
                 self.map.remove(&name);
@@ -129,5 +163,29 @@ mod tests {
         atoms.sweep(&HashSet::new());
         assert!(!atoms.needs_sweep());
         assert_eq!(atoms.len(), 0);
+    }
+
+    #[test]
+    fn base_atoms_are_shared_and_never_swept() {
+        let mut first = Atoms::default();
+        let div = first.intern("div");
+        let link = first.intern("link");
+        let base = first.freeze().unwrap();
+        let mut a = Atoms::with_base(base.clone());
+        let mut b = Atoms::with_base(base);
+        assert_eq!(a.intern("div"), div);
+        assert_eq!(b.get("link"), Some(link));
+        assert_eq!(a.len(), 0);
+        let card = a.intern("card");
+        assert!(card.raw() > link.raw());
+        assert_eq!(a.name(card), Some("card"));
+        assert_eq!(a.name(div), Some("div"));
+        assert_eq!(b.get("card"), None);
+        assert_eq!(b.intern("other"), card);
+        a.sweep(&HashSet::new());
+        assert_eq!(a.get("div"), Some(div));
+        assert_eq!(a.get("card"), None);
+        assert_eq!(a.intern("again"), card);
+        assert_eq!(a.name(card), Some("again"));
     }
 }

@@ -12,7 +12,7 @@ use common::html::{id, load_wpt_page};
 fn page_dump() {
     let wpt = PathBuf::from(std::env::var("WPT_DIR").expect("WPT_DIR"));
     let ua_text = std::env::var("UA_SHEET").ok().and_then(|p| std::fs::read_to_string(p).ok());
-    let ua = ua_text.as_deref().map(Shared::new);
+    let ua = ua_text.as_deref().map(|text| Shared::new(&[text]));
     let props: Vec<String> = std::env::var("PROPS").unwrap_or_else(|_| "color,background-color".into()).split(',').map(str::to_owned).collect();
     for page in std::env::var("PAGES").expect("PAGES").split_whitespace() {
         println!("== {page}");

@@ -28,6 +28,10 @@
 | 进程共享 | UA 样式表里出现、编译期那层没有的字符串 | 建 `Shared` 时, 之后只读 | 不用 |
 | 文档 | 页面带来的 class、id、`data-*` 这类属性名 | 运行中, 每个文档一张表 | 清扫 |
 
+现在有的是后两层 (编译期那层还没做, 那些名字在进程共享层里). 建 `Shared` 时用一张普通的表解析全部 UA 样式表, 再冻住 (`Atoms::freeze` →
+`AtomBase`, `Arc` 共享); 用 `Engine::with_shared` 建的引擎的表 `Atoms::with_base` 先查共享层, 查不到再查自己的, 自己的代号从共享层的大小往后排.
+清扫、空位复用、`DOCUMENT_ATOMS` 上限、`len` / `atom_count` 都只算文档层; 共享层的原子从不回收. 用 `Engine::new()` 建的引擎没有共享层.
+
 - 文档层要回收: React 的 `useId`、CSS-in-JS 的类名会一直产生新字符串, 桌面连着跑几周. 清扫的根是元素表 (id、class、属性名)、这个文档的选择器
   (含选择器 API 的解析缓存里的)、快照、依赖表, 另加引擎建好时就 intern 的三个祖先属性名 `lang`、`headingoffset`、`headingreset` (2026-11-23):
   每次 class / id / 属性 / 状态变了, 失效都要拿改了的名字和它们比 (`:lang()`、`:heading()` 读祖先的这几个属性), 以前每次按文字查原子表 (标准库 SipHash,

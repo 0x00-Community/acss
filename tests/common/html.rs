@@ -450,8 +450,12 @@ impl Host for Nodes {
 const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
 
 pub fn load_wpt_page(wpt: &Path, file: &Path, ua: Option<&Shared>) -> Option<(Dom, usize)> {
+    load_wpt_page_into(wpt, file, ua.map_or_else(Engine::new, Engine::with_shared))
+}
+
+pub fn load_wpt_page_into(wpt: &Path, file: &Path, engine: Engine) -> Option<(Dom, usize)> {
     let text = std::fs::read_to_string(file).ok()?;
-    let mut dom = Dom::load_with(parse_html(&text), ua.map_or_else(Engine::new, Engine::with_shared));
+    let mut dom = Dom::load_with(parse_html(&text), engine);
     let served = file.strip_prefix(wpt).ok().map(|p| format!("http://web-platform.test:8000/{}", p.to_string_lossy()));
     dom.engine.set_base_url(served.as_deref());
     let root = dom.document_element().map(index)?;
