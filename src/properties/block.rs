@@ -574,15 +574,13 @@ impl DeclarationBlock {
     pub fn css_text(&self) -> String {
         let mut out: Vec<String> = Vec::new();
         let mut done = vec![false; self.entries.len()];
-        let mut shorthands: Vec<ShorthandId> = ShorthandId::ALL.into_iter().filter(|s| !s.legacy() && s.folds()).collect();
-        shorthands.sort_by_key(|s| std::cmp::Reverse(s.longhands().len()));
         for (i, entry) in self.entries.iter().enumerate() {
             if done.get(i).copied().unwrap_or(true) {
                 continue;
             }
             let mut emitted = false;
             if let Some(long) = entry.decl.longhand() {
-                for s in shorthands.iter().filter(|s| s.longhands().contains(&long)) {
+                for s in folding_shorthands(long) {
                     let idx: Option<Vec<usize>> = s.longhands().iter().map(|l| self.position(&Key::Long(*l))).collect();
                     let Some(idx) = idx else { continue };
                     if idx.iter().any(|j| done.get(*j).copied().unwrap_or(true)) {
@@ -634,6 +632,25 @@ impl DeclarationBlock {
             _ => None,
         }
     }
+}
+
+fn folding_shorthands(long: LonghandId) -> &'static [ShorthandId] {
+    static TABLE: std::sync::LazyLock<Vec<Vec<ShorthandId>>> = std::sync::LazyLock::new(|| {
+        let mut folding: Vec<ShorthandId> = ShorthandId::ALL.into_iter().filter(|s| !s.legacy() && s.folds()).collect();
+        folding.sort_by_key(|s| std::cmp::Reverse(s.longhands().len()));
+        let mut table = vec![Vec::new(); LonghandId::COUNT];
+        for s in folding {
+            for l in s.longhands().iter() {
+                if let Some(list) = table.get_mut(l.index())
+                    && !list.contains(&s)
+                {
+                    list.push(s);
+                }
+            }
+        }
+        table
+    });
+    TABLE.get(long.index()).map(Vec::as_slice).unwrap_or_default()
 }
 
 #[cfg(test)]
