@@ -5530,6 +5530,50 @@ fn tree_counting_in_container_queries_counts_the_container() {
 }
 
 #[test]
+fn a_resize_reevaluates_container_queries_with_viewport_thresholds() {
+    let mut page = Page::new();
+    page.sheet(
+        "div { display: block } .card { container-type: inline-size } @container (width >= 50vw) { span { color: blue } } @container (width >= 200px) { i { color: green } }",
+    );
+    let ids = page.tree(&[("html", None, &[]), ("div", Some(0), &[("class", "card")]), ("span", Some(1), &[]), ("i", Some(1), &[])]);
+    let (card, span, i) = (ids[1], ids[2], ids[3]);
+    assert_eq!(page.value(i, "color"), "rgb(0, 0, 0)");
+    page.dom.sizes.insert(ids[0].as_u64(), (800.0, 600.0));
+    page.dom.sizes.insert(card.as_u64(), (300.0, 40.0));
+    assert!(page.engine.containers_changed(&page.dom));
+    assert_eq!(page.value(span, "color"), "rgb(0, 0, 0)");
+    assert_eq!(page.value(i, "color"), "rgb(0, 128, 0)");
+    page.engine.set_device(crate::Device { width: 500.0, ..crate::Device::default() });
+    assert_eq!(page.value(span, "color"), "rgb(0, 0, 255)", "the container kept its size; 50vw dropped below it");
+    page.engine.set_device(crate::Device { width: 800.0, ..crate::Device::default() });
+    assert_eq!(page.value(span, "color"), "rgb(0, 0, 0)");
+    assert_eq!(page.value(i, "color"), "rgb(0, 128, 0)");
+}
+
+#[test]
+fn a_flipped_media_block_before_viewport_rules_keeps_their_order() {
+    let mut page = Page::new();
+    page.sheet("@media (min-width: 1000px) { p { width: 1px; color: red } } p { width: 10vw } p.late { color: blue } @media (max-width: 600px) { p { margin-left: 2vw } }");
+    let ids = page.tree(&[("div", None, &[]), ("p", Some(0), &[("class", "late")]), ("p", Some(0), &[])]);
+    let (late, plain) = (ids[1], ids[2]);
+    assert_eq!(page.value(late, "width"), "80px");
+    assert_eq!(page.value(late, "color"), "rgb(0, 0, 255)");
+    for (width, expected, color, margin) in [
+        (1200.0, "120px", "rgb(255, 0, 0)", "0px"),
+        (500.0, "50px", "rgb(0, 0, 0)", "10px"),
+        (1100.0, "110px", "rgb(255, 0, 0)", "0px"),
+        (900.0, "90px", "rgb(0, 0, 0)", "0px"),
+    ] {
+        page.engine.set_device(crate::Device { width, ..crate::Device::default() });
+        assert_eq!(page.value(late, "width"), expected, "width at {width}");
+        assert_eq!(page.value(plain, "width"), expected, "width at {width}");
+        assert_eq!(page.value(late, "color"), "rgb(0, 0, 255)", "a later rule still wins at {width}");
+        assert_eq!(page.value(plain, "color"), color, "color at {width}");
+        assert_eq!(page.value(plain, "margin-left"), margin, "margin at {width}");
+    }
+}
+
+#[test]
 fn container_sizes_count_only_where_size_containment_applies() {
     let mut page = Page::new();
     page.sheet(

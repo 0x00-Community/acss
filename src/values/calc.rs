@@ -1817,6 +1817,10 @@ impl Calc {
         tree_counting(&self.node)
     }
 
+    pub fn has_viewport_or_container_units(&self) -> bool {
+        sized_by_viewport(&self.node)
+    }
+
     pub fn with_channels(&self, value: &dyn Fn(&str) -> f32) -> Calc {
         Calc { node: simplify(substitute_channels(&self.node, value), &|l| l), accept: self.accept, random: self.random }
     }
@@ -1839,6 +1843,53 @@ fn counts_tree(node: &Node) -> bool {
         Node::Random(r) => r.any(&counts_tree),
         Node::Anchor(a) => a.fallback.as_ref().is_some_and(counts_tree),
         Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
+    }
+}
+
+pub(crate) fn viewport_or_container_unit(unit: Unit) -> bool {
+    matches!(
+        unit,
+        Unit::Vw
+            | Unit::Svw
+            | Unit::Lvw
+            | Unit::Dvw
+            | Unit::Vh
+            | Unit::Svh
+            | Unit::Lvh
+            | Unit::Dvh
+            | Unit::Vi
+            | Unit::Svi
+            | Unit::Lvi
+            | Unit::Dvi
+            | Unit::Vb
+            | Unit::Svb
+            | Unit::Lvb
+            | Unit::Dvb
+            | Unit::Vmin
+            | Unit::Svmin
+            | Unit::Lvmin
+            | Unit::Dvmin
+            | Unit::Vmax
+            | Unit::Svmax
+            | Unit::Lvmax
+            | Unit::Dvmax
+            | Unit::Cqw
+            | Unit::Cqh
+            | Unit::Cqi
+            | Unit::Cqb
+            | Unit::Cqmin
+            | Unit::Cqmax
+    )
+}
+
+fn sized_by_viewport(node: &Node) -> bool {
+    match node {
+        Node::Leaf(l) => viewport_or_container_unit(l.unit),
+        Node::Func(_, items) | Node::Sum(items) | Node::Product(items) => items.iter().any(sized_by_viewport),
+        Node::Negate(n) | Node::Invert(n) => sized_by_viewport(n),
+        Node::Random(r) => r.any(&sized_by_viewport),
+        Node::Anchor(a) => a.fallback.as_ref().is_some_and(sized_by_viewport),
+        Node::NoneArg | Node::Channel(_) | Node::Size => false,
     }
 }
 

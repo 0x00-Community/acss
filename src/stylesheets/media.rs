@@ -143,6 +143,15 @@ pub enum Value {
 }
 
 impl Value {
+    fn sized_by_viewport(&self) -> bool {
+        match self {
+            Value::Length(LengthPercentage::Length(_, unit)) => crate::values::calc::viewport_or_container_unit(*unit),
+            Value::Length(LengthPercentage::Calc(c)) | Value::Calc(c) => c.has_viewport_or_container_units(),
+            Value::Ratio(a, b) => a.sized_by_viewport() || b.sized_by_viewport(),
+            Value::Length(LengthPercentage::Percentage(_)) | Value::Number(_) | Value::Resolution(..) | Value::Ident(_) => false,
+        }
+    }
+
     fn tree_counting(&self) -> bool {
         match self {
             Value::Length(LengthPercentage::Calc(c)) | Value::Calc(c) => c.has_tree_counting(),
@@ -689,6 +698,18 @@ impl Condition {
                     ok &= numeric(v, cx).is_some_and(|b| cmp.holds(a, b));
                 }
                 Kleene::from_bool(ok)
+            }
+        }
+    }
+
+    pub(crate) fn sized_by_viewport(&self) -> bool {
+        match self {
+            Condition::Unknown(_) => false,
+            Condition::Not(c) => c.sized_by_viewport(),
+            Condition::And(items) | Condition::Or(items) => items.iter().any(Condition::sized_by_viewport),
+            Condition::Feature { value, .. } => value.as_ref().is_some_and(Value::sized_by_viewport),
+            Condition::Range { low, high, .. } => {
+                low.as_ref().is_some_and(|(v, _)| v.sized_by_viewport()) || high.as_ref().is_some_and(|(_, v)| v.sized_by_viewport())
             }
         }
     }

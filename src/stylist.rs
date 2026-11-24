@@ -1033,6 +1033,11 @@ impl Stylist {
                     Rule::Style(s) => self.walk(&s.nested, depth + 1, imports),
                     Rule::Media { media, rules } => self.list(media, rules, depth + 1, imports),
                     Rule::Supports { enabled: false, .. } => true,
+                    Rule::Container { rule, .. }
+                        if rule.conditions.iter().any(|c| c.query.as_ref().is_some_and(crate::stylesheets::media::Condition::sized_by_viewport)) =>
+                    {
+                        false
+                    }
                     Rule::Supports { rules, .. }
                     | Rule::LayerBlock { rules, .. }
                     | Rule::Scope { rules, .. }
