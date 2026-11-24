@@ -378,10 +378,15 @@ impl Center for ComputedPosition {
 
 trait ZeroAngle {
     fn is_zero(&self) -> bool;
+    fn is_half_turn(&self) -> bool;
 }
 
 impl ZeroAngle for AnglePercentage {
     fn is_zero(&self) -> bool {
+        false
+    }
+
+    fn is_half_turn(&self) -> bool {
         false
     }
 }
@@ -389,6 +394,10 @@ impl ZeroAngle for AnglePercentage {
 impl ZeroAngle for ComputedAngle {
     fn is_zero(&self) -> bool {
         matches!(self, ComputedAngle::Deg(v) if *v == 0.0)
+    }
+
+    fn is_half_turn(&self) -> bool {
+        matches!(self, ComputedAngle::Deg(v) if *v == 180.0)
     }
 }
 
@@ -414,6 +423,7 @@ where
             Kind::Linear(direction) => {
                 dest.push_str("linear-gradient(");
                 match direction {
+                    Some(Direction::Angle(a)) if a.is_half_turn() => {}
                     Some(Direction::Angle(a)) => prelude.push(a.css()),
                     Some(Direction::Corner(None, Some(Vertical::Bottom))) | None => {}
                     Some(Direction::Corner(h, v)) => {

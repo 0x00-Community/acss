@@ -2473,6 +2473,26 @@ mod cascade {
     }
 
     #[test]
+    fn computed_linear_gradients_leave_out_a_downward_angle() {
+        let mut p = Page::new();
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[])]);
+        for (written, computed) in [
+            ("linear-gradient(180deg, red, blue)", "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))"),
+            ("linear-gradient(0.5turn, red, blue)", "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))"),
+            ("linear-gradient(to bottom, red, blue)", "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))"),
+            ("linear-gradient(90deg, red, blue)", "linear-gradient(90deg, rgb(255, 0, 0), rgb(0, 0, 255))"),
+            ("linear-gradient(-180deg, red, blue)", "linear-gradient(-180deg, rgb(255, 0, 0), rgb(0, 0, 255))"),
+            ("repeating-linear-gradient(180deg, red, blue 10px)", "repeating-linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255) 10px)"),
+        ] {
+            p.engine.set_inline_style(ids[1], Some(&format!("background-image: {written}"))).unwrap();
+            assert_eq!(p.value(ids[1], "background-image"), computed, "{written}");
+        }
+        let mut block = crate::properties::DeclarationBlock::default();
+        assert!(block.set_property("background-image", "linear-gradient(180deg, red, blue)", ""));
+        assert_eq!(block.property_value("background-image"), "linear-gradient(180deg, red, blue)");
+    }
+
+    #[test]
     fn fragment_only_urls_stay_as_written() {
         let mut p = Page::new();
         p.engine.set_base_url(Some("http://a.test/dir/page.html"));

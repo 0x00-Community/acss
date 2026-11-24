@@ -217,7 +217,7 @@
 
 - **`<image>`** (凡是收图的地方: `background-image`、`mask-image`、`list-style-image`、`border-image-source`、`shape-outside`、`content`、`cursor` …):
   - `none`、`url()`、渐变: `linear-` / `radial-` / `conic-gradient` 及 `repeating-` 版, 含 `in <颜色空间> [<色相方法> hue]`; 序列化时省掉默认的部分:
-    `to bottom`、`farthest-corner`、`ellipse`、计算值里的 `at 50% 50%` 和 `from 0deg`, 插值方法等于这组色标的默认值 (全是旧式写法的颜色时是 `srgb`,
+    `to bottom`、`farthest-corner`、`ellipse`、计算值里的 `at 50% 50%`、`from 0deg` 和线性渐变正好朝下的角度 (`180deg`、`0.5turn`; 照 Chrome 和 Firefox, 没有 WPT 测), 插值方法等于这组色标的默认值 (全是旧式写法的颜色时是 `srgb`,
     不然是 `oklab`) 时也省掉. 渐变的计算值把有两个位置的色标拆成两个色标 (WPT `list-style-image-computed.sub.html`). 不收 `-webkit-` 旧式渐变.
   - `image-set()` (`-webkit-image-set()` 是同一个): 每项是「图或字符串, 分辨率和 `type()` 任意顺序」; 指定值里没写分辨率的写 `1x`, 字符串写成 `url()`;
     计算值的分辨率换成 `dppx` (负的 `calc()` 夹到 0). 项数上限用背景层数那个 (`BACKGROUND_LAYERS`).
