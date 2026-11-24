@@ -141,6 +141,7 @@ pub enum ParseMode {
     Author,
     UserAgent,
     WebkitUnitless,
+    SvgAttribute,
 }
 
 impl ParseMode {

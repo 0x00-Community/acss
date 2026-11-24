@@ -36,6 +36,7 @@ impl LengthPercentage {
             },
             Token::Percentage { unit_value, .. } if percent && ok(unit_value) => Ok(LengthPercentage::Percentage(unit_value * 100.0)),
             Token::Number { value: 0.0, .. } => Ok(LengthPercentage::Length(0.0, Unit::Px)),
+            Token::Number { value, .. } if ok(value) && super::svg::numbers_are_units() => Ok(LengthPercentage::Length(value, Unit::Px)),
             Token::Function(ref name) if is_math_function(name) || anchors.allows(name) => {
                 let name = name.to_string();
                 let accept = if percent { Accept::LengthPercentage } else { Accept::Length };

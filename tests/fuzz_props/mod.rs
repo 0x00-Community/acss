@@ -152,6 +152,7 @@ pub fn declaration(data: &[u8]) {
     let text = String::from_utf8_lossy(data);
     let Some((name, value)) = text.split_once(':') else { return };
     let name = name.trim();
+    presentation_attribute(name, value);
     let mut block = DeclarationBlock::default();
     if block.set_property(name, value, "") {
         let read = block.property_value(name);
@@ -172,6 +173,20 @@ pub fn declaration(data: &[u8]) {
         engine.restyle(&tree);
         assert_finite_styles(&mut engine, &tree);
     }
+}
+
+fn presentation_attribute(name: &str, value: &str) {
+    let hinted = DeclarationBlock::presentation_attributes(&[(name, value)]);
+    let css = hinted.css_text();
+    assert!(css.len() <= 64 + 24 * value.len(), "{name}: {} bytes of attribute serialize to {} bytes", value.len(), css.len());
+    assert_eq!(DeclarationBlock::parse(&css).css_text(), css, "{name}={value:?}: {css:?} does not parse back");
+    let tree = Tree::new("");
+    let mut engine = tree.engine();
+    for node in tree.ids() {
+        let _ = engine.set_presentation_attributes(node, &[(name, value)]);
+    }
+    engine.restyle(&tree);
+    assert_finite_styles(&mut engine, &tree);
 }
 
 pub fn selector(data: &[u8]) {

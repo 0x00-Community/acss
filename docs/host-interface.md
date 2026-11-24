@@ -54,7 +54,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `set_text_children(node, 个数)` | 非空文字子节点的个数变了 |
 | `set_inline_style(node, Option<&str>)` | 整个 `style` 属性, 每次调都重新解析. 文字没变就不调是宿主的事 (blitz 记着交过的文字) |
 | `set_inline_property(node, 名字, 值, 优先级)`、`remove_inline_property(node, 名字)` | 只改一条声明, 不重新解析整个属性. 前者返回改没改 (值不合法是没改), 后者返回删之前的值. `inline_style(node)` 读回声明块. `el.style` 的写走这两个, 见下「`el.style` 也是 acss 的」 |
-| `set_hints(node, Option<&str>)` | 呈现提示 (`width="…"`、`bgcolor`、`hidden`、SVG 的呈现属性): 哪个属性映射成什么仍由宿主定 (blitz `hints.rs`), 结果按 CSS 声明的文字给, 在层叠里是单独的一层. 提示是宿主生成的, 按 UA 模式解析 (认 UA 专用关键字, 比如 blitz 给 `align=center` 生成的 `-moz-center`) |
+| `set_hints(node, Option<&str>)` | HTML 的呈现提示 (`width="…"`、`bgcolor`、`hidden`): 哪个属性映射成什么仍由宿主定 (blitz `hints.rs`), 结果按 CSS 声明的文字给, 在层叠里是单独的一层. 提示是宿主生成的, 按 UA 模式解析 (认 UA 专用关键字, 比如 blitz 给 `align=center` 生成的 `-moz-center`) |
+| `set_presentation_attributes(node, &[(属性名, 属性值)])` | SVG 元素的呈现属性, 和 `set_hints` 占同一层 (一个元素只有其中一种). 哪个 SVG 属性在哪个元素上算呈现属性、`gradientTransform` / `patternTransform` 对应 `transform` 由宿主定 (SVG 2 的表, blitz `hints.rs`), 交的是 CSS 属性名和属性的原文; 值怎么解析 (不带单位的数、`d`、`transform` 的写法) 是 acss 的, 见 [data-model.md](data-model.md)「SVG 呈现属性」. 空列表等于没有 |
 | `register_property(名字, 语法, 是否继承, Option<初始值>)` | JS 的 `CSS.registerProperty`. 不合法返回 `RegisterError::Syntax` (JS 抛 `SyntaxError`), 同名注册过返回 `AlreadyRegistered` (JS 抛 `InvalidModificationError`), 注册数到了上限 (`REGISTRATIONS`, [stability.md](stability.md)「上限」) 返回 `TooMany`; 盖过同名的 `@property` |
 | `set_document_element(Option<node>)` | 文档的根元素 |
 | `set_xml_document(node, 是否)` | 元素所在的文档是不是 XML 文档 (XHTML、`DOMParser` / `createDocument` 建的 XML 文档). 建元素时当 HTML 文档; XML 文档里标签名、属性名、属性值都区分大小写 ([data-model.md](data-model.md)「原子」). 在文档里的元素改了这一项整页重算 (只在收养时发生). blitz 在建元素时照节点的 `NodeFlags::IN_XML_DOCUMENT` 报, 节点被收养到另一种文档时 (`acss_xml_document_changed`) 再报 |

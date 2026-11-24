@@ -126,12 +126,13 @@ fn parse_property_value_in(id: &PropertyId, input: &mut Parser, mode: ParseMode,
 }
 
 fn parse_parsed_value(id: &PropertyId, input: &mut Parser, mode: ParseMode) -> PResult<Vec<Declaration>> {
+    let _numbers = (mode == ParseMode::SvgAttribute).then(crate::values::svg::PresentationAttribute::enter);
     match id {
         PropertyId::Longhand(l) => {
             let decl = match (mode, l) {
                 (ParseMode::WebkitUnitless, LonghandId::Perspective) => Declaration::Perspective(crate::values::Perspective::parse_webkit(input)?),
                 (ParseMode::WebkitUnitless, LonghandId::Transform) => Declaration::Transform(crate::values::Transform::parse_webkit(input)?),
-                (ParseMode::Author | ParseMode::WebkitUnitless, _) => parse_longhand_value(*l, input)?,
+                (ParseMode::Author | ParseMode::WebkitUnitless | ParseMode::SvgAttribute, _) => parse_longhand_value(*l, input)?,
                 (ParseMode::UserAgent, _) => parse_ua_longhand_value(*l, input)?,
             };
             input.expect_exhausted()?;
@@ -374,6 +375,19 @@ impl PartialEq for DeclarationBlock {
     }
 }
 
+fn presentation_attribute(name: &str, value: &str) -> Vec<Declaration> {
+    match PropertyId::parse(name) {
+        Some(PropertyId::Longhand(LonghandId::D)) => vec![Declaration::D(crate::values::svg::path_attribute(value))],
+        Some(PropertyId::Longhand(LonghandId::Transform)) => crate::values::svg::transform_attribute(value).map(Declaration::Transform).into_iter().collect(),
+        Some(id @ (PropertyId::Longhand(_) | PropertyId::Shorthand(_))) => {
+            let mut parser = Parser::new(value);
+            parser.set_nested_block_limit(limits::PARSE_NESTING);
+            parser.parse_entirely(|p| parse_property_value(&id, p, ParseMode::SvgAttribute)).unwrap_or_default()
+        }
+        Some(PropertyId::Custom(_)) | None => Vec::new(),
+    }
+}
+
 impl DeclarationBlock {
     pub fn parse(text: &str) -> DeclarationBlock {
         DeclarationBlock::parse_in(text, ParseMode::Author)
@@ -384,6 +398,16 @@ impl DeclarationBlock {
         let mut parser = Parser::new(text);
         parse_declarations(&mut parser, &mut block, mode);
         block
+    }
+
+    pub fn presentation_attributes(attributes: &[(&str, &str)]) -> DeclarationBlock {
+        let mut builder = BlockBuilder::default();
+        for (name, value) in attributes {
+            for decl in presentation_attribute(name, value) {
+                builder.push_parsed(decl, false);
+            }
+        }
+        builder.finish()
     }
 
     pub fn entries(&self) -> &[Entry] {

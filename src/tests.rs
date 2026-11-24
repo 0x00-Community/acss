@@ -2509,6 +2509,78 @@ mod cascade {
     }
 
     #[test]
+    fn svg_presentation_attributes_follow_svg_2() {
+        let mut p = Page::new();
+        p.sheet(".css { x: 5px; d: path(\"M 1 1\") } g { --r: 7 }");
+        let ids = p.tree(&[("g", None, &[]), ("rect", Some(0), &[]), ("path", Some(0), &[]), ("rect", Some(0), &[("class", "css")]), ("circle", Some(0), &[])]);
+        let (rect, path, css, circle) = (ids[1], ids[2], ids[3], ids[4]);
+        let attrs: &[(&str, &str)] = &[
+            ("x", "10"),
+            ("width", "1"),
+            ("stroke-width", "2"),
+            ("baseline-shift", "1"),
+            ("font-size", "20"),
+            ("letter-spacing", "2"),
+            ("transform-origin", "1 1"),
+            ("font-style", "oblique 10"),
+            ("y", "3 !important"),
+            ("fill", "url(#g) blue"),
+            ("transform", "translate(20, 0.5) scale(-1 1)"),
+        ];
+        p.engine.set_presentation_attributes(rect, attrs).unwrap();
+        for (property, expected) in [
+            ("x", "10px"),
+            ("width", "1px"),
+            ("stroke-width", "2px"),
+            ("baseline-shift", "1px"),
+            ("font-size", "20px"),
+            ("letter-spacing", "2px"),
+            ("transform-origin", "1px 1px"),
+            ("font-style", "oblique 10deg"),
+            ("y", "0px"),
+            ("fill", "url(\"#g\") rgb(0, 0, 255)"),
+            ("transform", "translate(20px, 0.5px) scale(-1, 1)"),
+        ] {
+            assert_eq!(p.value(rect, property), expected, "{property}");
+        }
+        p.engine.set_inline_style(circle, Some("cx: 10")).unwrap();
+        assert_eq!(p.value(circle, "cx"), "0px");
+        p.engine.set_presentation_attributes(circle, &[("cy", "calc(10)")]).unwrap();
+        assert_eq!(p.value(circle, "cy"), "0px");
+        p.engine.set_presentation_attributes(circle, &[("r", "var(--r)"), ("transform", "rotate(90 10 10)")]).unwrap();
+        assert_eq!(p.value(circle, "r"), "7px");
+        assert_eq!(p.value(circle, "transform"), "translate(10px, 10px) rotate(90deg) translate(-10px, -10px)");
+        p.engine.set_presentation_attributes(css, &[("x", "10"), ("d", "M 0 0")]).unwrap();
+        assert_eq!(p.value(css, "x"), "5px");
+        assert_eq!(p.value(css, "d"), "path(\"M 1 1\")");
+        for (data, expected) in [
+            ("M0,0 L1,1", "path(\"M 0 0 L 1 1\")"),
+            ("m 10 20 l 5 5 h 3", "path(\"M 10 20 L 15 25 H 18\")"),
+            ("M 0 0 L 10 10 20", "path(\"M 0 0 L 10 10\")"),
+            ("M 0 0 L 10 10 X 3", "path(\"M 0 0 L 10 10\")"),
+            ("L 1 1", "none"),
+            ("", "none"),
+        ] {
+            p.engine.set_presentation_attributes(path, &[("d", data)]).unwrap();
+            assert_eq!(p.value(path, "d"), expected, "{data}");
+        }
+        for (transform, expected) in [
+            ("matrix(1 0 0 1 5 6)", "matrix(1, 0, 0, 1, 5, 6)"),
+            ("  translate(10-5)  skewX(0)", "translate(10px, -5px) skewX(0deg)"),
+            ("scale(2),translate(1)", "scale(2) translate(1px)"),
+            ("translate(10px)", "none"),
+            ("scale(2),", "none"),
+            ("Scale(2)", "none"),
+            ("translate(1 2 3)", "none"),
+            ("rotate(1 2)", "none"),
+            ("", "none"),
+        ] {
+            p.engine.set_presentation_attributes(path, &[("transform", transform)]).unwrap();
+            assert_eq!(p.value(path, "transform"), expected, "{transform}");
+        }
+    }
+
+    #[test]
     fn namespaces_scope_type_selectors() {
         const SVG: &str = "http://www.w3.org/2000/svg";
         let mut p = Page::new();

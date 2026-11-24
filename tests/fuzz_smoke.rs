@@ -382,6 +382,11 @@ fn cases_found_by_cargo_fuzz() {
     fuzz_props::declaration(b"font-variant:swash(infinite)");
     fuzz_props::declaration(b"offset:ray(0deg) 1e39px");
     fuzz_props::declaration(b"clip-path:shape(from 1e39px 0, line to 1e39% 0)");
+    fuzz_props::declaration(b"transform:rotate(1e39 1e39 -1e39) translate(1e38-1e38) scale(1e39)");
+    fuzz_props::declaration(format!("transform:{}", "scale(2)".repeat(2000)).as_bytes());
+    fuzz_props::declaration(format!("d:M 0 0{}", " L 1e39 -1e39".repeat(70_000)).as_bytes());
+    fuzz_props::declaration(b"x:1e39");
+    fuzz_props::declaration(b"font-style:oblique 1e39");
     fuzz_props::selector(":scoPe".as_bytes());
     fuzz_props::selector(format!(":is(a:{}b", "(".repeat(70)).as_bytes());
     fuzz_props::selector(&[b":is(idte\n:visite:is(ited\n:vis:".as_slice(), "(".repeat(67).as_bytes(), b"vis\xe9tedisi"].concat());

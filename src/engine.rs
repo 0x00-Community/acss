@@ -862,6 +862,14 @@ impl Engine {
         Ok(())
     }
 
+    pub fn set_presentation_attributes(&mut self, node: NodeId, attributes: &[(&str, &str)]) -> Result<(), Error> {
+        let block = DeclarationBlock::presentation_attributes(attributes);
+        let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
+        element.hints = (!block.is_empty()).then(|| Arc::new(block));
+        self.mark(node, RESTYLE_DECLARATIONS);
+        Ok(())
+    }
+
     pub fn style(&self, node: NodeId) -> Option<Arc<ComputedStyle>> {
         self.tree.get(node).and_then(|e| e.style.clone())
     }

@@ -20,6 +20,7 @@ impl AnglePercentage {
             },
             Token::Percentage { unit_value, .. } if percent => Ok(AnglePercentage::Percent(unit_value * 100.0)),
             Token::Number { value: 0.0, .. } if zero => Ok(AnglePercentage::Angle(0.0, Unit::Deg)),
+            Token::Number { value, .. } if super::svg::numbers_are_units() => Ok(AnglePercentage::Angle(value, Unit::Deg)),
             Token::Function(ref name) if is_math_function(name) => {
                 let name = name.to_string();
                 let accept = if percent { Accept::AnglePercentage } else { Accept::Angle };

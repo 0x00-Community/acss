@@ -363,7 +363,7 @@ CSSOM 在最后一张作者表的顶层末尾插规则, 而这张表是作者来
 能复用的条件: 元素有旧样式、旁表里的代数等于现在的代数, 元素自己没有 `RESTYLE_SELF` / `RESTYLE_SUBTREE`、父带下来的不是 `Force::Subtree`. 三种情况会走到:
 
 - **追加的规则**: 追加的规则确认命中某个元素时 (`apply_pending_sheets`), 那个元素标 `RESTYLE_APPENDED`.
-- **只换了元素自己的声明块**: `set_inline_style` / `set_inline_property` / `remove_inline_property` / `set_hints` 标 `RESTYLE_DECLARATIONS`.
+- **只换了元素自己的声明块**: `set_inline_style` / `set_inline_property` / `remove_inline_property` / `set_hints` / `set_presentation_attributes` 标 `RESTYLE_DECLARATIONS`.
   选择器不看内联样式和呈现提示; `style` 属性本身变了 (`[style]` 这类选择器要看) 由宿主报的 `attribute_changed` 照常经依赖表标 `RESTYLE_SELF`, 那时整个收集.
 - **父元素带下来的重算** (父的计算值变了, 孩子带 `Force::Cascade` 重新层叠): 命中哪些规则只看元素表 (标签、属性、class、状态、结构), 不看父的计算值;
   会改变命中的事 (元素表变了、`:has()`、兄弟位置) 都由失效标 `RESTYLE_SELF` / `RESTYLE_SUBTREE`, 容器相关的值变了孩子带的是 `Force::Subtree`, 这些情况都整个收集.

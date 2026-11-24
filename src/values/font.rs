@@ -545,6 +545,9 @@ impl Parse for FontStyle {
                             }
                             _ => invalid(),
                         },
+                        Token::Number { value, .. } if super::svg::numbers_are_units() && (-90.0..=90.0).contains(&value) => {
+                            Ok(AngleOrCalc::Value(value, Unit::Deg))
+                        }
                         Token::Function(ref name) if is_math_function(name) => {
                             let name = name.to_string();
                             Ok(AngleOrCalc::Calc(Box::new(parse_math_function(i, &name, Accept::Angle)?)))

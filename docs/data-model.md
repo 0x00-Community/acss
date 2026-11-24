@@ -479,6 +479,23 @@
 - 旧简写 `page-break-before` / `-after` (`always` ↔ `page`, `auto` / `left` / `right` / `avoid` 原样) 和 `page-break-inside` (`auto` / `avoid`), 写法
   `legacy-break`; 新长写的别的值 (`column`、`avoid-page` …) 让旧简写读出空串. 例外文件记了三条.
 
+#### SVG 呈现属性
+
+`DeclarationBlock::presentation_attributes` 把宿主交的 (属性名, 原文) 一条条变成声明 (`ParseMode::SvgAttribute`), 照 SVG 2 types.html「Attribute syntax」:
+
+- 原文当这个属性的值解析 (不是声明: 带 `!important` 的不合法; CSS 通用关键字和 `var()` 照常认, `var()` 层叠时替换完也按这个模式再解析).
+  文法里的 `<length>` / `<length-percentage>` 也收 `<number>` (当 px), `<angle>` 也收 `<number>` (当 deg): `x="10"`、`stroke-width="2"`、
+  `transform-origin="1 1"`、`font-style="oblique 10"`. 写在样式表和 `style` 里不带单位照样不合法. 这个模式靠一个线程局部的开关
+  (`values::svg::PresentationAttribute`, 解析这条值的时候开, 出来就关) 让长度和角度的解析认数, 不用给每个属性的解析函数加参数.
+  `calc()` 里的类型不跟着放宽 (`x="calc(10)"` 不合法).
+- 不合法的丢掉 (这个属性当没写, 照 Chrome 和 Firefox; 规范说当写了初始值, 没有 WPT 测).
+- `d`: 原文是路径数据 (不是 `path("…")`). 出错时照 SVG 2 paths.html「Error handling in path data」留出错那条命令之前的部分
+  (`M 0 0 L 10 10 20` 是 `path("M 0 0 L 10 10")`), 一条都没留下 (空、开头不是 `M`) 是 `none`.
+- `transform` (宿主也把 `gradientTransform`、`patternTransform` 交成这个名字): 照 css-transforms-1 §6.2 的 SVG 写法, 不是 CSS 的:
+  `matrix` / `translate` / `scale` / `rotate` / `skewX` / `skewY` 区分大小写, 参数只能是数 (逗号可省, `translate(10-5)` 是两个数), 函数之间逗号可省.
+  `translate` 的数当 px, `rotate` / `skew*` 的当 deg, `rotate(a cx cy)` 存成 `translate(cx, cy) rotate(a) translate(-cx, -cy)` (§6.3).
+  空串是 `none`; 写错一处整条丢掉. 函数个数的上限和 CSS 的一样 (`TRANSFORM_FUNCTIONS`).
+
 #### 替换函数: 自定义属性名、`var()`、`attr()`、`ident()`
 
 层叠时怎么替换、环怎么判见 [cascade.md](cascade.md)「层叠」; 这里是值的规矩.

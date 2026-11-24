@@ -1,12 +1,36 @@
 use cssparser::Parser;
 
-use super::calc::{Accept, ComputedLp};
+use super::angle::AnglePercentage;
+use super::calc::{Accept, ComputedLp, Unit};
 use super::color::{Color, ComputedColor};
 use super::image::{parse_url, resolve_url, write_url};
 use super::length::{LengthPercentage, Range};
 use super::number::NumberOrCalc;
+use super::transform::{Function, Transform, TransformOf};
 use super::{Context, PResult, Parse, ResolveContext, ToComputed, ToCss, ToResolved, finite, invalid, resolved_as_computed, write_number, write_string};
 use crate::limits;
+
+thread_local! {
+    static NUMBERS_ARE_UNITS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) struct PresentationAttribute(bool);
+
+impl PresentationAttribute {
+    pub(crate) fn enter() -> PresentationAttribute {
+        PresentationAttribute(NUMBERS_ARE_UNITS.try_with(|n| n.replace(true)).unwrap_or(false))
+    }
+}
+
+impl Drop for PresentationAttribute {
+    fn drop(&mut self) {
+        let _ = NUMBERS_ARE_UNITS.try_with(|n| n.set(self.0));
+    }
+}
+
+pub(crate) fn numbers_are_units() -> bool {
+    NUMBERS_ARE_UNITS.try_with(std::cell::Cell::get).unwrap_or(false)
+}
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Fallback<C> {
@@ -542,6 +566,10 @@ impl PathScanner<'_> {
 
     fn number(&mut self) -> Option<f32> {
         self.skip_separators();
+        self.number_here()
+    }
+
+    fn number_here(&mut self) -> Option<f32> {
         let mut text = String::new();
         if let Some(sign) = self.rest.next_if(|c| matches!(c, '+' | '-')) {
             text.push(sign);
@@ -616,12 +644,17 @@ impl PathScanner<'_> {
 }
 
 pub fn parse_path(text: &str) -> Option<Vec<PathCommand>> {
+    let (commands, whole) = scan_path(text);
+    whole.then_some(commands)
+}
+
+fn scan_path(text: &str) -> (Vec<PathCommand>, bool) {
     let mut scanner = PathScanner { rest: text.chars().peekable() };
     let mut commands = Vec::new();
     scanner.skip_spaces();
     while let Some(letter) = scanner.rest.next() {
         if commands.is_empty() && !matches!(letter, 'M' | 'm') {
-            return None;
+            return (commands, false);
         }
         let relative = letter.is_ascii_lowercase();
         if matches!(letter, 'Z' | 'z') {
@@ -629,9 +662,15 @@ pub fn parse_path(text: &str) -> Option<Vec<PathCommand>> {
         } else {
             let mut repeated = letter;
             loop {
-                commands.push(PathCommand { relative, segment: scanner.segment(repeated)? });
-                if commands.len() > limits::PATH_COMMANDS || !scanner.more()? {
+                let Some(segment) = scanner.segment(repeated) else { return (commands, false) };
+                commands.push(PathCommand { relative, segment });
+                if commands.len() > limits::PATH_COMMANDS {
                     break;
+                }
+                match scanner.more() {
+                    Some(true) => {}
+                    Some(false) => break,
+                    None => return (commands, false),
                 }
                 if repeated.eq_ignore_ascii_case(&'m') {
                     repeated = 'l';
@@ -639,11 +678,76 @@ pub fn parse_path(text: &str) -> Option<Vec<PathCommand>> {
             }
         }
         if commands.len() > limits::PATH_COMMANDS {
-            return None;
+            return (Vec::new(), false);
         }
         scanner.skip_spaces();
     }
-    Some(commands)
+    (commands, true)
+}
+
+pub(crate) fn path_attribute(text: &str) -> PathData {
+    match scan_path(text) {
+        (commands, _) if commands.is_empty() => PathData::None,
+        (commands, _) => PathData::Path(commands),
+    }
+}
+
+pub(crate) fn transform_attribute(text: &str) -> Option<Transform> {
+    let mut scanner = PathScanner { rest: text.chars().peekable() };
+    let mut list = Vec::new();
+    scanner.skip_spaces();
+    if scanner.rest.peek().is_none() {
+        return Some(TransformOf(list));
+    }
+    loop {
+        let mut name = String::new();
+        while let Some(c) = scanner.rest.next_if(char::is_ascii_alphabetic) {
+            name.push(c);
+        }
+        scanner.skip_spaces();
+        scanner.rest.next_if_eq(&'(')?;
+        scanner.skip_spaces();
+        let mut numbers = vec![scanner.number_here()?];
+        loop {
+            scanner.skip_spaces();
+            if scanner.rest.next_if_eq(&')').is_some() {
+                break;
+            }
+            if numbers.len() >= 6 {
+                return None;
+            }
+            scanner.rest.next_if_eq(&',');
+            scanner.skip_spaces();
+            numbers.push(scanner.number_here()?);
+        }
+        let px = |v: f32| LengthPercentage::Length(v, Unit::Px);
+        let deg = |v: f32| AnglePercentage::Angle(v, Unit::Deg);
+        match (name.as_str(), numbers.as_slice()) {
+            ("matrix", [_, _, _, _, _, _]) => list.push(Function::Matrix(numbers.iter().map(|v| NumberOrCalc::Value(*v)).collect())),
+            ("translate", [x]) => list.push(Function::Translate(px(*x), None)),
+            ("translate", [x, y]) => list.push(Function::Translate(px(*x), Some(px(*y)))),
+            ("scale", [x]) => list.push(Function::Scale(NumberOrCalc::Value(*x), None)),
+            ("scale", [x, y]) => list.push(Function::Scale(NumberOrCalc::Value(*x), Some(NumberOrCalc::Value(*y)))),
+            ("rotate", [a]) => list.push(Function::Rotate(deg(*a))),
+            ("rotate", [a, x, y]) => {
+                list.push(Function::Translate(px(*x), Some(px(*y))));
+                list.push(Function::Rotate(deg(*a)));
+                list.push(Function::Translate(px(-x), Some(px(-y))));
+            }
+            ("skewX", [a]) => list.push(Function::SkewX(deg(*a))),
+            ("skewY", [a]) => list.push(Function::SkewY(deg(*a))),
+            _ => return None,
+        }
+        if list.len() > limits::TRANSFORM_FUNCTIONS {
+            return None;
+        }
+        scanner.skip_spaces();
+        let comma = scanner.rest.next_if_eq(&',').is_some();
+        scanner.skip_spaces();
+        if scanner.rest.peek().is_none() {
+            return (!comma).then_some(TransformOf(list));
+        }
+    }
 }
 
 pub(crate) fn absolute(commands: &[PathCommand]) -> Vec<PathCommand> {
