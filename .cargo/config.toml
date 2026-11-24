@@ -1,8 +1,3 @@
-# ac: the AC organisation's cargo registry on gitea.dopamine, where acss is published (reading needs a token too)
-[registries.ac]
-index = "sparse+http://gitea.dopamine/api/packages/AC/cargo/"
-credential-provider = "cargo:token"
-
 # debug and test builds keep line tables only: full debug info made target/ grow by gigabytes over a day of test builds
 [profile.dev]
 debug = "line-tables-only"
