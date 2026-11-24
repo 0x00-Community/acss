@@ -2504,6 +2504,8 @@ mod cascade {
         assert_eq!(p.value(ids[1], "clip-path"), "url(\"#c\")");
         assert_eq!(p.value(ids[1], "fill"), "url(\"#g\") rgb(255, 0, 0)");
         assert_eq!(p.value(ids[1], "filter"), "url(\"#f\")");
+        p.engine.set_inline_style(ids[1], Some("fill: url(' #g ') red")).unwrap();
+        assert_eq!(p.value(ids[1], "fill"), "url(\"#g\") rgb(255, 0, 0)");
     }
 
     #[test]

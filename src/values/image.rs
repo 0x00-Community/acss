@@ -256,8 +256,10 @@ pub fn parse_url(input: &mut Parser) -> PResult<Url> {
 }
 
 pub fn resolve_url(cx: &Context, url: &Url) -> Url {
+    let trimmed = url.href.trim_matches(|c: char| c <= ' ');
     let href = match cx.base.get() {
-        Some(base) if !url.href.is_empty() && !url.href.starts_with('#') => base.join(&url.href).map_or_else(|_| url.href.clone(), String::from),
+        _ if trimmed.starts_with('#') => trimmed.to_owned(),
+        Some(base) if !url.href.is_empty() => base.join(&url.href).map_or_else(|_| url.href.clone(), String::from),
         _ => url.href.clone(),
     };
     Url { href, modifiers: url.modifiers.clone() }
