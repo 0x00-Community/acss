@@ -1,0 +1,23 @@
+# 发过的版本
+
+发到 cargo 源 ac 的每一版. 怎么发见 AGENTS.md「协作规则」. 「blitz 要接」= 对外类型或签名变了, blitz 升到这一版时要跟着改.
+「提交」是发布用的那个提交. 新发一版就在表尾加一行, 发版提交 (`git log -- Cargo.toml`) 的正文写同样的内容.
+
+| 版本 | 日期 | 提交 | 改了什么 | blitz 要接 |
+| --- | --- | --- | --- | --- |
+| 0.0.1 | 2026-11-18 | `3481b6c` | 第一次发到 cargo 源 ac (阶段 2 验收之后) | |
+| 0.0.2 | 2026-11-19 | `1b2f73f` | 伪元素样式、字体量度、`@scope`、带类型的自定义属性 | |
+| 0.0.3 | 2026-11-19 | `2586181` | `value_source` (值来自哪条规则、哪条声明) | 否 |
+| 0.0.4 | 2026-11-19 | `1f85164` | 间隙装饰、`text-box` / `text-spacing` / `initial-letter` | 是: `FontMetrics` 多了 `line_spacing` |
+| 0.0.5 | 2026-11-19 | `802e32a` | 增量重算 (阶段 4 前四片)、层叠结果缓存和祖先过滤、性能 | |
+| 0.0.6 | 2026-11-19 | `0000795` | 动画和过渡 (插值、`@keyframes`、时钟、事件)、`calc-size()` | 是: `ValueSource::Animation`、`SizeOf::CalcSize` |
+| 0.0.7 | 2026-11-20 | `0f185d6` | 增量提速 (相似元素共用命中列表等)、每帧动画快路、动画和过渡的修正、`progress()` / `random()` | 否 |
+| 0.0.8 | 2026-11-20 | `7d35abd` | `::before` / `::after` 的动画和过渡、自定义属性分层和 `var()` 替换缓存、选择器匹配提速、不渲染的元素取消动画 | 是: `AnimationEvent::pseudo` |
+| 0.0.9 | 2026-11-21 | `844599d` | `@container` 全程 (宿主给容器尺寸、`containers_changed`)、`cq*` 单位、改动清单 (`StyleChange` / `take_changes`)、`original_display`、`calc()` 的范围夹在 `ComputedLp` 里、`effective_zoom()`、`-webkit-box` (`Inside::WebkitBox`)、XML 文档里的元素、增量提速、`text-decoration-inset: auto` 插值 | 是 |
+| 0.0.10 | 2026-11-21 | `ba7b0e8` | `rgb()` / `rgba()` 透明度照 Chrome (逗号写法存 n/255、写最短小数)、`CalcSize::size_free()`、`vi` / `vb` 跟书写方向、书写方向和父盒子不同的 `inline` 变 `inline-block` (`ParentBox`) | 否 (blitz 要用新加的 `CalcSize::size_free()`) |
+| 0.0.11 | 2026-11-22 | `85c2fff` | getComputedStyle 由 acss 答要用的 `ComputedTransform::used_css`、`:heading()` 的 `headingoffset` / `headingreset`、`var()` 环照 css-values-5、`attr()` 污点照每次替换、`display` 和书写模式的兼容值、容器查询里的 `sibling-index()` 等 20 多处修正 | 是: `used_css`, `ComputedAngle::Deg` 改成 `f64` |
+| 0.0.12 | 2026-11-23 | `cd11542` | blitz 去掉 stylo 要用的接口: CSSOM 走规则路径、`@import` 由宿主取 (`pending_imports` / `set_import_sheet`, 带 origin-clean)、`font_faces`、`style_attr_*` 和 `parse_color` 自由函数、`anonymous_style`、`sheet_disabled`、`SheetStats::declarations`、`rule_path_readable`; getComputedStyle 补六个属性 (`position-area`、`position-try-*`、`-webkit-mask-position-x` / `-y`、`-webkit-text-security`、`-webkit-border-image`; webref 例外多 5 条) | 是: `set_import_sheet` 多一个参数, `mask_position` 没了 |
+| 0.0.13 | 2026-11-23 | `57aa709` | `prefers-reduced-transparency` 跟 `Device.reduced_transparency` | 是: `Device` 多一个字段 |
+| 0.0.14 | 2026-11-23 | `635c320` | `@counter-style` 描述符查值、`:has()` 候选往锚走的步记进 `:has()` 的预算、媒体类型转义写回、字符串里转义碰到结尾丢掉、没有元素的地方不收 `sibling-index()`、`:lang()` 和默认命名空间的序列化 | 否 |
+| 0.0.15 | 2026-11-23 | `0340e4f` | `Device.accent` (系统强调色, `AccentColor` 跟随它, `AccentColorText` 按对比度取黑或白) | 是: `Device` 多一个字段 |
+| 0.0.16 | 2026-11-24 | `606e9f8` | UA 样式表进程里只解析、索引一次, 各文档共用 | 是: `Shared::new` 改收多张表的文字, `Engine::shared_sheets()` |
