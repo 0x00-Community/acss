@@ -96,14 +96,21 @@ const WORKLOADS: Workload[] = [
 
 const UNITS: Readonly<Record<string, number>> = { ns: 1e-6, us: 1e-3, ms: 1, s: 1000 }
 
-function styleMs(lines: readonly { text: string }[]): number {
-  const perDocument = new Map<string, number>()
+type Phases = { style: number; resolve: number }
+
+function phaseMs(lines: readonly { text: string }[]): Phases {
+  const perDocument = new Map<string, Phases>()
   for (const { text } of lines) {
-    const found = /Resolve\((\d+)\): .*?\bstyle: ([\d.]+)(ns|us|ms|s)\b/.exec(text)
-    if (!found) continue
-    perDocument.set(found[1]!, (perDocument.get(found[1]!) ?? 0) + Number(found[2]) * UNITS[found[3]!]!)
+    const head = /^Resolve\((\d+)\): ([\d.]+)(ns|us|ms|s) \(/.exec(text)
+    if (!head) continue
+    const style = /\bstyle: ([\d.]+)(ns|us|ms|s)\b/.exec(text)
+    const sum = perDocument.get(head[1]!) ?? { style: 0, resolve: 0 }
+    sum.resolve += Number(head[2]) * UNITS[head[3]!]!
+    if (style) sum.style += Number(style[1]) * UNITS[style[2]!]!
+    perDocument.set(head[1]!, sum)
   }
-  return Math.max(0, ...perDocument.values())
+  const sums = [...perDocument.values()]
+  return { style: Math.max(0, ...sums.map((s) => s.style)), resolve: Math.max(0, ...sums.map((s) => s.resolve)) }
 }
 
 function stat(samples: number[]): Stat {
@@ -183,6 +190,8 @@ if (values.pages) {
 const before = loadavg()
 const ops = new Map<string, number[]>()
 const first = new Map<string, number[]>()
+const opsResolve = new Map<string, number[]>()
+const firstResolve = new Map<string, number[]>()
 const memory = new Map<string, { rss: number[]; anon: number[]; overBlank: number[] }>()
 const push = (map: Map<string, number[]>, key: string, value: number) => map.set(key, [...(map.get(key) ?? []), value])
 
@@ -191,7 +200,7 @@ async function settle(acdert: Acdert, what: string) {
   await poll(() => acdert.evaluate<number>(SETTLED), (v) => v === 1, 30_000, `settle ${what}`)
 }
 
-async function load(acdert: Acdert, page: Page): Promise<number> {
+async function load(acdert: Acdert, page: Page): Promise<Phases> {
   const logs = acdert.acde.logs
   if (!logs) throw new Error('perf: the driver keeps no logs of this session')
   await acdert.size(page.width, page.height)
@@ -201,7 +210,7 @@ async function load(acdert: Acdert, page: Page): Promise<number> {
   await new Promise((r) => setTimeout(r, 200))
   const slice = logs.since(from, { grep: /^Resolve\(/ })
   if (slice.dropped) throw new Error(`perf: ${slice.dropped} log lines were dropped while loading ${page.name}`)
-  return styleMs(slice.lines)
+  return phaseMs(slice.lines)
 }
 
 function fail(acdert: Acdert, at: string, error: unknown): never {
@@ -216,7 +225,11 @@ for (let launch = 0; launch < launches; launch++) {
     const logs = acdert.acde.logs!
     for (const page of pages) {
       at = `launch ${launch + 1}, first load of ${page.name}`
-      for (let round = 0; round < rounds; round++) push(first, page.name, await load(acdert, page))
+      for (let round = 0; round < rounds; round++) {
+        const phases = await load(acdert, page)
+        push(first, page.name, phases.style)
+        push(firstResolve, page.name, phases.resolve)
+      }
       if (launch === 0 && logs.tail(5000, { grep: /^Resolve\(/ }).lines.length === 0) throw new Error(`perf: ${host.acdert} prints no Resolve(...) lines; build it with the phase-times feature of acdert`)
       for (const workload of WORKLOADS.filter((w) => w.page === page.name)) {
         at = `launch ${launch + 1}, ${workload.name}`
@@ -235,7 +248,9 @@ for (let launch = 0; launch < launches; launch++) {
           await new Promise((r) => setTimeout(r, 100))
           const slice = logs.since(from, { grep: /^Resolve\(/ })
           if (slice.dropped) throw new Error(`perf: ${slice.dropped} log lines were dropped in ${workload.name}`)
-          push(ops, workload.name, styleMs(slice.lines) / workload.ops)
+          const phases = phaseMs(slice.lines)
+          push(ops, workload.name, phases.style / workload.ops)
+          push(opsResolve, workload.name, phases.resolve / workload.ops)
         }
       }
     }
@@ -279,6 +294,9 @@ const report = {
   unit: 'ms of the style phase (blitz-dom log-phase-times; the timer prints 2 significant digits above 10 of a unit)',
   firstStyle: pages.map((page) => ({ page: page.name, ...stat(first.get(page.name) ?? []) })),
   operations: WORKLOADS.map((w) => ({ name: w.name, page: w.page, what: w.what, ops: w.ops, ...stat(ops.get(w.name) ?? []) })),
+  resolveUnit: 'ms of the whole resolve (the timer\'s total: style, damage, construct, layout, paint tree...), same samples',
+  firstResolve: pages.map((page) => ({ page: page.name, ...stat(firstResolve.get(page.name) ?? []) })),
+  operationsResolve: WORKLOADS.map((w) => ({ name: w.name, page: w.page, ops: w.ops, ...stat(opsResolve.get(w.name) ?? []) })),
   memory: pages.map((page) => {
     const entry = memory.get(page.name) ?? { rss: [], anon: [], overBlank: [] }
     return { page: page.name, rssKb: stat(entry.rss), rssAnonKb: stat(entry.anon), overBlankKb: stat(entry.overBlank) }
@@ -297,6 +315,11 @@ console.log('')
 console.log('| operation | style ms per operation: median | min | max |')
 console.log('| --- | --- | --- | --- |')
 for (const row of report.operations) console.log(`| ${row.name}: ${row.what} | ${f(row.median)} | ${f(row.min)} | ${f(row.max)} |`)
+console.log('')
+console.log('| whole resolve (ms): first load / per operation | median | min | max |')
+console.log('| --- | --- | --- | --- |')
+for (const row of report.firstResolve) console.log(`| first load of ${row.page} | ${f(row.median)} | ${f(row.min)} | ${f(row.max)} |`)
+for (const row of report.operationsResolve) console.log(`| ${row.name} | ${f(row.median)} | ${f(row.min)} | ${f(row.max)} |`)
 console.log('')
 console.log('| process memory with the page loaded (MiB) | RSS median | RSS over a blank page |')
 console.log('| --- | --- | --- |')
