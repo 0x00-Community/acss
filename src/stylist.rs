@@ -1002,6 +1002,61 @@ impl Stylist {
         }
     }
 
+    pub fn media_flip_targets(&self, old: &Device, new: &Device) -> Option<Option<(Targets, Targets)>> {
+        struct Flips<'d> {
+            old: &'d Device,
+            new: &'d Device,
+            off: Targets,
+            on: Targets,
+            flipped: bool,
+        }
+        impl Flips<'_> {
+            fn list(&mut self, media: &MediaList, rules: &[Rule], depth: usize, imports: usize) -> bool {
+                match (media.matches(self.old), media.matches(self.new)) {
+                    (true, true) => self.walk(rules, depth, imports),
+                    (false, false) => true,
+                    (true, false) => {
+                        self.flipped = true;
+                        self.off.add_rules(rules, depth)
+                    }
+                    (false, true) => {
+                        self.flipped = true;
+                        self.on.add_rules(rules, depth)
+                    }
+                }
+            }
+            fn walk(&mut self, rules: &[Rule], depth: usize, imports: usize) -> bool {
+                if depth > usize::from(limits::PARSE_NESTING) {
+                    return false;
+                }
+                rules.iter().all(|rule| match rule {
+                    Rule::Style(s) => self.walk(&s.nested, depth + 1, imports),
+                    Rule::Media { media, rules } => self.list(media, rules, depth + 1, imports),
+                    Rule::Supports { enabled: false, .. } => true,
+                    Rule::Supports { rules, .. }
+                    | Rule::LayerBlock { rules, .. }
+                    | Rule::Scope { rules, .. }
+                    | Rule::Container { rules, .. }
+                    | Rule::StartingStyle { rules } => self.walk(rules, depth + 1, imports),
+                    Rule::Import(import) => match import.loaded() {
+                        Some(loaded) if import.enabled() && imports < limits::IMPORT_DEPTH => {
+                            self.list(&import.media, &loaded.sheet.rules, depth + 1, imports + 1)
+                        }
+                        _ => true,
+                    },
+                    _ => true,
+                })
+            }
+        }
+        let mut flips = Flips { old, new, off: Targets::default(), on: Targets::default(), flipped: false };
+        for sheet in self.sheets.iter().filter(|s| !s.disabled) {
+            if !flips.list(&sheet.media, &sheet.sheet.rules, 0, 0) {
+                return None;
+            }
+        }
+        Some(flips.flipped.then_some((flips.off, flips.on)))
+    }
+
     pub fn atoms(&self, out: &mut Vec<Atom>) {
         fn walk(rules: &[Rule], out: &mut Vec<Atom>, depth: usize) {
             if depth > usize::from(limits::PARSE_NESTING) {

@@ -44,7 +44,8 @@
 | 样式表增删、换文字、改 media、禁用, CSSOM 改规则 | 旧规则当时按键标, 新规则重算时确认 (见「规则变了」) |
 | 有 `:has()` 规则时的上面这些 DOM 改动 | 另外按锚标 (见「`:has()`」) |
 | 容器的尺寸 (`containers_changed`) | 尺寸变了的容器「重算子树」 ([host-interface.md](host-interface.md)「`@container`」) |
-| 设备 (`set_device`)、基础网址、`@property` 注册、`@scope` 的根、文档元素换了、`random()` 的种子 | 整页重算 |
+| 只有视口大小变了 (`set_device`) | 翻转的媒体查询下的规则照「样式表增删」那行失效; 用了视口或容器单位的元素「重算声明」, 见下「环境变了」 |
+| 设备的别的项 (`set_device`)、基础网址、`@property` 注册、`@scope` 的根、文档元素换了、`random()` 的种子 | 整页重算 |
 | 有规则用了 `:nth-child(… of S)` (含参数、嵌套和 `@scope` 里的), 或者 `:has()` 的参数够到锚的子树外面 (见「`:has()`」) | 上面所有 DOM 改动都整页重算 |
 
 不显示的元素 (自己没有样式, 父也没有样式或是 `display: none`) 的 class、id、属性、状态变了, 不查依赖表 (它自己、它的兄弟和后代都不会被标), 只看 `:has()` 的锚.
@@ -146,8 +147,26 @@ stylo 的做法是另建一张「相对选择器的失效表」, 改动时拿改
 
 ### 环境变了
 
-设备 (`set_device`: 视口、`dppx`、配色、偏好、打印、指针、强调色) 只要有一处不同就整页重算, 规则索引也重建 (媒体查询要重新求值).
-计算值上记着用到了什么 (`ComputedStyle::uses`: 视口、根字号、字体、行高、配色…), 但设备变了不按它挑元素.
+设备 (`set_device`: 视口、`dppx`、配色、偏好、打印、指针、强调色) 除视口大小以外有一处不同就整页重算, 规则索引也重建 (媒体查询要重新求值).
+
+只有视口大小变了时 (拖窗口边改大小时每帧都是这样):
+
+- `Stylist::media_flip_targets` 拿新旧设备逐个求决定哪些规则生效的媒体列表: 启用的表的 media、`@import` 的 media、生效的规则里
+  (含嵌套和 `@supports` / `@layer` / `@scope` / `@container` / `@starting-style` 里) 的 `@media`.
+- 翻转的那块规则照「样式表增删」处理: 关掉的按键当场标「重算自己」, 打开的记下来到重算时确认; 有翻转就重建规则索引 (索引按设备只收生效的规则).
+  记得住的命中列表带着索引的代数, 重建后不再复用.
+- 翻转的块里有 `Targets` 说不清的规则 (`@keyframes`、`@property`、`@layer`、只靠 `&` 的嵌套)、嵌套超过上限、或者生效的 `@container`
+  的条件里用了视口或容器单位 (`@container (width >= 50vw)`: 容器尺寸没变条件也会翻转, 而容器查询只在容器尺寸变了时重新求) 时, 整页重算.
+- 样式或存下的伪元素样式带 `Uses::VIEWPORT` 或 `Uses::CONTAINER` (容器单位找不到容器时按视口算, 标记不分这两种) 的元素标「重算声明」
+  (`RESTYLE_DECLARATIONS`, 同内联样式: 命中列表照用, 重新层叠, 继承的值变了孩子跟着算).
+- `set_device` 返回生效的规则是不是可能变了 (视口以外的项变了, 或有媒体查询翻转, 连只装着 `@font-face` 的 `@media` 也算), 宿主据此决定要不要重新读 `font_faces`.
+
+时光页 (`perf1124/pages/shiguang`, M3 Pro, 运行时 headless, 驱动改视口尺寸 40 步) 每步的样式 18–20 ms → 0.13–0.17 ms, 一帧 19–22 ms → 1.4–1.6 ms (中位数).
+测试 `resizing_restyles_only_what_uses_the_viewport`、`resizing_follows_media_of_sheets_imports_and_nested_rules`、
+`a_flipped_media_query_with_rules_targets_cannot_name_restyles_the_page`、`a_resize_reevaluates_container_queries_with_viewport_thresholds`、
+`a_flipped_media_block_before_viewport_rules_keeps_their_order`.
+
+根字号、配色方案、字体度量变了还不按 `ComputedStyle::uses` 挑元素 (配色等走整页重算).
 
 字体: acss 在层叠时向宿主要字体度量 (`Host::font_metrics`), 没有「字体变了」的通知接口.
 
@@ -493,7 +512,7 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
   - 快照: 宿主通知时记下元素改之前的样子 (旧的状态位、class、id、被选择器用到的属性), 好问「改之前这条选择器匹配吗」, 改前改后都不匹配的依赖直接跳过.
     现在只拿元素现在的样子比「别的要求」.
   - `@keyframes` 变了只重建用了这个名字的动画、这些元素只换动画值; 现在改动里有 `@keyframes` 就整页重算.
-  - 环境变了按 `ComputedStyle::uses` 只重算用到的元素 (视口单位、根字号、字体度量、配色方案让根「重新层叠子树」); 现在 `set_device` 一变就整页重算.
+  - 环境变了按 `ComputedStyle::uses` 只重算用到的元素 (根字号、字体度量、配色方案让根「重新层叠子树」); 现在视口大小以外的设备项一变就整页重算 (视口大小见「环境变了」).
     字体装好了、`@font-face` 变了都没有通知 (设计里是让用了字体度量单位的元素重新层叠).
   - `:nth-child(… of S)` 和够到锚的子树外面的 `:has()` 精确失效 (像 Blink 那样给这种参数另建失效表); 现在整页重算.
 - **遍历**: 设计里是无栈 (靠元素表的链接), 走的时候维护祖先过滤 (进一个元素把它的哈希加进去, 出来时减掉); 现在用栈,

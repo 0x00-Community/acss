@@ -3165,6 +3165,71 @@ mod cascade {
     }
 
     #[test]
+    fn resizing_restyles_only_what_uses_the_viewport() {
+        let (mut p, ids) = page(
+            "p { width: 50vw } q { width: 10px } q::before { content: ''; width: 10cqw } div { font-size: 2vw } @media (min-width: 1000px) { q { color: red } }",
+            &[("div", None, &[]), ("p", Some(0), &[]), ("q", Some(0), &[]), ("span", Some(0), &[])],
+        );
+        assert_eq!(p.value(ids[1], "width"), "400px");
+        assert_eq!(p.value(ids[3], "font-size"), "16px");
+        let before = p.engine.restyle_stats();
+        assert!(!p.engine.set_device(Device { width: 900.0, ..Device::default() }), "no rules turned on or off");
+        assert_eq!(p.value(ids[1], "width"), "450px");
+        assert_eq!(p.value(ids[0], "font-size"), "18px");
+        assert_eq!(p.value(ids[3], "font-size"), "18px");
+        assert_eq!(p.engine.pseudo_computed_value(&p.dom, ids[2], crate::Pseudo::Before, "width").as_deref(), Some("90px"));
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 0)");
+        let after = p.engine.restyle_stats();
+        assert_eq!(after.full, before.full, "a resize that flips no media query is not a full restyle");
+        assert!(after.marked > before.marked);
+        assert!(p.engine.set_device(Device { width: 1200.0, ..Device::default() }), "a media query flipped");
+        assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[1], "width"), "600px");
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 0, 0)");
+        p.engine.set_device(Device { width: 1200.0, height: 300.0, ..Device::default() });
+        assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)");
+        p.engine.set_device(Device { width: 900.0, height: 300.0, ..Device::default() });
+        assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 0)");
+        assert_eq!(p.engine.restyle_stats().full, after.full, "the rules a flipped media query turns on or off restyle what they match");
+        assert!(p.engine.set_device(Device { width: 900.0, height: 300.0, dark: true, ..Device::default() }));
+        assert_eq!(p.value(ids[1], "width"), "450px");
+        assert!(p.engine.restyle_stats().full > after.full, "other device changes restyle the page");
+    }
+
+    #[test]
+    fn a_flipped_media_query_with_rules_targets_cannot_name_restyles_the_page() {
+        let (mut p, ids) = page("@media (min-width: 1000px) { @keyframes k { to { opacity: 0.5 } } div { color: red } }", &[("div", None, &[])]);
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 0, 0)");
+        let full = p.engine.restyle_stats().full;
+        p.engine.set_device(Device { width: 1200.0, ..Device::default() });
+        assert_eq!(p.value(ids[0], "color"), "rgb(255, 0, 0)");
+        assert!(p.engine.keyframes("k").is_some());
+        assert!(p.engine.restyle_stats().full > full);
+        let mut p = Page::new();
+        let sheet = p.sheet("@media (min-width: 1000px) { @font-face { font-family: wide; src: url(wide.woff2) } }");
+        let ids = p.tree(&[("div", None, &[])]);
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 0, 0)");
+        assert_eq!(p.engine.font_faces(sheet).len(), 0);
+        assert!(p.engine.set_device(Device { width: 1200.0, ..Device::default() }), "a flip around @font-face alone still changes the rules in effect");
+        assert_eq!(p.engine.font_faces(sheet).len(), 1);
+    }
+
+    #[test]
+    fn resizing_follows_media_of_sheets_imports_and_nested_rules() {
+        let (mut p, ids) = page("div { & { @media (max-width: 500px) { color: red } } }", &[("div", None, &[])]);
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 0, 0)");
+        p.engine.set_device(Device { width: 400.0, ..Device::default() });
+        assert_eq!(p.value(ids[0], "color"), "rgb(255, 0, 0)");
+        let sheet = p.engine.add_sheet("div { background-color: blue }", Origin::Author, "(min-width: 600px)", None).unwrap();
+        assert_eq!(p.value(ids[0], "background-color"), "rgba(0, 0, 0, 0)");
+        p.engine.set_device(Device { width: 700.0, ..Device::default() });
+        assert_eq!(p.value(ids[0], "background-color"), "rgb(0, 0, 255)");
+        assert_eq!(p.value(ids[0], "color"), "rgb(0, 0, 0)");
+        p.engine.remove_sheet(sheet);
+        assert_eq!(p.value(ids[0], "background-color"), "rgba(0, 0, 0, 0)");
+    }
+
+    #[test]
     fn supports_functions_are_strict() {
         let (mut p, _) = page("", &[("div", None, &[])]);
         assert!(p.engine.supports("at-rule(@supports) and at-rule(@media)"));

@@ -73,7 +73,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `document_element()`、`elements()`、`element(node) -> Option<ElementFacts>`、`children(node)` | 只在对账和重建时调 (见「对账和重建」) |
 | `in_xml_document(node) -> bool` (默认 `false`) | 同上, 只在对账和重建时调: 对账时和 `set_xml_document` 报的不一样算 `Name` 不一致, 重建时照它设 |
 
-**设备.** 宿主用 `set_device(Device)` 给, 和上一次不一样时引擎丢掉依赖设备的结果 (媒体查询、视口单位、`light-dark()`、系统颜色) 重算; `device()` 读回.
+**设备.** 宿主用 `set_device(Device) -> bool` 给, 和上一次不一样时引擎丢掉依赖设备的结果 (媒体查询、视口单位、`light-dark()`、系统颜色) 重算 (只有视口大小变了时只重算翻转的媒体查询下的规则和用了视口单位的元素, 见 [incremental.md](incremental.md)「环境变了」); `device()` 读回. 返回值说生效的规则是不是可能变了: 视口以外的项变了或有媒体查询翻转时是 `true`, 宿主这时才重新读 `font_faces` 这类按规则来的东西.
 `Device` (`src/values/mod.rs`) 的字段:
 
 | 字段 | 默认 | 说明 |
@@ -154,7 +154,7 @@ blitz `cssom.rs` 里的 `stylesheet_*` 方法 (按 `<style>` / `<link>` 节点�
 
 **`@font-face`.** `font_faces(表) -> Vec<FontFaceRule>` 给这张表现在生效的字体: 顶层的、`@media` 成立的里面的、`@supports` 成立的里面的、
 `@layer` 块里的, 和加载了的 `@import` (媒体、`supports()` 成立) 里的, 照文档顺序 (浏览器对条件块里的 `@font-face` 也这样用). 结果随设备变 (`@media`),
-宿主在 `set_device` 和表变了之后重新读 (blitz 的 `fetch_node_font_faces`, 已经取过或在取的不再取). `FontFaceRule` (`src/stylesheets/font_face.rs`):
+宿主在 `set_device` 返回 `true` 和表变了之后重新读 (blitz 的 `fetch_node_font_faces`, 已经取过或在取的不再取). `FontFaceRule` (`src/stylesheets/font_face.rs`):
 
 | 字段 | 说明 |
 | --- | --- |

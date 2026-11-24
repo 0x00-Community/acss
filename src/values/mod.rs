@@ -181,6 +181,10 @@ impl Uses {
     pub fn union(self, other: Uses) -> Uses {
         Uses(self.0 | other.0)
     }
+
+    pub fn intersects(self, other: Uses) -> bool {
+        self.0 & other.0 != 0
+    }
 }
 
 pub struct Context<'a> {

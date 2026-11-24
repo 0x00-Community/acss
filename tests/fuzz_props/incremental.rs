@@ -663,7 +663,9 @@ impl Doc {
             14 => {
                 self.device.width = (b.below(3) * 400 + 200) as f32;
                 self.device.dark = b.below(2) == 0;
-                e.each(|e| e.set_device(self.device));
+                e.each(|e| {
+                    e.set_device(self.device);
+                });
                 format!("device width {} dark {}", self.device.width, self.device.dark)
             }
             16..=18 => {
@@ -847,7 +849,9 @@ pub fn incremental(data: &[u8]) {
     doc.nodes[html].local = "div";
     doc.root = Some(html);
     assert!(engines.all(|e| e.set_document_element(Some(id(html))).is_ok()));
-    engines.each(|e| e.set_device(doc.device));
+    engines.each(|e| {
+        e.set_device(doc.device);
+    });
     for _ in 0..b.below(10) + 8 {
         let child = doc.new_element(&mut engines, &mut b);
         let parent = doc.inside(&mut b);

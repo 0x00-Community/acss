@@ -549,12 +549,39 @@ impl Engine {
         self.initial.clone()
     }
 
-    pub fn set_device(&mut self, device: Device) {
-        if device != self.device {
-            self.device = device;
+    pub fn set_device(&mut self, device: Device) -> bool {
+        if device == self.device {
+            return false;
+        }
+        let resized = Device { width: self.device.width, height: self.device.height, ..device } == self.device;
+        let old = std::mem::replace(&mut self.device, device);
+        let flips = if resized { self.stylist.media_flip_targets(&old, &self.device) } else { None };
+        let Some(flipped) = flips else {
             self.initial = None;
             self.stylist.invalidate();
             self.dirty = true;
+            return true;
+        };
+        let rules_changed = flipped.is_some();
+        if let Some((off, on)) = flipped {
+            self.stylist.invalidate();
+            self.invalidate_targets(Some(off), SheetRules::Old);
+            self.invalidate_targets(Some(on), SheetRules::New);
+        }
+        self.mark_viewport_users();
+        rules_changed
+    }
+
+    fn mark_viewport_users(&mut self) {
+        let sized = Uses::VIEWPORT.union(Uses::CONTAINER);
+        let users: Vec<NodeId> = self
+            .tree
+            .iter()
+            .filter(|e| e.in_document && e.style.iter().chain(e.pseudo_styles.iter().flat_map(|p| p.iter().flatten())).any(|s| s.uses.intersects(sized)))
+            .map(|e| e.id)
+            .collect();
+        for node in users {
+            self.mark(node, RESTYLE_DECLARATIONS);
         }
     }
 
