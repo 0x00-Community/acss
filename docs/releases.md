@@ -21,3 +21,4 @@
 | 0.0.14 | 2026-11-23 | `635c320` | `@counter-style` 描述符查值、`:has()` 候选往锚走的步记进 `:has()` 的预算、媒体类型转义写回、字符串里转义碰到结尾丢掉、没有元素的地方不收 `sibling-index()`、`:lang()` 和默认命名空间的序列化 | 否 |
 | 0.0.15 | 2026-11-23 | `0340e4f` | `Device.accent` (系统强调色, `AccentColor` 跟随它, `AccentColorText` 按对比度取黑或白) | 是: `Device` 多一个字段 |
 | 0.0.16 | 2026-11-24 | `606e9f8` | UA 样式表进程里只解析、索引一次, 各文档共用 | 是: `Shared::new` 改收多张表的文字, `Engine::shared_sheets()` |
+| 0.0.17 | 2026-11-24 | 本提交 (`chore(release): acss 0.0.17`) | 只有视口大小变了时按翻转的媒体查询下的规则和用了视口或容器单位的元素重算 (以前整页重算), 视口单位做阈值的 `@container` 仍整页重算; 只改声明时复用命中列表; 声明块 `css_text` 的简写表只建一次; `anchor()` / `anchor-size()`; 声明块按名字查不走 SipHash 等解析提速 | 是: `Engine::set_device` 返回 `bool` (生效的规则是不是可能变了), blitz 据此决定要不要重读 `@font-face` |
