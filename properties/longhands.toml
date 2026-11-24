@@ -4782,3 +4782,133 @@ group = "box"
 animation = "interpolate"
 affects = "layout"
 spec = "https://drafts.csswg.org/css-images-5/#propdef-object-view-box"
+
+[[longhand]]
+name = "overlay"
+keywords = ["none", "auto"]
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "stacking"
+spec = "https://drafts.csswg.org/css-position-4/#propdef-overlay"
+
+[[longhand]]
+name = "speak"
+keywords = ["auto", "never", "always"]
+initial = "auto"
+inherited = true
+group = "inherited_ui"
+animation = "discrete"
+affects = "none"
+spec = "https://drafts.csswg.org/css-speech-1/#propdef-speak"
+
+[[longhand]]
+name = "column-wrap"
+keywords = ["auto", "nowrap", "wrap"]
+initial = "auto"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-multicol-2/#propdef-column-wrap"
+
+[[longhand]]
+name = "view-transition-scope"
+keywords = ["none", "all"]
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "none"
+spec = "https://drafts.csswg.org/css-view-transitions-2/#propdef-view-transition-scope"
+
+[[longhand]]
+name = "anchor-name"
+value = "AnchorName"
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-anchor-position-1/#propdef-anchor-name"
+
+[[longhand]]
+name = "anchor-scope"
+value = "NameScope"
+initial = "none"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-anchor-position-1/#propdef-anchor-scope"
+
+[[longhand]]
+name = "position-anchor"
+value = "PositionAnchor"
+initial = "normal"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-anchor-position-1/#propdef-position-anchor"
+
+[[longhand]]
+name = "position-visibility"
+value = "PositionVisibility"
+initial = "anchor-visible"
+inherited = false
+group = "box"
+animation = "discrete"
+affects = "repaint"
+spec = "https://drafts.csswg.org/css-anchor-position-1/#propdef-position-visibility"
+
+[[longhand]]
+name = "timeline-scope"
+value = "NameScope"
+initial = "none"
+inherited = false
+group = "box"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-timeline-scope"
+
+[[longhand]]
+name = "scroll-timeline-name"
+value = "TimelineNames"
+initial = "none"
+inherited = false
+group = "box"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-scroll-timeline-name"
+
+[[longhand]]
+name = "scroll-timeline-axis"
+value = "TimelineAxes"
+initial = "block"
+inherited = false
+group = "box"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-scroll-timeline-axis"
+
+[[longhand]]
+name = "view-timeline-name"
+value = "TimelineNames"
+initial = "none"
+inherited = false
+group = "box"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-view-timeline-name"
+
+[[longhand]]
+name = "view-timeline-axis"
+value = "TimelineAxes"
+initial = "block"
+inherited = false
+group = "box"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-view-timeline-axis"

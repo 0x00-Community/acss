@@ -201,3 +201,113 @@ impl ToComputed for ScrollSnapAlign {
 }
 
 resolved_as_computed!(Px, ComputedScrollPadding, ScrollSnapType, ScrollSnapAlign);
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct TimelineNames(pub Vec<Option<Box<str>>>);
+
+fn timeline_name(input: &mut Parser) -> PResult<Option<Box<str>>> {
+    let ident = input.expect_ident()?.clone();
+    if ident.eq_ignore_ascii_case("none") {
+        return Ok(None);
+    }
+    if ident.starts_with("--") && ident.len() > 2 { Ok(Some(Box::from(ident.as_ref()))) } else { invalid() }
+}
+
+impl Parse for TimelineNames {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let mut names = vec![timeline_name(input)?];
+        while input.try_parse(|i| i.expect_comma()).is_ok() {
+            if names.len() == crate::limits::NAME_LIST {
+                return invalid();
+            }
+            names.push(timeline_name(input)?);
+        }
+        Ok(TimelineNames(names))
+    }
+}
+
+impl ToCss for TimelineNames {
+    fn to_css(&self, dest: &mut String) {
+        for (i, name) in self.0.iter().enumerate() {
+            if i > 0 {
+                dest.push_str(", ");
+            }
+            match name {
+                Some(name) => super::write_ident(dest, name),
+                None => dest.push_str("none"),
+            }
+        }
+    }
+}
+
+impl ToComputed for TimelineNames {
+    type Computed = TimelineNames;
+    fn to_computed(&self, _cx: &Context) -> TimelineNames {
+        self.clone()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TimelineAxis {
+    Block,
+    Inline,
+    X,
+    Y,
+}
+
+impl TimelineAxis {
+    fn keyword(self) -> &'static str {
+        match self {
+            TimelineAxis::Block => "block",
+            TimelineAxis::Inline => "inline",
+            TimelineAxis::X => "x",
+            TimelineAxis::Y => "y",
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct TimelineAxes(pub Vec<TimelineAxis>);
+
+fn timeline_axis(input: &mut Parser) -> PResult<TimelineAxis> {
+    match input.expect_ident()?.to_ascii_lowercase().as_str() {
+        "block" => Ok(TimelineAxis::Block),
+        "inline" => Ok(TimelineAxis::Inline),
+        "x" => Ok(TimelineAxis::X),
+        "y" => Ok(TimelineAxis::Y),
+        _ => invalid(),
+    }
+}
+
+impl Parse for TimelineAxes {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let mut axes = vec![timeline_axis(input)?];
+        while input.try_parse(|i| i.expect_comma()).is_ok() {
+            if axes.len() == crate::limits::NAME_LIST {
+                return invalid();
+            }
+            axes.push(timeline_axis(input)?);
+        }
+        Ok(TimelineAxes(axes))
+    }
+}
+
+impl ToCss for TimelineAxes {
+    fn to_css(&self, dest: &mut String) {
+        for (i, axis) in self.0.iter().enumerate() {
+            if i > 0 {
+                dest.push_str(", ");
+            }
+            dest.push_str(axis.keyword());
+        }
+    }
+}
+
+impl ToComputed for TimelineAxes {
+    type Computed = TimelineAxes;
+    fn to_computed(&self, _cx: &Context) -> TimelineAxes {
+        self.clone()
+    }
+}
+
+resolved_as_computed!(TimelineNames, TimelineAxes);

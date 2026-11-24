@@ -13,8 +13,8 @@
       686
     ],
     "css/css-anchor-position": [
-      420,
-      420
+      588,
+      588
     ],
     "css/css-animations": [
       320,
@@ -97,16 +97,16 @@
       5830
     ],
     "css/css-multicol": [
-      1230,
-      1230
+      1272,
+      1272
     ],
     "css/css-overflow": [
       168,
       168
     ],
     "css/css-position": [
-      883,
-      883
+      961,
+      971
     ],
     "css/css-shapes": [
       2224,
@@ -187,12 +187,12 @@
       6290
     ],
     "test_interpolation": [
-      26493,
-      26815
+      26571,
+      26903
     ],
     "test_no_interpolation": [
-      20664,
-      20664
+      20874,
+      20874
     ],
     "test_not_animatable": [
       217,
@@ -201,28 +201,28 @@
   },
   "by_method": {
     "CSS Animations": [
-      13299,
-      13343
+      13354,
+      13400
     ],
     "CSS Transitions": [
-      10080,
-      10198
+      10131,
+      10255
     ],
     "CSS Transitions with transition-behavior:allow-discrete": [
-      3479,
-      3479
+      3514,
+      3514
     ],
     "CSS Transitions with transition-property:all and transition-behavor:allow-discrete": [
-      3479,
-      3479
+      3514,
+      3514
     ],
     "CSS Transitions with transition: all": [
-      10038,
-      10156
+      10095,
+      10213
     ],
     "Web Animations": [
-      13287,
-      13331
+      13342,
+      13388
     ]
   },
   "by_property": {
@@ -253,6 +253,10 @@
     "alignment-baseline": [
       42,
       42
+    ],
+    "anchor-name": [
+      84,
+      84
     ],
     "appearance": [
       42,
@@ -521,6 +525,10 @@
     "column-width": [
       222,
       222
+    ],
+    "column-wrap": [
+      42,
+      42
     ],
     "columns": [
       384,
@@ -994,6 +1002,10 @@
       42,
       42
     ],
+    "overlay": [
+      78,
+      88
+    ],
     "padding": [
       144,
       144
@@ -1037,6 +1049,10 @@
     "position": [
       97,
       97
+    ],
+    "position-anchor": [
+      84,
+      84
     ],
     "position-area": [
       126,
@@ -1253,21 +1269,21 @@
   },
   "failed_by_reason": {
     "CSS.supports is false for from / to / underlying": 24,
-    "sampled value differs from the expected one": 300
+    "sampled value differs from the expected one": 310
   },
   "files": {
     "files with a script error (calls before it still count)": 3
   },
-  "judged": 53986,
+  "judged": 54284,
   "not_judged": {
     "computed values differ where only the laid-out used values could be compared (not judged)": 1522,
     "custom comparison function (not judged)": 464,
     "expected uses a run-time read (not judged)": 588,
-    "property not in our table": 512,
+    "property not in our table": 214,
     "script changed the page before the call (not replayed)": 570,
     "transforms differ and their matrices depend on the box size (not judged)": 4
   },
-  "passed": 53662,
+  "passed": 53950,
   "recorded_calls": 2432,
   "recorded_subtests": 57646
 }

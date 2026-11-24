@@ -368,3 +368,184 @@ impl ToComputed for PositionTryFallbacks {
 }
 
 resolved_as_computed!(PositionArea, PositionTryFallbacks);
+
+fn dashed_list(input: &mut Parser) -> PResult<Vec<Box<str>>> {
+    let mut names = vec![dashed_ident(input)?];
+    while input.try_parse(|i| i.expect_comma()).is_ok() {
+        if names.len() == limits::NAME_LIST {
+            return invalid();
+        }
+        names.push(dashed_ident(input)?);
+    }
+    Ok(names)
+}
+
+fn write_list(dest: &mut String, names: &[Box<str>]) {
+    for (i, name) in names.iter().enumerate() {
+        if i > 0 {
+            dest.push_str(", ");
+        }
+        write_ident(dest, name);
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct AnchorName(pub Vec<Box<str>>);
+
+impl Parse for AnchorName {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
+            return Ok(AnchorName(Vec::new()));
+        }
+        Ok(AnchorName(dashed_list(input)?))
+    }
+}
+
+impl ToCss for AnchorName {
+    fn to_css(&self, dest: &mut String) {
+        if self.0.is_empty() {
+            dest.push_str("none");
+        }
+        write_list(dest, &self.0);
+    }
+}
+
+impl ToComputed for AnchorName {
+    type Computed = AnchorName;
+    fn to_computed(&self, _cx: &Context) -> AnchorName {
+        self.clone()
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum NameScope {
+    None,
+    All,
+    Names(Vec<Box<str>>),
+}
+
+impl Parse for NameScope {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if let Ok(word) = input.try_parse(|i| match i.expect_ident()?.to_ascii_lowercase().as_str() {
+            "none" => Ok(NameScope::None),
+            "all" => Ok(NameScope::All),
+            _ => invalid(),
+        }) {
+            return Ok(word);
+        }
+        Ok(NameScope::Names(dashed_list(input)?))
+    }
+}
+
+impl ToCss for NameScope {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            NameScope::None => dest.push_str("none"),
+            NameScope::All => dest.push_str("all"),
+            NameScope::Names(names) => write_list(dest, names),
+        }
+    }
+}
+
+impl ToComputed for NameScope {
+    type Computed = NameScope;
+    fn to_computed(&self, _cx: &Context) -> NameScope {
+        self.clone()
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum PositionAnchor {
+    Normal,
+    None,
+    Auto,
+    MatchParent,
+    Named(Box<str>),
+}
+
+impl Parse for PositionAnchor {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if let Ok(word) = input.try_parse(|i| match i.expect_ident()?.to_ascii_lowercase().as_str() {
+            "normal" => Ok(PositionAnchor::Normal),
+            "none" => Ok(PositionAnchor::None),
+            "auto" => Ok(PositionAnchor::Auto),
+            "match-parent" => Ok(PositionAnchor::MatchParent),
+            _ => invalid(),
+        }) {
+            return Ok(word);
+        }
+        Ok(PositionAnchor::Named(dashed_ident(input)?))
+    }
+}
+
+impl ToCss for PositionAnchor {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            PositionAnchor::Normal => dest.push_str("normal"),
+            PositionAnchor::None => dest.push_str("none"),
+            PositionAnchor::Auto => dest.push_str("auto"),
+            PositionAnchor::MatchParent => dest.push_str("match-parent"),
+            PositionAnchor::Named(name) => write_ident(dest, name),
+        }
+    }
+}
+
+impl ToComputed for PositionAnchor {
+    type Computed = PositionAnchor;
+    fn to_computed(&self, _cx: &Context) -> PositionAnchor {
+        self.clone()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PositionVisibility {
+    pub anchor_valid: bool,
+    pub anchor_visible: bool,
+    pub no_overflow: bool,
+}
+
+impl Parse for PositionVisibility {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching("always")).is_ok() {
+            return Ok(PositionVisibility { anchor_valid: false, anchor_visible: false, no_overflow: false });
+        }
+        let mut out = PositionVisibility { anchor_valid: false, anchor_visible: false, no_overflow: false };
+        let mut any = false;
+        while let Ok(word) = input.try_parse(|i| i.expect_ident().map(|w| w.to_ascii_lowercase())) {
+            let slot = match word.as_str() {
+                "anchor-valid" => &mut out.anchor_valid,
+                "anchor-visible" => &mut out.anchor_visible,
+                "no-overflow" => &mut out.no_overflow,
+                _ => return invalid(),
+            };
+            if *slot {
+                return invalid();
+            }
+            *slot = true;
+            any = true;
+        }
+        if any { Ok(out) } else { invalid() }
+    }
+}
+
+impl ToCss for PositionVisibility {
+    fn to_css(&self, dest: &mut String) {
+        let words: Vec<&str> = [(self.anchor_valid, "anchor-valid"), (self.anchor_visible, "anchor-visible"), (self.no_overflow, "no-overflow")]
+            .into_iter()
+            .filter_map(|(on, word)| on.then_some(word))
+            .collect();
+        if words.is_empty() {
+            dest.push_str("always");
+        }
+        dest.push_str(&words.join(" "));
+    }
+}
+
+impl ToComputed for PositionVisibility {
+    type Computed = PositionVisibility;
+    fn to_computed(&self, _cx: &Context) -> PositionVisibility {
+        *self
+    }
+}
+
+resolved_as_computed!(AnchorName, NameScope, PositionAnchor, PositionVisibility);

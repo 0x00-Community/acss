@@ -49,6 +49,7 @@ pub const LINEAR_STOPS: usize = 1024;
 pub const SHADOWS: usize = 1024;
 pub const FILTERS: usize = 1024;
 pub const POSITION_TRY_FALLBACKS: usize = 1024;
+pub const NAME_LIST: usize = 1024;
 pub const HAS_ANCHOR_LISTS: usize = 64;
 pub const HAS_INVALIDATION_WORK: usize = 65_536;
 pub const DEP_NEED_ITEMS: usize = 32;

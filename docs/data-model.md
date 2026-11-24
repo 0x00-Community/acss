@@ -57,7 +57,7 @@
 ## 属性表
 
 一张表是属性的唯一来源, 在仓库里 (`properties/longhands.toml`、`properties/shorthands.toml`), build.rs 读它生成代码 (不用 Python).
-现在有 452 个长写、147 个简写、59 个别名. 每个长写一条 (`[[longhand]]`):
+现在有 465 个长写、147 个简写、59 个别名. 每个长写一条 (`[[longhand]]`):
 
 | 字段 (`longhands.toml` 里的键) | 说明 |
 | --- | --- |

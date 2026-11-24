@@ -75,6 +75,7 @@
 | 动画 `add` 把阴影列表、滤镜列表接起来后的个数 (`SHADOWS`、`FILTERS`) | 各 1024 | 合不了, 照关键帧的值 |
 | `will-change` 的项数 (`WILL_CHANGE`) | 1024 | 这条声明当无效 |
 | `position-try-fallbacks` (和简写 `position-try`) 的项数 (`POSITION_TRY_FALLBACKS`) | 1024 | 这条声明当无效 |
+| 名字列表的项数 (`NAME_LIST`): `anchor-name`、`anchor-scope`、`timeline-scope`、`scroll-timeline-name` / `-axis`、`view-timeline-name` / `-axis` | 1024 | 这条声明当无效 |
 | `font-feature-settings`、`font-variation-settings` 的项数, `font-variant-alternates` 里的名字数 (`FONT_SETTINGS`) | 各 1024 | 这条声明当无效 |
 | `content` 的项数 (替代文字另算, 也是 1024)、`quotes` 的对数、计数器属性里的计数器个数 (`CONTENT_ITEMS`) | 各 1024 | 这条声明当无效 |
 | `d` 和 `path()` 的一条路径里的命令数, `polygon()` 的点数, `shape()` 的命令数 (`PATH_COMMANDS`) | 各 65,536 | 这条声明当无效 |

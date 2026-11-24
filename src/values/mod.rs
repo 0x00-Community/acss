@@ -42,7 +42,7 @@ use std::cell::Cell;
 use cssparser::{ParseError, Parser};
 
 pub use align::{AlignContent, AlignItems, AlignSelf, JustifyContent, JustifyItems, JustifySelf};
-pub use anchor::{PositionArea, PositionTryFallbacks};
+pub use anchor::{AnchorName, NameScope, PositionAnchor, PositionArea, PositionTryFallbacks, PositionVisibility};
 pub use animation::{
     AnimationDurations, AnimationNames, Compositions, Delays, Directions, Durations, Easings, FillModes, IterationCounts, PlayStates, RangeEnds, RangeStarts,
     Timelines, TransitionBehaviors, TransitionProperties,
@@ -78,7 +78,7 @@ pub use misc::{
 };
 pub use number::{Opacity, ZIndex};
 pub use outline::{AutoColor, CaretColor, OutlineOffset};
-pub use scroll::{ScrollMargin, ScrollPadding, ScrollSnapAlign, ScrollSnapType};
+pub use scroll::{ScrollMargin, ScrollPadding, ScrollSnapAlign, ScrollSnapType, TimelineAxes, TimelineNames};
 pub use shape::{BorderShape, ClipPath, ObjectViewBox, OffsetAnchor, OffsetDistance, OffsetPath, OffsetPosition, OffsetRotate, ShapeOutside};
 pub use svg::{BaselineShift, Coordinate, DashArray, Paint, PaintOrder, PathData, Radius, StrokeDashoffset, StrokeWidth, UrlOrNone};
 pub use text::{
