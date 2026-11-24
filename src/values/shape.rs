@@ -1111,11 +1111,7 @@ impl ToCss for ComputedOffsetRotate {
     fn to_css(&self, dest: &mut String) {
         let degrees = self.angle.unwrap_or(0.0);
         if self.auto {
-            dest.push_str("auto");
-            if degrees == 0.0 {
-                return;
-            }
-            dest.push(' ');
+            dest.push_str("auto ");
         }
         super::write_number(dest, degrees);
         dest.push_str("deg");
