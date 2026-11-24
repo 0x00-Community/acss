@@ -2473,6 +2473,20 @@ mod cascade {
     }
 
     #[test]
+    fn fragment_only_urls_stay_as_written() {
+        let mut p = Page::new();
+        p.engine.set_base_url(Some("http://a.test/dir/page.html"));
+        let cdn = p.sheet("p { background-image: url(#foo); cursor: url(\"#foo\"), pointer; clip-path: url(#c); fill: url(#g) red; filter: url(#f) }");
+        assert!(p.engine.set_sheet_base_url(cdn, Some("http://cdn.test/css/site.css")));
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[])]);
+        assert_eq!(p.value(ids[1], "background-image"), "url(\"#foo\")");
+        assert_eq!(p.value(ids[1], "cursor"), "url(\"#foo\"), pointer");
+        assert_eq!(p.value(ids[1], "clip-path"), "url(\"#c\")");
+        assert_eq!(p.value(ids[1], "fill"), "url(\"#g\") rgb(255, 0, 0)");
+        assert_eq!(p.value(ids[1], "filter"), "url(\"#f\")");
+    }
+
+    #[test]
     fn namespaces_scope_type_selectors() {
         const SVG: &str = "http://www.w3.org/2000/svg";
         let mut p = Page::new();

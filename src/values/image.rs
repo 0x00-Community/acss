@@ -257,7 +257,7 @@ pub fn parse_url(input: &mut Parser) -> PResult<Url> {
 
 pub fn resolve_url(cx: &Context, url: &Url) -> Url {
     let href = match cx.base.get() {
-        Some(base) if !url.href.is_empty() => base.join(&url.href).map_or_else(|_| url.href.clone(), String::from),
+        Some(base) if !url.href.is_empty() && !url.href.starts_with('#') => base.join(&url.href).map_or_else(|_| url.href.clone(), String::from),
         _ => url.href.clone(),
     };
     Url { href, modifiers: url.modifiers.clone() }
