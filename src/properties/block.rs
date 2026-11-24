@@ -43,12 +43,24 @@ impl Key {
             Key::Custom(n) => n.as_str(),
         }
     }
+
+    fn names(&self, decl: &Declaration) -> bool {
+        match (self, decl) {
+            (Key::Custom(name), Declaration::Custom(other, _)) => name == other,
+            (Key::Custom(_), _) | (Key::Long(_), Declaration::Custom(..)) => false,
+            (Key::Long(l), other) => other.longhand() == Some(*l),
+        }
+    }
 }
+
+const INDEXED_FROM: usize = 12;
+
+const LONGHAND_SLOTS: usize = super::LONGHAND_WORDS * 64;
 
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct DeclarationBlock {
     entries: Vec<Entry>,
-    index: HashMap<Key, usize>,
+    index: Option<HashMap<Key, usize>>,
     longhands: LonghandSet,
     important: bool,
     customs: usize,
@@ -246,14 +258,38 @@ fn parse_body(input: &mut Parser, block: &mut DeclarationBlock, rules: bool, mod
 #[derive(Default)]
 pub(crate) struct BlockBuilder {
     slots: Vec<Option<Entry>>,
-    at: HashMap<Key, usize>,
+    seen: LonghandSet,
+    long_at: Option<Box<[usize]>>,
+    custom_at: HashMap<custom::Name, usize>,
     customs: usize,
 }
 
 impl BlockBuilder {
+    fn long_position(&mut self, id: LonghandId) -> Option<usize> {
+        let table = self.long_at.get_or_insert_with(|| {
+            let mut table = vec![usize::MAX; LONGHAND_SLOTS].into_boxed_slice();
+            for (i, entry) in self.slots.iter().enumerate() {
+                if let Some(at) = entry.as_ref().and_then(|e| match &e.decl {
+                    Declaration::Custom(..) => None,
+                    other => other.longhand(),
+                }) && let Some(slot) = table.get_mut(at.index())
+                {
+                    *slot = i;
+                }
+            }
+            table
+        });
+        table.get(id.index()).copied().filter(|i| *i != usize::MAX)
+    }
+
     pub(crate) fn push_parsed(&mut self, decl: Declaration, important: bool) {
         let Some(key) = Key::of(&decl) else { return };
-        match self.at.get(&key).copied() {
+        let previous = match &key {
+            Key::Long(l) if self.seen.contains(*l) => self.long_position(*l),
+            Key::Long(_) => None,
+            Key::Custom(name) => self.custom_at.get(name).copied(),
+        };
+        match previous {
             Some(i) => {
                 let Some(slot) = self.slots.get_mut(i) else { return };
                 if slot.as_ref().is_some_and(|e| e.important) && !important {
@@ -270,19 +306,28 @@ impl BlockBuilder {
                 }
             }
         }
-        self.at.insert(key, self.slots.len());
+        let at = self.slots.len();
+        match key {
+            Key::Long(l) => {
+                self.seen.insert(l);
+                if let Some(slot) = self.long_at.as_mut().and_then(|t| t.get_mut(l.index())) {
+                    *slot = at;
+                }
+            }
+            Key::Custom(name) => {
+                self.custom_at.insert(name, at);
+            }
+        }
         self.slots.push(Some(Entry { decl, important }));
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.at.is_empty()
+        self.slots.is_empty()
     }
 
     pub(crate) fn finish(self) -> DeclarationBlock {
-        let mut block = DeclarationBlock::default();
-        for entry in self.slots.into_iter().flatten() {
-            block.append(entry);
-        }
+        let mut block = DeclarationBlock { entries: self.slots.into_iter().flatten().collect(), ..DeclarationBlock::default() };
+        block.reindex();
         block
     }
 }
@@ -342,23 +387,40 @@ impl DeclarationBlock {
     }
 
     fn position(&self, key: &Key) -> Option<usize> {
-        self.index.get(key).copied()
+        match key {
+            Key::Long(l) if !self.longhands.contains(*l) => return None,
+            Key::Custom(_) if self.customs == 0 => return None,
+            _ => {}
+        }
+        match &self.index {
+            Some(index) => index.get(key).copied(),
+            None => self.entries.iter().position(|e| key.names(&e.decl)),
+        }
+    }
+
+    fn build_index(&mut self) {
+        let index: HashMap<Key, usize> = self.entries.iter().enumerate().filter_map(|(i, e)| Key::of(&e.decl).map(|k| (k, i))).collect();
+        self.index = Some(index);
     }
 
     fn reindex(&mut self) {
-        self.index.clear();
+        self.index = None;
         self.longhands = LonghandSet::EMPTY;
         self.important = false;
         self.customs = 0;
-        for (i, e) in self.entries.iter().enumerate() {
-            if let Some(key) = Key::of(&e.decl) {
-                match &key {
-                    Key::Long(l) => self.longhands.insert(*l),
-                    Key::Custom(_) => self.customs += 1,
+        for e in &self.entries {
+            match &e.decl {
+                Declaration::Custom(..) => self.customs += 1,
+                other => {
+                    if let Some(l) = other.longhand() {
+                        self.longhands.insert(l);
+                    }
                 }
-                self.index.insert(key, i);
             }
             self.important |= e.important;
+        }
+        if self.entries.len() >= INDEXED_FROM {
+            self.build_index();
         }
     }
 
@@ -370,8 +432,15 @@ impl DeclarationBlock {
             Key::Long(l) => self.longhands.insert(*l),
         }
         self.important |= entry.important;
-        self.index.insert(key, self.entries.len());
+        let at = self.entries.len();
         self.entries.push(entry);
+        match self.index.as_mut() {
+            Some(index) => {
+                index.insert(key, at);
+            }
+            None if self.entries.len() >= INDEXED_FROM => self.build_index(),
+            None => {}
+        }
     }
 
     fn set_in_place(&mut self, decl: Declaration, important: bool) -> bool {
