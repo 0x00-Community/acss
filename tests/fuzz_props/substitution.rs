@@ -1,4 +1,4 @@
-// The var() substitution cache (docs/cascade.md "现在做到的"): one engine restyles with its shortcuts (and so the cache
+// The var() substitution cache (docs/cascade.md "缓存"): one engine restyles with its shortcuts (and so the cache
 // of substituted values, keyed by the declaration and checked against the custom values it looked up), a second engine
 // with set_shortcuts(false) never caches; after every restyle each element's longhands and custom properties must be
 // the same. The vocabulary leans on what a substituted value can depend on: custom values that differ between
