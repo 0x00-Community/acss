@@ -34,7 +34,7 @@ blitz-dom, 宿主的样式全由 acss 算. 运行时库是 Gitea `AC/libacde`, �
 
 ## 协作规则
 
-- 闭源: 自己的代码是专有的 (根目录 `LICENSE`), Cargo.toml 不写 `license`, 只发到 cargo 源 ac (`publish = ["ac"]`, 源的配置在 `.cargo/config.toml`).
+- 许可证 AGPL-3.0-only (根目录 `LICENSE`), Cargo.toml 写 `license = "AGPL-3.0-only"`. 发到 cargo 源 ac 和 crates.io (`publish = ["ac", "crates-io"]`, ac 的配置在 `.cargo/config.toml`), 发 crates.io 要写 `--registry crates-io`.
   仓库不公开. 包里只有库编译要的文件 (`Cargo.toml` 的 `include`).
 - 发版: blitz 写的是 `acss = "<版本>"`. 改了 blitz 要用的接口就升版本号、发布, 再改 blitz 的版本号和锁文件. 发法照 libacde
   `docs/dev/release.md`「cargo 源 ac」: 从已推送的提交导出干净副本再 `cargo publish --registry ac`, 令牌要有写包权限. 发布前用户同意.

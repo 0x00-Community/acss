@@ -4,7 +4,8 @@ description = "acss: the CSS style engine of acde (stylesheets, selector matchin
 version = "0.0.17"
 edition = "2024"
 repository = "http://gitea.dopamine/AC/acss"
-publish = ["ac"]
+license = "AGPL-3.0-only"
+publish = ["ac", "crates-io"]
 # the package is what the library builds from; the judges, the fuzz targets and the docs stay in the repository
 include = ["/src/**", "/properties/longhands.toml", "/properties/shorthands.toml", "/build.rs", "/LICENSE"]
 
