@@ -143,7 +143,7 @@
 - **关键字表**照浏览器的整数表, 不用 css-fonts-4 建议的比例 (`small` 8/9 是 14.22px、`large` 6/5 是 19.2px; 页面集 B 的 Wikipedia 用
   `font-size: small`, Chrome 是 13px): WPT `css-fonts/font-size-computed-keyword.html` 钉住 medium 16px 那一行 `xx-small` 到 `xxx-large`
   依次 9、10、13、16、18、24、32、48px; 等宽 (medium 13px) 那一行 WPT 没有, 用 Chrome 157 `--dump-dom` 实测是 9、10、12、13、16、20、26、39px.
-- 上面的规则照 `.234` 上钉住的 Chrome 157 实测 (`--dump-dom`) 定, 单元测试 `generic_family_changes_rescale_relative_sizes` (16 组): 等宽 `1.5em`
+- 上面的规则照 测试机 A 上钉住的 Chrome 157 实测 (`--dump-dom`) 定, 单元测试 `generic_family_changes_rescale_relative_sizes` (16 组): 等宽 `1.5em`
   19.5px、等宽 `100%` 13px、等宽 `1.5em` 里再写衬线 `2em` 48px、等宽 `larger` 15.6px、`font: 2em monospace` 26px、等宽 `1rem` 16px、`xxx-large` 48px;
   `large` 里的等宽孩子 16px (查表)、`large` 里写等宽 `1.5em` 21.9375px (18 × 13/16 × 1.5)、等宽 `large` 里写衬线 `1em` 19.6923px (16 × 16/13)、
   `large` 里 `1.5em` 再里面的等宽孩子 21.9375px (27 × 13/16)、`20px` 里的等宽 `1.5em` 30px (绝对的不换算)、`small` 里的等宽 `calc(1em + 1px)` 14px、
@@ -171,7 +171,7 @@
   简写 `margin`、`padding`、`inset` 和它们的 `-block` / `-inline`.
 - 尺寸简写 `size`、`min-size`、`max-size` (css-sizing-4, 写法 `pair`, `folds = false`, 见上).
 - `-webkit-fill-available` 在 `width` / `height` / `min-*` / `max-*` 和逻辑尺寸里是 `stretch` 的旧名, 读出来是 `stretch`; `flex-basis` 和 `calc-size()`
-  的基准里不收 (钉住的 Chrome 157 在 `.234` 上实测: `min-width` 读出 `stretch`, `flex-basis: -webkit-fill-available` 无效).
+  的基准里不收 (钉住的 Chrome 157 在测试机 A 上实测: `min-width` 读出 `stretch`, `flex-basis: -webkit-fill-available` 无效).
 - 弹性: `flex-grow` / `-shrink` / `-basis` (简写 `flex`, 序列化总是三个值)、`flex-flow`、`order`、`row-gap` / `column-gap` (简写 `gap`, 别名 `grid-*-gap`)、
   `aspect-ratio`.
 - 对齐 (`align-content` / `justify-content` / `align-items` / `align-self` / `justify-items` / `justify-self`, 简写 `place-*`) 照 WPT 的期望:
@@ -581,7 +581,7 @@
 - `mod()` 结果是 0 时带第二个参数的符号, `rem()` 结果是 0 时带第一个参数的符号 (css-values-4「IEEE-754 语义」, WPT `signed-zero.html` 的
   `mod(-1, -1)`、`rem(-1, 1)` 这类是 `-0`).
 - 中间带平方单位的乘积 (`calc((1px * 1px - 2px * 3px) / 1px)`): 规范的化简只合并「乘出来是合法类型」的乘积, `px²` 不合法, 所以指定值留树 (钉住的
-  Chrome 157 在 `.234` 上的指定值也是 `calc(((1px * 1px) - (2px * 3px)) / 1px)`). 计算值和使用值再按量纲算一遍 (`calc::simplify_computed`):
+  Chrome 157 在测试机 A 上的指定值也是 `calc(((1px * 1px) - (2px * 3px)) / 1px)`). 计算值和使用值再按量纲算一遍 (`calc::simplify_computed`):
   加减乘除和倒数里只有叶子的子树, 按单位的幂次相乘、同幂次的相加, 最后是数或某个单位的一次方就换成那个叶子, 再照常化简 (Chrome 的计算值是 `-5px`;
   WPT `typed-arithmetic-negated-product.html` 比的是使用值).
 - 乘积写出来照「sort a calculation's children」: 数、百分比、带单位的叶子在前, 其余 (和、倒数) 照原来的顺序.

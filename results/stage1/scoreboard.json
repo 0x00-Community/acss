@@ -1,7 +1,7 @@
 {
   "stage": "阶段 1: 裁判先行. 下面都是换引擎之前 (stylo 版 acdert) 的基线, acss 以后和它比.",
   "build": "acdert 352c012 + blitz 96e852f + acdebin-dbg 0a0ac4c6 (删 web/ 之前最后一个能编的版本), release",
-  "machine": "都在 192.168.10.234 上跑.",
+  "machine": "都在测试机 A 上跑.",
   "names": {
     "fyi-chrome": "Chrome",
     "fyi-safari": "Safari",

@@ -249,7 +249,7 @@ Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete
 ### 动画和过渡在运行时里
 
 阶段 5 的线: 宿主里整轮跑 `css/css-animations`、`css/css-transitions`, 过的子测试不低于 stylo 版运行时. stylo 版是 580 / 1908 (3 遍一样).
-acss 最近一次在运行时里量的 (2026-11-21, acss 0.0.9 候选加 `text-decoration-inset: auto` 插值的修正, `.234` / `.110`, 3 遍) 是 635 / 1939; 比 stylo 版还少过的只有
+acss 最近一次在运行时里量的 (2026-11-21, acss 0.0.9 候选加 `text-decoration-inset: auto` 插值的修正, 测试机 A / 测试机 C, 3 遍) 是 635 / 1939; 比 stylo 版还少过的只有
 `animation-iteration-event-001.html` 1 条 (事件到没到看墙上时间: 8 个 worker 时不过, 3 个 worker 时过). 读这两个目录的数要知道:
 
 - `css-transitions/properties-value-inherit-003.html` 等 `transitionend` 的 31 条是碰巧过的 (两个引擎各重跑几遍都只偶尔过), 比较时去掉.
@@ -328,7 +328,7 @@ stylo 对照用的是 stylo 时代的运行时. 阶段 1 的基线是 libacde `3
 约 4000 个, 每个目录至少 5 个. 它只能发现「原来过的不过了」, 覆盖不全, 不能当验收. 不按改动的文件挑目录: 改引擎的提交大多 (试算过 121 个里 97 个)
 动 `engine`、`cascade`、`stylist`、`values`、`selectors` 这些公用的模块, 按路径挑等于全跑.
 
-机器: .234 (编译也在这台)、.243、.110 (`dopame@192.168.10.110`, Dopame 系统, 没有 git / cargo, rsync 和 bun 放在用户目录, 见脚本开头).
+机器: 测试机 A (编译也在这台)、B、C (C 是 Dopame 系统, 没有 git / cargo, rsync 和 bun 放在用户目录, 见脚本开头).
 现在的基线是 acss `b1f7aca`、libacde `ea88deb9`、blitz `353ab7f9`、acdev `c3f0c2a`, vello 打测试机补丁 (定点步长 1/2^20), 三台各一片、各 8 个 worker:
 `css/` 加 `html/rendering` 35732 个文件, 每遍每台 13 到 17 分钟; 三遍整个文件不一样的 107 个, 只有部分子测试不一样的 70 个. 快查样本 4051 个.
 和上一份基线比, 每处期望变化按原因 (vello 修复 / 补丁副作用 / 代码 / 时序) 列在 `results/wpt/linux-changes.md`; 原因靠同一份代码、原版 vello 编的对照跑一遍来分.
@@ -363,7 +363,7 @@ Mac (Metal) 上 100 次渲染逐字节一样, Intel Xe (Mesa) 上会变. 改成�
 
 - 期望文件、跳过列表、页面集的每处改动, 在提交正文和汇报里逐条列出. 「跳过 / 预期失败」的总数只降不升, 要升先问用户.
 - 汇报里每个「做完了」都附上证据 (命令和输出、截图); 没跑的写「未验证」.
-- 定期请独立的审查方 (另一个模型, 或者 Akira) 看代码, 只给代码, 不给我们的结论.
+- 定期请独立的审查方 (另一个模型, 或者另一位开发者) 看代码, 只给代码, 不给我们的结论.
 
 ## 记分板
 

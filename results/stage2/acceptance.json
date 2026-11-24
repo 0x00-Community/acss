@@ -1,6 +1,6 @@
 {
   "stage": "阶段 2: 接入. acss 跟着 DOM 记一份元素表, 样式仍由 stylo 算.",
-  "host": "acdev 47138168 (+ 借删 web/ 之前的 broker.js), blitz 11eee89a8, acss c522f59, release, 192.168.10.234, 8 workers, WPT a17acfbc8a css/ 35222 files",
+  "host": "acdev 47138168 (+ 借删 web/ 之前的 broker.js), blitz 11eee89a8, acss c522f59, release, 测试机 A, 8 workers, WPT a17acfbc8a css/ 35222 files",
   "runs": {
     "head-css": {"acss": false, "passing_subtests": 81580, "seconds": "~2300"},
     "head-css-2": {"acss": false, "passing_subtests": 81366},

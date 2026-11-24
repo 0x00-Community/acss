@@ -529,7 +529,7 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
 
 和 stylo 比的数都是对着 stylo 还在 blitz 里时的构建量的 (stylo 0.22.0, servo 模式), 是设计的证据.
 
-**测法.** `.243` (16 线程), 单线程钉在一个核上 (`taskset -c 6`); stylo 一侧是 blitz `70f353da2` 加对比用的测试 (`scripts/bench/blitz-restyle-bench.patch`,
+**测法.** 测试机 B (16 线程), 单线程钉在一个核上 (`taskset -c 6`); stylo 一侧是 blitz `70f353da2` 加对比用的测试 (`scripts/bench/blitz-restyle-bench.patch`,
 默认 `StyleThreading::Sequential`), 两边都是默认的 release 配置. 同一份 HTML 两边都用 html5ever 解析, UA 表都是 blitz 的 `default.css`, 视口 800×600.
 
 - **页**: 合成页 (`scripts/bench/synthetic.py` 生成, 3605 个元素: 600 个 `<li>` 在一个 `<ul>` 里, 加 600 个 `<div>`) 和页面集 B 冻结的 Wikipedia (6503)、

@@ -1,6 +1,6 @@
 # 宿主接口
 
-宿主是 blitz-dom (libacde 的 `vendor/blitz` 子模块, Gitea `AC/blitz`) 和它上面的 libacde `src/render`. 这一篇定两边各管什么、宿主调 acss 的什么、
+宿主是 blitz-dom (libacde 的 `vendor/blitz` 子模块, 仓库 `Akira-TL/blitz`) 和它上面的 libacde `src/render`. 这一篇定两边各管什么、宿主调 acss 的什么、
 实现什么, 和 blitz 现在怎么接. 名字以代码为准: acss 这边是 `src/engine.rs` (`Engine`、`Shared`、`Host`)、`src/engine/` (动画、规则路径的 CSSOM)
 和 `src/cssom.rs` (不用 `Engine` 的自由函数); blitz 那边接 acss 的代码在 blitz-dom 的 `acss_sync.rs` 和 `acss_sync/`、`sheets.rs`、`cssom.rs`、
 `resolved_style.rs`.
@@ -382,9 +382,9 @@ blitz 里每个读样式的地方都读 acss 的 `ComputedStyle`; blitz 的工�
 | 使用方 | 裁判 | 结果 |
 | --- | --- | --- |
 | A | 两边的转换各建 taffy 样式, 逐字段比 (懒读的约 100 个 getter 和建好的 `taffy::Style`; `calc()` 在 0、100、1280 三个百分比基准上求值); 22 个冻结页 (页面集 A 10 页、B 12 页, 1280×800) | 转换自己的差 0 (A: 879 个元素和伪元素、13.9 万字段; B: 1.95 万个、309 万字段). 不同的字段都来自值本身 (主要是 stylo 的字号量化) 或只差浮点末位 |
-| A | WPT `css/` 整轮, 同一个构建切换前后 (`.110`, 8 个 worker); 少过的文件 3 个 worker 各重跑 3 遍 | 子测试 +312 −14、参照测试 +159 −169 (两边都很不稳); 真的少过的见下 |
+| A | WPT `css/` 整轮, 同一个构建切换前后 (测试机 C, 8 个 worker); 少过的文件 3 个 worker 各重跑 3 遍 | 子测试 +312 −14、参照测试 +159 −169 (两边都很不稳); 真的少过的见下 |
 | C | chrome-diff 页面集 A / B 对 Chrome 157 的样式差异 | 38.4% → 10.3%、39.4% → 17.3% |
-| C | WPT 里和 `getComputedStyle`、动画相关的文件合集 818 个, 各跑两遍 (`.110`) | 子测试 +217 −23, 参照测试 +34 −0 (另 32 个 ≤4 像素、色差 ≤2 的绘制噪声); 23 条都定了性 |
+| C | WPT 里和 `getComputedStyle`、动画相关的文件合集 818 个, 各跑两遍 (测试机 C) | 子测试 +217 −23, 参照测试 +34 −0 (另 32 个 ≤4 像素、色差 ≤2 的绘制噪声); 23 条都定了性 |
 | B2 | 两边建 parley 的 `TextStyle`, 逐字段比; 页面集 | 2.03 万个盒子, 转换差 0 |
 | E | 比绘制命令 | 56 次绘制、3.88 万条命令, 差的都定了性 (见 blitz `0432a575c` 之后的提交说明) |
 

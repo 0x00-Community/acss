@@ -1,8 +1,8 @@
 # acss
 
 acss 是 acde (Dopame 的桌面基座) 自己的 CSS 样式引擎: 解析样式表、匹配选择器、层叠 (cascade)、算出每个元素的计算值、DOM 变了只重算该重算的
-(失效)、CSS 动画和过渡的值. 不管 DOM 的存储、排版和绘制. 用它的是 Blitz fork (libacde 的 `vendor/blitz` 子模块, Gitea `AC/blitz`) 里的
-blitz-dom, 宿主的样式全由 acss 算. 运行时库是 Gitea `AC/libacde`, 和 acdev (宿主窗口、命令行) 并排检出.
+(失效)、CSS 动画和过渡的值. 不管 DOM 的存储、排版和绘制. 用它的是 Blitz fork (libacde 的 `vendor/blitz` 子模块, 仓库 `Akira-TL/blitz`) 里的
+blitz-dom, 宿主的样式全由 acss 算. 运行时库是 `Akira-TL/libacde-next`.
 
 ```
 页面 JS (V8) → libacde src/render → blitz-dom (DOM 树) ⇄ acss (样式) → taffy (排版) → blitz-paint (绘制)
@@ -12,7 +12,7 @@ blitz-dom, 宿主的样式全由 acss 算. 运行时库是 Gitea `AC/libacde`, �
 
 ## 方向
 
-- 独立仓库 Gitea `AC/acss`, 发到内网 cargo 源 ac. blitz-dom 用 crate 依赖它, 别的仓库里不放它的拷贝.
+- 独立仓库 `Akira-TL/acss`. blitz 以钉住提交号的 git 依赖用它, 别的仓库里不放它的拷贝.
 - **架构参考 stylo, 按我们的场景设计, 实现全部自己写** (包括选择器的解析和匹配). 和 stylo 不一样的几处和理由见
   [docs/architecture.md](docs/architecture.md)「和 stylo 的对应」, 不做的 (Shadow DOM、怪异模式、`:visited`) 见同一篇「功能范围」.
 - **目标两个: 高性能、高稳定性.** 两者冲突时先保稳定 (我们的提议, 没问过用户).
@@ -34,18 +34,18 @@ blitz-dom, 宿主的样式全由 acss 算. 运行时库是 Gitea `AC/libacde`, �
 
 ## 协作规则
 
-- 许可证 AGPL-3.0-only (根目录 `LICENSE`), Cargo.toml 写 `license = "AGPL-3.0-only"`. 发到 cargo 源 ac 和 crates.io (`publish = ["ac", "crates-io"]`, ac 的配置在 `.cargo/config.toml`), 发 crates.io 要写 `--registry crates-io`.
+- 许可证 AGPL-3.0-only (根目录 `LICENSE`), Cargo.toml 写 `license = "AGPL-3.0-only"`. 不发布到 cargo 源 (`publish = false`),
   仓库不公开. 包里只有库编译要的文件 (`Cargo.toml` 的 `include`).
-- 发版: blitz 写的是 `acss = "<版本>"`. 改了 blitz 要用的接口就升版本号、发布, 再改 blitz 的版本号和锁文件. 发法照 libacde
-  `docs/dev/release.md`「cargo 源 ac」: 从已推送的提交导出干净副本再 `cargo publish --registry ac`, 令牌要有写包权限. 发布前用户同意.
-  每发一版在 [docs/releases.md](docs/releases.md) 加一行 (改了什么、blitz 要不要跟着接), 发版提交的正文写同样的内容.
+- 发版: 版本号写在 `Cargo.toml`. blitz 的 `Cargo.toml` 用 git 依赖钉住 acss 的某个提交. 改了 blitz 要用的接口就升版本号,
+  再把 blitz 钉的提交号改到这一版并更新它的锁文件. 每发一版在 [docs/releases.md](docs/releases.md) 加一行 (改了什么、blitz 要不要跟着接),
+  发版提交的正文写同样的内容.
 - Rust 代码不写注释, 要说明的写进 `docs/` 里对应的文件.
 - 提交在 `main` 上, 一个提交一件事. 提交信息英文, Conventional Commits, 每行不超过 72 字符, 正文写原因和验证情况, 不加 Co-Authored-By.
   几个会话共用工作区: 提交一律 `git commit -- <自己的路径>`. 不 force push, 不 amend / rebase 已推送的提交.
-- 只推 `origin` (`ssh://git@gitea.dopamine:2333/AC/acss.git`, 网页 `http://gitea.dopamine/AC/acss`), 推之前用户同意.
+- 只推 `origin` (`git@github.com:Akira-TL/acss.git`), 推之前用户同意.
 - 提交前 `cargo fmt --all` (`rustfmt.toml`: 宽 160, `use_small_heuristics = "Max"`) 和 `cargo clippy --all-targets`, 都要干净.
-- 依赖照 libacde 的写法: 1.0 及以上只写主版本号, 0.x 写到次版本, 用最新的. `Cargo.lock` 不进 git. 除 crates.io 外构建不从外网取东西
-  (照 libacde `docs/dev/build-run.md`「构建不从外网取东西」). 加依赖要说理由, 能自己写好的不加.
+- 依赖版本一律钉死: crates.io 的写 `=x.y.z`, git 依赖写完整提交号 (`rev`). `Cargo.lock` 不进 git.
+  加依赖要说理由, 能自己写好的不加.
 - 诊断用 `log` 的宏, 不用 `eprintln!` (测试除外).
 - 说明文档: 现在怎么做的写成现在时, 一个机制只写一处; 不写经过、日期和谁定的 (那些在提交信息里). 新增 `docs/` 文件时在下表加一行.
 

@@ -236,7 +236,7 @@ UA 样式表由宿主给文字 (`Shared::new(&[文字…])`; blitz 给它的 `de
 **收集候选.** 给一个元素找候选 = 走通用桶、它的 id、每个 class、每个属性名、标签、命名空间对应的桶, 是根时加根桶, 有某个状态位时加那个状态桶; UA 共享段和文档自己那段
 各走一遍. 直接按桶的顺序走 (按桶回调, 不为桶的列表分配 `Vec`), 用一张按条目编号的戳表去重 (每次收集换一个戳, 表的长度跟着条目数, 戳回绕时整表清零),
 只给命中的那几条按 (条目编号, 是不是 important) 排序. 匹配的先后只影响步数预算用完时哪些规则当不匹配. 不拷贝、不排序全部候选, 是因为把桶拷到一起再排序去重
-在 Wikipedia 上占整页重算的约 19%; 和那样比, `.243` 整页重算 MDN 1.77 → 1.61 ms、Wikipedia 23.6 → 21.1、Tailwind 17.9 → 17.0、Stripe 25.9 → 24.5.
+在 Wikipedia 上占整页重算的约 19%; 和那样比, 测试机 B 整页重算 MDN 1.77 → 1.61 ms、Wikipedia 23.6 → 21.1、Tailwind 17.9 → 17.0、Stripe 25.9 → 24.5.
 
 **祖先过滤** (stylo 的 bloom filter 那样). 每个条目记最多 4 个 (`ANCESTOR_KEYS`)「祖先上必须有」的键: 只算最右一段往左、中间都是后代或子组合符的那几段;
 先 id 和 class, 再标签 (一段是祖先时, 里面名字没有大写字母的类型选择器, 这样 HTML 和别的命名空间的元素比的是同一个原子). 一段如果是祖先, 它里面只有一条选择器的
@@ -249,7 +249,7 @@ UA 样式表由宿主给文字 (`Shared::new(&[文字…])`; blitz 给它的 `de
   每次沿父链现建.
 - 祖先要求连同编号存在桶里的 `Slot` 上, 先拿这份比过滤器, 不中的不去读条目 (条目一百多字节, 散在一个大数组里, 每读一条多半是一次缓存缺失;
   stylo 也是把祖先哈希和规则放在一起).
-- 更多的桶键和标签祖先要求加上父推子的过滤器, `.243` (单线程钉核, 3 遍交替): 整页重算 MDN 1.62 → 1.21 ms、Wikipedia 20.9 → 18.0、Stripe 23.4 → 21.9、
+- 更多的桶键和标签祖先要求加上父推子的过滤器, 测试机 B (单线程钉核, 3 遍交替): 整页重算 MDN 1.62 → 1.21 ms、Wikipedia 20.9 → 18.0、Stripe 23.4 → 21.9、
   Tailwind 16.9 → 16.2、合成页 2.27 → 2.19; 过渡开始那一帧 Wikipedia 61.6 → 57.9、MDN 3.41 → 2.95、Stripe 43.4 → 41.4.
 
 **追加的规则不重建索引.** 加一张表 (`add_sheet`, 插在最后) 或给表换上只在末尾多了规则的文字 (`set_sheet_text` 的差量里没有删掉的, 插进来的在最后)、
@@ -439,7 +439,7 @@ CSSOM 在最后一张作者表的顶层末尾插规则, 而这张表是作者来
   `em` / `ex` / `cap` / `ch` / `ic` (在根元素上还有 `rem` / `rex` / `rcap` / `rch` / `ric`) 就依赖 `font-size`, 有 `lh` (根元素上还有 `rlh`) 就依赖 `line-height`.
   `font-size` / `line-height` 胜出的声明带 `var()` 时, 把这两个属性当成图上的点, 和本元素声明的自定义属性一起找: 从它出发能走到、又能走回它的自定义属性都在环上,
   全部当「计算值时无效」重新解一遍 (注册的取初始值, 没注册的明确无效, `var(--y, 5px)` 取后备), `font-size` / `line-height` 自己当 `unset`.
-  钉住的 Chrome 157 在 `.234` 上实测: 语法是 `<number>` 的 `calc(1 * tan(atan2(1em, 1px)))` 也算, 非根元素上的 `rem` 不算, `line-height: var(--l)` 而 `--l: 2em`
+  钉住的 Chrome 157 在测试机 A 上实测: 语法是 `<number>` 的 `calc(1 * tan(atan2(1em, 1px)))` 也算, 非根元素上的 `rem` 不算, `line-height: var(--l)` 而 `--l: 2em`
   不成环 (按元素的字号算); WPT `typed_arithmetic_cycle.html`、`var-reference-unit-cycles.html` 三家浏览器都过. 只在 `font-size` / `line-height` 的声明引用了
   本元素声明的自定义属性时才建图, 别的元素不多花.
 - **被 `font-*` 引用的注册属性** (`cascade::font_referenced`): 不成环、但被 `font-*` 的声明 (直接或经别的自定义属性) 引用到的注册属性, 在算 `font-*` 之前先求,
@@ -469,7 +469,7 @@ blitz 没有锚点定位的排版, 所以 acss 当「这个元素没有可用的
 - `text-align: match-parent` 取父的值, 父是 `start` / `end` 时按父的方向换成 `left` / `right` (没有父时是 `start`); `-moz-center-or-inherit`
   在父是 `start` 时是 `center`, 否则取父的值. `justify-items: legacy` 取父的 `legacy …`, 父不是时是 `normal`.
 - `outline-style` 不是 `auto` 时 `outline-color: auto` 变 `currentcolor`.
-- `content`: 普通元素上的 `none` 算成 `normal` (css-content-3: 在普通元素上和 `normal` 一样; 钉住的 Chrome 157 在 `.234` 上实测 `<div style="content: none">`
+- `content`: 普通元素上的 `none` 算成 `normal` (css-content-3: 在普通元素上和 `normal` 一样; 钉住的 Chrome 157 在测试机 A 上实测 `<div style="content: none">`
   读出 `normal`); `::before` / `::after` 上的 `normal` 算成 `none`.
 - HTML 的 `<table>` 元素 (看元素, 不看 `display`; `display: none` 时不管) 的 `text-align` 是 `-webkit-left` / `-webkit-right` / `-webkit-center`
   (多半是从 `<center>` 或 `align` 继承来的) 时变 `start`: 规范和 WPT 没写, Chrome 157 实测 `<center>` 里的 `<table>` (含 `display: block` 的) 是 `start`,
@@ -548,13 +548,13 @@ MDN 0.55 → 0.49 ms、Tailwind 7.98 → 7.22、Stripe 10.55 → 9.56. 三张表
     `@namespace` 只影响 `attr()` 的前缀, 而且是 `Unparsed` 的一部分.
   - 项数上限 `SUBSTITUTION_CACHE` (4096), 满了整个清空. 命中率 (整页重算一次, 命中 / 全部替换): Tailwind 1811 / 2739 (存了 578 项), Stripe 1675 / 2403,
     Wikipedia 318 / 414, MDN 31 / 95.
-  - `.243` (单线程钉核, 负载 ≤ 3, 改前和改后交替 5 遍, 每遍 51 次的中位数, 再取中位数): 整页重算 Tailwind 20.20 → 18.02 ms、Stripe 27.57 → 25.84、
+  - 测试机 B (单线程钉核, 负载 ≤ 3, 改前和改后交替 5 遍, 每遍 51 次的中位数, 再取中位数): 整页重算 Tailwind 20.20 → 18.02 ms、Stripe 27.57 → 25.84、
     MDN 1.82 → 1.77、Wikipedia 23.97 → 23.66、合成页 2.33 → 2.23; 过渡开始那一帧 Tailwind 40.09 → 37.63、Stripe 47.48 → 45.47、Wikipedia 65.87 → 64.50.
     别的操作 (改 class、`:hover`、插规则、插删子树、动画每帧) 在 ±2% 里, 只有合成页改 class 21.0 → 26.5 µs: 这条路上不走替换, 去掉两处跑不到的代码中的任意一处
     就回到 21 µs, 两边都加 `-C llvm-args=-align-all-functions=6 -C llvm-args=-align-all-nofallthru-blocks=6` 编译后是 21.1 对 21.6 µs, 是代码摆放的差别,
     不是多做了事.
 - **替换后的解析结果**: 键 = (属性、解析模式、替换后的文字), 值 = 解析出的声明. 解析只看这三样 (网址到计算时才按基础网址解析), 所以同样的文字在别的元素上结果一样.
-  文字超过 `PARSE_CACHE_TEXT` (4096 字节) 不记, 项数上限 `PARSE_CACHE` (4096), 满了清空. `.110` 上 (x86, release, 和没有它时交替跑三轮):
+  文字超过 `PARSE_CACHE_TEXT` (4096 字节) 不记, 项数上限 `PARSE_CACHE` (4096), 满了清空. 测试机 C 上 (x86, release, 和没有它时交替跑三轮):
   Tailwind 约 19.4 → 17.9 ms, Stripe 约 22.4 → 21.2 ms, Wikipedia 不变.
 - 上面说的内联样式的第一份 `Arc`.
 
@@ -571,7 +571,7 @@ MDN 0.55 → 0.49 ms、Tailwind 7.98 → 7.22、Stripe 10.55 → 9.56. 三张表
 - 计划里的文字都取自原文 (片段和后备各一份), 另加每个接缝 `/**/` 四个字节、每个没闭合的括号补一个字节, 所以不到原文的两倍多一点, 和原文一样随
   `SHEET_BYTES` 有上限.
 - Mac (负载约 8, 两版交替 5 遍取最小) 整页重算: Stripe 9.76 → 8.92 ms、MDN 0.477 → 0.451、Tailwind 7.51 → 7.25、合成页 0.961 → 0.943、
-  Wikipedia 8.76 → 8.82 (噪声内); 过渡在 ±5% 的噪声里 (Stripe 每帧两次都慢 3–4%, 计划不在每帧的路上, 待 `.243` 钉核复测).
+  Wikipedia 8.76 → 8.82 (噪声内); 过渡在 ±5% 的噪声里 (Stripe 每帧两次都慢 3–4%, 计划不在每帧的路上, 待 测试机 B 钉核复测).
 
 **一次重算之内的小缓存**: `:nth-*` 的下标、`:lang()` 的语言、`:heading()` 的 offset (`NthCache`, 见上「选择器」), 祖先过滤器 (见上「规则索引」).
 

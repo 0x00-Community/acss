@@ -166,12 +166,12 @@
 数字: 单元测试 `selector_limits::a_hostile_sheet_stays_within_the_budgets` 那一页: 30 个 `div.h` 兄弟后面 2 个带 id 的 `p.leaf`; 20 条
 `.h:not(.h) ~ F ~ F ~ F ~ F ~ F ~ F ~ .leaf`, `F` 是 `.h:not(:has(> a, > a, …))` (参数填满组件上限, 元素没有孩子); 110 条 `L ~ F ~ F ~ F ~ F ~ F ~ F ~ S`
 (每段是组件上限的 1/8, `L` 最后一个是 `:not(.h)`, 所以每条都在回溯里走满预算); 40 条 `.anchor:has(…)` (参数是一个组件上限长的复合选择器, 在 3000 个孩子上逐个不成立).
-组件上限 8192 时整页重算在 `.243` 上 release 0.68 秒、debug 4.9 秒. 只按组合符记步的话, 同一类页 (没有前 20 条、4 个 `p.leaf`) 组件上限 1024 时整页 12.9 秒,
+组件上限 8192 时整页重算在测试机 B 上 release 0.68 秒、debug 4.9 秒. 只按组合符记步的话, 同一类页 (没有前 20 条、4 个 `p.leaf`) 组件上限 1024 时整页 12.9 秒,
 8192 时一个 `p.leaf` 就 38 秒. `:has()` 的参数单独量 (30 个 `div.h` 后面一个 `p.leaf`, 110 条上面那种 `F` 链, Mac, release): 参数不记步时组件上限 8192 要 1.65 秒,
 记步后 0.19 秒 (多出来的是建规则索引, 跟样式表的大小走). 单元测试 `every_simple_selector_test_is_one_step` 钉住上面每种测试记几步 (`:has(> a, > b ~ c, > d)` 在没有孩子的元素上记 4 步),
 `the_match_budgets_trip_at_their_limits` 钉住正好用完单次匹配 / 元素的预算时还匹配、多一步就不匹配.
 
-记步的开销 (`.243`, `tests/bench_restyle.rs` 的整页重算 (`BENCH_OPS=full`), 51 次取中位数, 钉在 6 号核, 不记步的版本、记步的版本、不记步的同一个二进制再跑一份 (看噪声)
+记步的开销 (测试机 B, `tests/bench_restyle.rs` 的整页重算 (`BENCH_OPS=full`), 51 次取中位数, 钉在 6 号核, 不记步的版本、记步的版本、不记步的同一个二进制再跑一份 (看噪声)
 交替跑 9 遍取中位数, 负载 1.3–4.2, 单位 ms, 合成页 / Wikipedia / Stripe / Tailwind / MDN): 2.278 → 2.267 (−0.5%) / 22.40 → 22.26 (−0.6%) / 25.56 → 25.75 (+0.7%) /
 18.28 → 18.06 (−1.2%) / 1.631 → 1.627 (−0.2%); 同一个二进制两份之间差 −1.5% 到 +1.0%. 写法对数字的影响比记步本身大: `give_up` 标 `#[cold]`、每个测试当场记
 (不按复合选择器攒着一起记); 换成那几种写法在合成页上慢 1.8% 到 3.4%. `start_element` 只重置元素的预算, 不重置单次预算 (收集规则时每个元素本来就是新的上下文;
@@ -311,6 +311,6 @@ blitz-dom 的测试 `a_container_its_contents_size_stops_looping` 钉住这个�
   `stylesheets` 1500、`selectors` 6000、`custom_maps_match_a_flat_model` 2000、`cached_substitution_equals_uncached` 300、增量的不带动画的
   (`incremental_equals_from_scratch`) 和带动画的 (`incremental_with_animations_equals_the_full_restyle_reference`) 各 60 串 (这两个调试构建约 12 秒, 并行跑).
 - **找到过的输入**: cargo-fuzz 报出的输入修好后放进 `tests/data/fuzz/` 或写进 `cases_found_by_cargo_fuzz`, 冒烟版每次重放 (超时的输入要在 5 秒内跑完).
-- **长跑**: 24 小时不崩是毕业标准之一 ([verification.md](verification.md)「毕业标准」). 在 `.234` 上检出要测的提交, `nice -n 19 cargo +nightly fuzz build --release`,
+- **长跑**: 24 小时不崩是毕业标准之一 ([verification.md](verification.md)「毕业标准」). 在测试机 A 上检出要测的提交, `nice -n 19 cargo +nightly fuzz build --release`,
   再对每个目标 `nice -n 19 cargo +nightly fuzz run --release <目标> -- -max_total_time=86400 -rss_limit_mb=4096 -timeout=30 -max_len=4096` (单个输入超过 30 秒或 4 GiB 算失败).
   失败的输入在检出的 `fuzz/artifacts/<目标>/`. 种子照上面「表的哈希」那段固定.
