@@ -15,8 +15,8 @@
 | **稳定性** | 会不会崩、卡、内存涨 | 模糊测试跑了多久、崩了几次 (目标见 [stability.md](stability.md)); 同一组操作重复几万轮后的内存; 真实桌面连续跑几天的崩溃数 |
 
 - WPT 用 libacde 的设施 (`scripts/wpt/`, 说明在 libacde `docs/dev/testing.md`): `wpt.sh run --runtime <acdev> --dirs css`. 运行时的样式只由 acss 算;
-  acdev 默认编进 blitz 写的那个 acss 版本 (cargo 源 ac). 测 acss 的某个提交或工作区, 编 acdev 时加
-  `--config 'patch.ac.acss.path="<acss 检出>"'`, 编完查 `Cargo.lock` 里 `acss` 那一条没有 `source` 行 (不是注册源来的). 测试机上 `rigwpt.ts build` 就这样编,
+  acdev 默认编进 blitz 钉住的那个 acss 提交 (git 依赖). 测 acss 的某个提交或工作区, 编 acdev 时加
+  `--config 'patch."ssh://git@github.com/Akira-TL/acss.git".acss.path="<acss 检出>"'`, 编完查 `Cargo.lock` 里 `acss` 那一条没有 `source` 行 (不是 git 来的). 测试机上 `rigwpt.ts build` 就这样编,
   见「测试机上分片跑 WPT」.
 - 参照不用自己跑: WPT 钉在 wpt.fyi 四家都有结果的 `a17acfbc8a` (libacde `scripts/wpt/revision`), `wpt.sh fyi` 导入 Chrome、Firefox、Safari、Servo 的结果.
   Servo (stylo servo 模式) 是只测样式的那些测试的 stylo 基线, Firefox (stylo gecko 模式) 是 stylo 功能全开的水平. reftest 主要看排版,
