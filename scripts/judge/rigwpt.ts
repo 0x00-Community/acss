@@ -27,7 +27,7 @@
 // a change, minutes not the better part of an hour; acceptance is still a run without --quick.
 //   bun scripts/judge/rigwpt.ts go       --hosts A,B --name N --label L …   build, then run
 //
-// --acss none builds with the acss libacde's blitz names (from the registry, or none in a Stylo libacde): no path patch.
+// --acss none builds with the acss libacde's blitz names (its git dependency, or none in a Stylo libacde): no path patch.
 // --vello stock builds with vello_shaders as published; the default (patched) applies scripts/judge/vello/<crate>-<version>-*.patch
 // to the published crate and builds with it, for the rigs only: libacde and acdev keep the crates.io vello, and so does
 // every build users get. The patch makes text antialiasing the same in every render on Intel/Mesa (see
@@ -40,18 +40,19 @@
 // Remote layout (~/acde-test/wptq): src/{acdev,libacde,acss} sources, target/ the cargo target, bin/<name>/acdev,
 // state/ the WPT state (tests.json, worker apps, results), bun-home/ the rig's own BUN_INSTALL, logs/.
 // The runner itself (scripts/wpt) comes from the --libacde tree on every machine, so runner fixes need no rebuild.
-// Local: ~/Code/dopame/_local/wptq-state is the WPT_STATE the merged runs are checked in.
+// Local: --state (default target/wptq-state) is the WPT_STATE the merged runs are checked in; --libacde defaults to
+// the libacde checkout beside this repository, --hosts to WPTQ_HOSTS.
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
 const ACSS = resolve(import.meta.dir, '..', '..')
-const CODE = join(homedir(), 'Code', 'dopame')
+const CODE = resolve(ACSS, '..')
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    hosts: { type: 'string', default: process.env.WPTQ_HOSTS ?? '192.168.10.234' },
+    hosts: { type: 'string', default: process.env.WPTQ_HOSTS ?? '' },
     name: { type: 'string', default: '' },
     label: { type: 'string', default: '' },
     acss: { type: 'string', default: '' },
@@ -65,7 +66,7 @@ const { values, positionals } = parseArgs({
     quick: { type: 'boolean', default: false },
     size: { type: 'string', default: '4000' },
     baseline: { type: 'string', default: join(ACSS, 'results', 'wpt', 'linux') },
-    state: { type: 'string', default: join(CODE, '_local', 'wptq-state') },
+    state: { type: 'string', default: join(ACSS, 'target', 'wptq-state') },
     'wait-locks': { type: 'string', default: '120' },
     max: { type: 'string', default: '60' },
     tree: { type: 'string', default: '' },
@@ -91,8 +92,8 @@ const QUICK = `${values.baseline!.replace(/\/+$/, '')}-quick.json`
 const WPT_CHECKOUT = 'acde-test/acss-base/wpt-state/checkout'
 const MANIFEST = 'acde-test/acss-base/wpt-state/MANIFEST.json'
 
-// a machine is HOST (user ahpx) or USER@HOST; a machine without rsync in PATH may keep one in ~/.local/bin
-const at = (h: string) => (h.includes('@') ? h : `ahpx@${h}`)
+// a machine is HOST or USER@HOST (ssh's own config picks the user); one without rsync in PATH may keep it in ~/.local/bin
+const at = (h: string) => h
 const RSYNC_PATH = '--rsync-path=PATH=$HOME/.local/bin:$PATH rsync'
 const RSYNC_REMOTE = `'${RSYNC_PATH}'`
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -195,8 +196,8 @@ async function stageVello(acdevRev: string, dir: string): Promise<string> {
 }
 
 // which vello a collected run or a baseline was built with: 'stock' or the patch line. Before the rigs recorded it,
-// a build had the published crate unless its libacde vendored a patched copy (the 2026-11-23 A/B, libacde in
-// _local/wt/vello-det): those count as 'unknown' and match no baseline.
+// a build had the published crate unless its libacde vendored a patched copy: those count as 'unknown' and match no
+// baseline.
 function velloOf(sources: string[]): string {
   const line = sources.find((l) => l.startsWith('vello_shaders '))
   if (line) return line.endsWith(' stock') ? 'stock' : line.replace(/^vello_shaders \S+ \+ rig patch /, 'patched: ')
@@ -218,14 +219,6 @@ mkdir -p $BUN_INSTALL
 ${TREE === 'src' ? `(cd $R/src/acdev/npm && bun install --frozen-lockfile --silent && bun link --silent)
 (cd $R/src/libacde/scripts/wpt && bun install --frozen-lockfile --silent)
 test -e $R/src/libacde/scripts/wpt/node_modules/acdev/package.json` : ''}`)
-}
-
-// the Mac's token for the ac registry (~/.cargo/credentials.toml), passed to the machine's cargo fetch through ssh's stdin
-function acToken(): string {
-  const file = join(homedir(), '.cargo', 'credentials.toml')
-  const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
-  const m = text.match(/\[registries\.ac\][^[]*?token\s*=\s*"([^"]+)"/)
-  return m?.[1] ?? ''
 }
 
 // ---- build --------------------------------------------------------------------------------------------------
@@ -262,11 +255,9 @@ mkdir -p $R/logs; exec 9>$R/run.flock; flock 9
 [ -d $R/${TARGET} ] || cp -a --reflink=auto $R/target $R/${TARGET}
 cd $R/${TREE}/acdev
 PATCH=()
-${PATCHED ? `PATCH+=(--config 'patch.ac.acss.path="'$R'/${TREE}/acss"')` : ''}
+${PATCHED ? `PATCH+=(--config 'patch."ssh://git@github.com/Akira-TL/acss.git".acss.path="'$R'/${TREE}/acss"')` : ''}
 ${VELLO_PATCHED ? `PATCH+=(--config 'patch.crates-io.vello_shaders.path="'$R'/${TREE}/vello_shaders"')` : ''}
-# crates the machine has not seen yet come from crates.io and the ac registry; the build itself is offline.
-# The ac registry wants a token to read acss: the Mac's read token, through stdin, only for this fetch (never on disk there)
-CARGO_REGISTRIES_AC_TOKEN=${JSON.stringify(acToken())} \
+# crates the machine has not seen yet come from crates.io and the git dependencies; the build itself is offline.
 cargo fetch "\${PATCH[@]}" > $R/logs/build-${name}.log 2>&1 || { tail -40 $R/logs/build-${name}.log; exit 1; }
 ACDEV_BUN=$(command -v bun) CARGO_TARGET_DIR=$R/${TARGET} nice -n 10 cargo build --release --offline -j 14 -p acdev \\
   "\${PATCH[@]}" >> $R/logs/build-${name}.log 2>&1 || { tail -40 $R/logs/build-${name}.log; exit 1; }
@@ -276,8 +267,10 @@ cat > $R/bin/${name}/SOURCES <<'EOF'
 ${sources.join('\n')}
 EOF
 sha256sum $R/bin/${name}/acdev | cut -d' ' -f1 > $R/bin/${name}/SHA256
-${PATCHED ? `# the build must have taken acss from ${TREE}/acss, not from the registry
-awk '/^name = "acss"$/{p=1;next} p&&/^source = /{bad=1} /^$/{p=0} END{exit bad}' Cargo.lock || { echo "acss came from a registry, the path patch did not apply"; exit 1; }` : `grep -A1 '^name = "acss"$' Cargo.lock | sed -n 2p >> $R/bin/${name}/SOURCES || true`}
+${PATCHED ? `# the build must have taken acss from ${TREE}/acss, not from its git dependency
+awk '/^name = "acss"$/{p=1;next} p&&/^source = /{bad=1} /^$/{p=0} END{exit bad}' Cargo.lock \\
+  || { echo "acss came from its git dependency, the path patch did not apply"; exit 1; }`
+  : `grep -A1 '^name = "acss"$' Cargo.lock | sed -n 2p >> $R/bin/${name}/SOURCES || true`}
 # vello_shaders from ${VELLO_PATCHED ? `${TREE}/vello_shaders (the rig patch)` : 'crates.io'}, as SOURCES says
 awk '/^name = "vello_shaders"$/{p=1;next} p&&/^source = /{reg=1} /^$/{p=0} END{exit reg ? ${VELLO_PATCHED ? 1 : 0} : ${VELLO_PATCHED ? 0 : 1}}' Cargo.lock || { echo "vello_shaders is not the ${values.vello} one: the path patch ${VELLO_PATCHED ? 'did not apply' : 'applied'}"; exit 1; }`)
   const sha = (await remote(builder!, `cat $R/bin/${name}/SHA256`)).trim()
@@ -315,7 +308,7 @@ async function runner() {
 async function setup() {
   const has = async (h: string) => (await remote(h, `test -x $HOME/${WPT_CHECKOUT}/_venv3/bin/python && test -f $HOME/${MANIFEST} && echo yes || echo no`)).trim() === 'yes'
   const ready = await Promise.all(HOSTS.map(has))
-  const source = HOSTS.find((_, i) => ready[i]) ?? '192.168.10.234'
+  const source = HOSTS.find((_, i) => ready[i]) ?? HOSTS[0]
   for (const [i, h] of HOSTS.entries()) {
     if (ready[i]) continue
     log(`${h}: copying the WPT checkout from ${source}`)
@@ -426,7 +419,7 @@ async function runShards() {
   else process.exitCode = first.regressed.size || first.missing ? 1 : 0
 }
 
-// shard results into _local/wptq-state/results/<label>/{shard-i,…} and merged into results.jsonl / selected.json
+// shard results into <state>/results/<label>/{shard-i,…} and merged into results.jsonl / selected.json
 async function collect(label: string, name: string, jobs: Job[]): Promise<string[]> {
   const lost: string[] = []
   const out = join(LOCAL, 'results', label)

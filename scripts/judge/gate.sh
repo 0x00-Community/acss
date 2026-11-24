@@ -4,13 +4,14 @@
 #   gate.sh check    run everything, compare with target/judge/*-calls.base
 #   gate.sh accept   make the last check's results the baseline and copy the summaries to results/stage3 and results/stage5
 #                    (commit them with the batch)
-# Needs WPT_DIR (default ~/Code/dopame/_local/wpt), UA_SHEET (default target/judge/default.css) and the recordings
+# Needs WPT_DIR (a WPT checkout, default ../wpt beside this repository), UA_SHEET (default target/judge/default.css) and the recordings
 # target/judge/wpt-values.json (bun scripts/judge/wpt-values.ts $WPT_DIR target/judge/wpt-values.json) and
 # target/judge/wpt-interpolation.json (the same with a third argument: interpolation).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 J=target/judge
-export WPT_DIR=${WPT_DIR:-$HOME/Code/dopame/_local/wpt} UA_SHEET=${UA_SHEET:-$J/default.css} WPT_VALUES=${WPT_VALUES:-$J/wpt-values.json} WPT_INTERPOLATION=${WPT_INTERPOLATION:-$J/wpt-interpolation.json}
+export WPT_DIR=${WPT_DIR:-../wpt}
+export UA_SHEET=${UA_SHEET:-$J/default.css} WPT_VALUES=${WPT_VALUES:-$J/wpt-values.json} WPT_INTERPOLATION=${WPT_INTERPOLATION:-$J/wpt-interpolation.json}
 case "${1:-check}" in
   accept)
     for k in values computed; do cp "$J/$k-calls.new" "$J/$k-calls.base"; cp "$J/$k-summary.new.json" "results/stage3/wpt-$k.json"; done
