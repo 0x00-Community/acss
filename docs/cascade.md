@@ -59,8 +59,9 @@
   `@page` 只收页面描述符 (`size`、`page-orientation`、`marks`、`bleed`) 和 margin / padding / border / background / color 这几族属性 (WPT `cssom/rule-restrictions.html` 的 `transform` 不收);
   `@font-face` 见下「`@font-face`」, `@counter-style` 见下「`@counter-style`」. 别的描述符列表不查值.
 - 声明块 (`properties/block.rs`) 按出现顺序存条目, 再记一个长写的位集 (`LonghandSet`) 和自定义属性的个数. 按名字找条目时先看位集 / 个数,
-  没有就不找; 条目不到 `INDEXED_FROM` (12) 条的块顺着找 (样式表里的块多半只有几条), 到了才建按名字的哈希表 (自定义属性名是页面给的字符串, 照「表的哈希」
-  用标准库的 SipHash, 见 [stability.md](stability.md)). 解析期的 `BlockBuilder` 查重同样先看位集: 长写第一次出现不查表; 第一次重复时才建
+  没有就不找; 条目不到 `INDEXED_FROM` (12) 条的块顺着找 (样式表里的块多半只有几条), 到了也要等第一次按名字找时才建按名字的哈希表 (`OnceLock`,
+  加条目时有表就跟着记, 删条目时扔掉; 层叠顺着条目读, 不按名字找, 所以加载样式表时一张都不建; 简写展开后过 12 条的块很常见, 以前每块都建).
+  自定义属性名是页面给的字符串, 照「表的哈希」用标准库的 SipHash, 见 [stability.md](stability.md). 两个块相等只比条目, 不比这张表. 解析期的 `BlockBuilder` 查重同样先看位集: 长写第一次出现不查表; 第一次重复时才建
   按长写编号直接下标的位置表 (扫一遍已有的条目), 之后每次重复 O(1), 所以 `all` 重复几千遍仍是线性的; 自定义属性用按名字的表. 以前每条声明
   在解析、压实、建块时各算一次 SipHash (2026-11-24 改).
 - 一条声明的值要过几遍记号: 先读到分号拿到原文, 拆 `!important` (`split_important`), 找 `var()` / `random()` 这类要替换的函数

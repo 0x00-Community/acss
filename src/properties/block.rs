@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use cssparser::{CowRcStr, DeclarationParser, Parser, ParserState, RuleBodyItemParser, RuleBodyParser, parse_important};
 
@@ -57,10 +57,10 @@ const INDEXED_FROM: usize = 12;
 
 const LONGHAND_SLOTS: usize = super::LONGHAND_WORDS * 64;
 
-#[derive(Clone, PartialEq, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct DeclarationBlock {
     entries: Vec<Entry>,
-    index: Option<HashMap<Key, usize>>,
+    index: OnceLock<HashMap<Key, usize>>,
     longhands: LonghandSet,
     important: bool,
     customs: usize,
@@ -368,6 +368,12 @@ pub fn parse_rule_body(input: &mut Parser, block: &mut DeclarationBlock, mode: P
     parse_body(input, block, true, mode)
 }
 
+impl PartialEq for DeclarationBlock {
+    fn eq(&self, other: &DeclarationBlock) -> bool {
+        self.entries == other.entries
+    }
+}
+
 impl DeclarationBlock {
     pub fn parse(text: &str) -> DeclarationBlock {
         DeclarationBlock::parse_in(text, ParseMode::Author)
@@ -410,19 +416,14 @@ impl DeclarationBlock {
             Key::Custom(_) if self.customs == 0 => return None,
             _ => {}
         }
-        match &self.index {
-            Some(index) => index.get(key).copied(),
-            None => self.entries.iter().position(|e| key.names(&e.decl)),
+        if self.entries.len() < INDEXED_FROM {
+            return self.entries.iter().position(|e| key.names(&e.decl));
         }
-    }
-
-    fn build_index(&mut self) {
-        let index: HashMap<Key, usize> = self.entries.iter().enumerate().filter_map(|(i, e)| Key::of(&e.decl).map(|k| (k, i))).collect();
-        self.index = Some(index);
+        self.index.get_or_init(|| self.entries.iter().enumerate().filter_map(|(i, e)| Key::of(&e.decl).map(|k| (k, i))).collect()).get(key).copied()
     }
 
     fn reindex(&mut self) {
-        self.index = None;
+        self.index = OnceLock::new();
         self.longhands = LonghandSet::EMPTY;
         self.important = false;
         self.customs = 0;
@@ -437,9 +438,6 @@ impl DeclarationBlock {
             }
             self.important |= e.important;
         }
-        if self.entries.len() >= INDEXED_FROM {
-            self.build_index();
-        }
     }
 
     fn append(&mut self, entry: Entry) {
@@ -452,12 +450,8 @@ impl DeclarationBlock {
         self.important |= entry.important;
         let at = self.entries.len();
         self.entries.push(entry);
-        match self.index.as_mut() {
-            Some(index) => {
-                index.insert(key, at);
-            }
-            None if self.entries.len() >= INDEXED_FROM => self.build_index(),
-            None => {}
+        if let Some(index) = self.index.get_mut() {
+            index.insert(key, at);
         }
     }
 
@@ -1054,9 +1048,8 @@ mod tests {
             for _ in 0..(1 + next() % 8) {
                 text.push_str(pieces[(next() % pieces.len() as u64) as usize]);
             }
-            if !text.contains(['(', '[', '{']) {
-                assert!(!crate::text::contains_function_tokens(&text, &["var", "random", "sibling-index"]), "{text:?}");
-            }
+            let names = ["var", "random", "sibling-index"];
+            assert_eq!(crate::text::contains_function(&text, &names), crate::text::contains_function_tokens(&text, &names), "{text:?}");
             for delim in ['!', '&', '*', '/'] {
                 if !text.contains(delim) {
                     assert!(!crate::text::contains_delim_tokens(&text, delim), "{text:?} {delim}");
@@ -1079,6 +1072,13 @@ mod tests {
             assert!(!crate::text::contains_delim_tokens(&text, '!'), "{text:?}");
         }
         assert!(plain > 20_000);
+        for text in ["SIBLING-INDEX()", "a(sibling-count(", "x(sibl\\69ng-index()", "[ sibling-index() ]"] {
+            assert_eq!(
+                crate::text::contains_function(text, crate::text::TREE_COUNTING),
+                crate::text::contains_function_tokens(text, crate::text::TREE_COUNTING),
+                "{text}"
+            );
+        }
         for deep in ["[".repeat(300), "{".repeat(300), "(".repeat(300)] {
             let names = ["var"];
             assert_eq!(crate::text::contains_function(&deep, &names), crate::text::contains_function_tokens(&deep, &names));
