@@ -77,6 +77,14 @@ fn wide_alone(input: &mut Parser) -> Option<CssWide> {
 }
 
 pub fn parse_property_value(id: &PropertyId, input: &mut Parser, mode: ParseMode) -> PResult<Vec<Declaration>> {
+    parse_property_value_in(id, input, mode, false)
+}
+
+pub(crate) fn plain_value(text: &str) -> bool {
+    !text.bytes().any(|b| matches!(b, b'(' | b')' | b'[' | b']' | b'{' | b'}' | b';' | b'!' | b'"' | b'\''))
+}
+
+fn parse_property_value_in(id: &PropertyId, input: &mut Parser, mode: ParseMode, plain: bool) -> PResult<Vec<Declaration>> {
     if let PropertyId::Custom(name) = id {
         let value = custom::parse_custom(input)?;
         return Ok(vec![Declaration::Custom(name.clone(), value)]);
@@ -92,7 +100,9 @@ pub fn parse_property_value(id: &PropertyId, input: &mut Parser, mode: ParseMode
     let start = input.position();
     let state = input.state();
     let mut found = Scan::default();
-    custom::scan_property_value(input, &mut found)?;
+    if !plain {
+        custom::scan_property_value(input, &mut found)?;
+    }
     if found.references {
         let Some(css) = crate::text::close_open_blocks(trim_css(input.slice_from(start))) else { return invalid() };
         if css.is_empty() {
@@ -133,6 +143,13 @@ fn parse_parsed_value(id: &PropertyId, input: &mut Parser, mode: ParseMode) -> P
 }
 
 pub(crate) fn split_important(full: &str) -> (&str, bool) {
+    if !full.contains('!') {
+        return (full, false);
+    }
+    split_important_tokens(full)
+}
+
+fn split_important_tokens(full: &str) -> (&str, bool) {
     let mut input = Parser::new(full);
     loop {
         let before = input.position();
@@ -185,7 +202,8 @@ pub(crate) fn parse_declaration(name: &str, input: &mut Parser, mode: ParseMode)
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     let mode = mode.for_name(name);
-    let decls = parser.parse_entirely(|p| parse_property_value(&id, p, mode))?;
+    let plain = plain_value(text);
+    let decls = parser.parse_entirely(|p| parse_property_value_in(&id, p, mode, plain))?;
     Ok((decls, important))
 }
 
@@ -962,5 +980,109 @@ mod tests {
         assert!(!b.css_text().starts_with("border: "));
         assert_eq!(b.remove_property("border"), "");
         assert_eq!(b.css_text(), "");
+    }
+
+    #[test]
+    fn plain_values_need_no_scan() {
+        let pieces = [
+            "1px",
+            " ",
+            "\t",
+            "red",
+            "a",
+            "-",
+            "+",
+            "*",
+            "/",
+            ",",
+            ":",
+            "#a0",
+            "@x",
+            "%",
+            ".5",
+            "1e3",
+            "\\",
+            "\\(",
+            "\\!",
+            "/*",
+            "*/",
+            "/* ( */",
+            "<!--",
+            "-->",
+            "u+1?",
+            "var(",
+            "env(",
+            "attr(",
+            "random(",
+            "url(",
+            "url(x)",
+            "calc(",
+            ")",
+            "(",
+            "[",
+            "]",
+            "{",
+            "}",
+            ";",
+            "!",
+            "!important",
+            "\"",
+            "'",
+            "\"a\"",
+            "'b'",
+            "--x",
+            "inherit",
+            "if(",
+            "ident(",
+            "random-item(",
+            "\n",
+            "\r",
+            "\x0c",
+            "\0",
+            "é",
+        ];
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut plain = 0;
+        for _ in 0..200_000 {
+            let mut text = String::new();
+            for _ in 0..(1 + next() % 8) {
+                text.push_str(pieces[(next() % pieces.len() as u64) as usize]);
+            }
+            if !text.contains(['(', '[', '{']) {
+                assert!(!crate::text::contains_function_tokens(&text, &["var", "random", "sibling-index"]), "{text:?}");
+            }
+            for delim in ['!', '&', '*', '/'] {
+                if !text.contains(delim) {
+                    assert!(!crate::text::contains_delim_tokens(&text, delim), "{text:?} {delim}");
+                }
+            }
+            if !text.contains('!') {
+                assert_eq!(split_important_tokens(&text), (text.as_str(), false), "{text:?}");
+            }
+            if !plain_value(&text) {
+                continue;
+            }
+            plain += 1;
+            let mut input = Parser::new(&text);
+            input.set_nested_block_limit(limits::PARSE_NESTING);
+            let mut found = Scan::default();
+            let scanned = custom::scan_property_value(&mut input, &mut found);
+            assert!(scanned.is_ok() && !found.references && !found.random, "{text:?}");
+            assert_eq!(split_important_tokens(&text), (text.as_str(), false), "{text:?}");
+            assert!(!crate::text::contains_function_tokens(&text, &["var", "random", "sibling-index"]), "{text:?}");
+            assert!(!crate::text::contains_delim_tokens(&text, '!'), "{text:?}");
+        }
+        assert!(plain > 20_000);
+        for deep in ["[".repeat(300), "{".repeat(300), "(".repeat(300)] {
+            let names = ["var"];
+            assert_eq!(crate::text::contains_function(&deep, &names), crate::text::contains_function_tokens(&deep, &names));
+            assert_eq!(crate::text::contains_delim(&deep, '!'), crate::text::contains_delim_tokens(&deep, '!'));
+        }
     }
 }

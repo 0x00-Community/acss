@@ -83,6 +83,13 @@ fn finds_delim(input: &mut Parser, depth: u8, delim: char) -> bool {
 }
 
 pub fn contains_delim(text: &str, delim: char) -> bool {
+    if !text.contains(delim) {
+        return false;
+    }
+    contains_delim_tokens(text, delim)
+}
+
+pub(crate) fn contains_delim_tokens(text: &str, delim: char) -> bool {
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     finds_delim(&mut parser, 0, delim)
@@ -108,6 +115,13 @@ fn finds_function(input: &mut Parser, depth: u8, names: &[&str]) -> bool {
 }
 
 pub fn contains_function(text: &str, names: &[&str]) -> bool {
+    if !text.contains(['(', '[', '{']) {
+        return false;
+    }
+    contains_function_tokens(text, names)
+}
+
+pub(crate) fn contains_function_tokens(text: &str, names: &[&str]) -> bool {
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     finds_function(&mut parser, 0, names)
@@ -125,7 +139,8 @@ fn preprocess(text: &str) -> std::borrow::Cow<'_, str> {
 pub fn close_open_blocks(text: &str) -> Option<String> {
     let full = preprocess(text);
     let text = crate::properties::custom::trim_css(full.as_ref());
-    let tail = full.as_ref().get(full.as_ref().find(text).unwrap_or(0).saturating_add(text.len())..).unwrap_or("");
+    let lead = full.len().saturating_sub(crate::properties::custom::trim_css_start(full.as_ref()).len());
+    let tail = full.as_ref().get(lead.saturating_add(text.len())..).unwrap_or("");
     let mut closers = String::new();
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);

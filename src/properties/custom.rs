@@ -264,8 +264,16 @@ fn scan_reference(input: &mut Parser, depth: u8, out: &mut Scan, inherit: bool) 
     scan_value(input, depth, out, Level::SoleBlock)
 }
 
+fn css_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c')
+}
+
 pub fn trim_css(text: &str) -> &str {
-    text.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c'))
+    text.trim_matches(css_space)
+}
+
+pub(crate) fn trim_css_start(text: &str) -> &str {
+    text.trim_start_matches(css_space)
 }
 
 pub fn parse_custom(input: &mut Parser) -> PResult<CustomDeclaration> {
