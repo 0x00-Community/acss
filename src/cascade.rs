@@ -939,7 +939,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let mut state = (budget, limits::VAR_REVERT_STEPS, font_uses);
     let mut applier =
         Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2, substituted: None, element_owned: true };
-    for id in LonghandId::ALL.into_iter().filter(|id| LonghandSet::EARLY.contains(*id)) {
+    for id in LonghandSet::EARLY.iter() {
         let pick = early.get(id.index()).copied().unwrap_or(Pick::Unset);
         if let Some(animated) = inputs.animated
             && animated.wins(id, &pick)
@@ -1010,8 +1010,8 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let cx = context(&inputs, &groups, &metrics);
     let mut font_cx = context(&inputs, &groups, &metrics);
     font_cx.for_font_size = true;
-    for id in LonghandId::ALL {
-        if !touched.contains(id) || LonghandSet::EARLY.contains(id) || LonghandSet::LOGICAL.contains(id) {
+    for id in touched.iter() {
+        if LonghandSet::EARLY.contains(id) || LonghandSet::LOGICAL.contains(id) {
             continue;
         }
         let pick = rest.get(id.index()).copied().unwrap_or(Pick::Unset);
