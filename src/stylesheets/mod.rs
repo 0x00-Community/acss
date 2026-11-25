@@ -735,7 +735,7 @@ impl<'i> QualifiedRuleParser<'i> for TopParser<'_> {
         let start = input.position();
         while input.next_including_whitespace_and_comments().is_ok() {}
         let text = input.slice_from(start);
-        let mut ctx = ParseContext::with_namespaces(self.atoms, &self.namespaces);
+        let mut ctx = ParseContext::with_namespaces(self.atoms, &self.namespaces).user_agent(self.mode == ParseMode::UserAgent);
         let list = match &self.style {
             Some(style) => parse_nested_list(&mut ctx, text, style.nest.specificity(), style.scoped),
             None => parse_list(&mut ctx, text),
@@ -812,7 +812,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                         while i.next_including_whitespace_and_comments().is_ok() {}
                         Ok::<_, cssparser::ParseError<()>>(i.slice_from(start).to_owned())
                     })?;
-                    let mut ctx = ParseContext::with_namespaces(self.atoms, &self.namespaces);
+                    let mut ctx = ParseContext::with_namespaces(self.atoms, &self.namespaces).user_agent(self.mode == ParseMode::UserAgent);
                     let list = match (end, &self.style) {
                         (true, _) => parse_scope_end(&mut ctx, &text),
                         (false, Some(style)) => {
@@ -937,7 +937,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 let implicit_start = start.is_none();
                 let start = match (start, &self.style) {
                     (None, Some(style)) if !style.scoped => {
-                        let mut ctx = ParseContext::with_namespaces(self.atoms, &self.namespaces);
+                        let mut ctx = ParseContext::with_namespaces(self.atoms, &self.namespaces).user_agent(self.mode == ParseMode::UserAgent);
                         parse_nested_list(&mut ctx, "&", style.nest.specificity(), false).map(Arc::new)
                     }
                     (start, _) => start,

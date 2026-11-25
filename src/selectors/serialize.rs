@@ -92,6 +92,7 @@ fn compound(c: &Compound, out: &mut String) {
                 out.push('.');
                 ident(text, out);
             }
+            Simple::Attr(attr) if attr.op == AttrOp::HtmlNonzero => out.push_str(":-moz-table-border-nonzero"),
             Simple::Attr(attr) => {
                 out.push('[');
                 match &attr.ns {
@@ -111,6 +112,7 @@ fn compound(c: &Compound, out: &mut String) {
                     AttrOp::Prefix => Some("^="),
                     AttrOp::Suffix => Some("$="),
                     AttrOp::Substring => Some("*="),
+                    AttrOp::HtmlNonzero => None,
                 };
                 if let Some(op) = op {
                     out.push_str(op);

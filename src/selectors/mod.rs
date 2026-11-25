@@ -409,6 +409,7 @@ pub(crate) enum AttrOp {
     Prefix,
     Suffix,
     Substring,
+    HtmlNonzero,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -522,6 +522,26 @@ fn attribute_value(op: AttrOp, value: &str, wanted: &str, insensitive: bool) -> 
         AttrOp::Substring => {
             !wanted.is_empty() && if insensitive { value.to_ascii_lowercase().contains(&wanted.to_ascii_lowercase()) } else { value.contains(wanted) }
         }
+        AttrOp::HtmlNonzero => html_non_negative_integer(value) != Some(0),
+    }
+}
+
+fn html_non_negative_integer(value: &str) -> Option<u64> {
+    let rest = value.trim_start_matches(['\t', '\n', '\x0c', '\r', ' ']);
+    let (negative, rest) = match rest.as_bytes().first() {
+        Some(b'-') => (true, rest.get(1..)?),
+        Some(b'+') => (false, rest.get(1..)?),
+        _ => (false, rest),
+    };
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).collect::<Vec<u8>>();
+    if digits.is_empty() {
+        return None;
+    }
+    let number = digits.iter().try_fold(0u64, |n, d| n.checked_mul(10)?.checked_add(u64::from(d - b'0')));
+    match (negative, number) {
+        (_, Some(0)) => Some(0),
+        (true, _) => None,
+        (false, number) => Some(number.unwrap_or(u64::MAX)),
     }
 }
 

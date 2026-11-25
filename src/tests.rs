@@ -2321,6 +2321,56 @@ mod cascade {
     }
 
     #[test]
+    fn ua_only_table_border_nonzero() {
+        let shared = Shared::new(&["table:-moz-table-border-nonzero { margin-left: 1px } table:-moz-table-border-nonzero > tr > td { margin-left: 2px }
+             table[frame] { margin-left: 3px }"]);
+        let mut p = Page::new();
+        p.engine = Engine::with_shared(&shared);
+        let author = p.sheet("table:-moz-table-border-nonzero { margin-top: 4px } td { margin-top: 5px }");
+        assert_eq!(p.engine.sheet_stats(author).map(|s| s.style_rules), Some(1));
+        let borders: [(Option<&str>, bool); 13] = [
+            (Some("1"), true),
+            (Some("0"), false),
+            (Some("0px"), false),
+            (Some("00"), false),
+            (Some("+0"), false),
+            (Some("-0"), false),
+            (Some(" \t2"), true),
+            (Some("3px"), true),
+            (Some("abc"), true),
+            (Some(""), true),
+            (Some("-1"), true),
+            (Some("99999999999999999999999"), true),
+            (None, false),
+        ];
+        let mut spec: Vec<Spec> = vec![("div", None, &[])];
+        for i in 0..borders.len() {
+            spec.push(("table", Some(0), &[]));
+            spec.push(("tr", Some(1 + 3 * i), &[]));
+            spec.push(("td", Some(2 + 3 * i), &[]));
+        }
+        let ids = p.tree(&spec);
+        for (i, (border, _)) in borders.iter().enumerate() {
+            p.set_attr(ids[1 + 3 * i], "border", *border);
+        }
+        for (i, (border, nonzero)) in borders.iter().enumerate() {
+            let (table, td) = (ids[1 + 3 * i], ids[3 + 3 * i]);
+            let want = if *nonzero { ("1px", "2px") } else { ("0px", "0px") };
+            assert_eq!((p.value(table, "margin-left").as_str(), p.value(td, "margin-left").as_str()), want, "border={border:?}");
+            assert_eq!(p.value(table, "margin-top"), "0px");
+        }
+        let (table, td) = (ids[4], ids[6]);
+        p.set_attr(table, "border", Some("5"));
+        assert_eq!((p.value(table, "margin-left"), p.value(td, "margin-left")), ("1px".into(), "2px".into()));
+        p.set_attr(table, "frame", Some("box"));
+        assert_eq!(p.value(table, "margin-left"), "3px");
+        p.set_attr(table, "border", None);
+        assert_eq!((p.value(table, "margin-left"), p.value(td, "margin-left")), ("3px".into(), "0px".into()));
+        let ua = p.engine.add_sheet("p:-moz-table-border-nonzero, q { color: red }", Origin::UserAgent, "", None).unwrap();
+        assert_eq!(p.engine.sheet_stats(ua).map(|s| (s.style_rules, s.invalid_rules)), Some((1, 0)));
+    }
+
+    #[test]
     fn ua_only_text_align_values() {
         let shared = Shared::new(&["center { text-align: -moz-center } th { text-align: -moz-center-or-inherit }
              @supports (text-align: -moz-center-or-inherit) { q { text-align: right } }"]);

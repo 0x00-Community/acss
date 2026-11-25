@@ -18,15 +18,21 @@ pub(crate) struct ParseContext<'a> {
     nesting_seen: usize,
     scoped: bool,
     supports: bool,
+    user_agent: bool,
 }
 
 impl<'a> ParseContext<'a> {
     pub fn new(atoms: &'a mut Atoms) -> Self {
-        ParseContext { atoms, components: 0, namespaces: None, nesting: None, nesting_seen: 0, scoped: false, supports: false }
+        ParseContext { atoms, components: 0, namespaces: None, nesting: None, nesting_seen: 0, scoped: false, supports: false, user_agent: false }
     }
 
     pub fn with_namespaces(atoms: &'a mut Atoms, namespaces: &'a Namespaces) -> Self {
-        ParseContext { atoms, components: 0, namespaces: Some(namespaces), nesting: None, nesting_seen: 0, scoped: false, supports: false }
+        ParseContext { atoms, components: 0, namespaces: Some(namespaces), nesting: None, nesting_seen: 0, scoped: false, supports: false, user_agent: false }
+    }
+
+    pub fn user_agent(mut self, on: bool) -> Self {
+        self.user_agent = on;
+        self
     }
 
     fn prefixed(&self, prefix: &str) -> Option<NsMatch> {
@@ -158,7 +164,7 @@ pub(crate) fn parse_list(ctx: &mut ParseContext<'_>, text: &str) -> Option<Selec
 }
 
 pub(crate) fn supports_selector(atoms: &mut Atoms, namespaces: Option<&Namespaces>, text: &str) -> bool {
-    let mut ctx = ParseContext { atoms, components: 0, namespaces, nesting: None, nesting_seen: 0, scoped: false, supports: true };
+    let mut ctx = ParseContext { atoms, components: 0, namespaces, nesting: None, nesting_seen: 0, scoped: false, supports: true, user_agent: false };
     parse_list(&mut ctx, text).is_some_and(|list| list.0.len() == 1)
 }
 
@@ -523,6 +529,10 @@ fn pseudo<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> R
             };
             if let Some(s) = structural {
                 return Ok(Simple::Structural(s));
+            }
+            if ctx.user_agent && lower == "-moz-table-border-nonzero" {
+                let border = ctx.name("border");
+                return Ok(Simple::Attr(Box::new(Attr::new(NsMatch::Unspecified, border, AttrOp::HtmlNonzero, "".into(), CaseFlag::Default))));
             }
             if NEVER_PSEUDO_CLASSES.contains(&lower.as_str()) {
                 return Ok(Simple::Never(format!(":{lower}").into()));
