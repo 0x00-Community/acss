@@ -538,6 +538,18 @@ fn any_namespace_is_written_only_when_a_default_namespace_is_declared() {
 }
 
 #[test]
+fn dir_is_written_in_lowercase_and_any_other_identifier_is_kept() {
+    for (written, read) in [(":dir(rtl)", ":dir(rtl)"), (":dir( LTR )", ":dir(ltr)"), (":dir(auto)", ":dir(auto)")] {
+        let (e, s) = sheet(&format!("{written} {{}}"));
+        assert_eq!(info(&e, s, &[0]).attribute("selectorText"), Some(read), "{written}");
+    }
+    for invalid in [":dir()", ":dir(ltr, rtl)", ":dir(\"ltr\")"] {
+        let (e, s) = sheet(&format!("{invalid} {{}} b {{}}"));
+        assert_eq!(info(&e, s, &[0]).attribute("selectorText"), Some("b"), "{invalid}");
+    }
+}
+
+#[test]
 fn lang_ranges_keep_whether_they_were_identifiers_or_strings() {
     for (written, read) in [
         (":lang(ja)", ":lang(ja)"),

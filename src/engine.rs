@@ -11,6 +11,7 @@ use crate::atom::{Atom, AtomBase, Atoms};
 use crate::cascade::{Animated, Inputs, ParentBox, cascade};
 use crate::limits;
 use crate::properties::custom::Name;
+use crate::properties::keywords::Direction;
 use crate::properties::registry::{RegisterError, Registration};
 use crate::properties::{DeclarationBlock, LonghandSet, ParseMode, PropertyId};
 use crate::selectors::{Change, Ctx, NthCache, ParseContext, Pseudo, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, SelectorList, matches_element, parse_list};
@@ -65,6 +66,9 @@ pub trait Host {
     fn attr(&self, node: NodeId, namespace: Option<&str>, local: &str) -> Option<&str>;
     fn in_xml_document(&self, _node: NodeId) -> bool {
         false
+    }
+    fn auto_direction(&self, _node: NodeId) -> Option<Direction> {
+        None
     }
 }
 
@@ -266,6 +270,8 @@ impl Engine {
         let device = Device::default();
         let ancestor_names = crate::selectors::AncestorAttrs {
             lang: Some(atoms.intern("lang")),
+            dir: Some(atoms.intern("dir")),
+            input_type: Some(atoms.intern("type")),
             heading_offset: Some(atoms.intern("headingoffset")),
             heading_reset: Some(atoms.intern("headingreset")),
         };
@@ -1621,6 +1627,16 @@ impl Engine {
         Ok(())
     }
 
+    pub fn direction_changed(&mut self, node: NodeId) -> Result<(), Error> {
+        if self.tree.get(node).is_none() {
+            return Err(Error::UnknownNode);
+        }
+        if let Some(dir) = self.ancestor_names.dir {
+            self.invalidate_change(node, &Change::Attr(dir));
+        }
+        Ok(())
+    }
+
     pub fn set_xml_document(&mut self, node: NodeId, xml: bool) -> Result<(), Error> {
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         if element.xml == xml {
@@ -2538,7 +2554,7 @@ impl Engine {
         self.stylist.atoms(&mut held);
         live.extend(held);
         let names = self.ancestor_names;
-        live.extend([names.lang, names.heading_offset, names.heading_reset].into_iter().flatten());
+        live.extend([names.lang, names.dir, names.input_type, names.heading_offset, names.heading_reset].into_iter().flatten());
         let before = self.atoms.len();
         self.atoms.sweep(&live);
         log::debug!("acss: swept atoms {before} -> {}", self.atoms.len());

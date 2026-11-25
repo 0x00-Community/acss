@@ -58,6 +58,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `set_presentation_attributes(node, &[(属性名, 属性值)])` | SVG 元素的呈现属性, 和 `set_hints` 占同一层 (一个元素只有其中一种). 哪个 SVG 属性在哪个元素上算呈现属性、`gradientTransform` / `patternTransform` 对应 `transform` 由宿主定 (SVG 2 的表, blitz `hints.rs`), 交的是 CSS 属性名和属性的原文; 值怎么解析 (不带单位的数、`d`、`transform` 的写法) 是 acss 的, 见 [data-model.md](data-model.md)「SVG 呈现属性」. 空列表等于没有 |
 | `register_property(名字, 语法, 是否继承, Option<初始值>)` | JS 的 `CSS.registerProperty`. 不合法返回 `RegisterError::Syntax` (JS 抛 `SyntaxError`), 同名注册过返回 `AlreadyRegistered` (JS 抛 `InvalidModificationError`), 注册数到了上限 (`REGISTRATIONS`, [stability.md](stability.md)「上限」) 返回 `TooMany`; 盖过同名的 `@property` |
 | `set_document_element(Option<node>)` | 文档的根元素 |
+| `direction_changed(node)` | `dir=auto` 元素 (或没有合法 `dir` 的 `<bdi>`) 的 `Host::auto_direction` 可能变了 (它下面的文字改了). acss 当作这个元素的 `dir` 属性变了 (有 `:dir()` 规则时重算子树). 宿主自己找该报的元素: blitz 从改了的文字往上, 报一路上的 `dir=auto` / `<bdi>`, 碰到带 `dir` 的元素就停 |
 | `set_xml_document(node, 是否)` | 元素所在的文档是不是 XML 文档 (XHTML、`DOMParser` / `createDocument` 建的 XML 文档). 建元素时当 HTML 文档; XML 文档里标签名、属性名、属性值都区分大小写 ([data-model.md](data-model.md)「原子」). 在文档里的元素改了这一项整页重算 (只在收养时发生). blitz 在建元素时照节点的 `NodeFlags::IN_XML_DOCUMENT` 报, 节点被收养到另一种文档时 (`acss_xml_document_changed`) 再报 |
 
 通知只改表和标记, 不算样式, 代价是 O(改动); 算在 `restyle` 里.
@@ -68,11 +69,12 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 
 | 方法 | 什么时候调 |
 | --- | --- |
-| `attr(node, 命名空间, 名字) -> Option<&str>` | 匹配属性选择器 (`[href^=…]`)、`:lang()`、`:heading()`、`attr()`. 命名空间给 `None` 是「任意命名空间」(`[*\|title]`), acss 只拿它问有没有; 要比值时 (`[*\|title=x]`) acss 照元素表里这个名字的每个命名空间逐个问, 因为同名的属性可以有几个, 宿主只回一个 (WPT `css3-modsel-174a.xml` / `174b.xml`) |
+| `attr(node, 命名空间, 名字) -> Option<&str>` | 匹配属性选择器 (`[href^=…]`)、`:lang()`、`:dir()`、`:heading()`、`attr()`. 命名空间给 `None` 是「任意命名空间」(`[*\|title]`), acss 只拿它问有没有; 要比值时 (`[*\|title=x]`) acss 照元素表里这个名字的每个命名空间逐个问, 因为同名的属性可以有几个, 宿主只回一个 (WPT `css3-modsel-174a.xml` / `174b.xml`) |
 | `font_metrics(&FontFace, 字号) -> Option<FontMetrics>` (默认 `None`) | 算 `ex`、`ch`、`cap`、`ic`、`r` 开头的那几个单位和 `line-height: normal` 时的 `lh` / `rlh`. 第一次用到时问 (一次层叠里每种「自己的 / 父的 / 根的」字体最多问一次), 宿主自己缓存. `FontFace` 是算好的字体族列表、字重、斜体、宽度、可变轴; `FontMetrics` 是这个字号下的像素值: `x_height`、`zero_advance` (「0」的前进宽度)、`cap_height`、`ic_width` (「水」的前进宽度)、`line_spacing` (首选字体的上升 + 下降 + 行间距, 和排版用的 normal 行高一致). 哪项是 `None` 就用规范的退路: `ex` / `ch` 0.5em、`cap` 0.7em、`ic` 1em、行距是字号的 1.2 倍. 给量度要用到的 `font-style`、`font-weight`、`font-width`、`font-variation-settings` 因此和 `font-family`、`font-size` 一样先算 (属性表里 `early = true`); 字体属性里的 `em` 这类单位照 WPT (`using-font-relative-units-in-font-properties.html`) 按父元素的字号算. blitz 的实现在 `font_metrics.rs` (`acss_font_metrics`) |
 | `container_size(node) -> Option<(宽, 高)>` (默认 `None`) | `@container` 和容器单位 (`cqw`…) 求值: 这个元素上一次排版的内容框 (去掉滚动条, 没取整), 用排版的像素 (带着容器自己的 `zoom`, acss 除以容器的有效缩放). 还没排过是 `None` |
 | `document_element()`、`elements()`、`element(node) -> Option<ElementFacts>`、`children(node)` | 只在对账和重建时调 (见「对账和重建」) |
 | `in_xml_document(node) -> bool` (默认 `false`) | 同上, 只在对账和重建时调: 对账时和 `set_xml_document` 报的不一样算 `Name` 不一致, 重建时照它设 |
+| `auto_direction(node) -> Option<Direction>` (默认 `None`) | 匹配 `:dir()` 时, 对 `dir=auto` 和没有合法 `dir` 的 `<bdi>` 问: HTML 的 auto directionality (文本里第一个强方向字符, 跳过带 `dir` 的、`<bdi>`、`<script>`、`<style>`、`<textarea>` 后代; 表单控件看它的值). 没有强方向字符是 `None` (acss 当 `ltr`). 文本变了要宿主报 `direction_changed` |
 
 **设备.** 宿主用 `set_device(Device) -> bool` 给, 和上一次不一样时引擎丢掉依赖设备的结果 (媒体查询、视口单位、`light-dark()`、系统颜色) 重算 (只有视口大小变了时只重算翻转的媒体查询下的规则和用了视口单位的元素, 见 [incremental.md](incremental.md)「环境变了」); `device()` 读回. 返回值说生效的规则是不是可能变了: 视口以外的项变了或有媒体查询翻转时是 `true`, 宿主这时才重新读 `font_faces` 这类按规则来的东西.
 `Device` (`src/values/mod.rs`) 的字段:

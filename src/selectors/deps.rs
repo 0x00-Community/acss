@@ -204,10 +204,13 @@ struct Required {
 
 pub(crate) const READS_LANG: u8 = 1;
 pub(crate) const READS_HEADING: u8 = 2;
+pub(crate) const READS_DIR: u8 = 4;
 
 #[derive(Clone, Copy, Default, Debug)]
 pub(crate) struct AncestorAttrs {
     pub lang: Option<Atom>,
+    pub dir: Option<Atom>,
+    pub input_type: Option<Atom>,
     pub heading_offset: Option<Atom>,
     pub heading_reset: Option<Atom>,
 }
@@ -217,6 +220,9 @@ impl AncestorAttrs {
         let mut reads = 0;
         if Some(name) == self.lang {
             reads |= READS_LANG;
+        }
+        if Some(name) == self.dir || Some(name) == self.input_type {
+            reads |= READS_DIR;
         }
         if Some(name) == self.heading_offset || Some(name) == self.heading_reset {
             reads |= READS_HEADING;
@@ -280,6 +286,7 @@ impl HasDeps {
                     }
                     Simple::State(_, state) => self.keys.states |= state.bits(),
                     Simple::Lang(_) => self.ancestors |= READS_LANG,
+                    Simple::Dir(_) => self.ancestors |= READS_DIR,
                     Simple::Heading(_) => self.ancestors |= READS_HEADING,
                     Simple::Structural(Structural::Nesting) => {
                         if let Some(parent) = nest
@@ -336,6 +343,7 @@ pub(crate) struct Deps {
     needs: Vec<Need>,
     need_ids: FastMap<Need, u32>,
     lang_roles: u8,
+    dir_roles: u8,
     heading_roles: u8,
     later: bool,
     next_run: u32,
@@ -458,6 +466,7 @@ impl Deps {
                 }
             }
             Simple::Lang(_) => self.lang_roles |= role,
+            Simple::Dir(_) => self.dir_roles |= role,
             Simple::Heading(_) => self.heading_roles |= role,
             Simple::Structural(Structural::Empty) => self.empty = true,
             Simple::Structural(
@@ -509,6 +518,7 @@ impl Deps {
                     }
                     Simple::State(_, state) => self.has_keys.states |= state.bits(),
                     Simple::Lang(_) => self.has_ancestors |= READS_LANG,
+                    Simple::Dir(_) => self.has_ancestors |= READS_DIR,
                     Simple::Heading(_) => self.has_ancestors |= READS_HEADING,
                     Simple::Structural(Structural::Nesting) => {
                         if let Some(parent) = nest
@@ -619,7 +629,7 @@ impl Deps {
         }
         if let Change::Attr(name) = change {
             let reads = ancestors.read_by(*name);
-            for (bit, roles) in [(READS_LANG, self.lang_roles), (READS_HEADING, self.heading_roles)] {
+            for (bit, roles) in [(READS_LANG, self.lang_roles), (READS_DIR, self.dir_roles), (READS_HEADING, self.heading_roles)] {
                 if reads & bit != 0 && roles != 0 {
                     role |= ROLE_SUBTREE | (roles & ROLE_SIBLINGS);
                 }

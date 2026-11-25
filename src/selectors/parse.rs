@@ -8,6 +8,7 @@ use super::{
 };
 use crate::atom::{Atom, Atoms};
 use crate::limits;
+use crate::properties::keywords::Direction;
 
 pub(crate) struct ParseContext<'a> {
     pub atoms: &'a mut Atoms,
@@ -577,6 +578,19 @@ fn functional<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, 
             })?;
             Simple::Lang(ranges)
         }
+        "dir" => {
+            let ident = p.expect_ident()?.clone();
+            if ident.eq_ignore_ascii_case("ltr") {
+                Simple::Dir(Direction::Ltr)
+            } else if ident.eq_ignore_ascii_case("rtl") {
+                Simple::Dir(Direction::Rtl)
+            } else {
+                let mut text = String::from(":dir(");
+                let _ = serialize_identifier(&ident, &mut text);
+                text.push(')');
+                Simple::Never(text.into())
+            }
+        }
         "state" => {
             let ident = p.expect_ident()?.clone();
             let mut text = String::from(":state(");
@@ -674,7 +688,7 @@ fn specificity(simple: &Simple) -> Specificity {
         Simple::Universal(_) | Simple::Where(_) => Specificity::default(),
         Simple::Type(..) | Simple::PseudoElement(_) => TYPE,
         Simple::Id(..) => ID,
-        Simple::Class(..) | Simple::Attr(_) | Simple::State(..) | Simple::Structural(_) | Simple::Lang(_) => CLASS,
+        Simple::Class(..) | Simple::Attr(_) | Simple::State(..) | Simple::Structural(_) | Simple::Lang(_) | Simple::Dir(_) => CLASS,
         Simple::Unmatchable | Simple::Unparsed(_) => Specificity::default(),
         Simple::Heading(_) => CLASS,
         Simple::Never(_) => CLASS,

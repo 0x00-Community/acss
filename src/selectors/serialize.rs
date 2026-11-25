@@ -1,6 +1,7 @@
 use cssparser::{serialize_identifier, serialize_string};
 
 use super::{AttrOp, CaseFlag, Combinator, Complex, Compound, NsMatch, Nth, NthKind, SelectorList, Simple, Structural};
+use crate::properties::keywords::Direction;
 
 pub(super) fn list(list: &SelectorList, out: &mut String) {
     for (i, complex) in list.0.iter().enumerate() {
@@ -157,6 +158,8 @@ fn compound(c: &Compound, out: &mut String) {
                 }
                 out.push(')');
             }
+            Simple::Dir(Direction::Ltr) => out.push_str(":dir(ltr)"),
+            Simple::Dir(Direction::Rtl) => out.push_str(":dir(rtl)"),
             Simple::Heading(levels) => {
                 out.push_str(":heading");
                 if !levels.is_empty() {

@@ -288,6 +288,10 @@ CSSOM 在最后一张作者表的顶层末尾插规则, 而这张表是作者来
   上限是元素表的大小. 带 `of S` 的每次数.
 - `:lang()` 要沿祖先找最近的 `lang` 属性, 一次重算里按元素记住找到的语言 (沿途走过的祖先也记). 比较语言范围 (RFC 4647 的扩展过滤) 直接在两个
   `split('-')` 上走, 不分配.
+- `:dir(ltr)` / `:dir(rtl)` 照 HTML 的 directionality: 从元素自己往上找第一个定了方向的 HTML 元素, 一次重算里按元素记住结果 (沿途走过的祖先也记,
+  同 `:lang()`). 定方向的是 `dir` 属性 (`ltr` / `rtl`, 不区分大小写); `dir=auto` 和没有合法 `dir` 的 `<bdi>` 问宿主 `Host::auto_direction`
+  (文本里第一个强方向字符), 宿主没答案是 `ltr`; 没有合法 `dir` 的 `<input type=tel>` 是 `ltr`. 别的值、非 HTML 元素看父元素, 走到头是 `ltr`.
+  参数是别的标识符的照写、永不命中; 参数不是一个标识符的无效.
 - `:heading()` 的级别照 HTML 的 computed heading level (whatwg/html#11086): `h1`–`h6` 的数加上 computed heading offset, 最多 9. offset 从元素自己往上
   累加 HTML 元素的 `headingoffset` (照「非负整数」的规则解析, 解析不了的、负的不加), 走到带 `headingreset` 的元素 (加完它自己的) 就停. 一次重算里按元素
   记住 offset (沿途的祖先也记, 每个记的值夹到 9). 不做 Shadow DOM, 所以没有跨影子根到宿主那一步. `:heading` 不带级别时 7–9 级也算 (`h1`–`h6` 都是 heading).
@@ -315,7 +319,7 @@ CSSOM 在最后一张作者表的顶层末尾插规则, 而这张表是作者来
   加可选的默认命名空间. 有默认命名空间时不带前缀的类型和 `*` 只配这个命名空间的元素 (属性选择器不受默认命名空间影响); `前缀|名字` 配那个网址;
   表里没有的前缀让整个选择器无效. 放错位置的 `@namespace` 不生效. DOM 查询 (`querySelector`) 没有命名空间表, 带前缀的选择器无效 (和浏览器一样).
   没有默认命名空间时 `*|x` 序列化成 `x`, `[|a]` 序列化成 `[a]`; 带前缀的照写 `svg|rect`.
-- 还没有的 (解析时当无效, 不假装支持): `:dir()` (要宿主给 `dir=auto` 的文字方向)、媒体状态类 (`:playing` …)、试验中的 `.foo-*` 和 `:has-slotted`.
+- 还没有的 (解析时当无效, 不假装支持): 媒体状态类 (`:playing` …)、试验中的 `.foo-*` 和 `:has-slotted`.
   片段 (`DocumentFragment`) 的顶层元素之间没有兄弟链接 ([host-interface.md](host-interface.md)「元素表」), 在它们上面的 `:first-child` 这类结构伪类不对.
 
 ### `@scope`

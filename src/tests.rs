@@ -121,6 +121,25 @@ impl Host for Dom {
     fn children(&self, node: NodeId) -> Vec<NodeId> {
         self.nodes.get(&node.as_u64()).map(|n| n.children.iter().copied().filter(|c| self.is_element(*c)).collect()).unwrap_or_default()
     }
+
+    fn auto_direction(&self, node: NodeId) -> Option<crate::properties::keywords::Direction> {
+        self.first_strong(node)
+    }
+}
+
+impl Dom {
+    fn first_strong(&self, node: NodeId) -> Option<crate::properties::keywords::Direction> {
+        use crate::properties::keywords::Direction;
+        let n = self.node(node);
+        if !n.element {
+            let strong = n.text.chars().find(|c| c.is_alphabetic())?;
+            return Some(if matches!(u32::from(strong), 0x0590..=0x08FF) { Direction::Rtl } else { Direction::Ltr });
+        }
+        n.children
+            .iter()
+            .filter(|c| !self.is_element(**c) || (self.attr(**c, "dir").is_none() && self.node(**c).local != "bdi"))
+            .find_map(|c| self.first_strong(*c))
+    }
 }
 
 pub(crate) type Spec<'a> = (&'a str, Option<usize>, &'a [(&'a str, &'a str)]);
@@ -4626,6 +4645,85 @@ mod pseudo_element_animations {
         p.engine.set_shortcuts(false);
         assert_eq!(pseudo_value(&mut p, div, Pseudo::After, "opacity"), "0.1");
         assert_eq!(pseudo_value(&mut p, div, Pseudo::Before, "color"), "rgb(0, 128, 0)");
+    }
+}
+
+mod dir_pseudo {
+    use super::*;
+
+    const SHEET: &str = "i { color: rgb(255, 0, 0) } i:dir(ltr) { color: rgb(0, 128, 0) } i:dir(rtl) { color: rgb(0, 0, 255) }";
+    const LTR: &str = "rgb(0, 128, 0)";
+    const RTL: &str = "rgb(0, 0, 255)";
+
+    #[test]
+    fn dir_follows_the_html_directionality() {
+        let mut p = Page::new();
+        p.sheet(SHEET);
+        let ids = p.tree(&[
+            ("html", None, &[]),
+            ("i", Some(0), &[]),
+            ("div", Some(0), &[("dir", "RTL")]),
+            ("i", Some(2), &[]),
+            ("i", Some(2), &[("dir", "sideways")]),
+            ("i", Some(2), &[("dir", "ltr")]),
+            ("input", Some(2), &[("type", "TEL")]),
+            ("i", Some(6), &[]),
+        ]);
+        let svg = p.element_ns("http://www.w3.org/2000/svg", "i");
+        p.set_attr(svg, "dir", Some("ltr"));
+        p.append(ids[2], svg);
+        for (node, color) in [(ids[1], LTR), (ids[3], RTL), (ids[4], RTL), (ids[5], LTR), (ids[7], LTR), (svg, RTL)] {
+            assert_eq!(p.value(node, "color"), color);
+        }
+    }
+
+    #[test]
+    fn dir_auto_and_bdi_take_the_first_strong_character_from_the_host() {
+        let mut p = Page::new();
+        p.sheet(SHEET);
+        let ids = p.tree(&[
+            ("div", None, &[("dir", "rtl")]),
+            ("i", Some(0), &[("dir", "auto")]),
+            ("bdi", Some(0), &[]),
+            ("i", Some(2), &[]),
+            ("i", Some(0), &[("dir", "auto")]),
+        ]);
+        let text = p.text("123 abc");
+        p.append(ids[1], text);
+        let hebrew = p.text("\u{5e9}\u{5dc}\u{5d5}\u{5dd}");
+        p.append(ids[2], hebrew);
+        assert_eq!(p.value(ids[1], "color"), LTR, "the first strong character is Latin");
+        assert_eq!(p.value(ids[3], "color"), RTL, "<bdi> is dir=auto, and its text is Hebrew");
+        assert_eq!(p.value(ids[4], "color"), LTR, "no strong character: ltr, not the parent's rtl");
+    }
+
+    #[test]
+    fn a_changed_dir_or_auto_direction_restyles_the_subtree() {
+        let mut p = Page::new();
+        p.sheet(SHEET);
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[("dir", "auto")]), ("i", Some(1), &[])]);
+        let text = p.text("abc");
+        p.append(ids[1], text);
+        assert_eq!(p.value(ids[2], "color"), LTR);
+        p.set_attr(ids[0], "dir", Some("rtl"));
+        assert_eq!(p.value(ids[2], "color"), LTR, "dir=auto on the paragraph keeps its own direction");
+        p.dom.node_mut(text).text = "\u{627}\u{628}".into();
+        p.engine.direction_changed(ids[1]).unwrap();
+        assert_eq!(p.value(ids[2], "color"), RTL);
+        p.set_attr(ids[1], "dir", None);
+        assert_eq!(p.value(ids[2], "color"), RTL, "inherited from the div");
+        p.set_attr(ids[0], "dir", None);
+        assert_eq!(p.value(ids[2], "color"), LTR);
+    }
+
+    #[test]
+    fn an_input_becoming_type_tel_turns_ltr() {
+        let mut p = Page::new();
+        p.sheet("input { color: rgb(255, 0, 0) } input:dir(ltr) { color: rgb(0, 128, 0) } input:dir(rtl) { color: rgb(0, 0, 255) }");
+        let ids = p.tree(&[("div", None, &[("dir", "rtl")]), ("input", Some(0), &[("type", "text")])]);
+        assert_eq!(p.value(ids[1], "color"), RTL);
+        p.set_attr(ids[1], "type", Some("tel"));
+        assert_eq!(p.value(ids[1], "color"), LTR);
     }
 }
 

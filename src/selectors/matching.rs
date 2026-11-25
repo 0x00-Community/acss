@@ -3,6 +3,7 @@ use super::{AttrOp, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth,
 use crate::atom::Atoms;
 use crate::engine::Host;
 use crate::limits;
+use crate::properties::keywords::Direction;
 use crate::tree::{
     CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, Element, NodeId, Tree,
 };
@@ -13,6 +14,7 @@ const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
 pub(crate) struct NthCache {
     indices: crate::hash::FastMap<(NodeId, u8), i64>,
     langs: crate::hash::FastMap<NodeId, Option<std::sync::Arc<str>>>,
+    directions: crate::hash::FastMap<NodeId, Direction>,
     heading_offsets: crate::hash::FastMap<NodeId, i32>,
 }
 
@@ -20,6 +22,7 @@ impl NthCache {
     pub fn clear(&mut self) {
         self.indices.clear();
         self.langs.clear();
+        self.directions.clear();
         self.heading_offsets.clear();
     }
 }
@@ -476,6 +479,7 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
             matched
         }
         Simple::Lang(ranges) => matches_lang(ctx, ranges, node),
+        Simple::Dir(wanted) => direction_of(ctx, node) == Some(*wanted),
         Simple::Heading(levels) => {
             if !ctx.charge(levels.len()) {
                 return false;
@@ -762,6 +766,45 @@ fn lang_of<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId) -> Option<std::sync::Arc
         ctx.nth.langs.insert(n, found.clone());
     }
     found
+}
+
+fn direction_of<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId) -> Option<Direction> {
+    let mut walked = Vec::new();
+    let mut cursor = Some(node);
+    let found = loop {
+        let Some(current) = cursor else { break Direction::Ltr };
+        if let Some(known) = ctx.nth.directions.get(&current) {
+            break *known;
+        }
+        if !ctx.tick() {
+            return None;
+        }
+        walked.push(current);
+        if let Some(own) = own_direction(ctx, current) {
+            break own;
+        }
+        cursor = ctx.element(current).and_then(|e| e.parent);
+    };
+    for n in walked {
+        ctx.nth.directions.insert(n, found);
+    }
+    Some(found)
+}
+
+fn own_direction<H: Host>(ctx: &Ctx<'_, H>, node: NodeId) -> Option<Direction> {
+    let e = ctx.element(node).filter(|e| e.html)?;
+    let auto = || ctx.host.auto_direction(node).unwrap_or(Direction::Ltr);
+    match ctx.host.attr(node, Some(""), "dir") {
+        Some(dir) if dir.eq_ignore_ascii_case("ltr") => return Some(Direction::Ltr),
+        Some(dir) if dir.eq_ignore_ascii_case("rtl") => return Some(Direction::Rtl),
+        Some(dir) if dir.eq_ignore_ascii_case("auto") => return Some(auto()),
+        _ => {}
+    }
+    match ctx.atoms.name(e.local) {
+        Some("bdi") => Some(auto()),
+        Some("input") if ctx.host.attr(node, Some(""), "type").is_some_and(|t| t.eq_ignore_ascii_case("tel")) => Some(Direction::Ltr),
+        _ => None,
+    }
 }
 
 fn matches_lang<H: Host>(ctx: &mut Ctx<'_, H>, ranges: &[super::LangRange], node: NodeId) -> bool {

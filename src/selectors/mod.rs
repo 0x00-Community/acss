@@ -55,7 +55,7 @@ impl Compound {
     fn depends_on_surroundings(&self) -> bool {
         self.0.iter().any(|s| match s {
             Simple::Structural(Structural::Root | Structural::Scope | Structural::Nesting) => false,
-            Simple::Structural(_) | Simple::Nth(_) | Simple::Attr(_) | Simple::Lang(_) | Simple::Heading(_) | Simple::Has(_) => true,
+            Simple::Structural(_) | Simple::Nth(_) | Simple::Attr(_) | Simple::Lang(_) | Simple::Dir(_) | Simple::Heading(_) | Simple::Has(_) => true,
             Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => list.depends_on_surroundings(),
             _ => false,
         })
@@ -488,6 +488,7 @@ pub(crate) enum Simple {
     Not(SelectorList),
     Has(SelectorList),
     Lang(Vec<LangRange>),
+    Dir(crate::properties::keywords::Direction),
     Never(Box<str>),
     Heading(Vec<i32>),
     Unparsed(Box<str>),
