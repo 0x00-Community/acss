@@ -216,6 +216,7 @@ pub(super) fn scope<'a>(inputs: &'a Inputs) -> Scope<'a> {
         parent_taint: inputs.parent.and_then(|p| p.custom_taint.as_deref()),
         registry: inputs.registry.map(|r| &**r),
         attr: inputs.attr,
+        env: inputs.env,
     }
 }
 

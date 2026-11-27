@@ -167,6 +167,9 @@ stylo 的做法是另建一张「相对选择器的失效表」, 改动时拿改
 `a_flipped_media_query_with_rules_targets_cannot_name_restyles_the_page`、`a_resize_reevaluates_container_queries_with_viewport_thresholds`、
 `a_flipped_media_block_before_viewport_rules_keeps_their_order`.
 
+宿主的环境变量变了 (`set_environment` 返回 `true`) 时, 样式或存下的伪元素样式带 `Uses::ENV` (层叠时读过 `env()`, 不论读到的是宿主给的还是内置的) 的元素标
+「重算声明」; 替换结果的缓存 (`ParseCache`) 整个清掉, 因为它只按 `var()` 的取值判断能不能复用.
+
 根字号、配色方案、字体度量变了还不按 `ComputedStyle::uses` 挑元素 (配色等走整页重算).
 
 字体: acss 在层叠时向宿主要字体度量 (`Host::font_metrics`), 没有「字体变了」的通知接口.

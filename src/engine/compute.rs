@@ -59,6 +59,10 @@ impl CascadeCache {
         self.map.clear();
         self.on = false;
     }
+
+    pub(super) fn forget_substitutions(&mut self) {
+        self.parsed.get_mut().clear();
+    }
 }
 
 fn initial_style(device: &Device) -> Option<Arc<ComputedStyle>> {
@@ -336,6 +340,11 @@ impl Engine {
             attr_read.set(true);
             host.attr(node, Some(namespace), name).map(str::to_owned)
         };
+        let env_read = std::cell::Cell::new(false);
+        let env = |name: &str| {
+            env_read.set(true);
+            self.environment.get(name)
+        };
         let metrics = |face: &FontFace, size: f32| host.font_metrics(face, size);
         let registry = self.stylist.registry(&self.device);
         let nth = std::cell::RefCell::new(&mut self.nth_cache);
@@ -382,6 +391,7 @@ impl Engine {
             mathml,
             parent_box,
             attr: &attr,
+            env: &env,
             registry: registry.as_ref(),
             base: self.base.as_ref(),
             pseudo,
@@ -394,6 +404,9 @@ impl Engine {
         });
         if attr_read.get() {
             style.uses = style.uses.union(Uses::ATTR);
+        }
+        if env_read.get() {
+            style.uses = style.uses.union(Uses::ENV);
         }
         let style = Arc::new(style);
         for (container, size) in units.queried.into_inner() {
@@ -495,6 +508,7 @@ impl Engine {
         use crate::values::ToCss;
         let hints = Arc::new(DeclarationBlock::parse_in(&format!("display: {}", display.css()), ParseMode::UserAgent));
         let attr = |_: &str, _: &str| None;
+        let env = |name: &str| self.environment.get(name);
         let metrics = |_: &FontFace, _: f32| None;
         let registry = self.stylist.registry(&self.device);
         let style = cascade(Inputs {
@@ -512,6 +526,7 @@ impl Engine {
             mathml: false,
             parent_box: None,
             attr: &attr,
+            env: &env,
             registry: registry.as_ref(),
             base: self.base.as_ref(),
             pseudo: None,

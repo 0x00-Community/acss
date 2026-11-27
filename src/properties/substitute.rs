@@ -1,7 +1,9 @@
 mod customs;
+mod environment;
 mod plan;
 
 pub(crate) use customs::resolve_customs;
+pub(crate) use environment::Environment;
 pub(crate) use plan::{Plan, plan};
 
 use std::sync::Arc;
@@ -21,6 +23,7 @@ pub struct Scope<'a> {
     pub parent_taint: Option<&'a Taint>,
     pub registry: Option<&'a Registry>,
     pub attr: &'a dyn Fn(&str, &str) -> Option<String>,
+    pub env: &'a dyn Fn(&str) -> Option<String>,
 }
 
 impl Scope<'_> {
@@ -378,7 +381,7 @@ impl Substitution<'_> {
             "env" => {
                 let mut parts = name.split_whitespace();
                 match (parts.next(), parts.next()) {
-                    (Some(n), None) => env_value(n).map(str::to_owned),
+                    (Some(n), None) => (self.scope.env)(n).or_else(|| env_value(n).map(str::to_owned)),
                     _ => None,
                 }
             }

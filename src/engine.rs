@@ -110,6 +110,7 @@ pub struct Engine {
     key_counts: Option<Arc<KeyCounts>>,
     base: Option<Arc<url::Url>>,
     random_seed: u64,
+    environment: crate::properties::substitute::Environment,
     containers: crate::hash::FastMap<NodeId, Option<(f32, f32)>>,
     changes: Vec<StyleChange>,
     changes_complete: bool,
@@ -168,6 +169,7 @@ impl Engine {
             key_counts: None,
             base: None,
             random_seed: crate::values::random::document_seed(),
+            environment: Default::default(),
             containers: Default::default(),
             changes: Vec::new(),
             changes_complete: true,
@@ -339,16 +341,24 @@ impl Engine {
             self.invalidate_targets(Some(off), SheetRules::Old);
             self.invalidate_targets(Some(on), SheetRules::New);
         }
-        self.mark_viewport_users();
+        self.mark_users(Uses::VIEWPORT.union(Uses::CONTAINER));
         rules_changed
     }
 
-    fn mark_viewport_users(&mut self) {
-        let sized = Uses::VIEWPORT.union(Uses::CONTAINER);
+    pub fn set_environment(&mut self, name: &str, value: Option<&str>) -> bool {
+        if !self.environment.set(name, value) {
+            return false;
+        }
+        self.cache.forget_substitutions();
+        self.mark_users(Uses::ENV);
+        true
+    }
+
+    fn mark_users(&mut self, uses: Uses) {
         let users: Vec<NodeId> = self
             .tree
             .iter()
-            .filter(|e| e.in_document && e.style.iter().chain(e.pseudo_styles.iter().flat_map(|p| p.iter().flatten())).any(|s| s.uses.intersects(sized)))
+            .filter(|e| e.in_document && e.style.iter().chain(e.pseudo_styles.iter().flat_map(|p| p.iter().flatten())).any(|s| s.uses.intersects(uses)))
             .map(|e| e.id)
             .collect();
         for node in users {

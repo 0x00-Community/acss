@@ -39,6 +39,7 @@ pub(crate) struct Inputs<'a> {
     pub mathml: bool,
     pub parent_box: Option<ParentBox>,
     pub attr: &'a dyn Fn(&str, &str) -> Option<String>,
+    pub env: &'a dyn Fn(&str) -> Option<String>,
     pub registry: Option<&'a Arc<Registry>>,
     pub base: Option<&'a Arc<url::Url>>,
     pub pseudo: Option<crate::selectors::Pseudo>,

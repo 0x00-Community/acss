@@ -173,6 +173,7 @@ impl Uses {
     pub const SIBLINGS: Uses = Uses(1 << 6);
     pub const PARENT_RESET: Uses = Uses(1 << 7);
     pub const ATTR: Uses = Uses(1 << 8);
+    pub const ENV: Uses = Uses(1 << 9);
 
     pub fn contains(self, other: Uses) -> bool {
         self.0 & other.0 == other.0

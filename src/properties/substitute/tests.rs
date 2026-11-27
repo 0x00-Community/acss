@@ -10,7 +10,8 @@ fn pending_value(css: &str) -> Arc<super::super::custom::CustomValue> {
 
 fn run(text: &str, customs: &CustomMap) -> Option<String> {
     let attr = |ns: &str, n: &str| (ns.is_empty() && n == "data-x").then(|| "hi".to_owned());
-    let scope = Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &attr };
+    let env = |n: &str| (n == "titlebar-area-height").then(|| "33px".to_owned());
+    let scope = Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &attr, env: &env };
     Substitution::new(customs, None, &scope, limits::VAR_ELEMENT, None).run(text)
 }
 
@@ -28,6 +29,9 @@ fn substitutes() {
     assert_eq!(run("var(--x, var(--missing))", &m), None);
     assert_eq!(run("var({--a})", &m).as_deref(), Some("10px"));
     assert_eq!(run("env(safe-area-inset-top)", &m).as_deref(), Some("0px"));
+    assert_eq!(run("env(titlebar-area-height)", &m).as_deref(), Some("33px"));
+    assert_eq!(run("env(titlebar-area-width)", &m).as_deref(), Some("0px"));
+    assert_eq!(run("env(unknown-name, 4px)", &m).as_deref(), Some("4px"));
     assert_eq!(run("attr(data-x)", &m).as_deref(), Some("\"hi\""));
 }
 
@@ -47,7 +51,7 @@ fn cycles_become_invalid() {
     let mut budget = limits::VAR_ELEMENT;
     resolve_customs(
         &mut m,
-        &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None },
+        &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None, env: &|_| None },
         pending,
         &mut budget,
         &mut Taint::new(),
@@ -67,7 +71,7 @@ fn long_chains_do_not_recurse() {
     let mut budget = limits::VAR_ELEMENT;
     resolve_customs(
         &mut m,
-        &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None },
+        &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None, env: &|_| None },
         pending,
         &mut budget,
         &mut Taint::new(),
@@ -82,7 +86,7 @@ fn exponential_growth_is_cut_off() {
     let mut budget = limits::VAR_ELEMENT;
     resolve_customs(
         &mut m,
-        &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None },
+        &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None, env: &|_| None },
         pending,
         &mut budget,
         &mut Taint::new(),
@@ -110,7 +114,8 @@ struct Observed {
 
 fn observe(text: &str, customs: &CustomMap, taint: &Taint, readiness: Option<&dyn Fn(&Name) -> Readiness>, budget: usize, planned: bool) -> Option<Observed> {
     let attr = |_: &str, _: &str| None;
-    let scope = Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &attr };
+    let env = |_: &str| None;
+    let scope = Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &attr, env: &env };
     let mut sub = Substitution::new(customs, None, &scope, budget, Some(taint)).recording();
     sub.readiness = readiness;
     let result = if planned { sub.run_plan(&plan(text)?) } else { sub.run(text) };
@@ -229,4 +234,18 @@ fn plans_agree_on_a_corpus() {
     }
     let (planned, total) = plans_agree(&texts, &customs);
     println!("PLANS {planned} of {total} texts planned, all agree with the walk");
+}
+
+#[test]
+fn the_host_environment_takes_plain_names_and_values() {
+    let mut env = Environment::default();
+    for (name, value) in [("--x", "1px"), ("two words", "1px"), ("a", "var(--x)"), ("a", "env(b)"), ("a", " "), ("a", "random(1, 2)"), ("a", "1px;")] {
+        assert!(!env.set(name, Some(value)), "{name}: {value}");
+    }
+    assert!(!env.set("unset", None), "taking back what was never set changes nothing");
+    assert!(env.set("titlebar-area-height", Some("33px")));
+    assert!(!env.set("titlebar-area-height", Some("33px")), "the same value is no change");
+    assert_eq!(env.get("titlebar-area-height").as_deref(), Some("33px"));
+    assert!(env.set("titlebar-area-height", None));
+    assert_eq!(env.get("titlebar-area-height"), None);
 }
