@@ -57,7 +57,7 @@
 ## 属性表
 
 一张表是属性的唯一来源, 在仓库里 (`properties/longhands.toml`、`properties/shorthands.toml`), build.rs 读它生成代码 (不用 Python).
-现在有 465 个长写、147 个简写、59 个别名. 每个长写一条 (`[[longhand]]`):
+现在有 466 个长写、147 个简写、60 个别名. 每个长写一条 (`[[longhand]]`):
 
 | 字段 (`longhands.toml` 里的键) | 说明 |
 | --- | --- |
@@ -119,7 +119,7 @@
 逻辑属性组要一致, webref 没有的长写算一处不一致; 每个简写展开成哪些要一致 (webref 有时列的是子简写, 如 `border` 列 `border-width` …,
 先展开成长写再按集合比). 不一致的逐条列在 `properties/webref-exceptions.toml`, 每条写原因; 例外里列了、其实已经一致的, 测试也报错,
 免得例外只增不减. webref 是我们改不了的, 所以它是属性表的裁判. 测试打印「webref 有多少 (不算旧名)、表里有多少、缺多少」和例外条数, 这个数上记分板,
-以测试的输出为准. 照测试的算法数现在的表: 758 个里有 596 个、缺 162 个; 例外 18 条 (13 条简写展开成哪些、3 条 webref 没有的属性、
+以测试的输出为准. 照测试的算法数现在的表: 758 个里有 596 个、缺 162 个; 例外 19 条 (13 条简写展开成哪些、4 条 webref 没有的属性、
 2 条逻辑组).
 
 ### 各属性的取值
@@ -380,6 +380,8 @@
   (`rect()` 四条边用逗号或全用空格)、`scrollbar-width`、`scrollbar-gutter`、`scrollbar-color`.
 - `cursor` 的热点收任何数学函数, 计算值时求值 (`calc(7 * sign(1em - 18px))`、`calc(4 * sibling-index())`), WPT `css-ui/cursor-calc-hotspot.html`,
   Firefox 和 Safari 都过.
+- **`app-region`** (别名 `-webkit-app-region`; `none` / `drag` / `no-drag`, 不继承, 不可动画, 影响重画): 没有规范, Chrome 和 Electron 用它在窗口控件浮层下
+  标出拖动窗口的区域. acss 只给计算值, 拖动区 (`drag` 的盒减去 `no-drag` 的盒) 由宿主按排版算. webref 没有它, 例外文件记了一条 (`exists`).
 - `object-fit` 含 `[contain | cover] || scale-down` (`contain scale-down` 写成 `scale-down`)、`object-position` (`<position>`)、`object-view-box`
   (`inset()` / `rect()` / `xywh()`)、`image-orientation`、`image-resolution` (`snap` 只能在头或尾).
 - `dynamic-range-limit` (计算值把嵌套的 `dynamic-range-limit-mix()` 展平成 `standard` / `constrained` / `no-limit` 三个归一化的权重, 只剩一个时写关键字)、

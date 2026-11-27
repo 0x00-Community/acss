@@ -90,3 +90,8 @@ reason = "same as -webkit-mask-position-x, for the y half. The user agreed to th
 property = "-webkit-border-image"
 field = "longhands"
 reason = "a WebKit / Blink legacy form of border-image that no specification defines, so webref does not list it. Chrome keeps it as its own longhand over the same storage as border-image-* (the later declaration wins, whichever of the two it is, and a written slice always gets fill); acss gets the same cascade by making it a legacy shorthand of the five border-image longhands that sets fill on a written slice (docs/data-model.md). Added on 2026-11-23 so getComputedStyle no longer needs Stylo for it. The user agreed to this exception on 2026-11-23"
+
+[[exception]]
+property = "app-region"
+field = "exists"
+reason = "a non-standard Blink property (none | drag | no-drag, not inherited, alias -webkit-app-region) that no specification defines, so webref does not list it; Chrome and Electron use it to mark the window drag area under a window controls overlay, which the acde runtime implements for frame: 'overlay' windows (Akira-TL/dopame#25)"

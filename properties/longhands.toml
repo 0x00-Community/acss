@@ -1695,6 +1695,17 @@ affects = "repaint"
 spec = "https://drafts.csswg.org/css-ui-4/#propdef-user-select"
 
 [[longhand]]
+name = "app-region"
+aliases = ["-webkit-app-region"]
+keywords = ["none", "drag", "no-drag"]
+initial = "none"
+inherited = false
+group = "ui"
+animation = "none"
+affects = "repaint"
+spec = "https://wicg.github.io/window-controls-overlay/"
+
+[[longhand]]
 name = "touch-action"
 value = "TouchAction"
 initial = "auto"
