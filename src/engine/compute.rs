@@ -1,0 +1,655 @@
+use std::sync::Arc;
+
+use super::running::Key;
+use super::{AnimationLayer, Around, Eagerness, Engine, HTML_NAMESPACE, Host, MATHML_NAMESPACE, StoredStyles, only_reset_values_differ};
+
+use crate::cascade::{Animated, Inputs, ParentBox, cascade};
+use crate::limits;
+use crate::properties::{DeclarationBlock, LonghandSet, ParseMode, PropertyId};
+use crate::selectors::Pseudo;
+use crate::source::{SourceKind, Trace, ValueSource, Won};
+use crate::style::ComputedStyle;
+use crate::stylist::Subject;
+use crate::tree::{CHILD_ANCHORS, CHILD_SIBLING_USES, NodeId, PseudoStyles};
+use crate::values::font::FontFace;
+use crate::values::{Device, Display, Uses};
+
+#[derive(PartialEq, Eq, Hash)]
+struct CacheKey {
+    parent: usize,
+    root: usize,
+    rules: Vec<(u32, bool, u32)>,
+    pseudo: Option<usize>,
+    parent_box: Option<ParentBox>,
+    is_root: bool,
+    html_table: bool,
+    mathml: bool,
+}
+
+struct CacheEntry {
+    _parent: Option<Arc<ComputedStyle>>,
+    _root: Option<Arc<ComputedStyle>>,
+    style: Arc<ComputedStyle>,
+}
+
+#[derive(Default)]
+pub(super) struct CascadeCache {
+    on: bool,
+    map: crate::hash::FastMap<CacheKey, CacheEntry>,
+    parsed: std::cell::RefCell<crate::cascade::ParseCache>,
+    parsed_for: Option<Device>,
+}
+
+impl CascadeCache {
+    pub(super) fn begin(&mut self, device: &Device) {
+        self.map.clear();
+        let parsed = self.parsed.get_mut();
+        if self.parsed_for.as_ref() != Some(device) {
+            parsed.clear();
+            self.parsed_for = Some(*device);
+        }
+        #[cfg(test)]
+        {
+            parsed.stats = Default::default();
+        }
+        self.on = true;
+    }
+
+    pub(super) fn end(&mut self) {
+        self.map.clear();
+        self.on = false;
+    }
+}
+
+fn initial_style(device: &Device) -> Option<Arc<ComputedStyle>> {
+    static CACHE: std::sync::Mutex<Vec<(Device, Arc<ComputedStyle>)>> = std::sync::Mutex::new(Vec::new());
+    let mut cache = CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, style)) = cache.iter().find(|(d, _)| d == device) {
+        return Some(style.clone());
+    }
+    let Some(style) = ComputedStyle::initial(device).map(Arc::new) else {
+        log::error!("acss: an initial value in the property table does not parse; no styles will be computed");
+        return None;
+    };
+    if cache.len() >= limits::INITIAL_STYLES {
+        cache.remove(0);
+    }
+    cache.push((*device, style.clone()));
+    Some(style)
+}
+
+fn effective_box(style: &ComputedStyle, parent: Option<ParentBox>) -> Option<ParentBox> {
+    if *style.groups.display() == Display::Contents { parent.or(Some(ParentBox::of(style))) } else { Some(ParentBox::of(style)) }
+}
+
+fn own_box(style: &ComputedStyle, above: impl FnOnce() -> Option<ParentBox>) -> Option<ParentBox> {
+    if *style.groups.display() == Display::Contents { above() } else { Some(ParentBox::of(style)) }
+}
+impl Engine {
+    #[cfg(test)]
+    pub(crate) fn substitution_stats(&self) -> crate::cascade::SubstitutionStats {
+        self.cache.parsed.try_borrow().map(|c| c.stats).unwrap_or_default()
+    }
+
+    pub fn style(&self, node: NodeId) -> Option<Arc<ComputedStyle>> {
+        self.tree.get(node).and_then(|e| e.style.clone())
+    }
+
+    pub fn computed_value(&mut self, host: &impl Host, node: NodeId, name: &str) -> Option<String> {
+        if let Some(style) = self.tree.get(node).and_then(|e| e.style.clone()) {
+            return style.value(name);
+        }
+        self.style_of_undisplayed(host, node)?.value(name)
+    }
+
+    pub fn style_of_undisplayed(&mut self, host: &impl Host, node: NodeId) -> Option<Arc<ComputedStyle>> {
+        self.nth_cache.clear();
+        let element = self.tree.get(node)?;
+        if !element.in_document {
+            return None;
+        }
+        if let Some(style) = &element.style {
+            return Some(style.clone());
+        }
+        let mut chain = vec![node];
+        let mut cursor = element.parent;
+        let mut base: Option<Arc<ComputedStyle>> = None;
+        while let Some(current) = cursor {
+            let e = self.tree.get(current)?;
+            if let Some(style) = &e.style {
+                base = Some(style.clone());
+                break;
+            }
+            chain.push(current);
+            cursor = e.parent;
+        }
+        let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
+        let mut parent = base;
+        let mut parent_box = parent.as_ref().map(|p| ParentBox::of(p));
+        while let Some(current) = chain.pop() {
+            let style = self.compute(host, current, Around { parent: parent.as_ref(), root: root.as_ref(), parent_box }, None, None)?;
+            parent_box = effective_box(&style, parent_box);
+            parent = Some(style);
+        }
+        parent
+    }
+
+    pub(super) fn record_child_flags(&mut self, flags: &[(NodeId, u8)]) {
+        for &(parent, flag) in flags {
+            if let Some(e) = self.tree.get_mut(parent) {
+                e.child_flags |= flag;
+            }
+        }
+    }
+
+    pub(super) fn record_has_anchors(&mut self, anchors: &[(NodeId, u8, usize)]) {
+        for &(anchor, role, key) in anchors {
+            let stylist = &self.stylist;
+            let parent = self.tree.get(anchor).and_then(|e| e.parent);
+            if let Some(p) = parent.and_then(|p| self.tree.get_mut(p)) {
+                p.child_flags |= CHILD_ANCHORS;
+            }
+            let Some(e) = self.tree.get_mut(anchor) else { continue };
+            let lists = &mut e.has_anchor;
+            if let Some(entry) = lists.iter_mut().find(|(k, _)| *k == key) {
+                entry.1 |= role;
+                continue;
+            }
+            if lists.len() >= limits::HAS_ANCHOR_LISTS && !stylist.has_unlisted() {
+                lists.retain(|(k, _)| stylist.has_list_live(*k));
+            }
+            if lists.len() < limits::HAS_ANCHOR_LISTS {
+                lists.push((key, role));
+            } else {
+                let all = lists.iter().fold(role, |acc, (_, r)| acc | r);
+                lists.clear();
+                lists.push((0, all));
+            }
+        }
+    }
+
+    fn collect_element(&mut self, host: &impl Host, node: NodeId, reuse: bool) -> Vec<crate::stylist::Applied> {
+        let reused = if reuse {
+            let (generation, watermark) = self.stylist.matched_at(&self.device);
+            let stylist = &self.stylist;
+            self.matched
+                .get(node)
+                .filter(|m| m.generation == generation && m.watermark <= watermark)
+                .and_then(|m| stylist.restore(&m.rules, 8).map(|old| (old, m.watermark)))
+        } else {
+            None
+        };
+        let applied = match reused {
+            Some((mut old, from)) => {
+                self.stats.reused_matches += 1;
+                old.extend(self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, Subject::Appended(node, from)));
+                #[cfg(test)]
+                {
+                    let full = self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, Subject::Element(node));
+                    let ids = |list: &[crate::stylist::Applied]| list.iter().map(|a| (a.source.raw(), a.important, a.priority)).collect::<Vec<_>>();
+                    assert_eq!(ids(&old), ids(&full), "reused match list differs from a full collect");
+                }
+                old
+            }
+            None => self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, Subject::Element(node)),
+        };
+        let (generation, watermark) = self.stylist.matched_now();
+        self.matched.record(node, generation, watermark, applied.iter().map(|a| (a.source.raw(), a.important, a.priority.proximity)));
+        applied
+    }
+
+    fn compute(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        around: Around,
+        pseudo: Option<(Pseudo, Eagerness)>,
+        trace: Option<&Trace>,
+    ) -> Option<Arc<ComputedStyle>> {
+        self.compute_with(host, node, around, pseudo, trace, None)
+    }
+
+    pub(super) fn compute_with(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        around: Around,
+        pseudo: Option<(Pseudo, Eagerness)>,
+        trace: Option<&Trace>,
+        layer: Option<AnimationLayer>,
+    ) -> Option<Arc<ComputedStyle>> {
+        self.compute_inner(host, node, around, (pseudo, trace), (layer, None), false)
+    }
+
+    pub(super) fn compute_animated(
+        &mut self,
+        host: &impl Host,
+        (node, pseudo): (NodeId, Option<(Pseudo, Eagerness)>),
+        around: Around,
+        animated: Animated,
+        customs: Option<&Arc<DeclarationBlock>>,
+    ) -> Option<(Arc<ComputedStyle>, LonghandSet)> {
+        let mut important = LonghandSet::default();
+        let layer = match customs {
+            Some(block) => AnimationLayer::Both(block, animated),
+            None => AnimationLayer::Computed(animated),
+        };
+        let style = self.compute_inner(host, node, around, (pseudo, None), (Some(layer), Some(&mut important)), false)?;
+        Some((style, important))
+    }
+
+    pub(super) fn compute_inner(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        around: Around,
+        subject: (Option<(Pseudo, Eagerness)>, Option<&Trace>),
+        animation: (Option<AnimationLayer>, Option<&mut LonghandSet>),
+        reuse: bool,
+    ) -> Option<Arc<ComputedStyle>> {
+        let style = self.compute_style(host, node, around, subject, animation, reuse)?;
+        if style.uses.contains(Uses::SIBLINGS)
+            && let Some(p) = self.tree.get(node).and_then(|e| e.parent).and_then(|p| self.tree.get_mut(p))
+        {
+            p.child_flags |= CHILD_SIBLING_USES;
+        }
+        Some(style)
+    }
+
+    fn compute_style(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        around: Around,
+        (pseudo, trace): (Option<(Pseudo, Eagerness)>, Option<&Trace>),
+        (layer, important): (Option<AnimationLayer>, Option<&mut LonghandSet>),
+        reuse: bool,
+    ) -> Option<Arc<ComputedStyle>> {
+        let (animation, animated) = match layer {
+            Some(AnimationLayer::Declarations(block)) => (Some(block), None),
+            Some(AnimationLayer::Computed(values)) => (None, Some(values)),
+            Some(AnimationLayer::Both(block, values)) => (Some(block), Some(values)),
+            None => (None, None),
+        };
+        let Around { parent, root, parent_box } = around;
+        let eager = matches!(pseudo, Some((_, Eagerness::Stored)));
+        let pseudo = pseudo.map(|(p, _)| p);
+        if self.initial.is_none() {
+            self.initial = initial_style(&self.device);
+        }
+        let initial = self.initial.clone()?;
+        let subject = match pseudo {
+            None => Subject::Element(node),
+            Some(p) => Subject::Pseudo(node, p),
+        };
+        let generates = match pseudo {
+            Some(p) if eager && p.generated() => self.stylist.may_generate(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, (node, p)),
+            _ => true,
+        };
+        let applied = match (generates, pseudo) {
+            (false, _) => Vec::new(),
+            (true, Some(_)) => self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, subject),
+            (true, None) => self.collect_element(host, node, reuse && self.stylist.shortcuts),
+        };
+        let anchors = std::mem::take(&mut self.stylist.has_anchors);
+        self.record_has_anchors(&anchors);
+        self.stylist.has_anchors = anchors;
+        self.stylist.has_anchors.clear();
+        let flags = std::mem::take(&mut self.stylist.child_flags);
+        self.record_child_flags(&flags);
+        self.stylist.child_flags = flags;
+        self.stylist.child_flags.clear();
+        for (container, size) in self.stylist.queried_containers.drain(..) {
+            if self.containers.len() < limits::WATCHED_CONTAINERS || self.containers.contains_key(&container) {
+                self.containers.insert(container, size);
+            }
+        }
+        if pseudo.is_some() && applied.is_empty() {
+            return None;
+        }
+        if eager && pseudo.is_some_and(Pseudo::generated) && !applied.iter().any(|a| a.block.longhands().contains(crate::properties::LonghandId::Content)) {
+            return None;
+        }
+        let element = self.tree.get(node).filter(|_| pseudo.is_none());
+        let inline = element.and_then(|e| e.inline.clone());
+        let hints = element.and_then(|e| e.hints.clone());
+        let is_root = pseudo.is_none() && self.tree.document_element == Some(node);
+        let html_table = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(HTML_NAMESPACE) && self.atoms.name(e.local) == Some("table"));
+        let mathml = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(MATHML_NAMESPACE));
+        let key = (self.cache.on && trace.is_none() && inline.is_none() && hints.is_none() && animation.is_none() && animated.is_none()).then(|| CacheKey {
+            parent: parent.map_or(0, |p| Arc::as_ptr(p) as usize),
+            root: if is_root { 0 } else { root.map_or(0, |r| Arc::as_ptr(r) as usize) },
+            rules: applied.iter().map(|a| (a.source.raw(), a.important, a.priority.proximity)).collect(),
+            pseudo: pseudo.map(Pseudo::index),
+            parent_box,
+            is_root,
+            html_table,
+            mathml,
+        });
+        if let Some(found) = key.as_ref().and_then(|k| self.cache.map.get(k)) {
+            return Some(found.style.clone());
+        }
+        let element_read = std::cell::Cell::new(false);
+        let attr_read = std::cell::Cell::new(false);
+        let attr = |namespace: &str, name: &str| {
+            element_read.set(true);
+            attr_read.set(true);
+            host.attr(node, Some(namespace), name).map(str::to_owned)
+        };
+        let metrics = |face: &FontFace, size: f32| host.font_metrics(face, size);
+        let registry = self.stylist.registry(&self.device);
+        let nth = std::cell::RefCell::new(&mut self.nth_cache);
+        let tree = &self.tree;
+        let units = crate::container::UnitSizes::default();
+        let container = |width: bool| units.get(tree, host, node, pseudo.is_some(), width);
+        let seed = self.random_seed;
+        let identity = crate::values::random::element_identity((node, pseudo.map(Pseudo::index)));
+        let random = |key: crate::values::random::RandomName| {
+            if key.element {
+                element_read.set(true);
+            }
+            crate::values::random::base_value(seed, key, Some(identity))
+        };
+        let siblings = || {
+            element_read.set(true);
+            match nth.try_borrow_mut() {
+                Ok(mut cache) => crate::selectors::sibling_position(tree, &mut cache, node),
+                Err(_) => (1, 1),
+            }
+        };
+        let declared_important = important.is_some().then(|| {
+            let mut set = LonghandSet::default();
+            let blocks = applied.iter().filter(|a| a.important).map(|a| &*a.block).chain(inline.as_deref().filter(|i| i.has_important()));
+            for block in blocks {
+                for id in block.entries().iter().filter(|e| e.important).filter_map(|e| e.decl.longhand()) {
+                    set.insert(id);
+                }
+            }
+            set
+        });
+        let mut style = cascade(Inputs {
+            applied,
+            inline: inline.as_ref(),
+            animation,
+            animated,
+            hints: hints.as_ref(),
+            parent: parent.map(|p| &**p),
+            root: if is_root { None } else { root.map(|r| &**r) },
+            initial: &initial,
+            device: &self.device,
+            is_root,
+            html_table,
+            mathml,
+            parent_box,
+            attr: &attr,
+            registry: registry.as_ref(),
+            base: self.base.as_ref(),
+            pseudo,
+            metrics: &metrics,
+            siblings: Some(&siblings),
+            random: Some(&random),
+            trace,
+            parsed: if self.cache.on { Some(&self.cache.parsed) } else { None },
+            container: Some(&container),
+        });
+        if attr_read.get() {
+            style.uses = style.uses.union(Uses::ATTR);
+        }
+        let style = Arc::new(style);
+        for (container, size) in units.queried.into_inner() {
+            if self.containers.len() < limits::WATCHED_CONTAINERS || self.containers.contains_key(&container) {
+                self.containers.insert(container, size);
+            }
+        }
+        if let Some(key) = key
+            && !element_read.get()
+        {
+            if self.cache.map.len() >= limits::CASCADE_CACHE {
+                self.cache.map.clear();
+            }
+            self.cache.map.insert(key, CacheEntry { _parent: parent.cloned(), _root: root.cloned(), style: style.clone() });
+        }
+        if let (Some(out), Some(declared)) = (important, declared_important) {
+            for id in declared.iter() {
+                out.insert(style.axes.to_physical(id));
+            }
+        }
+        Some(style)
+    }
+
+    pub(super) fn compute_pseudos(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        (style, root): (&Arc<ComputedStyle>, Option<&Arc<ComputedStyle>>),
+        tick: Option<&Arc<ComputedStyle>>,
+    ) -> Option<Box<PseudoStyles>> {
+        if style.is_display_none() {
+            return None;
+        }
+        let parent_box = own_box(style, || self.parent_box(self.tree.get(node).and_then(|e| e.parent)));
+        let around = Around { parent: Some(style), root, parent_box };
+        let tick = tick.filter(|old| !old.is_display_none());
+        if tick.is_some() && self.tree.get(node).is_some_and(|e| e.pseudo_styles.is_none()) {
+            return None;
+        }
+        let mut out: Option<Box<PseudoStyles>> = None;
+        for pseudo in Pseudo::EAGER {
+            if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
+                continue;
+            }
+            let key = Key::pseudo(node, pseudo);
+            let animates = pseudo.generated();
+            let kept = match tick {
+                Some(old) => {
+                    let Some(previous) = self.pseudo_style(node, pseudo) else { continue };
+                    let same_inputs = Arc::ptr_eq(old, style) || (only_reset_values_differ(old, style) && !previous.uses.contains(Uses::PARENT_RESET));
+                    let base = if animates { self.animation_base(key) } else { None };
+                    match (same_inputs, base) {
+                        (true, Some(base)) => Some(self.animate_style(host, key, around, base, true)),
+                        (true, None) => Some(previous),
+                        (false, _) => None,
+                    }
+                }
+                None => None,
+            };
+            let computed = match kept {
+                Some(style) => style,
+                None => {
+                    let Some(computed) = self.compute(host, node, around, Some((pseudo, Eagerness::Stored)), None) else { continue };
+                    if animates { self.animate_style(host, key, around, computed, false) } else { computed }
+                }
+            };
+            if let Some(slot) = out.get_or_insert_with(Default::default).get_mut(pseudo.index()) {
+                *slot = Some(computed);
+            }
+        }
+        out
+    }
+
+    pub fn pseudo_style(&self, node: NodeId, pseudo: Pseudo) -> Option<Arc<ComputedStyle>> {
+        self.tree.get(node)?.pseudo_styles.as_ref()?.get(pseudo.index())?.clone()
+    }
+
+    pub fn pseudo_style_of(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo) -> Option<Arc<ComputedStyle>> {
+        if let Some(stored) = self.pseudo_style(node, pseudo) {
+            return Some(stored);
+        }
+        let element = self.tree.get(node)?;
+        let style = element.style.clone()?;
+        let parent = element.parent;
+        if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
+            return None;
+        }
+        self.nth_cache.clear();
+        let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
+        let parent_box = own_box(&style, || self.parent_box(parent));
+        self.compute(host, node, Around { parent: Some(&style), root: root.as_ref(), parent_box }, Some((pseudo, Eagerness::OnDemand)), None)
+    }
+
+    pub fn anonymous_style(&mut self, parent: &ComputedStyle, display: Display) -> Option<Arc<ComputedStyle>> {
+        if self.initial.is_none() {
+            self.initial = initial_style(&self.device);
+        }
+        let initial = self.initial.clone()?;
+        use crate::values::ToCss;
+        let hints = Arc::new(DeclarationBlock::parse_in(&format!("display: {}", display.css()), ParseMode::UserAgent));
+        let attr = |_: &str, _: &str| None;
+        let metrics = |_: &FontFace, _: f32| None;
+        let registry = self.stylist.registry(&self.device);
+        let style = cascade(Inputs {
+            applied: Vec::new(),
+            inline: None,
+            animation: None,
+            animated: None,
+            hints: Some(&hints),
+            parent: Some(parent),
+            root: None,
+            initial: &initial,
+            device: &self.device,
+            is_root: false,
+            html_table: false,
+            mathml: false,
+            parent_box: None,
+            attr: &attr,
+            registry: registry.as_ref(),
+            base: self.base.as_ref(),
+            pseudo: None,
+            metrics: &metrics,
+            siblings: None,
+            random: None,
+            trace: None,
+            parsed: None,
+            container: None,
+        });
+        Some(Arc::new(style))
+    }
+
+    pub fn value_source(&mut self, host: &impl Host, node: NodeId, pseudo: Option<Pseudo>, name: &str) -> Option<ValueSource> {
+        let Some(PropertyId::Longhand(id)) = PropertyId::parse(name) else { return None };
+        let element = self.tree.get(node)?;
+        let parent_node = element.parent;
+        let (style, parent, parent_box) = match pseudo {
+            Some(p) => {
+                let element_style = self.style_of_undisplayed(host, node)?;
+                let style = self.pseudo_style_of(host, node, p)?;
+                let parent_box = own_box(&element_style, || self.parent_box(parent_node));
+                (style, Some(element_style), parent_box)
+            }
+            None => {
+                let style = self.style_of_undisplayed(host, node)?;
+                let parent = match parent_node {
+                    Some(p) => self.style_of_undisplayed(host, p),
+                    None => None,
+                };
+                (style, parent, self.parent_box(parent_node))
+            }
+        };
+        let id = style.axes.to_physical(id);
+        let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
+        let trace = Trace::new(id);
+        self.nth_cache.clear();
+        let eagerness = pseudo.map(|p| (p, Eagerness::OnDemand));
+        self.compute(host, node, Around { parent: parent.as_ref(), root: root.as_ref(), parent_box }, eagerness, Some(&trace))?;
+        Some(match trace.take() {
+            Some(Won { source, important, value }) => match source.kind() {
+                SourceKind::Rule(rule) => ValueSource::Rule(self.stylist.rule_source(rule, important, value)?),
+                SourceKind::Hints => ValueSource::Hints,
+                SourceKind::Inline => ValueSource::Inline { important },
+                SourceKind::Animation => ValueSource::Animation,
+            },
+            None if parent.is_some() && LonghandSet::INHERITED.contains(id) => ValueSource::Inherited,
+            None => ValueSource::Initial,
+        })
+    }
+
+    pub fn pseudo_computed_value(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo, name: &str) -> Option<String> {
+        self.pseudo_style_of(host, node, pseudo)?.value(name)
+    }
+
+    pub(super) fn recompute(&mut self, host: &impl Host) {
+        self.stats.full += 1;
+        self.containers.clear();
+        self.marked.clear();
+        self.marked_all = false;
+        if self.stylist.shortcuts {
+            self.cache.begin(&self.device);
+        }
+        self.stylist.begin_pass();
+        self.recompute_all(host);
+        self.stylist.end_pass();
+        self.cache.end();
+    }
+
+    fn recompute_all(&mut self, host: &impl Host) {
+        self.nth_cache.clear();
+        self.keep_before_change_styles();
+        let mut previous: crate::hash::FastMap<NodeId, StoredStyles> = Default::default();
+        for element in self.tree.iter_mut() {
+            if element.style.is_some() {
+                previous.insert(element.id, (element.style.take(), element.pseudo_styles.take()));
+            }
+            element.style = None;
+            element.pseudo_styles = None;
+            element.restyle = 0;
+        }
+        let Some(root) = self.tree.document_element else { return };
+        let mut cursor = Some(root);
+        let mut root_style: Option<Arc<ComputedStyle>> = None;
+        while let Some(node) = cursor {
+            let parent = self.tree.get(node).and_then(|e| e.parent);
+            let parent_style = parent.and_then(|p| self.tree.get(p)).and_then(|e| e.style.clone());
+            let parent_box = self.parent_box(parent);
+            self.stats.elements += 1;
+            let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_box };
+            let Some(style) = self.compute(host, node, around, None, None) else {
+                return;
+            };
+            let style = self.animate_style(host, Key::element(node), around, style, false);
+            if Some(node) == self.tree.document_element {
+                root_style = Some(style.clone());
+            }
+            let skip_children = style.is_display_none();
+            if let Some(e) = self.tree.get_mut(node) {
+                e.style = Some(style.clone());
+            }
+            let pseudo_styles = self.compute_pseudos(host, node, (&style, root_style.as_ref()), None);
+            let (old, old_pseudos) = previous.remove(&node).unwrap_or((None, None));
+            self.note_changes(node, (old.as_ref(), old_pseudos.as_deref()), (Some(&style), pseudo_styles.as_deref()), None);
+            if let Some(e) = self.tree.get_mut(node) {
+                e.pseudo_styles = pseudo_styles;
+            }
+            cursor = self.next_in_walk(node, root, skip_children);
+        }
+    }
+
+    pub(super) fn parent_box(&self, mut parent: Option<NodeId>) -> Option<ParentBox> {
+        while let Some(p) = parent {
+            let e = self.tree.get(p)?;
+            let style = e.style.as_ref()?;
+            if *style.groups.display() != Display::Contents {
+                return Some(ParentBox::of(style));
+            }
+            parent = e.parent;
+        }
+        None
+    }
+
+    fn next_in_walk(&self, node: NodeId, root: NodeId, skip_children: bool) -> Option<NodeId> {
+        let e = self.tree.get(node)?;
+        if !skip_children && let Some(child) = e.first_child {
+            return Some(child);
+        }
+        let mut current = node;
+        loop {
+            if current == root {
+                return None;
+            }
+            let c = self.tree.get(current)?;
+            if let Some(next) = c.next {
+                return Some(next);
+            }
+            current = c.parent?;
+        }
+    }
+}

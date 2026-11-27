@@ -1,7 +1,7 @@
 # 宿主接口
 
 宿主是 blitz-dom (libacde 的 `vendor/blitz` 子模块, 仓库 `Akira-TL/blitz`) 和它上面的 libacde `src/render`. 这一篇定两边各管什么、宿主调 acss 的什么、
-实现什么, 和 blitz 现在怎么接. 名字以代码为准: acss 这边是 `src/engine.rs` (`Engine`、`Shared`、`Host`)、`src/engine/` (动画、规则路径的 CSSOM)
+实现什么, 和 blitz 现在怎么接. 名字以代码为准: acss 这边是 `src/engine.rs` (`Engine`、`Shared`、`Host`)、`src/engine/` (元素表的改动、失效、层叠、重算、对账, 动画、规则路径的 CSSOM)
 和 `src/cssom.rs` (不用 `Engine` 的自由函数); blitz 那边接 acss 的代码在 blitz-dom 的 `acss_sync.rs` 和 `acss_sync/`、`sheets.rs`、`cssom.rs`、
 `resolved_style.rs`.
 

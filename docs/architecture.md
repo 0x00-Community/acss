@@ -32,10 +32,10 @@ AGENTS.md 的硬规矩 (不写 `unsafe`、不 panic、不许下标访问、输�
 1. **编号代替指针.** 规则、选择器、声明块、元素都放在按编号取的表里, 互相用带类型的 `u32` 编号引用. 取不到是 `None`, 不是崩
    (怎么处理见 [stability.md](stability.md)「出错怎么办」). stylo 里靠裸指针和地址当键的地方 (规则树、选择器、缓存的键) 都换成编号.
 2. **不按输入的深度递归.** 元素表存了父、首子、末子、前后兄弟的链接, 走一棵子树 (`tree.rs` 的 `Subtree`) 不用栈 (有子走子, 没子走后兄弟, 再没有就往上找);
-   重算的遍历 (`engine.rs` 的 `restyle_from`) 用堆上的显式栈;
+   重算的遍历 (`engine/restyle.rs` 的 `restyle_from`) 用堆上的显式栈;
    选择器匹配、`var()` 替换用显式栈; 解析和 `calc()` 的树是递归的, 嵌套层数有上限 (`PARSE_NESTING`). 允许的递归只有深度有常数上限的那种.
 3. **每个文档一个 `Engine`, 文档之间不共享可变状态.** 没有全局原子表、全局开关、线程局部变量. 进程级的只有三样, 都是建好就不再变或者有上限的:
-   `Shared` (UA 样式表, 建一次之后只读, 见下「线程和共享」)、按 `Device` 缓存的初始样式 (`engine.rs` 的 `initial_style`, 一把 `Mutex`,
+   `Shared` (UA 样式表, 建一次之后只读, 见下「线程和共享」)、按 `Device` 缓存的初始样式 (`engine/compute.rs` 的 `initial_style`, 一把 `Mutex`,
    条数上限 `limits::INITIAL_STYLES`)、哈希的种子 (`hash.rs`, 进程启动时定一次, `ACSS_HASH_SEED` 能钉住).
 4. **出错是数据, 不是控制流.** 坏的 CSS 照规范丢掉那一条; 超了上限当无效值; 内部不变量坏了 (编号取不到) 记日志、把文档标成「下次整页重算」,
    这一帧用旧样式.
@@ -69,7 +69,7 @@ AGENTS.md 的硬规矩 (不写 `unsafe`、不 panic、不许下标访问、输�
 
 | 模块 | 做什么 | 细节 | stylo 里 |
 | --- | --- | --- | --- |
-| `engine` (`engine.rs`、`engine/`) | 对外的入口 `Engine` / `Shared`: 元素的改动通知、样式表的增删、重算和改动清单、查询; `engine/running.rs` 跑着的动画和过渡, `engine/animate.rs` 采样, `engine/cssom.rs` 规则路径的 CSSOM | [host-interface.md](host-interface.md) | `stylist.rs`、`context.rs` |
+| `engine` (`engine.rs`、`engine/`) | 对外的入口 `Engine` / `Shared`: 元素的改动通知、样式表的增删、重算和改动清单、查询; `engine/dom.rs` 元素表跟着 DOM 改, `engine/invalidate.rs` 按改动标要重算的元素, `engine/compute.rs` 一个元素的层叠 (含伪元素、按需算的样式) 和层叠缓存, `engine/restyle.rs` 重算的遍历和改动清单, `engine/audit.rs` 对账和重建, `engine/running.rs` 跑着的动画和过渡, `engine/animate.rs` 采样, `engine/cssom.rs` 规则路径的 CSSOM | [host-interface.md](host-interface.md) | `stylist.rs`、`context.rs` |
 | `tree` | 元素表: 每个元素样式要用的数据 (链接、标签、id、class、状态、样式), 命中列表表 | [host-interface.md](host-interface.md)、[incremental.md](incremental.md) | `data.rs` 加宿主实现的 `TElement` |
 | `atom` | 原子: 标签、id、class、属性名变成 `u32`; 文档一张表, 共享的 UA 那层冻住 | [data-model.md](data-model.md) | `string_cache`、`stylo_atoms` |
 | `stylesheets` | 样式表和规则的解析 (`@media`、`@supports`、`@container`、`@keyframes`、`@font-face`、`@counter-style`…), 单条规则的插删改, 规则路径的 CSSOM | [cascade.md](cascade.md) | `stylesheets/`、`stylesheet_set.rs` |
