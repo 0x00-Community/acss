@@ -76,7 +76,7 @@ AGENTS.md 的硬规矩 (不写 `unsafe`、不 panic、不许下标访问、输�
 | `selectors` | 选择器的解析、匹配 (显式栈)、序列化; 依赖表 (`deps.rs`, 失效用); `:has()` | [cascade.md](cascade.md)、[incremental.md](incremental.md) | `selectors` crate、`invalidation/` |
 | `stylist` | 一个文档的样式表集合、规则索引 (按最右一段分桶, 条件、layer、出现顺序)、祖先过滤、相似元素共用的缓存 | [cascade.md](cascade.md) | `stylist.rs`、`selector_map.rs`、`bloom.rs`、`sharing/` |
 | `cascade` | 把命中的声明按优先级应用, `var()` 替换, 算出计算值, 按元素修正 (blockify 之类) | [cascade.md](cascade.md) | `properties/cascade.rs`、`custom_properties.rs`、`style_adjuster.rs` |
-| `properties` | 属性表生成的代码、声明块 (`block.rs`)、简写的展开和序列化 (`shorthand.rs`)、自定义属性和注册 (`custom.rs`、`registry.rs`)、`var()` / `attr()` 替换 (`substitute.rs`)、影响范围 `Affects` | [data-model.md](data-model.md) | `properties/` |
+| `properties` | 属性表生成的代码、声明块 (`block.rs`)、简写的展开和序列化 (`shorthand.rs`)、自定义属性和注册 (`custom.rs`、`registry.rs`)、`var()` / `attr()` 替换 (`substitute.rs`; 只有 `var()` 的值的替换计划在 `substitute/plan.rs`, 一个元素上待求的自定义属性按依赖求值在 `substitute/customs.rs`)、影响范围 `Affects` | [data-model.md](data-model.md) | `properties/` |
 | `values` | 指定值和计算值的类型: 长度、颜色 (`values/color/`)、`calc()`、渐变、变换…; 解析、计算、序列化; 插值在 `values/animate/`; `Device` | [data-model.md](data-model.md) | `values/`、`values/animated/` |
 | `style` | 计算值的存放 `ComputedStyle`: 按组拆, 组之间 `Arc` 共享, 改的时候才复制 | [data-model.md](data-model.md) | 生成的 `ComputedValues` |
 | `container` | `@container` 的求值和容器单位 | [incremental.md](incremental.md) | `stylesheets/container_rule.rs` |
