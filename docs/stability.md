@@ -23,7 +23,7 @@
   所以是线性的; 判断 `:has()` 的参数离不离开锚的子树 (`reaches_outside_parent_in`) 时同样每个父规则只看一次. 测试 `nesting_selectors_in_has_expand_each_parent_once`:
   40 层、每层四个 `&` 的嵌套规则, 每个父规则不记着的话 60 秒建不完, 记着 0.06 秒.
 - `:nth-child()` 的下标、`:lang()`、`:heading()` 的结果在一次重算 (或一次选择器 API 调用) 里有缓存 (`NthCache`).
-- 经字体相对单位成的环 (`cascade::unit_cycles`, [cascade.md](cascade.md)): 建图、找环上的点 (两遍可达性, 显式栈)、重解时查「这个名字在不在环上」(哈希集合)
+- 经字体相对单位成的环 (`cascade::custom::unit_cycles`, [cascade.md](cascade.md)): 建图、找环上的点 (两遍可达性, 显式栈)、重解时查「这个名字在不在环上」(哈希集合)
   都是线性的. 测试 `a_long_font_size_cycle_through_custom_properties_stays_linear`: `font-size` 经 60000 个自定义属性的链到 `1em`, debug 0.84 秒 (不线性时 13 秒).
 - 计算值时按量纲合并 `calc()` 的子树 (`calc::simplify_computed`) 在每一层对子树求一次量纲, 是「节点数 × 树深」, 节点数有上限 `CALC_NODES` (4096), 递归深度也拿它截.
 - 失效的候选太多就退成整棵子树.

@@ -387,7 +387,7 @@ CSSOM 在最后一张作者表的顶层末尾插规则, 而这张表是作者来
 
 ## 层叠
 
-`src/cascade.rs`. 输入: 命中列表、内联样式、呈现提示、父的计算值、根的计算值、设备、宿主的字体度量; 可选的动画值. 输出: 计算值 (`ComputedStyle`).
+`src/cascade.rs` (自定义属性的求值在 `cascade/custom.rs`, 按元素的调整在 `cascade/fixups.rs`). 输入: 命中列表、内联样式、呈现提示、父的计算值、根的计算值、设备、宿主的字体度量; 可选的动画值. 输出: 计算值 (`ComputedStyle`).
 
 **级别**, 从低到高 (`LEVEL_*`): UA 普通、用户普通、呈现提示、作者普通、内联普通、动画、作者 important、内联 important、用户 important、UA important.
 同级内比 layer (important 时 layer 反过来)、特异性、`@scope` 远近、出现顺序. 内联样式排在所有 layer 之上, 呈现提示在所有 layer 之下.
@@ -442,14 +442,14 @@ CSSOM 在最后一张作者表的顶层末尾插规则, 而这张表是作者来
 - **注册过的名字**: `initial` 回到注册的初始值, `unset` 按 `inherits` 当 `inherit` 或 `initial`, `inherit` 从父取 (父的不继承的值也取得到).
   值不合注册的语法、`var()` 找不到、成环, 都是「计算值时无效」: 语法是 `*` 的变成明确无效 (读出来是空), 有类型的当 `unset`
   (WPT `invalid-at-computed-value-time.html`). 不带 `var()` 的值在层叠时就查语法, 带的在解引用的那一步查, 依赖它的属性看到的是查过之后的值.
-- **经字体相对单位成的环** (css-properties-values-api「dependency cycles via relative units」, `cascade::unit_cycles`): 语法不是 `*` 的注册属性, 替换后的值里有
+- **经字体相对单位成的环** (css-properties-values-api「dependency cycles via relative units」, `cascade::custom::unit_cycles`): 语法不是 `*` 的注册属性, 替换后的值里有
   `em` / `ex` / `cap` / `ch` / `ic` (在根元素上还有 `rem` / `rex` / `rcap` / `rch` / `ric`) 就依赖 `font-size`, 有 `lh` (根元素上还有 `rlh`) 就依赖 `line-height`.
   `font-size` / `line-height` 胜出的声明带 `var()` 时, 把这两个属性当成图上的点, 和本元素声明的自定义属性一起找: 从它出发能走到、又能走回它的自定义属性都在环上,
   全部当「计算值时无效」重新解一遍 (注册的取初始值, 没注册的明确无效, `var(--y, 5px)` 取后备), `font-size` / `line-height` 自己当 `unset`.
   钉住的 Chrome 157 在测试机 A 上实测: 语法是 `<number>` 的 `calc(1 * tan(atan2(1em, 1px)))` 也算, 非根元素上的 `rem` 不算, `line-height: var(--l)` 而 `--l: 2em`
   不成环 (按元素的字号算); WPT `typed_arithmetic_cycle.html`、`var-reference-unit-cycles.html` 三家浏览器都过. 只在 `font-size` / `line-height` 的声明引用了
   本元素声明的自定义属性时才建图, 别的元素不多花.
-- **被 `font-*` 引用的注册属性** (`cascade::font_referenced`): 不成环、但被 `font-*` 的声明 (直接或经别的自定义属性) 引用到的注册属性, 在算 `font-*` 之前先求,
+- **被 `font-*` 引用的注册属性** (`cascade::custom::font_referenced`): 不成环、但被 `font-*` 的声明 (直接或经别的自定义属性) 引用到的注册属性, 在算 `font-*` 之前先求,
   字体相对单位按父元素的字体算 (和 `font-size` 里的一样), 它自己的计算值和别处用到它的地方都是这个值; 没被 `font-*` 引用的按本元素的字体算.
   WPT `font-property-unit-cycles.tentative.html`: `font-weight` / `font-style` / `font-stretch` / `font-size-adjust` / `font-feature-settings` /
   `font-variation-settings` 这样期望, Chrome 和 Firefox 过, Safari 不过.

@@ -611,7 +611,7 @@ css-values-5「Generating Random Values」, `values/random.rs` 和 calc 的 `Nod
   换成 `ua-属性-序号`; 属性是声明写的那个 (简写就是简写的名字, 别名是它指向的属性), 序号是这条声明里所有 `random()` 按源文字顺序数的第几个.
   这要声明一级的信息, 值的解析器拿不到, 所以在声明一级做: `parse_property_value` (所有声明都走这里: 样式表、行内、`CSS.supports`、`var()` 替换后的
   再解析) 扫值时看到 `random(` 就先把值的文字里的键改写好 (`random::simplify_keys`, 只改写合法的键; 不合法的原样留下, calc 再拒), 再解析改写后的文字.
-  注册的自定义属性在算计算值和验语法时 (`cascade::compute_typed`、`substitute::Scope::accepts`) 用自定义属性的名字做同样的改写; 没注册的自定义属性
+  注册的自定义属性在算计算值和验语法时 (`cascade::custom::compute_typed`、`substitute::Scope::accepts`) 用自定义属性的名字做同样的改写; 没注册的自定义属性
   不求值, 原样留着.
 - calc 只认化简后的键 (`fixed`、名字、`element-scoped`、`ua-…`), 所以不在声明里的地方 (媒体查询、容器查询、关键帧选择器) 写省掉键的 `random()` 自然无效;
   写了显式键的, 媒体查询和关键帧选择器看 `Calc::random` (解析时碰到过 `random()`, 化掉了也记着) 拒掉. 一条声明里最多 `RANDOM_FUNCTIONS` (1024) 个
