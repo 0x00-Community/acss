@@ -30,7 +30,8 @@ fn substitutes() {
     assert_eq!(run("var({--a})", &m).as_deref(), Some("10px"));
     assert_eq!(run("env(safe-area-inset-top)", &m).as_deref(), Some("0px"));
     assert_eq!(run("env(titlebar-area-height)", &m).as_deref(), Some("33px"));
-    assert_eq!(run("env(titlebar-area-width)", &m).as_deref(), Some("0px"));
+    assert_eq!(run("env(titlebar-area-width)", &m), None);
+    assert_eq!(run("env(titlebar-area-width, 7px)", &m).as_deref(), Some("7px"));
     assert_eq!(run("env(unknown-name, 4px)", &m).as_deref(), Some("4px"));
     assert_eq!(run("attr(data-x)", &m).as_deref(), Some("\"hi\""));
 }

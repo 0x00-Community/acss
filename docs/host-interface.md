@@ -92,8 +92,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 blitz (`device.rs` 的 `acss_device`) 填 `width`、`height`、`dppx`、`dark`、`print`、`reduced_transparency`、`accent`, 别的留默认值; 视口、缩放、
 配色、媒体类型、减少透明度、强调色变了时攒着, 下一次 `resolve` 开头 `set_device` 一次.
 
-**环境变量.** `env()` 的值先问宿主给的, 没给的再用内置表 (`substitute::env_value`: `safe-area-*`、`keyboard-inset-*`、`titlebar-area-*` 都是 `0px`,
-`preferred-text-scale` 是 `1`). 宿主用 `set_environment(名字, Some(值))` 给、`set_environment(名字, None)` 收回 (表和检查在 `properties/substitute/environment.rs`), 返回值说表是不是变了.
+**环境变量.** `env()` 的值先问宿主给的, 没给的再用内置表 (`substitute::env_value`: `safe-area-*`、`keyboard-inset-*` 都是 `0px`,
+`preferred-text-scale` 是 `1`). `titlebar-area-*` 不在内置表里: 宿主没给或收回时 (窗口控件浮层不可见) 用页面写的后备值, 和浏览器一样. 宿主用 `set_environment(名字, Some(值))` 给、`set_environment(名字, None)` 收回 (表和检查在 `properties/substitute/environment.rs`), 返回值说表是不是变了.
 名字是一个不带 `--` 的标识符; 值是一段不含替换函数 (`var()`、`env()`、`attr()` …) 和 `random()` 的记号 (如 `32px`), 不合的、超了上限
 ([stability.md](stability.md)「上限」) 的不收、返回 `false`. 表变了时用过 `env()` 的元素重算 (见 [incremental.md](incremental.md)「环境变了」).
 blitz 照它透出 `BaseDocument::set_environment`, libacde 用它给窗口控件浮层的 `titlebar-area-*`.

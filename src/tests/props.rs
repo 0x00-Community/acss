@@ -387,7 +387,7 @@ fn a_host_environment_variable_restyles_only_what_reads_env() {
         "p { padding-top: env(titlebar-area-height, 5px) } q { width: 10px } span { --h: env(titlebar-area-height) } span { height: var(--h) }",
         &[("p", None, &[]), ("q", None, &[]), ("span", None, &[])],
     );
-    assert_eq!(p.value(ids[0], "padding-top"), "0px", "the built-in value until the host gives one");
+    assert_eq!(p.value(ids[0], "padding-top"), "5px", "the fallback until the host gives a value");
     let before = p.engine.restyle_stats();
     assert!(p.engine.set_environment("titlebar-area-height", Some("33px")));
     assert_eq!(p.value(ids[0], "padding-top"), "33px");
@@ -396,5 +396,5 @@ fn a_host_environment_variable_restyles_only_what_reads_env() {
     assert_eq!(after.full, before.full, "not a full restyle");
     assert_eq!(after.elements - before.elements, 2, "only the elements that read env()");
     assert!(p.engine.set_environment("titlebar-area-height", None));
-    assert_eq!(p.value(ids[0], "padding-top"), "0px");
+    assert_eq!(p.value(ids[0], "padding-top"), "5px", "the fallback again once the host withdraws it");
 }

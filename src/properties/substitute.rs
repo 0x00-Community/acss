@@ -244,7 +244,6 @@ fn env_value(name: &str) -> Option<&'static str> {
         "keyboard-inset-top" | "keyboard-inset-right" | "keyboard-inset-bottom" | "keyboard-inset-left" | "keyboard-inset-width" | "keyboard-inset-height" => {
             Some("0px")
         }
-        "titlebar-area-x" | "titlebar-area-y" | "titlebar-area-width" | "titlebar-area-height" => Some("0px"),
         "preferred-text-scale" => Some("1"),
         _ => None,
     }
