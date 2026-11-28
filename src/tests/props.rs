@@ -385,16 +385,16 @@ fn anchor_functions_without_an_anchor_use_their_fallback_or_unset() {
 fn a_host_environment_variable_restyles_only_what_reads_env() {
     let (mut p, ids) = page(
         "p { padding-top: env(titlebar-area-height, 5px) } q { width: 10px } span { --h: env(titlebar-area-height) } span { height: var(--h) }",
-        &[("p", None, &[]), ("q", None, &[]), ("span", None, &[])],
+        &[("div", None, &[]), ("p", Some(0), &[]), ("q", Some(0), &[]), ("span", Some(0), &[])],
     );
-    assert_eq!(p.value(ids[0], "padding-top"), "5px", "the fallback until the host gives a value");
+    assert_eq!(p.value(ids[1], "padding-top"), "5px", "the fallback until the host gives a value");
     let before = p.engine.restyle_stats();
     assert!(p.engine.set_environment("titlebar-area-height", Some("33px")));
-    assert_eq!(p.value(ids[0], "padding-top"), "33px");
-    assert_eq!(p.value(ids[2], "height"), "33px");
+    assert_eq!(p.value(ids[1], "padding-top"), "33px");
+    assert_eq!(p.value(ids[3], "height"), "33px");
     let after = p.engine.restyle_stats();
     assert_eq!(after.full, before.full, "not a full restyle");
     assert_eq!(after.elements - before.elements, 2, "only the elements that read env()");
     assert!(p.engine.set_environment("titlebar-area-height", None));
-    assert_eq!(p.value(ids[0], "padding-top"), "5px", "the fallback again once the host withdraws it");
+    assert_eq!(p.value(ids[1], "padding-top"), "5px", "the fallback again once the host withdraws it");
 }
