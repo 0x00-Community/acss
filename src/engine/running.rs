@@ -233,6 +233,12 @@ struct Seen {
     iteration: f64,
 }
 
+pub(super) struct Queued {
+    at: f64,
+    transition: bool,
+    event: AnimationEvent,
+}
+
 struct Observed {
     at: Option<Position>,
     ticking: bool,
@@ -386,10 +392,12 @@ impl Engine {
     }
 
     pub fn take_events(&mut self) -> Vec<AnimationEvent> {
-        self.events.drain(..).collect()
+        let mut queued = std::mem::take(&mut self.events);
+        queued.sort_by(|a, b| a.at.total_cmp(&b.at).then(b.transition.cmp(&a.transition)));
+        queued.into_iter().map(|q| q.event).collect()
     }
 
-    fn queue_event(&mut self, key: Key, kind: EventKind, name: Arc<str>, elapsed: f64) {
+    fn queue_event(&mut self, key: Key, kind: EventKind, name: Arc<str>, (elapsed, at): (f64, f64)) {
         if self.events.len() >= limits::ANIMATION_EVENTS {
             if !self.events_dropped {
                 log::warn!("acss: the animation event queue is full; later events are dropped until the host takes them");
@@ -399,13 +407,16 @@ impl Engine {
         }
         self.events_dropped = false;
         let elapsed = if elapsed.is_finite() { elapsed } else { 0.0 };
-        self.events.push_back(AnimationEvent { node: key.node, pseudo: key.pseudo, kind, name, elapsed });
+        let transition = matches!(kind, EventKind::TransitionRun | EventKind::TransitionStart | EventKind::TransitionEnd | EventKind::TransitionCancel);
+        let at = if at.is_finite() { at } else { self.now };
+        self.events.push(Queued { at, transition, event: AnimationEvent { node: key.node, pseudo: key.pseudo, kind, name, elapsed } });
     }
 
     fn cancel_animation(&mut self, key: Key, animation: &CssAnimation) {
         if matches!(animation.seen.map(|s| s.phase), Some(Phase::Before | Phase::Active)) {
             let elapsed = animation.active_time / 1000.0;
-            self.queue_event(key, EventKind::AnimationCancel, animation.name.clone(), elapsed);
+            let now = self.now;
+            self.queue_event(key, EventKind::AnimationCancel, animation.name.clone(), (elapsed, now));
         }
     }
 
@@ -413,7 +424,7 @@ impl Engine {
         let now = self.now;
         if transition.seen.is_some() && now - transition.start < transition.duration {
             let elapsed = (now - transition.start).clamp(0.0, transition.duration) / 1000.0;
-            self.queue_event(key, EventKind::TransitionCancel, Arc::from(transition.id.name()), elapsed);
+            self.queue_event(key, EventKind::TransitionCancel, Arc::from(transition.id.name()), (elapsed, now));
         }
     }
 
@@ -591,7 +602,8 @@ impl Engine {
             let observed = position(t, local);
             animation.ticking = observed.ticking;
             for (kind, elapsed) in animation_events(animation.seen, &observed, t) {
-                self.queue_event(key, kind, animation.name.clone(), elapsed);
+                let at = animation.start + t.delay + elapsed * 1000.0;
+                self.queue_event(key, kind, animation.name.clone(), (elapsed, at));
             }
             animation.seen = Some(observed.seen);
             animation.active_time = observed.active_time;
@@ -747,8 +759,12 @@ impl Engine {
             }
             t.seen = Some(phase);
             for kind in events {
-                let elapsed = (if kind == EventKind::TransitionEnd { t.duration } else { interval_start }) / 1000.0;
-                self.queue_event(key, kind, Arc::from(name), elapsed);
+                let (elapsed, at) = match kind {
+                    EventKind::TransitionRun => (interval_start, now),
+                    EventKind::TransitionEnd => (t.duration, t.start + t.duration),
+                    _ => (interval_start, t.start + interval_start),
+                };
+                self.queue_event(key, kind, Arc::from(name), (elapsed / 1000.0, at));
             }
         }
         running.retain(|t| now - t.start < t.duration);

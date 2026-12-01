@@ -4098,6 +4098,35 @@ mod animation_events {
     }
 
     #[test]
+    fn events_come_out_by_scheduled_time_with_transitions_first() {
+        let mut p = Page::new();
+        p.sheet(
+            "@keyframes k { to { opacity: 0 } } #a.on { animation: k 100ms } #t { transition: left 200ms 50ms linear; left: 0 } #t.on { left: 50px } \
+             #p::before { content: ''; animation: k 300ms }",
+        );
+        let ids = p.tree(&[("body", None, &[]), ("div", Some(0), &[("id", "a")]), ("div", Some(0), &[("id", "t")]), ("div", Some(0), &[("id", "p")])]);
+        p.engine.set_time(0.0);
+        p.engine.restyle(&p.dom);
+        let named = |p: &mut Page| -> Vec<(crate::EventKind, NodeId, bool)> {
+            p.engine.take_events().into_iter().map(|e| (e.kind, e.node, e.pseudo.is_some())).collect()
+        };
+        assert_eq!(named(&mut p), vec![(AnimationStart, ids[3], true)]);
+        p.set_attr(ids[1], "class", Some("on"));
+        p.set_attr(ids[2], "class", Some("on"));
+        p.engine.set_time(16.0);
+        p.engine.restyle(&p.dom);
+        assert_eq!(named(&mut p), vec![(TransitionRun, ids[2], false), (AnimationStart, ids[1], false)], "same time: the transition first");
+        p.engine.set_time(150.0);
+        p.engine.restyle(&p.dom);
+        assert_eq!(named(&mut p), vec![(TransitionStart, ids[2], false), (AnimationEnd, ids[1], false)], "by time: 66 before 116");
+        p.engine.set_time(320.0);
+        p.engine.restyle(&p.dom);
+        p.engine.set_time(400.0);
+        p.engine.restyle(&p.dom);
+        assert_eq!(named(&mut p), vec![(TransitionEnd, ids[2], false), (AnimationEnd, ids[3], true)], "266 before 300, taken together");
+    }
+
+    #[test]
     fn css_animations_report_start_iteration_end_and_cancel() {
         let (mut p, div) = page("@keyframes k { to { opacity: 0 } } div { animation: k 10s 2 }");
         assert_eq!(p.engine.take_events().into_iter().map(|e| (e.kind, e.elapsed)).collect::<Vec<_>>(), vec![(AnimationStart, 0.0)]);

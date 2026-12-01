@@ -419,7 +419,11 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
   反着走的也照表; 名字没了、元素 `display: none`、离开文档时, 还在之前 / 进行中的出 `animationcancel` (`elapsed` 是上次采样时的活动时间; 只有 CSS 动画、
   没有过渡的元素也一样, 测试 `an_animation_alone_is_cancelled_when_its_element_stops_being_rendered`). 过渡: 建出来就 `transitionrun`, 过了延迟
   `transitionstart`, 到时长 `transitionend`, 被取消或被新的过渡顶掉 `transitioncancel`. `run` / `start` 的 `elapsed` 是 max(min(−延迟, 时长), 0),
-  `end` 是时长. 队列最多 `ANIMATION_EVENTS` (4096) 个, 满了丢新的、记一条警告, 宿主取走后恢复 (测试 `animation_events`).
+  `end` 是时长. `elapsed` 照 Chrome 在秒上算 (第 n 次迭代是 n × 时长秒数, 结束是时长秒数 × 次数), 时间按写的数存 f64 (测试
+  `elapsed_times_are_the_written_seconds_in_double_precision`). `take_events()` 把队列按预定时间 (scheduled event time: 动画是开始时间 + 延迟 + 经过时间,
+  过渡的 run 和 cancel、动画的 cancel 是出事件的那次重算的「现在」, 过渡的 start / end 是起点 + 经过时间) 排, 同一时刻过渡在动画之前, 再按入队的顺序 (树的顺序),
+  照 css-animations-2 / css-transitions-2 的事件派发 (测试 `events_come_out_by_scheduled_time_with_transitions_first`).
+  队列最多 `ANIMATION_EVENTS` (4096) 个, 满了丢新的、记一条警告, 宿主取走后恢复 (测试 `animation_events`).
 - **每帧的快路**: `set_time` 给有动画状态的元素标「只是时钟走了」(`RESTYLE_ANIMATIONS`). 遍历到一个只有这个标记、父也没逼它重算的元素时 (`Force::Animations`):
   - 基础样式用状态里存的上一次的 (`Running::base`), 不收集规则、不层叠. 别的改动 (DOM、表、父的值) 都会给它标「重算自己」或由父逼着重算, 那时照常算.
   - 关键帧样式按动画存着 (`CssAnimation::keyframe_styles`), 快路上直接用; 正常路上 (基础样式重算了) 先清掉再算. 工作量上限照旧按每次采样记账
