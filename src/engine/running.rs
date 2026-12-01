@@ -167,7 +167,7 @@ struct CssAnimation {
     paused_at: Option<f64>,
     ticking: bool,
     seen: Option<Seen>,
-    active_time: f64,
+    active_span: (f64, f64),
     keyframe_styles: HashMap<usize, Arc<ComputedStyle>>,
 }
 
@@ -243,7 +243,6 @@ struct Observed {
     at: Option<Position>,
     ticking: bool,
     seen: Seen,
-    active_time: f64,
 }
 
 fn animation_events(previous: Option<Seen>, now: &Observed, t: &Timing) -> Vec<(EventKind, f64)> {
@@ -324,7 +323,7 @@ fn position(t: &Timing, local: f64) -> Observed {
         Phase::Active => local - t.delay,
         Phase::After if forwards => active_duration,
         _ => {
-            return Observed { at: None, ticking, seen, active_time: (local - t.delay).clamp(0.0, active_duration) };
+            return Observed { at: None, ticking, seen };
         }
     };
     let overall = if t.duration == 0.0 { if phase == Phase::Before { 0.0 } else { t.iterations } } else { active_time / t.duration };
@@ -342,7 +341,7 @@ fn position(t: &Timing, local: f64) -> Observed {
         Direction::AlternateReverse => !odd,
     };
     let progress = if reversed { 1.0 - simple } else { simple };
-    Observed { at: Some(Position { progress, before: phase == Phase::Before }), ticking, seen, active_time: (local - t.delay).clamp(0.0, active_duration) }
+    Observed { at: Some(Position { progress, before: phase == Phase::Before }), ticking, seen }
 }
 
 impl Engine {
@@ -414,8 +413,9 @@ impl Engine {
 
     fn cancel_animation(&mut self, key: Key, animation: &CssAnimation) {
         if matches!(animation.seen.map(|s| s.phase), Some(Phase::Before | Phase::Active)) {
-            let elapsed = animation.active_time / 1000.0;
             let now = self.now;
+            let (delay, active_duration) = animation.active_span;
+            let elapsed = (animation.paused_at.unwrap_or(now) - animation.start - delay).clamp(0.0, active_duration) / 1000.0;
             self.queue_event(key, EventKind::AnimationCancel, animation.name.clone(), (elapsed, now));
         }
     }
@@ -568,7 +568,7 @@ impl Engine {
                     paused_at: None,
                     ticking: true,
                     seen: None,
-                    active_time: 0.0,
+                    active_span: (0.0, 0.0),
                     keyframe_styles: HashMap::new(),
                 },
             };
@@ -606,7 +606,7 @@ impl Engine {
                 self.queue_event(key, kind, animation.name.clone(), (elapsed, at));
             }
             animation.seen = Some(observed.seen);
-            animation.active_time = observed.active_time;
+            animation.active_span = (t.delay, if t.duration == 0.0 || t.iterations == 0.0 { 0.0 } else { t.duration * t.iterations });
             let Some(at) = observed.at else {
                 animation.keyframe_styles.clear();
                 continue;

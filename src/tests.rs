@@ -4138,7 +4138,12 @@ mod animation_events {
         assert_eq!(p.engine.take_events().into_iter().map(|e| (e.kind, e.elapsed)).collect::<Vec<_>>(), vec![(AnimationStart, 4.0)]);
         tick(&mut p, 1000.0);
         p.set_attr(div2, "class", Some("off"));
-        assert_eq!(tick(&mut p, 2000.0), vec![(AnimationCancel, "k".into(), 5.0)]);
+        assert_eq!(tick(&mut p, 2000.0), vec![(AnimationCancel, "k".into(), 6.0)], "the active time when it is canceled, not when last sampled");
+        let (mut p, div3) = page("@keyframes k { to { opacity: 0 } } div { animation: k 100ms 2 } div.off { animation: none }");
+        p.engine.take_events();
+        tick(&mut p, 50.0);
+        p.set_attr(div3, "class", Some("off"));
+        assert_eq!(tick(&mut p, 66.0), vec![(AnimationCancel, "k".into(), 0.066)]);
         let _ = div;
     }
 

@@ -416,7 +416,7 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
 - **事件** (`take_events()` 取走, `AnimationEvent { node, pseudo, kind, name, elapsed }`, `name` 是共享的 `Arc<str>` (同一个动画的事件不各拷一份名字),
   `elapsed` 是秒): 每个动画 / 过渡记住上次采样时的阶段 (和迭代), 这次的阶段变了就照 css-animations-1 / css-transitions-1 的表出事件:
   动画 之前 → 进行中 `animationstart`, 跳过进行中直接到之后 start + end, 进行中迭代变了 `animationiteration` (一次采样最多一个), 进行中 → 之后 `animationend`,
-  反着走的也照表; 名字没了、元素 `display: none`、离开文档时, 还在之前 / 进行中的出 `animationcancel` (`elapsed` 是上次采样时的活动时间; 只有 CSS 动画、
+  反着走的也照表; 名字没了、元素 `display: none`、离开文档时, 还在之前 / 进行中的出 `animationcancel` (`elapsed` 是取消那一刻的活动时间, 照 css-animations-1, 由动画上次采样时的延迟和活动时长、现在 (暂停了就是暂停时刻) 算出 (WPT `css/css-animations/event-dispatch.tentative.html` 的 cancel 几条也这样要求); Chrome 在负延迟时给的值和规范不一致, 还没弄清它怎么算; 只有 CSS 动画、
   没有过渡的元素也一样, 测试 `an_animation_alone_is_cancelled_when_its_element_stops_being_rendered`). 过渡: 建出来就 `transitionrun`, 过了延迟
   `transitionstart`, 到时长 `transitionend`, 被取消或被新的过渡顶掉 `transitioncancel`. `run` / `start` 的 `elapsed` 是 max(min(−延迟, 时长), 0),
   `end` 是时长. `elapsed` 照 Chrome 在秒上算 (第 n 次迭代是 n × 时长秒数, 结束是时长秒数 × 次数), 时间按写的数存 f64 (测试
