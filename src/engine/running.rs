@@ -99,14 +99,14 @@ fn sample_at(t: &Transition, base: &ComputedStyle, now: f64, cx: &AnimateContext
 fn declares_transitions(style: &ComputedStyle) -> bool {
     let g = &style.groups;
     let TransitionProperties::List(list) = g.transition_property() else { return false };
-    let seconds = |v: Option<f32>| f64::from(v.unwrap_or(0.0));
+    let seconds = |v: Option<f64>| v.unwrap_or(0.0);
     (0..list.len()).any(|i| seconds(cycle(&g.transition_duration().0, i).map(|s| s.0)).max(0.0) + seconds(cycle(&g.transition_delay().0, i).map(|s| s.0)) > 0.0)
 }
 
 fn transition_params(style: &ComputedStyle) -> Vec<Wanted> {
     let g = &style.groups;
     let TransitionProperties::List(list) = g.transition_property() else { return Vec::new() };
-    let seconds = |v: Option<f32>| f64::from(v.unwrap_or(0.0)) * 1000.0;
+    let seconds = |v: Option<f64>| v.unwrap_or(0.0) * 1000.0;
     let mut wanted: Vec<Wanted> = Vec::new();
     let mut seen = LonghandSet::default();
     let mut left = LonghandId::COUNT;
@@ -237,15 +237,14 @@ struct Observed {
     at: Option<Position>,
     ticking: bool,
     seen: Seen,
-    interval_start: f64,
-    active_duration: f64,
     active_time: f64,
-    duration: f64,
 }
 
-fn animation_events(previous: Option<Seen>, now: &Observed) -> Vec<(EventKind, f64)> {
+fn animation_events(previous: Option<Seen>, now: &Observed, t: &Timing) -> Vec<(EventKind, f64)> {
     use EventKind::{AnimationEnd as End, AnimationIteration as Iteration, AnimationStart as Start};
-    let (start, end) = (now.interval_start, now.active_duration);
+    let duration = t.duration / 1000.0;
+    let end = if t.duration == 0.0 || t.iterations == 0.0 { 0.0 } else { duration * t.iterations };
+    let start = (-t.delay / 1000.0).min(end).max(0.0);
     let current = now.seen;
     match (previous.map(|p| p.phase), current.phase) {
         (None | Some(Phase::Before), Phase::Active) => vec![(Start, start)],
@@ -253,7 +252,7 @@ fn animation_events(previous: Option<Seen>, now: &Observed) -> Vec<(EventKind, f
         (Some(Phase::Active), Phase::Before) => vec![(End, start)],
         (Some(Phase::Active), Phase::After) => vec![(End, end)],
         (Some(Phase::Active), Phase::Active) if previous.is_some_and(|p| p.iteration != current.iteration) => {
-            vec![(Iteration, (current.iteration * now.duration).clamp(0.0, end))]
+            vec![(Iteration, (current.iteration * duration).clamp(0.0, end))]
         }
         (Some(Phase::After), Phase::Active) => vec![(Start, end)],
         (Some(Phase::After), Phase::Before) => vec![(Start, end), (End, start)],
@@ -282,7 +281,7 @@ fn cycle<T: Clone>(list: &[T], index: usize) -> Option<T> {
 
 fn timing(style: &ComputedStyle, index: usize) -> Timing {
     let g = &style.groups;
-    let seconds = |v: Option<f32>| f64::from(v.unwrap_or(0.0)) * 1000.0;
+    let seconds = |v: Option<f64>| v.unwrap_or(0.0) * 1000.0;
     Timing {
         duration: seconds(cycle(&g.animation_duration().0, index).map(|s| s.0)).max(0.0),
         delay: seconds(cycle(&g.animation_delay().0, index).map(|s| s.0)),
@@ -312,7 +311,6 @@ fn position(t: &Timing, local: f64) -> Observed {
     let ticking = phase != Phase::After;
     let raw_iteration = if t.duration > 0.0 && phase == Phase::Active { ((local - t.delay) / t.duration).floor() } else { 0.0 };
     let seen = Seen { phase, iteration: raw_iteration };
-    let interval_start = (-t.delay).min(active_duration).max(0.0);
     let backwards = matches!(t.fill, FillMode::Backwards | FillMode::Both);
     let forwards = matches!(t.fill, FillMode::Forwards | FillMode::Both);
     let active_time = match phase {
@@ -320,15 +318,7 @@ fn position(t: &Timing, local: f64) -> Observed {
         Phase::Active => local - t.delay,
         Phase::After if forwards => active_duration,
         _ => {
-            return Observed {
-                at: None,
-                ticking,
-                seen,
-                interval_start,
-                active_duration,
-                active_time: (local - t.delay).clamp(0.0, active_duration),
-                duration: t.duration,
-            };
+            return Observed { at: None, ticking, seen, active_time: (local - t.delay).clamp(0.0, active_duration) };
         }
     };
     let overall = if t.duration == 0.0 { if phase == Phase::Before { 0.0 } else { t.iterations } } else { active_time / t.duration };
@@ -346,15 +336,7 @@ fn position(t: &Timing, local: f64) -> Observed {
         Direction::AlternateReverse => !odd,
     };
     let progress = if reversed { 1.0 - simple } else { simple };
-    Observed {
-        at: Some(Position { progress, before: phase == Phase::Before }),
-        ticking,
-        seen,
-        interval_start,
-        active_duration,
-        active_time: (local - t.delay).clamp(0.0, active_duration),
-        duration: t.duration,
-    }
+    Observed { at: Some(Position { progress, before: phase == Phase::Before }), ticking, seen, active_time: (local - t.delay).clamp(0.0, active_duration) }
 }
 
 impl Engine {
@@ -407,7 +389,7 @@ impl Engine {
         self.events.drain(..).collect()
     }
 
-    fn queue_event(&mut self, key: Key, kind: EventKind, name: Arc<str>, elapsed_ms: f64) {
+    fn queue_event(&mut self, key: Key, kind: EventKind, name: Arc<str>, elapsed: f64) {
         if self.events.len() >= limits::ANIMATION_EVENTS {
             if !self.events_dropped {
                 log::warn!("acss: the animation event queue is full; later events are dropped until the host takes them");
@@ -416,13 +398,13 @@ impl Engine {
             return;
         }
         self.events_dropped = false;
-        let elapsed = if elapsed_ms.is_finite() { elapsed_ms / 1000.0 } else { 0.0 };
+        let elapsed = if elapsed.is_finite() { elapsed } else { 0.0 };
         self.events.push_back(AnimationEvent { node: key.node, pseudo: key.pseudo, kind, name, elapsed });
     }
 
     fn cancel_animation(&mut self, key: Key, animation: &CssAnimation) {
         if matches!(animation.seen.map(|s| s.phase), Some(Phase::Before | Phase::Active)) {
-            let elapsed = animation.active_time;
+            let elapsed = animation.active_time / 1000.0;
             self.queue_event(key, EventKind::AnimationCancel, animation.name.clone(), elapsed);
         }
     }
@@ -430,7 +412,7 @@ impl Engine {
     fn cancel_transition(&mut self, key: Key, transition: &Transition) {
         let now = self.now;
         if transition.seen.is_some() && now - transition.start < transition.duration {
-            let elapsed = (now - transition.start).clamp(0.0, transition.duration);
+            let elapsed = (now - transition.start).clamp(0.0, transition.duration) / 1000.0;
             self.queue_event(key, EventKind::TransitionCancel, Arc::from(transition.id.name()), elapsed);
         }
     }
@@ -608,7 +590,7 @@ impl Engine {
             let local = animation.paused_at.unwrap_or(now) - animation.start;
             let observed = position(t, local);
             animation.ticking = observed.ticking;
-            for (kind, elapsed) in animation_events(animation.seen, &observed) {
+            for (kind, elapsed) in animation_events(animation.seen, &observed, t) {
                 self.queue_event(key, kind, animation.name.clone(), elapsed);
             }
             animation.seen = Some(observed.seen);
@@ -765,7 +747,7 @@ impl Engine {
             }
             t.seen = Some(phase);
             for kind in events {
-                let elapsed = if kind == EventKind::TransitionEnd { t.duration } else { interval_start };
+                let elapsed = (if kind == EventKind::TransitionEnd { t.duration } else { interval_start }) / 1000.0;
                 self.queue_event(key, kind, Arc::from(name), elapsed);
             }
         }

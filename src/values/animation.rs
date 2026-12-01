@@ -10,16 +10,23 @@ use crate::properties::CssWide;
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Time {
-    Value(f32, Unit),
+    Value(f64, Unit),
     Calc(Box<Calc>),
 }
 
 impl Time {
     pub fn parse_with(input: &mut Parser, non_negative: bool) -> PResult<Self> {
+        let start = input.position();
         let token = input.next()?.clone();
         match token {
             Token::Dimension { value, ref unit, .. } => match Unit::from_name(unit) {
-                Some(u) if u.base() == Some(Base::Time) && (!non_negative || value >= 0.0) => Ok(Time::Value(value, u)),
+                Some(u) if u.base() == Some(Base::Time) && (!non_negative || value >= 0.0) => {
+                    let fits = |v: &f64| v.abs() <= f64::from(f32::MAX);
+                    let text = input.slice_from(start).trim();
+                    let number = text.len().checked_sub(unit.len()).and_then(|end| text.get(..end));
+                    let written = number.and_then(|n| n.parse::<f64>().ok()).filter(fits);
+                    Ok(Time::Value(written.unwrap_or_else(|| decimal(finite(value))), u))
+                }
                 _ => invalid(),
             },
             Token::Function(ref name) if is_math_function(name) => {
@@ -30,17 +37,17 @@ impl Time {
         }
     }
 
-    pub fn seconds(&self, cx: &Context, non_negative: bool) -> f32 {
+    pub fn seconds(&self, cx: &Context, non_negative: bool) -> f64 {
         let s = match self {
             Time::Value(v, Unit::Ms) => v / 1000.0,
             Time::Value(v, _) => *v,
             Time::Calc(c) => match c.compute(cx) {
-                Node::Leaf(l) if l.unit == Unit::Ms => l.value / 1000.0,
-                Node::Leaf(l) => l.value,
+                Node::Leaf(l) if l.unit == Unit::Ms => decimal(finite(l.value)) / 1000.0,
+                Node::Leaf(l) => decimal(finite(l.value)),
                 _ => 0.0,
             },
         };
-        let s = finite(s);
+        let s = if s.is_finite() { s } else { 0.0 };
         if non_negative { s.max(0.0) } else { s }
     }
 }
@@ -49,7 +56,7 @@ impl ToCss for Time {
     fn to_css(&self, dest: &mut String) {
         match self {
             Time::Value(v, u) => {
-                write_number(dest, *v);
+                write_number(dest, *v as f32);
                 dest.push_str(u.name());
             }
             Time::Calc(c) => c.to_css(dest),
@@ -58,11 +65,11 @@ impl ToCss for Time {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Seconds(pub f32);
+pub struct Seconds(pub f64);
 
 impl ToCss for Seconds {
     fn to_css(&self, dest: &mut String) {
-        write_number(dest, self.0);
+        write_number(dest, self.0 as f32);
         dest.push('s');
     }
 }

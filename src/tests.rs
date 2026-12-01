@@ -4067,6 +4067,36 @@ mod animation_events {
         p.engine.take_events().into_iter().map(|e| (e.kind, e.name.to_string(), e.elapsed)).collect()
     }
 
+    fn run(p: &mut Page, until: f64, step: f64) -> Vec<(crate::EventKind, f64)> {
+        let mut seen = Vec::new();
+        let mut ms = 0.0;
+        while ms < until {
+            ms += step;
+            seen.extend(tick(p, ms).into_iter().map(|(kind, _, elapsed)| (kind, elapsed)));
+        }
+        seen
+    }
+
+    #[test]
+    fn elapsed_times_are_the_written_seconds_in_double_precision() {
+        for ms in [1u32, 7, 16, 70, 100, 110, 300, 333, 1000, 1100, 2500, 99_999] {
+            let s = f64::from(ms) / 1000.0;
+            for written in [format!("{ms}ms"), format!("{s}s")] {
+                let (mut p, div) = page(&format!("@keyframes k {{ to {{ opacity: 0 }} }} div {{ animation: k {written} 3 }}"));
+                assert_eq!(p.engine.take_events().into_iter().map(|e| (e.kind, e.elapsed)).collect::<Vec<_>>(), vec![(AnimationStart, 0.0)], "{written}");
+                let seen = run(&mut p, f64::from(ms) * 3.5, f64::from(ms) / 4.0);
+                assert_eq!(seen, vec![(AnimationIteration, s), (AnimationIteration, 2.0 * s), (AnimationEnd, s * 3.0)], "{written}");
+                assert_eq!(p.value(div, "animation-duration"), format!("{s}s"), "{written}");
+            }
+        }
+        let (mut p, _) = page("@keyframes k { to { opacity: 0 } } div { animation: k 1.1s -0.3s }");
+        assert_eq!(p.engine.take_events().into_iter().map(|e| (e.kind, e.elapsed)).collect::<Vec<_>>(), vec![(AnimationStart, 0.3)]);
+        assert_eq!(run(&mut p, 1000.0, 100.0), vec![(AnimationEnd, 1.1)]);
+        let (mut p, div) = page("div { opacity: 1; transition: opacity 0.07s 0.03s linear } div.on { opacity: 0 }");
+        p.set_attr(div, "class", Some("on"));
+        assert_eq!(run(&mut p, 200.0, 10.0), vec![(TransitionRun, 0.0), (TransitionStart, 0.0), (TransitionEnd, 0.07)]);
+    }
+
     #[test]
     fn css_animations_report_start_iteration_end_and_cancel() {
         let (mut p, div) = page("@keyframes k { to { opacity: 0 } } div { animation: k 10s 2 }");
