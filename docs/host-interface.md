@@ -217,6 +217,7 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
   (`establishes_fixed_containing_block` / `establishes_absolute_containing_block` 变了, 例如 `transform` 从 `none` 变成别的) 至少是 `Layout`;
   块化之前的 `display` (`ComputedStyle::original_display`) 变了是 `Rebuild` (绝对定位的元素从 `inline` 变成 `block` 时计算值不变, 静态位置却要按块算);
   第一次有样式的元素是 `Rebuild`. 宿主自己的更细的判断在新旧 `ComputedStyle` 上自己算 (blitz 的 `layout/damage.rs`), 标记存在宿主的节点上, 不在 acss 里.
+  宿主只关心画出来的东西时用 `same_with(&旧, &mut |_, _| true)` 比 (自定义属性表不比: 表只影响 `var()`, 用到它的值已经在别的字段里); 整份 `==` 在表的指针不同时要展开两条表链.
 - **样式的身份**: 重算出的值和旧值相等时, 元素留着旧的那个 `Arc`. 所以 `Arc::ptr_eq` 为真一定没变, 绘制缓存可以拿它当键.
 - 读: `style(node)`、`pseudo_style(node, 伪元素)` (只有预先算的 `Pseudo::EAGER`: `::before` / `::after`)、`pseudo_style_of(&host, node, 伪元素)`
   (别的伪元素, 含 `::selection`、`::placeholder`, 要的时候算, 见 [cascade.md](cascade.md)「伪元素」). `display: none` 的子树不算也不存;
