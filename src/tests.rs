@@ -6043,6 +6043,26 @@ fn a_full_recompute_that_changes_nothing_keeps_every_style() {
 }
 
 #[test]
+fn a_root_variable_change_compares_each_pair_of_maps_once() {
+    let vars: String = (0..3000).map(|i| format!("--v{i}: {i}px; ")).collect();
+    let mut page = Page::new();
+    page.sheet(&format!(".theme {{ {vars} }} .theme.alt {{ --v7: 70px }} span {{ margin-left: var(--v7) }}"));
+    let mut spec: Vec<Spec> = vec![("html", None, &[("class", "theme")])];
+    for i in 0..600 {
+        spec.push(("div", Some(0), &[]));
+        spec.push(("span", Some(1 + 2 * i), &[]));
+    }
+    let ids = page.tree(&spec);
+    let last = *ids.last().unwrap();
+    assert_eq!(page.value(last, "margin-left"), "7px");
+    let started = std::time::Instant::now();
+    page.set_attr(ids[0], "class", Some("theme alt"));
+    assert_eq!(page.value(last, "margin-left"), "70px");
+    let took = started.elapsed();
+    assert!(took < std::time::Duration::from_millis(if cfg!(debug_assertions) { 800 } else { 80 }), "took {took:?}");
+}
+
+#[test]
 fn an_element_whose_variables_did_not_change_keeps_its_custom_property_map() {
     for full in [false, true] {
         let mut page = Page::new();

@@ -271,13 +271,13 @@ enum SheetRules {
     New,
 }
 
-fn only_reset_values_differ(old: &ComputedStyle, new: &ComputedStyle) -> bool {
+fn only_reset_values_differ(old: &ComputedStyle, new: &ComputedStyle, memo: &mut restyle::CustomMemo) -> bool {
     old.groups.display() == new.groups.display()
         && old.groups.justify_items() == new.groups.justify_items()
         && old.axes == new.axes
         && old.effective_zoom() == new.effective_zoom()
         && old.groups.same_inherited(&new.groups)
-        && (Arc::ptr_eq(&old.custom, &new.custom) || old.custom == new.custom)
+        && memo.same(&old.custom, &new.custom)
         && crate::style::same_shared(&old.custom_own, &new.custom_own)
         && crate::style::same_shared(&old.custom_taint, &new.custom_taint)
         && crate::style::same_shared(&old.registry, &new.registry)

@@ -230,8 +230,9 @@ stylo 的做法是另建一张「相对选择器的失效表」, 改动时拿改
 **自定义属性表: 先认旧的, 比较记下来.** 两条遍历里每个元素算完, 新样式的 `custom` 和旧的指针不同、内容相同时换回旧的 `Arc` (`keep_unchanged_custom`),
 孩子就继承旧的指针. 内容真的变了时 (工作台根上的类一换, 主题变量跟着换), 每个后代的表都是「新的父表」对「旧的父表」, 同一对指针要比几百次:
 一次重算里 `CustomMemo` 按 (旧表指针, 新表指针) 记下比较结果 (连同两个 `Arc`, 免得指针被释放后重用), 同一对只展开比一次,
-上限 `CUSTOM_MAP_MEMO` ([stability.md](stability.md)「上限」), 重算结束清空. `ComputedStyle::same_with` 让比较整份样式时自定义属性表走这条路.
-测试 `an_element_whose_variables_did_not_change_keeps_its_custom_property_map`.
+上限 `CUSTOM_MAP_MEMO` ([stability.md](stability.md)「上限」), 重算结束清空. `ComputedStyle::same_with` 让比较整份样式时自定义属性表走这条路,
+判断「只有不继承的值变了」(`only_reset_values_differ`, 决定孩子要不要重新层叠) 也走这条路.
+测试 `an_element_whose_variables_did_not_change_keeps_its_custom_property_map`、`a_root_variable_change_compares_each_pair_of_maps_once`.
 
 **从标了的元素开始.** 标记时把新标上的元素 (之前没有「后代里有要重算的」以外的标记的) 记进一张表, 最多 `MARKED_STARTS` (128) 个
 ([stability.md](stability.md)「上限」), 多了这次就从文档元素走. 重算时表里只剩一个 (还在文档里、还有标记的) 元素, 就只从它起照上面的规矩往下走;

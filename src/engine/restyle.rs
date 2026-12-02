@@ -268,7 +268,7 @@ impl Engine {
                     children = children.max(Force::Cascade);
                 } else if changed {
                     let parent = self.stylist.shortcuts && self.tree.get(node).is_some_and(|e| e.first_child.is_some());
-                    let reset_only = parent && old.as_deref().is_some_and(|o| only_reset_values_differ(o, &style));
+                    let reset_only = parent && old.as_deref().is_some_and(|o| only_reset_values_differ(o, &style, &mut self.custom_memo));
                     children = children.max(if reset_only { Force::ParentReset } else { Force::Cascade });
                 }
                 if old.as_deref().is_none_or(ComputedStyle::is_display_none) || (changed && old.as_deref().is_some_and(|o| container_changed(o, &style))) {

@@ -457,7 +457,8 @@ impl Engine {
             let kept = match tick {
                 Some(old) => {
                     let Some(previous) = self.pseudo_style(node, pseudo) else { continue };
-                    let same_inputs = Arc::ptr_eq(old, style) || (only_reset_values_differ(old, style) && !previous.uses.contains(Uses::PARENT_RESET));
+                    let same_inputs =
+                        Arc::ptr_eq(old, style) || (only_reset_values_differ(old, style, &mut self.custom_memo) && !previous.uses.contains(Uses::PARENT_RESET));
                     let base = if animates { self.animation_base(key) } else { None };
                     match (same_inputs, base) {
                         (true, Some(base)) => Some(self.animate_style(host, key, around, base, true)),
