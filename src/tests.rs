@@ -6007,6 +6007,41 @@ fn restyles_report_what_changed_and_how_far() {
 }
 
 #[test]
+fn a_full_recompute_that_changes_nothing_keeps_every_style() {
+    let mut page = Page::new();
+    page.sheet(
+        ":root { --a: 1; --b: 2 } body { --c: 3px } .w { --d: 4; color: var(--a) } p::before { content: 'x'; color: var(--d) } \
+         span { margin-left: var(--c) }",
+    );
+    let ids = page.tree(&[
+        ("html", None, &[]),
+        ("body", Some(0), &[]),
+        ("div", Some(1), &[("class", "w")]),
+        ("p", Some(2), &[]),
+        ("span", Some(3), &[]),
+        ("span", Some(2), &[]),
+    ]);
+    page.value(ids[4], "color");
+    page.engine.take_changes();
+    let styles: Vec<_> = ids.iter().map(|id| page.engine.style(*id).unwrap()).collect();
+    let before = page.engine.pseudo_style(ids[3], crate::Pseudo::Before).unwrap();
+    let full = page.engine.restyle_stats().full;
+    page.engine.set_base_url(Some("https://a.test/"));
+    page.engine.restyle(&page.dom);
+    assert_eq!(page.engine.restyle_stats().full, full + 1);
+    assert!(page.engine.take_changes().0.is_empty());
+    for (id, old) in ids.iter().zip(&styles) {
+        assert!(std::sync::Arc::ptr_eq(old, &page.engine.style(*id).unwrap()), "{id:?} got a new style");
+    }
+    assert!(std::sync::Arc::ptr_eq(&before, &page.engine.pseudo_style(ids[3], crate::Pseudo::Before).unwrap()));
+    page.set_attr(ids[2], "class", None);
+    page.engine.set_base_url(Some("https://b.test/"));
+    assert_eq!(page.value(ids[3], "color"), "rgb(0, 0, 0)");
+    assert_eq!(page.value(ids[4], "margin-left"), "3px");
+    assert!(!std::sync::Arc::ptr_eq(&styles[2], &page.engine.style(ids[2]).unwrap()));
+}
+
+#[test]
 fn becoming_a_containing_block_is_layout() {
     use crate::properties::Affects;
     let mut page = Page::new();

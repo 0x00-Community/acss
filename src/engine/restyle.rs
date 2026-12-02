@@ -30,7 +30,19 @@ fn container_changed(old: &ComputedStyle, new: &ComputedStyle) -> bool {
                 || old.effective_zoom() != new.effective_zoom()))
 }
 
-fn impact_of(old: Option<&Arc<ComputedStyle>>, new: Option<&Arc<ComputedStyle>>) -> Option<crate::properties::Affects> {
+pub(super) fn keep_unchanged_pseudos(old: Option<&PseudoStyles>, new: &mut Option<Box<PseudoStyles>>) {
+    let (Some(old), Some(new)) = (old, new.as_deref_mut()) else { return };
+    for (slot, previous) in new.iter_mut().zip(old.iter()) {
+        if let (Some(n), Some(o)) = (slot.as_ref(), previous)
+            && !Arc::ptr_eq(n, o)
+            && **n == **o
+        {
+            *slot = Some(o.clone());
+        }
+    }
+}
+
+pub(super) fn impact_of(old: Option<&Arc<ComputedStyle>>, new: Option<&Arc<ComputedStyle>>) -> Option<crate::properties::Affects> {
     use crate::properties::Affects;
     match (old, new) {
         (None, None) => None,
@@ -226,9 +238,10 @@ impl Engine {
                 if let Some(e) = self.tree.get_mut(node) {
                     e.style = Some(style.clone());
                 }
-                let pseudo_styles = self.compute_pseudos(host, node, (&style, root_style.as_ref()), if tick { old.as_ref() } else { None });
+                let mut pseudo_styles = self.compute_pseudos(host, node, (&style, root_style.as_ref()), if tick { old.as_ref() } else { None });
                 let none = style.is_display_none();
                 let old_pseudos = self.tree.get_mut(node).and_then(|e| e.pseudo_styles.take());
+                keep_unchanged_pseudos(old_pseudos.as_deref(), &mut pseudo_styles);
                 self.note_changes(node, (old.as_ref(), old_pseudos.as_deref()), (Some(&style), pseudo_styles.as_deref()), Some(impact));
                 if let Some(e) = self.tree.get_mut(node) {
                     e.pseudo_styles = pseudo_styles;
