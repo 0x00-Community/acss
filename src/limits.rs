@@ -85,3 +85,4 @@ pub const CONTAINER_ROUNDS: u32 = 8;
 pub const WATCHED_CONTAINERS: usize = 65_536;
 pub const STYLE_CHANGES: usize = 1 << 20;
 pub const INITIAL_STYLES: usize = 8;
+pub const CUSTOM_MAP_MEMO: usize = 1024;

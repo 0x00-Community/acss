@@ -5,7 +5,7 @@ use super::{Around, Engine, Host, StyleChange, only_reset_values_differ};
 
 use crate::limits;
 use crate::selectors::Pseudo;
-use crate::style::ComputedStyle;
+use crate::style::{ComputedStyle, CustomMap};
 use crate::tree::{NodeId, PseudoStyles, RESTYLE_ANIMATIONS, RESTYLE_APPENDED, RESTYLE_DECLARATIONS, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE};
 use crate::values::{Display, Uses};
 
@@ -30,23 +30,60 @@ fn container_changed(old: &ComputedStyle, new: &ComputedStyle) -> bool {
                 || old.effective_zoom() != new.effective_zoom()))
 }
 
-pub(super) fn keep_unchanged_pseudos(old: Option<&PseudoStyles>, new: &mut Option<Box<PseudoStyles>>) {
+type Compared = (Arc<CustomMap>, Arc<CustomMap>, bool);
+
+#[derive(Default)]
+pub(super) struct CustomMemo(crate::hash::FastMap<(usize, usize), Compared>);
+
+impl CustomMemo {
+    pub(super) fn same(&mut self, a: &Arc<CustomMap>, b: &Arc<CustomMap>) -> bool {
+        if Arc::ptr_eq(a, b) {
+            return true;
+        }
+        let key = (Arc::as_ptr(a) as usize, Arc::as_ptr(b) as usize);
+        if let Some((_, _, same)) = self.0.get(&key) {
+            return *same;
+        }
+        let same = **a == **b;
+        if self.0.len() < limits::CUSTOM_MAP_MEMO {
+            self.0.insert(key, (a.clone(), b.clone(), same));
+        }
+        same
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.0.clear();
+    }
+}
+
+pub(super) fn keep_unchanged_custom(old: Option<&Arc<ComputedStyle>>, new: Arc<ComputedStyle>, memo: &mut CustomMemo) -> Arc<ComputedStyle> {
+    match old {
+        Some(o) if !Arc::ptr_eq(&o.custom, &new.custom) && memo.same(&o.custom, &new.custom) => {
+            let mut kept = (*new).clone();
+            kept.custom = o.custom.clone();
+            Arc::new(kept)
+        }
+        _ => new,
+    }
+}
+
+pub(super) fn keep_unchanged_pseudos(old: Option<&PseudoStyles>, new: &mut Option<Box<PseudoStyles>>, memo: &mut CustomMemo) {
     let (Some(old), Some(new)) = (old, new.as_deref_mut()) else { return };
     for (slot, previous) in new.iter_mut().zip(old.iter()) {
         if let (Some(n), Some(o)) = (slot.as_ref(), previous)
             && !Arc::ptr_eq(n, o)
-            && **n == **o
+            && n.same_with(o, &mut |a, b| memo.same(a, b))
         {
             *slot = Some(o.clone());
         }
     }
 }
 
-pub(super) fn impact_of(old: Option<&Arc<ComputedStyle>>, new: Option<&Arc<ComputedStyle>>) -> Option<crate::properties::Affects> {
+pub(super) fn impact_of(old: Option<&Arc<ComputedStyle>>, new: Option<&Arc<ComputedStyle>>, memo: &mut CustomMemo) -> Option<crate::properties::Affects> {
     use crate::properties::Affects;
     match (old, new) {
         (None, None) => None,
-        (Some(o), Some(n)) if Arc::ptr_eq(o, n) || **o == **n => None,
+        (Some(o), Some(n)) if Arc::ptr_eq(o, n) || o.same_with(n, &mut |a, b| memo.same(a, b)) => None,
         (Some(o), Some(n)) => {
             let affects = o.groups.max_affects(&n.groups);
             let laid_out_again = o.effective_zoom() != n.effective_zoom()
@@ -96,11 +133,11 @@ impl Engine {
             styles.and_then(|s| s.get(p.index())).and_then(|s| s.as_ref())
         }
         let mut found = Vec::new();
-        if let Some(impact) = own.unwrap_or_else(|| impact_of(old.0, new.0)) {
+        if let Some(impact) = own.unwrap_or_else(|| impact_of(old.0, new.0, &mut self.custom_memo)) {
             found.push(StyleChange { node, pseudo: None, impact });
         }
         for p in [Pseudo::Before, Pseudo::After] {
-            if let Some(impact) = impact_of(pseudo(old.1, p), pseudo(new.1, p)) {
+            if let Some(impact) = impact_of(pseudo(old.1, p), pseudo(new.1, p), &mut self.custom_memo) {
                 found.push(StyleChange { node, pseudo: Some(p), impact });
             }
         }
@@ -141,6 +178,7 @@ impl Engine {
         self.restyle_marked_walk(host);
         self.stylist.end_pass();
         self.cache.end();
+        self.custom_memo.clear();
     }
 
     fn restyle_marked_walk(&mut self, host: &impl Host) {
@@ -213,7 +251,8 @@ impl Engine {
                         self.animate_style(host, Key::element(node), around, computed, false)
                     }
                 };
-                let impact = impact_of(old.as_ref(), Some(&computed));
+                let computed = keep_unchanged_custom(old.as_ref(), computed, &mut self.custom_memo);
+                let impact = impact_of(old.as_ref(), Some(&computed), &mut self.custom_memo);
                 let changed = impact.is_some();
                 let style = match old.clone() {
                     Some(o) if !changed => o,
@@ -241,7 +280,7 @@ impl Engine {
                 let mut pseudo_styles = self.compute_pseudos(host, node, (&style, root_style.as_ref()), if tick { old.as_ref() } else { None });
                 let none = style.is_display_none();
                 let old_pseudos = self.tree.get_mut(node).and_then(|e| e.pseudo_styles.take());
-                keep_unchanged_pseudos(old_pseudos.as_deref(), &mut pseudo_styles);
+                keep_unchanged_pseudos(old_pseudos.as_deref(), &mut pseudo_styles, &mut self.custom_memo);
                 self.note_changes(node, (old.as_ref(), old_pseudos.as_deref()), (Some(&style), pseudo_styles.as_deref()), Some(impact));
                 if let Some(e) = self.tree.get_mut(node) {
                     e.pseudo_styles = pseudo_styles;

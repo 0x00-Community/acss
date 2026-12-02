@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::restyle::{impact_of, keep_unchanged_pseudos};
+use super::restyle::{impact_of, keep_unchanged_custom, keep_unchanged_pseudos};
 use super::running::Key;
 use super::{AnimationLayer, Around, Eagerness, Engine, HTML_NAMESPACE, Host, MATHML_NAMESPACE, StoredStyles, only_reset_values_differ};
 
@@ -595,6 +595,7 @@ impl Engine {
         self.recompute_all(host);
         self.stylist.end_pass();
         self.cache.end();
+        self.custom_memo.clear();
     }
 
     fn recompute_all(&mut self, host: &impl Host) {
@@ -623,7 +624,8 @@ impl Engine {
             };
             let computed = self.animate_style(host, Key::element(node), around, style, false);
             let (old, old_pseudos) = previous.remove(&node).unwrap_or((None, None));
-            let impact = impact_of(old.as_ref(), Some(&computed));
+            let computed = keep_unchanged_custom(old.as_ref(), computed, &mut self.custom_memo);
+            let impact = impact_of(old.as_ref(), Some(&computed), &mut self.custom_memo);
             let style = match old.clone() {
                 Some(o) if impact.is_none() => o,
                 _ => computed,
@@ -636,7 +638,7 @@ impl Engine {
                 e.style = Some(style.clone());
             }
             let mut pseudo_styles = self.compute_pseudos(host, node, (&style, root_style.as_ref()), None);
-            keep_unchanged_pseudos(old_pseudos.as_deref(), &mut pseudo_styles);
+            keep_unchanged_pseudos(old_pseudos.as_deref(), &mut pseudo_styles, &mut self.custom_memo);
             self.note_changes(node, (old.as_ref(), old_pseudos.as_deref()), (Some(&style), pseudo_styles.as_deref()), Some(impact));
             if let Some(e) = self.tree.get_mut(node) {
                 e.pseudo_styles = pseudo_styles;

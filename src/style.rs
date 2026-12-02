@@ -173,18 +173,29 @@ pub(crate) fn same_shared<T: PartialEq + ?Sized>(a: &Option<Arc<T>>, b: &Option<
     }
 }
 
-impl PartialEq for ComputedStyle {
-    fn eq(&self, other: &ComputedStyle) -> bool {
+impl ComputedStyle {
+    pub(crate) fn same_with(&self, other: &ComputedStyle, custom_eq: &mut impl FnMut(&Arc<CustomMap>, &Arc<CustomMap>) -> bool) -> bool {
         let ComputedStyle { groups, custom, custom_own, custom_taint, registry, axes, uses, parent_zoom, original_display } = self;
+        let own = match (custom_own, &other.custom_own) {
+            (Some(a), Some(b)) => custom_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
         *axes == other.axes
             && *uses == other.uses
             && *parent_zoom == other.parent_zoom
             && *original_display == other.original_display
             && same_shared(registry, &other.registry)
-            && (Arc::ptr_eq(custom, &other.custom) || **custom == *other.custom)
-            && same_shared(custom_own, &other.custom_own)
+            && custom_eq(custom, &other.custom)
+            && own
             && same_shared(custom_taint, &other.custom_taint)
             && *groups == other.groups
+    }
+}
+
+impl PartialEq for ComputedStyle {
+    fn eq(&self, other: &ComputedStyle) -> bool {
+        self.same_with(other, &mut |a, b| Arc::ptr_eq(a, b) || **a == **b)
     }
 }
 

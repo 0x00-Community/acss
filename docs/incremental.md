@@ -206,6 +206,12 @@ stylo 的做法是另建一张「相对选择器的失效表」, 改动时拿改
 `CustomMap` 的 `==` 只能把两边整条链展开比内容: VS Code 的工作台根上有七百多个 `--vscode-*` 变量, 每次整页重算每个元素都展开两张七百多项的表,
 比较占了整页重算的九成以上 (macOS 上采样, 每次约 200 ms). 测试 `a_full_recompute_that_changes_nothing_keeps_every_style`.
 
+**自定义属性表: 先认旧的, 比较记下来.** 两条遍历里每个元素算完, 新样式的 `custom` 和旧的指针不同、内容相同时换回旧的 `Arc` (`keep_unchanged_custom`),
+孩子就继承旧的指针. 内容真的变了时 (工作台根上的类一换, 主题变量跟着换), 每个后代的表都是「新的父表」对「旧的父表」, 同一对指针要比几百次:
+一次重算里 `CustomMemo` 按 (旧表指针, 新表指针) 记下比较结果 (连同两个 `Arc`, 免得指针被释放后重用), 同一对只展开比一次,
+上限 `CUSTOM_MAP_MEMO` ([stability.md](stability.md)「上限」), 重算结束清空. `ComputedStyle::same_with` 让比较整份样式时自定义属性表走这条路.
+测试 `an_element_whose_variables_did_not_change_keeps_its_custom_property_map`.
+
 **从标了的元素开始.** 标记时把新标上的元素 (之前没有「后代里有要重算的」以外的标记的) 记进一张表, 最多 `MARKED_STARTS` (128) 个
 ([stability.md](stability.md)「上限」), 多了这次就从文档元素走. 重算时表里只剩一个 (还在文档里、还有标记的) 元素, 就只从它起照上面的规矩往下走;
 有好几个时从文档元素走: 一次重算里出的动画和过渡事件要按树的顺序 (宿主按 `take_events()` 的顺序发给 JS), 从几个起点各走一遍就不是了.

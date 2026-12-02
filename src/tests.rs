@@ -6042,6 +6042,32 @@ fn a_full_recompute_that_changes_nothing_keeps_every_style() {
 }
 
 #[test]
+fn an_element_whose_variables_did_not_change_keeps_its_custom_property_map() {
+    for full in [false, true] {
+        let mut page = Page::new();
+        page.sheet(".w { --a: 1px; --b: 2px; margin-left: var(--a) } .w.x { color: red } span { padding-left: var(--b) }");
+        let ids = page.tree(&[("html", None, &[]), ("body", Some(0), &[]), ("div", Some(1), &[("class", "w")]), ("p", Some(2), &[]), ("span", Some(3), &[])]);
+        let (div, span) = (ids[2], ids[4]);
+        page.value(span, "padding-left");
+        let custom = |page: &Page, id| page.engine.style(id).unwrap().custom.clone();
+        let (div_map, span_map) = (custom(&page, div), custom(&page, span));
+        let old_div = page.engine.style(div).unwrap();
+        page.set_attr(div, "class", Some("w x"));
+        if full {
+            page.engine.set_random_seed(7);
+        }
+        assert_eq!(page.value(div, "color"), "rgb(255, 0, 0)");
+        assert!(!std::sync::Arc::ptr_eq(&old_div, &page.engine.style(div).unwrap()));
+        assert!(std::sync::Arc::ptr_eq(&div_map, &custom(&page, div)), "full={full}");
+        assert!(std::sync::Arc::ptr_eq(&span_map, &custom(&page, span)), "full={full}");
+        assert_eq!(page.value(span, "padding-left"), "2px");
+        page.set_attr(div, "class", Some("x"));
+        assert_eq!(page.value(span, "padding-left"), "0px");
+        assert!(!std::sync::Arc::ptr_eq(&span_map, &custom(&page, span)));
+    }
+}
+
+#[test]
 fn a_sheet_added_with_its_setup_and_setters_that_change_nothing_do_not_restyle_the_page() {
     let mut page = Page::new();
     page.sheet("p { color: blue }");
