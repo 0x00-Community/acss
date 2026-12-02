@@ -137,7 +137,11 @@ fn restyle_bench() {
             .unwrap();
         let classed = |dom: &Dom, i: usize| dom.attr_value(i, "", "class").is_some_and(|c| !c.trim().is_empty());
         let styled = |dom: &Dom, i: usize| dom.engine.style(id(i)).is_some();
-        let target = all[all.len() / 2..].iter().copied().find(|i| classed(&dom, *i) && styled(&dom, *i)).unwrap();
+        let wanted = std::env::var("BENCH_TARGET_CLASS").ok();
+        let target = match &wanted {
+            Some(c) => all.iter().copied().find(|i| dom.attr_value(*i, "", "class").is_some_and(|v| v.split_whitespace().any(|x| x == c))).unwrap(),
+            None => all[all.len() / 2..].iter().copied().find(|i| classed(&dom, *i) && styled(&dom, *i)).unwrap(),
+        };
         let hidden = all[all.len() / 2..].iter().copied().find(|i| classed(&dom, *i) && !styled(&dom, *i));
         let target_pos = all.iter().position(|i| *i == target).unwrap();
         let mut below = Vec::new();
