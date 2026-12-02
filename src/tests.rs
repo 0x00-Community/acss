@@ -286,6 +286,7 @@ impl Page {
 }
 
 mod cssom;
+mod nth_of;
 mod props;
 
 #[test]

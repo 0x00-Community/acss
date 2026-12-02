@@ -109,7 +109,7 @@ pub struct Element {
     pub hints: Option<Arc<DeclarationBlock>>,
     pub restyle: u8,
     pub has_anchor: Vec<(usize, u8)>,
-    pub child_flags: u8,
+    pub child_flags: u16,
 }
 
 pub struct Matched {
@@ -169,14 +169,16 @@ pub const RESTYLE_ANIMATIONS: u8 = 1 << 3;
 pub const RESTYLE_APPENDED: u8 = 1 << 4;
 pub const RESTYLE_DECLARATIONS: u8 = 1 << 5;
 
-pub const CHILD_POSITION_SELF: u8 = 1;
-pub const CHILD_POSITION_SUBTREE: u8 = 1 << 1;
-pub const CHILD_SIBLINGS_SELF: u8 = 1 << 2;
-pub const CHILD_SIBLINGS_SUBTREE: u8 = 1 << 3;
-pub const CHILD_EDGE_SELF: u8 = 1 << 4;
-pub const CHILD_EDGE_SUBTREE: u8 = 1 << 5;
-pub const CHILD_ANCHORS: u8 = 1 << 6;
-pub const CHILD_SIBLING_USES: u8 = 1 << 7;
+pub const CHILD_POSITION_SELF: u16 = 1;
+pub const CHILD_POSITION_SUBTREE: u16 = 1 << 1;
+pub const CHILD_SIBLINGS_SELF: u16 = 1 << 2;
+pub const CHILD_SIBLINGS_SUBTREE: u16 = 1 << 3;
+pub const CHILD_EDGE_SELF: u16 = 1 << 4;
+pub const CHILD_EDGE_SUBTREE: u16 = 1 << 5;
+pub const CHILD_ANCHORS: u16 = 1 << 6;
+pub const CHILD_SIBLING_USES: u16 = 1 << 7;
+pub const CHILD_NTH_OF_SELF: u16 = 1 << 8;
+pub const CHILD_NTH_OF_SUBTREE: u16 = 1 << 9;
 
 #[derive(Default)]
 pub struct Tree {

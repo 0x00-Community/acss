@@ -8,7 +8,8 @@ use crate::limits;
 pub(crate) const ROLE_OWN: u8 = 1;
 pub(crate) const ROLE_SUBTREE: u8 = 1 << 1;
 pub(crate) const ROLE_SIBLINGS: u8 = 1 << 2;
-pub(crate) const ROLE_ALL: u8 = ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS;
+pub(crate) const ROLE_NTH: u8 = 1 << 3;
+pub(crate) const ROLE_ALL: u8 = ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS | ROLE_NTH;
 
 #[derive(Default, Debug)]
 struct Keys {
@@ -340,6 +341,7 @@ pub(crate) struct Deps {
     own_states: Precise,
     subtree: Precise,
     siblings: Precise,
+    nth: Precise,
     needs: Vec<Need>,
     need_ids: FastMap<Need, u32>,
     lang_roles: u8,
@@ -349,6 +351,7 @@ pub(crate) struct Deps {
     next_run: u32,
     positional: bool,
     empty: bool,
+    nth_empty: bool,
     has_any: bool,
     has_sibling: bool,
     has_ancestors: u8,
@@ -399,6 +402,9 @@ impl Deps {
         if role & ROLE_SIBLINGS != 0 {
             self.siblings.add(key, need);
         }
+        if role & ROLE_NTH != 0 {
+            self.nth.add(key, need);
+        }
     }
 
     pub fn add_list(&mut self, list: &SelectorList, rightmost: u8, depth: usize) {
@@ -415,7 +421,7 @@ impl Deps {
             self.has_unlisted = true;
             return;
         }
-        if rightmost & ROLE_SIBLINGS != 0 && rightmost != ROLE_SIBLINGS {
+        if rightmost & ROLE_SIBLINGS != 0 && rightmost & !ROLE_NTH != ROLE_SIBLINGS {
             self.later = true;
         }
         for complex in &list.0 {
@@ -428,14 +434,15 @@ impl Deps {
         for (i, compound) in complex.compounds.iter().enumerate() {
             let (role, distance) = match i.checked_sub(1).and_then(|j| complex.combinators.get(j)) {
                 None => (rightmost, distance),
+                Some(Combinator::NextSibling | Combinator::LaterSibling) if previous.0 == ROLE_NTH => (ROLE_NTH, 0),
                 Some(Combinator::NextSibling) => {
-                    let run = if previous.0 == ROLE_SIBLINGS { previous.1.saturating_add(1) } else { 1 };
+                    let run = if previous.0 & ROLE_SIBLINGS != 0 { previous.1.saturating_add(1) } else { 1 };
                     self.next_run = self.next_run.max(run);
-                    (ROLE_SIBLINGS, run)
+                    (ROLE_SIBLINGS | (previous.0 & ROLE_NTH), run)
                 }
                 Some(Combinator::LaterSibling) => {
                     self.later = true;
-                    (ROLE_SIBLINGS, u32::MAX)
+                    (ROLE_SIBLINGS | (previous.0 & ROLE_NTH), u32::MAX)
                 }
                 Some(Combinator::Descendant | Combinator::Child) => (ROLE_SUBTREE, 0),
             };
@@ -468,7 +475,10 @@ impl Deps {
             Simple::Lang(_) => self.lang_roles |= role,
             Simple::Dir(_) => self.dir_roles |= role,
             Simple::Heading(_) => self.heading_roles |= role,
-            Simple::Structural(Structural::Empty) => self.empty = true,
+            Simple::Structural(Structural::Empty) => {
+                self.empty = true;
+                self.nth_empty |= role & ROLE_NTH != 0;
+            }
             Simple::Structural(
                 Structural::FirstChild
                 | Structural::LastChild
@@ -488,6 +498,7 @@ impl Deps {
                 self.positional = true;
                 if let Some(list) = &nth.of {
                     self.add_list_at(list, role, distance, depth + 1, nest, inner);
+                    self.add_list_at(list, ROLE_NTH, 0, depth + 1, nest, None);
                 }
             }
             _ => {}
@@ -607,6 +618,10 @@ impl Deps {
         self.empty
     }
 
+    pub fn nth_reads_empty(&self) -> bool {
+        self.nth_empty
+    }
+
     pub fn sibling_reach(&self) -> Option<u32> {
         if self.later { None } else { Some(self.next_run) }
     }
@@ -627,11 +642,14 @@ impl Deps {
         if self.siblings.reached(&self.needs, &facts, change) {
             role |= ROLE_SIBLINGS;
         }
+        if self.nth.reached(&self.needs, &facts, change) {
+            role |= ROLE_NTH;
+        }
         if let Change::Attr(name) = change {
             let reads = ancestors.read_by(*name);
             for (bit, roles) in [(READS_LANG, self.lang_roles), (READS_DIR, self.dir_roles), (READS_HEADING, self.heading_roles)] {
                 if reads & bit != 0 && roles != 0 {
-                    role |= ROLE_SUBTREE | (roles & ROLE_SIBLINGS);
+                    role |= ROLE_SUBTREE | (roles & (ROLE_SIBLINGS | ROLE_NTH));
                 }
             }
         }

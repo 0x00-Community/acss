@@ -9,8 +9,8 @@ use crate::properties::registry::{RegisterError, Registration, Registry};
 use crate::properties::{DeclarationBlock, LonghandId};
 use crate::selectors::{AncestorAttrs, DepSubject, HasDeps, NsMatch, Structural};
 use crate::selectors::{
-    Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, Pseudo, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Scope, SelectorList, Simple, complex_css,
-    matches_one, matches_pseudo, matches_scoped, start_element,
+    Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, Pseudo, ROLE_ALL, ROLE_OWN, Scope, SelectorList, Simple, complex_css, matches_one,
+    matches_pseudo, matches_scoped, start_element,
 };
 use crate::source::{AppliedSource, RuleCondition, RuleSource};
 use crate::stylesheets::container::ContainerChain;
@@ -700,7 +700,7 @@ pub(crate) struct Stylist {
     filters: Option<FastMap<NodeId, Option<AncestorFilter>>>,
     pub shortcuts: bool,
     pub has_anchors: Vec<(NodeId, u8, usize)>,
-    pub child_flags: Vec<(NodeId, u8)>,
+    pub child_flags: Vec<(NodeId, u16)>,
     pub queried_containers: Vec<(NodeId, Option<(f32, f32)>)>,
     sharing: Option<Sharing>,
     marks: Marks,
@@ -1425,12 +1425,17 @@ impl Stylist {
 
     pub fn reach(&mut self, device: &Device, change: &Change, ancestors: &AncestorAttrs, subject: &DepSubject) -> u8 {
         self.ensure_index(device);
-        self.index.as_ref().map_or(ROLE_OWN | ROLE_SUBTREE | ROLE_SIBLINGS, |i| i.reach(change, ancestors, subject))
+        self.index.as_ref().map_or(ROLE_ALL, |i| i.reach(change, ancestors, subject))
     }
 
     pub fn structure(&mut self, device: &Device) -> (bool, bool) {
         self.ensure_index(device);
         self.index.as_ref().map_or((true, true), |i| (i.any_deps(Deps::positional), i.any_deps(Deps::uses_empty)))
+    }
+
+    pub fn nth_reads_empty(&mut self, device: &Device) -> bool {
+        self.ensure_index(device);
+        self.index.as_ref().is_none_or(|i| i.any_deps(Deps::nth_reads_empty))
     }
 
     pub fn has_info(&mut self, device: &Device) -> (bool, bool) {

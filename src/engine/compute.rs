@@ -139,7 +139,7 @@ impl Engine {
         parent
     }
 
-    pub(super) fn record_child_flags(&mut self, flags: &[(NodeId, u8)]) {
+    pub(super) fn record_child_flags(&mut self, flags: &[(NodeId, u16)]) {
         for &(parent, flag) in flags {
             if let Some(e) = self.tree.get_mut(parent) {
                 e.child_flags |= flag;

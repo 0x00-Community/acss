@@ -1,11 +1,12 @@
-use super::deps::{ROLE_ALL, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, has_key};
+use super::deps::{ROLE_ALL, ROLE_NTH, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, has_key};
 use super::{AttrOp, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth, NthKind, Pseudo, Scope, SelectorList, Simple, Structural};
 use crate::atom::Atoms;
 use crate::engine::Host;
 use crate::limits;
 use crate::properties::keywords::Direction;
 use crate::tree::{
-    CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, Element, NodeId, Tree,
+    CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_NTH_OF_SELF, CHILD_NTH_OF_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLINGS_SELF,
+    CHILD_SIBLINGS_SUBTREE, Element, NodeId, Tree,
 };
 
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
@@ -45,7 +46,7 @@ pub(crate) struct Ctx<'a, H: Host> {
     role: u8,
     pub recording: bool,
     pub anchors: Vec<(NodeId, u8, usize)>,
-    pub child_flags: Vec<(NodeId, u8)>,
+    pub child_flags: Vec<(NodeId, u16)>,
     pub device: Option<&'a crate::values::Device>,
     pub containers: crate::hash::FastMap<NodeId, Option<(f32, f32)>>,
 }
@@ -128,12 +129,12 @@ impl<'a, H: Host> Ctx<'a, H> {
         sibling_position(self.tree, self.nth, node)
     }
 
-    fn note_parent(&mut self, node: NodeId, own: u8, deep: u8, role: u8) {
+    fn note_parent(&mut self, node: NodeId, own: u16, deep: u16, role: u8) {
         if !self.recording || self.in_has {
             return;
         }
         if let Some(parent) = self.tree.get(node).and_then(|e| e.parent) {
-            self.child_flags.push((parent, if role == ROLE_OWN { own } else { deep }));
+            self.child_flags.push((parent, if role & !ROLE_NTH == ROLE_OWN { own } else { deep }));
         }
     }
 }
@@ -314,10 +315,10 @@ impl Pending {
     }
 }
 
-fn role_of(comb: Combinator) -> u8 {
+fn role_of(comb: Combinator, outer: u8) -> u8 {
     match comb {
         Combinator::Descendant | Combinator::Child => ROLE_SUBTREE,
-        Combinator::NextSibling | Combinator::LaterSibling => ROLE_SIBLINGS,
+        Combinator::NextSibling | Combinator::LaterSibling => ROLE_SIBLINGS | (outer & ROLE_NTH),
     }
 }
 
@@ -350,7 +351,7 @@ fn matches_complex_at<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, 
         let matched = if level < n {
             match c.compounds.get(level) {
                 Some(compound) => {
-                    ctx.role = role_of(comb);
+                    ctx.role = role_of(comb, outer);
                     let matched = matches_compound(ctx, compound, candidate);
                     ctx.role = outer;
                     matched
@@ -371,7 +372,7 @@ fn matches_complex_at<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, 
             }
             let Some(next_comb) = comb_at(level) else { return false };
             if matches!(next_comb, Combinator::NextSibling | Combinator::LaterSibling) {
-                ctx.note_parent(candidate, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, role_of(comb));
+                ctx.note_parent(candidate, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, role_of(comb, 0));
             }
             match step(ctx, next_comb, candidate) {
                 Some(next) => stack.push((level, next)),
@@ -462,7 +463,13 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
         Simple::Nth(nth) => {
             let role = ctx.role;
             ctx.note_parent(node, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, role);
-            matches_nth(ctx, nth, node)
+            if nth.of.is_some() {
+                ctx.note_parent(node, CHILD_NTH_OF_SELF, CHILD_NTH_OF_SUBTREE, role);
+            }
+            ctx.role = role | ROLE_NTH;
+            let matched = matches_nth(ctx, nth, node);
+            ctx.role = role;
+            matched
         }
         Simple::Is(list) | Simple::Where(list) => matches_list(ctx, list, node),
         Simple::Not(list) => {

@@ -1,11 +1,11 @@
 use super::Engine;
 
 use crate::limits;
-use crate::selectors::{Change, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE};
+use crate::selectors::{Change, ROLE_NTH, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE};
 use crate::style::ComputedStyle;
 use crate::tree::{
-    CHILD_ANCHORS, CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLING_USES, CHILD_SIBLINGS_SELF,
-    CHILD_SIBLINGS_SUBTREE, NodeId, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE,
+    CHILD_ANCHORS, CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_NTH_OF_SELF, CHILD_NTH_OF_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE,
+    CHILD_SIBLING_USES, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, NodeId, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE,
 };
 use crate::values::Uses;
 
@@ -63,7 +63,30 @@ impl Engine {
             let reach = self.stylist.sibling_reach(&self.device);
             self.mark_later_siblings(node, reach);
         }
+        if self.stylist.nth_reads_empty(&self.device) {
+            self.mark_nth_siblings(node);
+        }
         self.invalidate_has(node, HasCause::Text);
+    }
+
+    fn mark_nth_siblings(&mut self, node: NodeId) {
+        let Some(parent) = self.tree.get(node).and_then(|e| e.parent).and_then(|p| self.tree.get(p)) else { return };
+        let flags = parent.child_flags;
+        if flags & (CHILD_NTH_OF_SELF | CHILD_NTH_OF_SUBTREE) == 0 {
+            return;
+        }
+        let how = if flags & CHILD_NTH_OF_SUBTREE != 0 { RESTYLE_SUBTREE } else { RESTYLE_SELF };
+        let mut child = parent.first_child;
+        let mut steps = 0usize;
+        let limit = self.tree.len();
+        while let Some(c) = child {
+            steps += 1;
+            if steps > limit {
+                break;
+            }
+            self.mark(c, how);
+            child = self.tree.get(c).and_then(|e| e.next);
+        }
     }
 
     fn invalidate_has(&mut self, node: NodeId, cause: HasCause) {
@@ -173,6 +196,9 @@ impl Engine {
             let reach = self.stylist.sibling_reach(&self.device);
             self.mark_later_siblings(node, reach);
         }
+        if role & ROLE_NTH != 0 {
+            self.mark_nth_siblings(node);
+        }
     }
 
     pub(super) fn invalidate_change(&mut self, node: NodeId, change: &Change) {
@@ -212,6 +238,9 @@ impl Engine {
         if role & ROLE_SIBLINGS != 0 {
             let reach = self.stylist.sibling_reach(&self.device);
             self.mark_later_siblings(node, reach);
+        }
+        if role & ROLE_NTH != 0 {
+            self.mark_nth_siblings(node);
         }
     }
 

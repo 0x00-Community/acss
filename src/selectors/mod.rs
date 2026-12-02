@@ -3,7 +3,7 @@ mod parse;
 mod serialize;
 
 mod deps;
-pub(crate) use deps::{AncestorAttrs, Change, Deps, HasDeps, Lookup, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Subject as DepSubject};
+pub(crate) use deps::{AncestorAttrs, Change, Deps, HasDeps, Lookup, ROLE_ALL, ROLE_NTH, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Subject as DepSubject};
 pub(crate) use matching::{Ctx, NthCache, matches_element, matches_one, matches_pseudo, matches_scoped, sibling_position, start_element};
 pub(crate) use parse::{ParseContext, parse_list, parse_nested_list, parse_scope_end, parse_scope_start, supports_selector};
 
@@ -106,7 +106,7 @@ impl SelectorList {
 
     fn reaches_in(&self, nest: Option<&Nest>, expanded: &mut std::collections::HashSet<(usize, bool)>) -> bool {
         self.0.iter().flat_map(|c| c.compounds.iter()).flat_map(|c| c.0.iter()).any(|s| match s {
-            Simple::Nth(nth) => nth.of.is_some(),
+            Simple::Nth(nth) => nth.of.as_ref().is_some_and(|list| list.reaches_in(nest, expanded)),
             Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => list.reaches_in(nest, expanded),
             Simple::Has(list) => list.reaches_in(nest, expanded) || list.leaves_anchor(nest, expanded),
             _ => false,
@@ -142,7 +142,7 @@ impl Simple {
         let next = depth.saturating_add(1);
         match self {
             Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => list.escapes(beside, nest, next, expanded),
-            Simple::Nth(nth) => nth.of.is_some(),
+            Simple::Nth(nth) => nth.of.as_ref().is_some_and(|list| beside || list.escapes(beside, nest, next, expanded)),
             Simple::Has(_) => true,
             Simple::Structural(Structural::Nesting) => {
                 nest.is_some_and(|n| expanded.insert((std::ptr::from_ref(n) as usize, beside)) && n.list.escapes(beside, n.parent.as_deref(), next, expanded))
