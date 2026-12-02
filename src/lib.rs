@@ -21,7 +21,9 @@ pub use cssom::{
     CssRuleInfo, CssomError, ImportRequest, css_supports_declaration, declaration_is_valid, parse_color, style_attr_get_property, style_attr_property_names,
     style_attr_property_priority, style_attr_remove_property, style_attr_serialize, style_attr_set_property,
 };
-pub use engine::{Audit, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Host, InvalidSelector, Mismatch, RestyleStats, Shared, SheetStats, StyleChange};
+pub use engine::{
+    Audit, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Host, InvalidSelector, Mismatch, RestyleStats, Shared, SheetSetup, SheetStats, StyleChange,
+};
 pub use selectors::Pseudo;
 pub use source::{RuleCondition, RuleSource, ValueSource};
 pub use style::ComputedStyle;

@@ -112,7 +112,7 @@ blitz 照它透出 `BaseDocument::set_environment`, libacde 用它给窗口控�
 | 调用 | 说明 |
 | --- | --- |
 | `Shared::new(&[UA 样式表的文字…]) -> Arc<Shared>`、`Engine::with_shared(&shared)`、`shared_sheets() -> &[Option<SheetId>]` | UA 样式表在建 `Shared` 时一次全给 (顺序就是层叠顺序), 进程里建一次, 每个文档用 `with_shared` 建引擎. `shared_sheets()` 按给的顺序是每张在这个文档里的 `SheetId` (超了表数或大小的上限是 `None`), 宿主拿它删表、读统计. 后来再用 `add_sheet(…, Origin::UserAgent, …)` 加的 UA 表照常生效, 只是这个文档的规则索引就不再用共享的那份 ([cascade.md](cascade.md)「UA 样式表」). 共享的表不能经 CSSOM 改 (改规则的调用返回 `NotFound`), 换文字 (`set_sheet_text`) 可以 |
-| `add_sheet(文字, 来源, media, 插在哪张之前) -> Option<SheetId>` | 用户、作者的表, 和后加的 UA 表. 超了表数或总字节的上限是 `None` |
+| `add_sheet(文字, 来源, media, 插在哪张之前) -> Option<SheetId>`、`add_sheet_with(…, SheetSetup { base_url, scope_root, disabled })` | 用户、作者的表, 和后加的 UA 表. 超了表数或总字节的上限是 `None`. 表一出生就知道自己的基地址、`@scope` 的根和启停时用 `add_sheet_with`: 加表只对这张表能命中的元素失效, 追加在最后一张作者表后时规则索引也接着用; 加完再调下面的三个 setter 改成别的值时, 基地址和根是整页重算 (索引也重建), 启停是对这张表的目标失效 (索引重建). setter 给的值和现在的一样时什么都不做 |
 | `set_base_url(Option<网址>)`、`set_sheet_base_url(表, Option<网址>)` | 解析 `url()` 用的基地址: 文档的 (内联样式、呈现提示和没给自己地址的表用它) 和每张表自己的 (`<link>` 取来的表是表的网址). 计算值里的相对网址照 WHATWG URL 规则拼成绝对的 (`url` crate, 和 blitz-dom 同一个), 只有片段的 (`url(#clip)`, 指向本文档里的元素) 照 css-values-4 保持原文 (先照 WHATWG URL 去掉首尾的空格和控制字符: `url(' #g ')` 是 `url("#g")`, SVG 的 linking.html「Processing URL references」也这样); 指定值 (CSSOM 读出来的) 保持原文. `@import` 和 `@font-face` 的网址也照它拼 |
 | `remove_sheet`、`set_sheet_media`、`set_sheet_disabled`、`sheet_disabled` | `sheet_disabled` 读回 `CSSStyleSheet.disabled`; 没有这张表时是 `None` |
 | `set_sheet_scope_root(表, Option<元素>)` | 没写起点的 `@scope` 的根: 宿主对 `<style>` 的表给它的父元素; 不给就是文档根 |
@@ -374,8 +374,8 @@ blitz 里每个读样式的地方都读 acss 的 `ComputedStyle`; blitz 的工�
 **blitz 怎么接** (上面各节说了接口, 这里是 blitz 的做法和入口):
 
 - **样式表** (`sheets.rs`): UA 表在进程里建一次 `UserAgentStyles` (`Shared::new`), 每个文档 `Engine::with_shared`; 每个 `<style>` / `<link>` 一张作者表, 按树序插
-  (`add_sheet` 的 `before`), 换文字时删掉旧表加新表; `media` 属性给 `set_sheet_media`, `<link disabled>` 给 `set_sheet_disabled`, `<style>` 的父元素给
-  `set_sheet_scope_root`, 表的网址给 `set_sheet_base_url`. 原文直接给, 不先改写. `@import` 和 `@font-face` 照上「`@import`」「`@font-face`」取.
+  (`add_sheet_with` 的 `before`), 换文字时删掉旧表加新表, 表的网址、`<style>` 的父元素 (`@scope` 的根) 和 `<link disabled>` 在加表时一起给 (`SheetSetup`);
+  `media` 属性给 `set_sheet_media`. 原文直接给, 不先改写. `@import` 和 `@font-face` 照上「`@import`」「`@font-face`」取.
 - **改动通知**: `acss_sync.rs` 的 `acss_created` / `acss_attached` / `acss_detached` / `acss_destroyed` / `acss_attribute_changed` / `acss_text_changed_in` 等,
   DOM 的每个改动点调一个. 呈现提示和内联样式在每次重算前由 `acss_sync/feed.rs` 只交变了的.
 - **设备**: 见上「宿主要实现的」; 排版用的视口尺寸也从 `device()` 读, 和媒体查询看到的一致.

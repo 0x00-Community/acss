@@ -6042,6 +6042,41 @@ fn a_full_recompute_that_changes_nothing_keeps_every_style() {
 }
 
 #[test]
+fn a_sheet_added_with_its_setup_and_setters_that_change_nothing_do_not_restyle_the_page() {
+    let mut page = Page::new();
+    page.sheet("p { color: blue }");
+    let ids = page.tree(&[("html", None, &[]), ("body", Some(0), &[]), ("div", Some(1), &[("class", "a")]), ("p", Some(2), &[])]);
+    let (div, p) = (ids[2], ids[3]);
+    page.value(p, "color");
+    let full = |page: &Page| page.engine.restyle_stats().full;
+    let before = full(&page);
+    let setup = crate::SheetSetup { base_url: Some("https://a.test/dir/s.css"), scope_root: Some(div), disabled: false };
+    let css = ".a { background-image: url(x.png) } @scope { :scope { color: red } p { color: green } }";
+    let id = page.engine.add_sheet_with(css, crate::Origin::Author, "", None, setup).unwrap();
+    assert_eq!(page.value(div, "background-image"), "url(\"https://a.test/dir/x.png\")");
+    assert_eq!(page.value(div, "color"), "rgb(255, 0, 0)");
+    assert_eq!(page.value(p, "color"), "rgb(0, 128, 0)");
+    assert_eq!(page.value(ids[1], "color"), "rgb(0, 0, 0)");
+    assert_eq!(full(&page), before);
+    assert!(page.engine.set_sheet_base_url(id, Some("https://a.test/dir/s.css")));
+    assert!(page.engine.set_sheet_scope_root(id, Some(div)));
+    assert!(page.engine.set_sheet_disabled(id, false));
+    page.value(p, "color");
+    assert_eq!(full(&page), before);
+    page.engine.set_sheet_base_url(id, Some("https://b.test/"));
+    assert_eq!(page.value(div, "background-image"), "url(\"https://b.test/x.png\")");
+    page.engine.set_sheet_scope_root(id, Some(p));
+    assert_eq!(page.value(div, "color"), "rgb(0, 0, 0)");
+    assert_eq!(page.value(p, "color"), "rgb(255, 0, 0)");
+    let off = crate::SheetSetup { disabled: true, ..crate::SheetSetup::default() };
+    let hidden = page.engine.add_sheet_with("div { color: purple }", crate::Origin::Author, "", None, off).unwrap();
+    assert_eq!(page.value(div, "color"), "rgb(0, 0, 0)");
+    page.engine.set_sheet_disabled(hidden, false);
+    assert_eq!(page.value(div, "color"), "rgb(128, 0, 128)");
+    page.assert_clean();
+}
+
+#[test]
 fn becoming_a_containing_block_is_layout() {
     use crate::properties::Affects;
     let mut page = Page::new();

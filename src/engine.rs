@@ -256,6 +256,13 @@ pub struct RestyleStats {
     pub reused_matches: u64,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SheetSetup<'a> {
+    pub base_url: Option<&'a str>,
+    pub scope_root: Option<NodeId>,
+    pub disabled: bool,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SheetRules {
     Old,
@@ -371,12 +378,18 @@ impl Engine {
     }
 
     pub fn add_sheet(&mut self, text: &str, origin: Origin, media: &str, before: Option<SheetId>) -> Option<SheetId> {
+        self.add_sheet_with(text, origin, media, before, SheetSetup::default())
+    }
+
+    pub fn add_sheet_with(&mut self, text: &str, origin: Origin, media: &str, before: Option<SheetId>, setup: SheetSetup<'_>) -> Option<SheetId> {
         if !self.stylist.fits(text.len(), None) {
             log::warn!("acss: a style sheet was refused: the document is at its sheet count or source size limit");
             return None;
         }
         let sheet = Stylesheet::parse(text, &mut self.atoms, parse_mode(origin));
-        let id = self.stylist.add(sheet, origin, MediaList::parse_text(media), text.len(), before)?;
+        let base = setup.base_url.and_then(|u| url::Url::parse(u).ok()).map(Arc::new);
+        let placed = crate::stylist::Placed { base, owner: setup.scope_root, disabled: setup.disabled };
+        let id = self.stylist.add(sheet, origin, MediaList::parse_text(media), text.len(), before, placed)?;
         self.invalidate_sheet(id, SheetRules::New);
         Some(id)
     }
@@ -423,6 +436,11 @@ impl Engine {
     }
 
     pub fn set_sheet_disabled(&mut self, id: SheetId, disabled: bool) -> bool {
+        match self.stylist.disabled(id) {
+            None => return false,
+            Some(now) if now == disabled => return true,
+            Some(_) => {}
+        }
         self.invalidate_sheet(id, SheetRules::Old);
         let set = self.stylist.set_disabled(id, disabled);
         self.invalidate_sheet(id, SheetRules::New);
@@ -555,11 +573,21 @@ impl Engine {
 
     pub fn set_sheet_base_url(&mut self, id: SheetId, url: Option<&str>) -> bool {
         let parsed = url.and_then(|u| url::Url::parse(u).ok()).map(Arc::new);
+        match self.stylist.sheet_base(id) {
+            None => return false,
+            Some(now) if now == parsed => return true,
+            Some(_) => {}
+        }
         self.dirty = true;
         self.stylist.set_base(id, parsed)
     }
 
     pub fn set_sheet_scope_root(&mut self, id: SheetId, root: Option<NodeId>) -> bool {
+        match self.stylist.sheet_owner(id) {
+            None => return false,
+            Some(now) if now == root => return true,
+            Some(_) => {}
+        }
         self.dirty = true;
         self.stylist.set_owner(id, root)
     }

@@ -43,6 +43,12 @@ pub(crate) enum RuleSet<'a> {
     These(&'a [Rule]),
 }
 
+pub(crate) struct Placed {
+    pub base: Option<Arc<url::Url>>,
+    pub owner: Option<NodeId>,
+    pub disabled: bool,
+}
+
 pub(crate) struct Sheet {
     pub id: SheetId,
     pub origin: Origin,
@@ -780,13 +786,14 @@ impl Stylist {
         others.saturating_add(bytes) <= limits::SHEET_BYTES
     }
 
-    pub fn add(&mut self, sheet: Stylesheet, origin: Origin, media: MediaList, bytes: usize, before: Option<SheetId>) -> Option<SheetId> {
+    pub fn add(&mut self, sheet: Stylesheet, origin: Origin, media: MediaList, bytes: usize, before: Option<SheetId>, placed: Placed) -> Option<SheetId> {
         if !self.fits(bytes, None) {
             return None;
         }
         let id = SheetId(self.next_id);
         self.next_id += 1;
-        let entry = Sheet { id, origin, sheet: Arc::new(sheet), shared: None, media, disabled: false, bytes, base: None, owner: None };
+        let Placed { base, owner, disabled } = placed;
+        let entry = Sheet { id, origin, sheet: Arc::new(sheet), shared: None, media, disabled, bytes, base, owner };
         match before.and_then(|b| self.sheets.iter().position(|s| s.id == b)) {
             Some(i) => self.sheets.insert(i, entry),
             None => self.sheets.push(entry),
@@ -983,6 +990,10 @@ impl Stylist {
 
     pub fn sheet_base(&self, id: SheetId) -> Option<Option<Arc<url::Url>>> {
         self.sheets.iter().find(|s| s.id == id).map(|s| s.base.clone())
+    }
+
+    pub fn sheet_owner(&self, id: SheetId) -> Option<Option<NodeId>> {
+        self.sheets.iter().find(|s| s.id == id).map(|s| s.owner)
     }
 
     pub fn sheet_bytes(&self, id: SheetId) -> Option<usize> {
