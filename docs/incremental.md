@@ -125,7 +125,8 @@ Y 的所有兄弟的下标都可能变; Y 自己的样式不一定变. 做法和
 - **`:has()` 里的**: 参数里的 `:nth-child(… of S)` 在锚的子树里面时 (改动的元素和数到的兄弟都在锚下面) 照常按锚失效; 它在锚的兄弟那一层 (`:has(~ :nth-child(1 of .a))`,
   数到的兄弟可能在锚前面), 或者 `S` 带后代 / 子组合符 (可以够到锚的祖先) 时算够到锚的子树外面.
 
-测试在 `src/tests/nth_of.rs`, 每个都断言没走整页重算.
+测试在 `src/tests/nth_of.rs`, 每个都断言没走整页重算. 真实网页上的裁判是忽略的测试 `mutations_match_full_restyles` (`tests/bench_restyle.rs`, 和基准同样的 `UA_SHEET`、`BENCH_PAGES`):
+加一张 `of S` 的探针表, 对 40 个元素改 class、悬停、切 `hidden`、插删子树, 每一步所有元素都要和另一个引擎的整页重算一样.
 
 ### `:has()`
 
