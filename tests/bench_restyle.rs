@@ -5,7 +5,7 @@ mod common;
 
 use std::time::Instant;
 
-use acss::{Engine, Host, Origin, Pseudo, Shared, SheetId, State};
+use acss::{Engine, Host, Origin, Pseudo, Shared, SheetId, SheetSetup, State};
 use common::html::{Dom, id, parse_html};
 
 struct Stat {
@@ -275,6 +275,32 @@ fn restyle_bench() {
         }
         if wants("full") {
             report(&page, "full", full);
+        }
+
+        if wants("style-element") {
+            let mut then_set = Stat::new();
+            let mut with = Stat::new();
+            let rule = format!("{tag}.acss-bench-nothing {{ color: red }}");
+            let base = "https://acss.bench/style.css";
+            for k in 0..runs + warm {
+                let (a, b) = if k < warm { (&mut Stat::new(), &mut Stat::new()) } else { (&mut then_set, &mut with) };
+                let mut sheet = None;
+                timed(&mut dom, a, |d| {
+                    let id = d.engine.add_sheet(&rule, Origin::Author, "", None).unwrap();
+                    d.engine.set_sheet_base_url(id, Some(base));
+                    d.engine.set_sheet_disabled(id, false);
+                    d.engine.set_sheet_scope_root(id, None);
+                    sheet = Some(id);
+                });
+                dom.engine.remove_sheet(sheet.unwrap());
+                settle(&mut dom);
+                let setup = SheetSetup { base_url: Some(base), scope_root: None, disabled: false };
+                timed(&mut dom, b, |d| sheet = d.engine.add_sheet_with(&rule, Origin::Author, "", None, setup));
+                dom.engine.remove_sheet(sheet.unwrap());
+                settle(&mut dom);
+            }
+            report(&page, "style-element-add_sheet-then-setters", then_set);
+            report(&page, "style-element-add_sheet_with", with);
         }
 
         let mut unchanged = Stat::new();
