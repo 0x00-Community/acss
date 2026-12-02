@@ -277,6 +277,15 @@ fn restyle_bench() {
             report(&page, "full", full);
         }
 
+        let mut unchanged = Stat::new();
+        for k in 0..(runs + warm) * usize::from(wants("full-unchanged")) {
+            let stat = if k < warm { &mut Stat::new() } else { &mut unchanged };
+            timed(&mut dom, stat, |d| d.engine.set_random_seed(k as u64 + 1));
+        }
+        if wants("full-unchanged") {
+            report(&page, "full-unchanged", unchanged);
+        }
+
         if ["tick", "anim", "transition"].iter().any(|op| wants(op)) {
             animation_ops(&mut dom, &page, &all, runs, warm, &wants, (last_sheet, &last_text));
         }
