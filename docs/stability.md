@@ -269,10 +269,10 @@ blitz-dom 的测试 `a_container_its_contents_size_stops_looping` 钉住这个�
 它是增量重算的裁判, 靠 acss 自己存元素表: 不用 blitz, 一个进程里每秒能跑几千串操作. 它查的正是最难靠人看出来的那类错 (漏失效).
 
 - **输入**: 字节当操作序列: 先建 8 到 17 个元素的树和两张表, 再最多 200 步: 建 / 插 / 删 / 移元素, 改 class / id / 属性 / 状态 / 文字孩子数 / 内联样式 / 呈现提示,
-  插 / 删 / 换 / 改 media / 禁用样式表, 改视口和配色; 随机时刻重算. 规则的词汇有组合符、`:nth-child(of)`、`:has()`、`:empty`、状态、`@media` / `@layer` / `@supports`、
+  插 / 删 / 换 / 改 media / 禁用样式表, 改视口和配色; 随机时刻重算. 规则的词汇有组合符、`:nth-child(of S)` (`S` 里有 class、属性、状态、`:has()`、`:empty`、`:lang()`、`:dir()`、兄弟和后代组合符、`&`, 也放在 `:is()`、`:has()` 里)、`:has()`、`:empty`、状态、`@media` / `@layer` / `@supports`、
   `var()`、`inherit`、`display: none` / `contents`、`rem` / `lh` / `sibling-index()`.
 - **三种文档** (第一个字节除以 3 的余数): 一种只在最右一段放 `:has()`; 一种 `:has()` 放在哪都行 (`:is(.c:has(.b) *)`、`:not(:has(> .a))`、`:has(~ .d)`、`:has(.a + .b)`
-  也在词汇里); 这两种都不生成嵌套规则、`@scope`、`@layer` 和 `of S`, 不然整页重算的退路太多, 增量的路径练得少. 剩下一种什么都生成.
+  也在词汇里); 这两种都不生成嵌套规则、`@scope` 和 `@layer`, 不然整页重算的退路太多, 增量的路径练得少. 剩下一种什么都生成.
   不这样分的时候, 让 `:has()` 的锚点不标记的变异版本也能过.
 - **不带动画的输入**: 每次重算后, 文档里每个元素和它的 `::before` / `::after` / `::selection` 的全部长写和三个自定义属性 = 一个新引擎从头喂同一份文档算出的;
   再随机挑一个元素比 `style_of_undisplayed`、`::marker` (`pseudo_style_of`) 和 `value_source`. 从头算的引擎关掉所有捷径 (`set_shortcuts(false)`: 不用层叠结果缓存、

@@ -70,6 +70,29 @@ const SELECTORS: &[&str] = &[
     ":lang(en)",
     ":dir(rtl)",
 ];
+const NTH_OF: &str = ":nth-child(odd of .a)";
+const NTH_OF_VARIANTS: &[&str] = &[
+    ":nth-child(odd of .a)",
+    ":nth-last-child(1 of :not([data-k]))",
+    ":nth-child(2 of .b + .c)",
+    ":nth-last-child(1 of .c ~ .a)",
+    ":nth-child(1 of .d .a)",
+    ":nth-child(1 of .d > *)",
+    ":nth-child(1 of :hover)",
+    ":nth-last-child(1 of :has(.b))",
+    ":nth-child(1 of :empty)",
+    ":nth-child(1 of :lang(en))",
+    ":nth-last-child(1 of :dir(rtl))",
+    ":is(:nth-child(1 of .a) *)",
+    ":is(:nth-last-child(2 of .b) + *)",
+    ":is(:nth-child(1 of .c) ~ .d)",
+    ":has(> :nth-child(2 of .c))",
+    ":has(:nth-last-child(1 of .a))",
+    ":has(~ :nth-child(1 of .a))",
+    ":nth-child(1 of :nth-last-child(odd of .b))",
+    ":nth-last-child(1 of &)",
+    ":not(:nth-child(1 of .b, #x))",
+];
 const RANDOM_SEED: u64 = 0x5eed;
 const COMBINATORS: &[&str] = &[" ", " > ", " + ", " ~ "];
 const DECLARATIONS: &[&str] = &[
@@ -410,8 +433,11 @@ impl Doc {
             }
             for _ in 0..b.below(2) + 1 {
                 let mut simple = b.pick(SELECTORS);
+                if simple == NTH_OF {
+                    simple = b.pick(NTH_OF_VARIANTS);
+                }
                 let outside_subject = simple.contains(":has") && (part + 1 < parts || simple.starts_with(":is("));
-                if (b.has_on_subjects && outside_subject) || (b.plain_rules && simple.contains(" of ")) {
+                if b.has_on_subjects && outside_subject {
                     simple = ".d";
                 }
                 s.push_str(simple);
