@@ -375,7 +375,9 @@ blitz 里每个读样式的地方都读 acss 的 `ComputedStyle`; blitz 的工�
 **blitz 怎么接** (上面各节说了接口, 这里是 blitz 的做法和入口):
 
 - **样式表** (`sheets.rs`): UA 表在进程里建一次 `UserAgentStyles` (`Shared::new`), 每个文档 `Engine::with_shared`; 每个 `<style>` / `<link>` 一张作者表, 按树序插
-  (`add_sheet_with` 的 `before`), 换文字时删掉旧表加新表, 表的网址、`<style>` 的父元素 (`@scope` 的根) 和 `<link disabled>` 在加表时一起给 (`SheetSetup`);
+  (`add_sheet_with` 的 `before`), 表的网址、`<style>` 的父元素 (`@scope` 的根) 和 `<link disabled>` 在加表时一起给 (`SheetSetup`). 换文字: 还有表的 `<style>`
+  (离开文档时表就删了, 所以它一直在文档里, 位置和根都没变) 先用三个 setter 给网址、根和启停 (一样时什么都不做), 再 `set_sheet_text`, 一样的文字什么都不重算;
+  `<link>` 新取回的表删掉旧表加新表;
   `media` 属性给 `set_sheet_media`. 原文直接给, 不先改写. `@import` 和 `@font-face` 照上「`@import`」「`@font-face`」取.
 - **改动通知**: `acss_sync.rs` 的 `acss_created` / `acss_attached` / `acss_detached` / `acss_destroyed` / `acss_attribute_changed` / `acss_text_changed_in` 等,
   DOM 的每个改动点调一个. 呈现提示和内联样式在每次重算前由 `acss_sync/feed.rs` 只交变了的.
