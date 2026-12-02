@@ -614,3 +614,78 @@ fn animation_frames_match_full_restyles() {
         println!("VERIFY {path}: {checked} element styles (and their pseudo-elements) equal to the full restyle");
     }
 }
+
+const NTH_OF_PROBES: &str = ":nth-last-child(1 of :not([hidden])) { outline-color: rgb(1, 2, 3) } \
+    :nth-child(2 of .monaco-list-row, .action-item) { text-indent: 3px } \
+    :nth-child(odd of :not([hidden])) > * { word-spacing: 2px } \
+    :nth-last-child(2 of .codicon + *, :hover) { letter-spacing: 1px }";
+
+#[test]
+#[ignore = "benchmark"]
+fn mutations_match_full_restyles() {
+    let (Ok(ua_path), Ok(pages)) = (std::env::var("UA_SHEET"), std::env::var("BENCH_PAGES")) else {
+        eprintln!("set UA_SHEET (blitz's default.css) and BENCH_PAGES (space-separated HTML files)");
+        return;
+    };
+    let ua = Shared::new(&[&std::fs::read_to_string(ua_path).unwrap()]);
+    for path in pages.split_whitespace() {
+        let text = std::fs::read_to_string(path).unwrap();
+        let (mut a, all, _) = load_page(&text, &ua, true);
+        let (mut b, _, _) = load_page(&text, &ua, false);
+        let full = |d: &mut Dom| d.engine.set_shortcuts(false);
+        both(&mut a, &mut b, |d| {
+            d.engine.add_sheet(NTH_OF_PROBES, Origin::Author, "", None).unwrap();
+        });
+        let body = all.iter().copied().find(|i| a.nodes[*i].local == "body").unwrap();
+        let mut below = Vec::new();
+        a.descendants(body, &mut below);
+        let in_body: Vec<usize> = below.into_iter().filter(|i| a.is_element(*i) && shown(&a, *i)).collect();
+        let chosen: Vec<usize> = (0..40.min(in_body.len())).map(|k| in_body[k * in_body.len() / 40.min(in_body.len())]).collect();
+        let before = a.engine.restyle_stats().full;
+        let mut steps = 0usize;
+        let mut step = |a: &mut Dom, b: &mut Dom, what: &str, change: &dyn Fn(&mut Dom)| {
+            change(a);
+            change(b);
+            full(b);
+            settle(a);
+            settle(b);
+            same_styles(a, b, &all, what);
+            steps += 1;
+        };
+        for &e in &chosen {
+            let class = a.attr_value(e, "", "class").map(str::to_owned);
+            step(&mut a, &mut b, "class removed", &|d| d.remove_attr(e, "", "class"));
+            if let Some(c) = &class {
+                step(&mut a, &mut b, "class restored", &|d| d.set_attr(e, "", "class", c));
+            }
+            let base = a.nodes[e].state;
+            let mut hovered = base;
+            hovered.set(State::HOVER, true);
+            step(&mut a, &mut b, "hover on", &|d| d.set_state(e, hovered));
+            step(&mut a, &mut b, "hover off", &|d| d.set_state(e, base));
+            if a.attr_value(e, "", "hidden").is_none() {
+                step(&mut a, &mut b, "hidden on", &|d| d.set_attr(e, "", "hidden", ""));
+                step(&mut a, &mut b, "hidden off", &|d| d.remove_attr(e, "", "hidden"));
+            }
+            if a.nodes[e].parent.is_some_and(|p| p != body) {
+                let sub = (a.create(acss::HTML_NAMESPACE, "div"), b.create(acss::HTML_NAMESPACE, "div"));
+                assert_eq!(sub.0, sub.1);
+                let sub = sub.0;
+                for d in [&mut a, &mut b] {
+                    d.set_attr(sub, "", "class", "monaco-list-row");
+                    let span = d.create(acss::HTML_NAMESPACE, "span");
+                    d.set_attr(span, "", "class", "codicon");
+                    d.append(sub, span);
+                }
+                step(&mut a, &mut b, "subtree inserted", &|d| insert_before(d, sub, e));
+                step(&mut a, &mut b, "subtree removed", &|d| detach(d, sub));
+            }
+        }
+        let fulls = a.engine.restyle_stats().full - before;
+        println!(
+            "CHECKED {path}: {steps} mutations on {} elements, all {} elements equal to a full restyle each time; full restyles on the incremental side: {fulls}",
+            chosen.len(),
+            all.len()
+        );
+    }
+}

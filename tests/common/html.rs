@@ -314,6 +314,18 @@ impl Dom {
         }
     }
 
+    pub fn remove_attr(&mut self, i: usize, ns: &str, local: &str) {
+        let attrs = &mut self.nodes[i].attrs;
+        let old = attrs.iter().position(|(n, l, _)| n == ns && l == local).map(|at| attrs.remove(at).2);
+        self.engine.attribute_changed(id(i), ns, local, old.as_deref(), None).unwrap();
+        if ns.is_empty() && local == "id" {
+            self.engine.set_id(id(i), None).unwrap();
+        }
+        if ns.is_empty() && local == "class" {
+            self.engine.set_classes(id(i), None).unwrap();
+        }
+    }
+
     pub fn set_state(&mut self, i: usize, state: State) {
         self.nodes[i].state = state;
         self.engine.replace_state(id(i), state).unwrap();
