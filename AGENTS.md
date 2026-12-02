@@ -34,11 +34,11 @@ blitz-dom, 宿主的样式全由 acss 算. 运行时库是 `0x00-Community/libac
 
 ## 协作规则
 
-- 许可证 AGPL-3.0-only (根目录 `LICENSE`), Cargo.toml 写 `license = "AGPL-3.0-only"`. 不发布到 cargo 源 (`publish = false`),
-  包里只有库编译要的文件 (`Cargo.toml` 的 `include`).
+- 许可证 AGPL-3.0-only (根目录 `LICENSE`), Cargo.toml 写 `license = "AGPL-3.0-only"`. 只发布到 crates.io
+  (`publish = ["crates-io"]`), 包里只有库编译要的文件 (`Cargo.toml` 的 `include`).
 - 发版: 版本号写在 `Cargo.toml`. blitz 的 `Cargo.toml` 用 git 依赖钉住 acss 的某个提交. 改了 blitz 要用的接口就升版本号,
   再把 blitz 钉的提交号改到这一版并更新它的锁文件. 每发一版在 [docs/releases.md](docs/releases.md) 加一行 (改了什么、blitz 要不要跟着接),
-  发版提交的正文写同样的内容.
+  发版提交的正文写同样的内容. 发版提交推上去以后, 从它的干净检出 (`git archive`) 跑 `cargo publish --dry-run` 再 `cargo publish`.
 - Rust 代码不写注释, 要说明的写进 `docs/` 里对应的文件.
 - 提交在 `main` 上, 一个提交一件事. 提交信息英文, Conventional Commits, 每行不超过 72 字符, 正文写原因和验证情况, 不加 Co-Authored-By.
   几个会话共用工作区: 提交一律 `git commit -- <自己的路径>`. 不 force push, 不 amend / rebase 已推送的提交.

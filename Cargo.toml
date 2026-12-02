@@ -5,7 +5,7 @@ version = "0.0.23"
 edition = "2024"
 repository = "https://github.com/0x00-Community/acss"
 license = "AGPL-3.0-only"
-publish = false
+publish = ["crates-io"]
 # the package is what the library builds from; the judges, the fuzz targets and the docs stay in the repository
 include = ["/src/**", "/properties/longhands.toml", "/properties/shorthands.toml", "/build.rs", "/LICENSE"]
 
