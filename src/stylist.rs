@@ -10,7 +10,7 @@ use crate::properties::{DeclarationBlock, LonghandId};
 use crate::selectors::{AncestorAttrs, DepSubject, HasDeps, NsMatch, Structural};
 use crate::selectors::{
     Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, Pseudo, ROLE_ALL, ROLE_OWN, Scope, SelectorList, Simple, complex_css, matches_one,
-    matches_pseudo, matches_scoped, start_element,
+    matches_pseudo, matches_scoped, matches_slotted, start_element,
 };
 use crate::source::{AppliedSource, RuleCondition, RuleSource};
 use crate::stylesheets::container::ContainerChain;
@@ -46,6 +46,7 @@ pub(crate) enum RuleSet<'a> {
 pub(crate) struct Placed {
     pub base: Option<Arc<url::Url>>,
     pub owner: Option<NodeId>,
+    pub tree: Option<NodeId>,
     pub disabled: bool,
 }
 
@@ -59,6 +60,7 @@ pub(crate) struct Sheet {
     pub bytes: usize,
     pub base: Option<Arc<url::Url>>,
     pub owner: Option<NodeId>,
+    pub tree: Option<NodeId>,
 }
 
 pub(crate) const LEVEL_UA_NORMAL: u8 = 0;
@@ -279,17 +281,22 @@ struct IndexEntry {
     scope: Option<Arc<Scope>>,
     containers: Option<Arc<ContainerChain>>,
     owner: Option<NodeId>,
+    shadow: u8,
     revalidate: u8,
 }
+
+const SHADOW_INNER: u8 = 1;
+const SHADOW_SLOTTED: u8 = 1 << 1;
 
 const REVALIDATE_ALWAYS: u8 = 1;
 const REVALIDATE_FOR_COUSINS: u8 = 1 << 1;
 
 fn applied(entry: &IndexEntry, id: u32, proximity: u32, important: bool) -> Applied {
+    let context = u8::from((entry.shadow & SHADOW_INNER != 0) == important);
     let priority = if important {
-        Priority { level: entry.important, layer: u32::MAX - entry.layer, specificity: entry.specificity, proximity, order: entry.order }
+        Priority { level: entry.important, context, layer: u32::MAX - entry.layer, specificity: entry.specificity, proximity, order: entry.order }
     } else {
-        Priority { level: entry.normal, layer: entry.layer, specificity: entry.specificity, proximity, order: entry.order }
+        Priority { level: entry.normal, context, layer: entry.layer, specificity: entry.specificity, proximity, order: entry.order }
     };
     Applied { priority, important, block: entry.block.clone(), base: entry.base.clone(), source: AppliedSource::rule(id) }
 }
@@ -346,15 +353,67 @@ fn same_ancestry(tree: &Tree, a: NodeId, b: NodeId) -> bool {
 }
 
 #[derive(Default)]
+struct Kinds {
+    elements: Buckets,
+    pseudo: [Buckets; Pseudo::COUNT],
+    pseudo_content: [Buckets; Pseudo::COUNT],
+}
+
+impl Kinds {
+    fn add(&mut self, complex: &Complex, slot: Slot, content: bool, keyed: bool) {
+        let add = |buckets: &mut Buckets| if keyed { buckets.add(complex, slot) } else { buckets.add_plain(slot) };
+        match complex.pseudo {
+            Some(pseudo) => {
+                if let Some(buckets) = self.pseudo.get_mut(pseudo.index()) {
+                    add(buckets);
+                }
+                if content && let Some(buckets) = self.pseudo_content.get_mut(pseudo.index()) {
+                    add(buckets);
+                }
+            }
+            None => add(&mut self.elements),
+        }
+    }
+
+    fn pick(&self, pseudo: Option<Pseudo>, content: bool) -> Option<&Buckets> {
+        match pseudo {
+            Some(pseudo) if content => self.pseudo_content.get(pseudo.index()),
+            Some(pseudo) => self.pseudo.get(pseudo.index()),
+            None => Some(&self.elements),
+        }
+    }
+
+    fn has_pseudo(&self, pseudo: Pseudo, content: bool) -> bool {
+        self.pick(Some(pseudo), content).is_some_and(|b| b.len > 0)
+    }
+}
+
+#[derive(Default)]
+struct TreeRules {
+    inside: Kinds,
+    host: Kinds,
+    slotted: Kinds,
+}
+
+#[derive(Clone, Copy)]
+struct Reach {
+    node: NodeId,
+    scope: Option<NodeId>,
+    host: bool,
+    slotted: Option<NodeId>,
+}
+
+#[derive(Default)]
 struct Rules {
     entries: Vec<IndexEntry>,
     contexts: Vec<(SheetId, Option<Arc<Conditions>>)>,
     wide: bool,
     siblings: bool,
     deps: Deps,
-    elements: Buckets,
-    pseudo: [Buckets; Pseudo::COUNT],
-    pseudo_content: [Buckets; Pseudo::COUNT],
+    doc: Kinds,
+    lower_origins: bool,
+    trees: FastMap<NodeId, TreeRules>,
+    tree_entries: Vec<(u32, NodeId)>,
 }
 
 pub(crate) struct SharedRules {
@@ -386,6 +445,7 @@ struct RuleAt {
     sheet: SheetId,
     base: Option<Arc<url::Url>>,
     owner: Option<NodeId>,
+    tree: Option<NodeId>,
     normal: u8,
     important: u8,
 }
@@ -393,7 +453,7 @@ struct RuleAt {
 impl RuleAt {
     fn of(sheet: &Sheet) -> RuleAt {
         let (normal, important) = levels(sheet.origin);
-        RuleAt { sheet: sheet.id, base: sheet.base.clone(), owner: sheet.owner, normal, important }
+        RuleAt { sheet: sheet.id, base: sheet.base.clone(), owner: sheet.owner, tree: sheet.tree, normal, important }
     }
 }
 
@@ -428,12 +488,17 @@ impl Rules {
             || rule.nest.as_deref().is_some_and(Nest::looks_at_siblings)
             || rule.scope.as_deref().is_some_and(Scope::looks_at_siblings);
         for (i, complex) in selectors.0.iter().enumerate() {
-            if complex.has_pseudo_element && complex.pseudo.is_none() {
+            let slotted = complex.slotted().is_some();
+            let host = complex.host_subject();
+            if (complex.has_pseudo_element && complex.pseudo.is_none() && !slotted)
+                || (at.tree.is_none() && (slotted || host))
+                || (host && (!complex.featureless_subject() || complex.compounds.len() > 1))
+            {
                 continue;
             }
             let s = complex.specificity;
             let entry = IndexEntry {
-                ancestors: ancestor_keys(complex),
+                ancestors: if slotted { [AncestorKey::default(); ANCESTOR_KEYS] } else { ancestor_keys(complex) },
                 selectors: selectors.clone(),
                 complex: i,
                 specificity: (u64::from(s.ids) << 32) | (u64::from(s.classes) << 16) | u64::from(s.types),
@@ -447,6 +512,13 @@ impl Rules {
                 scope: rule.scope.clone(),
                 containers: containers.clone(),
                 owner: at.owner,
+                shadow: if slotted {
+                    SHADOW_INNER | SHADOW_SLOTTED
+                } else if host {
+                    SHADOW_INNER
+                } else {
+                    0
+                },
                 revalidate: if complex.subject_depends_on_surroundings()
                     || rule.scope.is_some()
                     || containers.is_some()
@@ -463,26 +535,78 @@ impl Rules {
             let slot = Slot { id, revalidate: entry.revalidate, ancestors: entry.ancestors };
             self.entries.push(entry);
             self.contexts.push((at.sheet, conditions.clone()));
-            match complex.pseudo {
-                Some(pseudo) => {
-                    if let Some(buckets) = self.pseudo.get_mut(pseudo.index()) {
-                        buckets.add(complex, slot);
-                    }
-                    if block.longhands().contains(LonghandId::Content)
-                        && let Some(buckets) = self.pseudo_content.get_mut(pseudo.index())
-                    {
-                        buckets.add(complex, slot);
+            if let Some(tree) = at.tree {
+                self.tree_entries.push((id, tree));
+            }
+            let content = complex.pseudo.is_some() && block.longhands().contains(LonghandId::Content);
+            self.lower_origins |= at.tree.is_none() && at.normal < LEVEL_AUTHOR_NORMAL;
+            match at.tree {
+                None => self.doc.add(complex, slot, content, true),
+                Some(tree) => {
+                    let rules = self.trees.entry(tree).or_default();
+                    match (slotted, host) {
+                        (true, _) => rules.slotted.add(complex, slot, content, false),
+                        (false, true) => rules.host.add(complex, slot, content, false),
+                        (false, false) => rules.inside.add(complex, slot, content, true),
                     }
                 }
-                None => self.elements.add(complex, slot),
             }
         }
     }
 
-    fn buckets(&self, pseudo: Option<Pseudo>) -> Option<&Buckets> {
-        match pseudo {
-            Some(pseudo) => self.pseudo.get(pseudo.index()),
-            None => Some(&self.elements),
+    fn visit(
+        &self,
+        e: &crate::tree::Element,
+        is_root: bool,
+        (pseudo, content): (Option<Pseudo>, bool),
+        reach: &Reach,
+        lower: &std::cell::Cell<bool>,
+        visit: &mut impl FnMut(&[Slot]),
+    ) {
+        match reach.scope {
+            None => {
+                if let Some(buckets) = self.doc.pick(pseudo, content) {
+                    buckets.each_list(e, is_root, visit);
+                }
+            }
+            Some(scope) => {
+                if self.lower_origins
+                    && let Some(buckets) = self.doc.pick(pseudo, content)
+                {
+                    lower.set(true);
+                    buckets.each_list(e, is_root, visit);
+                    lower.set(false);
+                }
+                if let Some(buckets) = self.trees.get(&scope).and_then(|t| t.inside.pick(pseudo, content)) {
+                    buckets.each_list(e, false, visit);
+                }
+            }
+        }
+        if reach.host
+            && let Some(buckets) = self.trees.get(&reach.node).and_then(|t| t.host.pick(pseudo, content))
+        {
+            buckets.each_list(e, false, visit);
+        }
+        if let Some(host) = reach.slotted
+            && let Some(buckets) = self.trees.get(&host).and_then(|t| t.slotted.pick(pseudo, content))
+        {
+            buckets.each_list(e, false, visit);
+        }
+    }
+
+    fn has_pseudo(&self, pseudo: Pseudo, content: bool) -> bool {
+        self.doc.has_pseudo(pseudo, content)
+            || self.trees.values().any(|t| t.inside.has_pseudo(pseudo, content) || t.host.has_pseudo(pseudo, content) || t.slotted.has_pseudo(pseudo, content))
+    }
+}
+
+impl IndexEntry {
+    fn reaches(&self, tree: Option<NodeId>, reach: &Reach) -> bool {
+        match tree {
+            None => reach.scope.is_none() || self.normal < LEVEL_AUTHOR_NORMAL,
+            Some(tree) if self.shadow & SHADOW_SLOTTED != 0 => reach.slotted == Some(tree),
+            Some(tree) if self.shadow & SHADOW_INNER != 0 => reach.host && reach.node == tree,
+            Some(tree) => reach.scope == Some(tree),
         }
     }
 }
@@ -551,10 +675,46 @@ impl Index {
     }
 
     fn has_pseudo(&self, pseudo: Pseudo, content: bool) -> bool {
-        self.layers().any(|rules| {
-            let buckets = if content { &rules.pseudo_content } else { &rules.pseudo };
-            buckets.get(pseudo.index()).is_some_and(|b| b.len > 0)
-        })
+        self.layers().any(|rules| rules.has_pseudo(pseudo, content))
+    }
+
+    fn shadowed(&self) -> bool {
+        !self.own.trees.is_empty()
+    }
+
+    fn tree_of(&self, id: u32) -> Option<NodeId> {
+        let entries = &self.own.tree_entries;
+        entries.binary_search_by_key(&id, |(entry, _)| *entry).ok().and_then(|i| entries.get(i)).map(|(_, tree)| *tree)
+    }
+
+    fn shadow_host(&self, id: u32, reach: &Reach) -> Option<NodeId> {
+        match reach.scope {
+            None if self.own.tree_entries.is_empty() => None,
+            scope => self.tree_of(id).or(scope),
+        }
+    }
+
+    fn reach_of(&self, tree: &Tree, node: NodeId, hosts: Option<&mut FastMap<NodeId, Option<NodeId>>>) -> Reach {
+        if !tree.has_shadow && !self.shadowed() {
+            return Reach { node, scope: None, host: false, slotted: None };
+        }
+        let e = tree.get(node);
+        let slotted = e.filter(|e| !e.shadow_child).and_then(|e| e.parent).filter(|p| self.own.trees.contains_key(p));
+        Reach { node, scope: tree.shadow_host_of(node, hosts), host: self.own.trees.contains_key(&node), slotted }
+    }
+
+    fn visit(
+        &self,
+        e: &crate::tree::Element,
+        is_root: bool,
+        kind: (Option<Pseudo>, bool),
+        reach: &Reach,
+        lower: &std::cell::Cell<bool>,
+        visit: &mut impl FnMut(&[Slot]),
+    ) {
+        for rules in self.layers() {
+            rules.visit(e, is_root, kind, reach, lower, visit);
+        }
     }
 }
 
@@ -615,6 +775,7 @@ impl Marks {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub(crate) struct Priority {
     pub level: u8,
+    pub context: u8,
     pub layer: u32,
     pub specificity: u64,
     pub proximity: u32,
@@ -698,6 +859,7 @@ pub(crate) struct Stylist {
     registered: Registry,
     pub skipped_imports: usize,
     filters: Option<FastMap<NodeId, Option<AncestorFilter>>>,
+    hosts: Option<FastMap<NodeId, Option<NodeId>>>,
     pub shortcuts: bool,
     pub has_anchors: Vec<(NodeId, u8, usize)>,
     pub child_flags: Vec<(NodeId, u16)>,
@@ -718,6 +880,7 @@ impl Default for Stylist {
             registered: Registry::new(),
             skipped_imports: 0,
             filters: None,
+            hosts: None,
             shortcuts: true,
             has_anchors: Vec::new(),
             queried_containers: Vec::new(),
@@ -792,8 +955,8 @@ impl Stylist {
         }
         let id = SheetId(self.next_id);
         self.next_id += 1;
-        let Placed { base, owner, disabled } = placed;
-        let entry = Sheet { id, origin, sheet: Arc::new(sheet), shared: None, media, disabled, bytes, base, owner };
+        let Placed { base, owner, tree, disabled } = placed;
+        let entry = Sheet { id, origin, sheet: Arc::new(sheet), shared: None, media, disabled, bytes, base, owner, tree };
         match before.and_then(|b| self.sheets.iter().position(|s| s.id == b)) {
             Some(i) => self.sheets.insert(i, entry),
             None => self.sheets.push(entry),
@@ -820,7 +983,18 @@ impl Stylist {
         let id = SheetId(self.next_id);
         self.next_id += 1;
         let shared = (u64::try_from(position).ok().and_then(|p| p.checked_add(1)) == Some(id.0)).then_some(position);
-        self.sheets.push(Sheet { id, origin: Origin::UserAgent, sheet, shared, media: MediaList::default(), disabled: false, bytes, base: None, owner: None });
+        self.sheets.push(Sheet {
+            id,
+            origin: Origin::UserAgent,
+            sheet,
+            shared,
+            media: MediaList::default(),
+            disabled: false,
+            bytes,
+            base: None,
+            owner: None,
+            tree: None,
+        });
         self.index = None;
         Some(id)
     }
@@ -914,6 +1088,20 @@ impl Stylist {
         true
     }
 
+    pub fn set_tree(&mut self, id: SheetId, tree: Option<NodeId>) -> bool {
+        let Some(sheet) = self.sheets.iter_mut().find(|s| s.id == id) else { return false };
+        if sheet.tree != tree {
+            sheet.tree = tree;
+            sheet.shared = None;
+            self.index = None;
+        }
+        true
+    }
+
+    pub fn sheet_tree(&self, id: SheetId) -> Option<Option<NodeId>> {
+        self.sheets.iter().find(|s| s.id == id).map(|s| s.tree)
+    }
+
     pub fn sheet_origin(&self, id: SheetId) -> Option<Origin> {
         self.sheets.iter().find(|s| s.id == id).map(|s| s.origin)
     }
@@ -957,6 +1145,9 @@ impl Stylist {
         if sheet.disabled || !sheet.media.matches(device) {
             return Some(targets);
         }
+        if sheet.tree.is_some() {
+            return Some(Targets { tree: sheet.tree, ..Targets::default() });
+        }
         let rules = match rules {
             RuleSet::Range(range) => sheet.sheet.rules.get(range)?,
             RuleSet::These(rules) => rules,
@@ -969,6 +1160,9 @@ impl Stylist {
         let Some(sheet) = self.sheets.iter().find(|s| s.id == id) else { return Some(targets) };
         if sheet.disabled || !sheet.media.matches(device) {
             return Some(targets);
+        }
+        if sheet.tree.is_some() {
+            return Some(Targets { tree: sheet.tree, ..Targets::default() });
         }
         targets.add_rules(&sheet.sheet.rules, 0).then_some(targets)
     }
@@ -1240,7 +1434,7 @@ impl Stylist {
 
     pub fn collect<H: Host>(&mut self, device: &Device, tree: &Tree, atoms: &Atoms, host: &H, nth: &mut NthCache, subject: Subject) -> Vec<Applied> {
         self.ensure_index(device);
-        let Stylist { index, filters, sharing, shortcuts, has_anchors, child_flags, marks, queried_containers, .. } = self;
+        let Stylist { index, filters, hosts, sharing, shortcuts, has_anchors, child_flags, marks, queried_containers, .. } = self;
         let shortcuts = *shortcuts;
         let Some(index) = index.as_ref() else { return Vec::new() };
         let from = match subject {
@@ -1253,6 +1447,8 @@ impl Stylist {
             Subject::Appended(node, _) => (node, None),
         };
         let Some(e) = tree.get(node) else { return Vec::new() };
+        let reach = index.reach_of(tree, node, hosts.as_mut());
+        let shadowed = tree.has_shadow || index.shadowed();
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         ctx.recording = true;
         ctx.device = Some(device);
@@ -1263,18 +1459,22 @@ impl Stylist {
             .and_then(|p| tree.get(p))
             .and_then(|p| p.style.as_ref())
             .map(|style| Arc::as_ptr(style) as usize)
-            .filter(|_| from.is_none() && pseudo.is_none() && e.dom_id.is_none() && sharing.is_some() && tree.document_element != Some(node));
+            .filter(|_| from.is_none() && pseudo.is_none() && e.dom_id.is_none() && sharing.is_some() && tree.document_element != Some(node))
+            .filter(|_| !reach.host && reach.slotted.is_none());
         let signature = parent.map(|_| signature(e));
         if let (Some(parent), Some(signature), Some(sharing)) = (parent, &signature, sharing.as_ref())
             && let Some(list) = sharing.by_parent.get(&parent)
         {
-            for candidate in list
-                .iter()
-                .filter(|c| c.signature == *signature && tree.get(c.node).is_some_and(|other| look_alike(other, e)) && same_ancestry(tree, c.node, node))
-            {
+            for candidate in list.iter().filter(|c| {
+                c.signature == *signature
+                    && tree.get(c.node).is_some_and(|other| look_alike(other, e))
+                    && same_ancestry(tree, c.node, node)
+                    && (!shadowed || tree.shadow_host_of(c.node, hosts.as_mut()) == reach.scope)
+            }) {
                 let cousin = tree.get(candidate.node).and_then(|c| c.parent) != e.parent;
                 let same = candidate.revalidation.iter().filter(|(_, _, why)| cousin || why & REVALIDATE_ALWAYS != 0).all(|(id, expected, _)| {
-                    index.active_entry(*id).and_then(|entry| match_entry(entry, &mut ctx, &mut filters, tree, node, None)) == *expected
+                    index.active_entry(*id).and_then(|entry| match_entry(entry, &mut ctx, &mut filters, tree, node, None, index.shadow_host(*id, &reach)))
+                        == *expected
                 });
                 if same && !ctx.exhausted {
                     has_anchors.append(&mut ctx.anchors);
@@ -1296,6 +1496,8 @@ impl Stylist {
         marks.begin(index.len());
         let mut out = Vec::new();
         let mut revalidation = Vec::new();
+        let lower = std::cell::Cell::new(false);
+        let trees = !index.own.tree_entries.is_empty();
         let mut visit = |list: &[Slot]| {
             let list = match from {
                 Some(from) => list.get(list.partition_point(|slot| slot.id < from)..).unwrap_or_default(),
@@ -1313,7 +1515,12 @@ impl Stylist {
                     continue;
                 }
                 let Some(entry) = index.entry(id) else { continue };
-                let matched = match_unfiltered(entry, &mut ctx, node, pseudo);
+                let shadow_host = match reach.scope {
+                    None if !trees => None,
+                    Some(_) if lower.get() && entry.normal >= LEVEL_AUTHOR_NORMAL => continue,
+                    scope => index.tree_of(id).or(scope),
+                };
+                let matched = match_unfiltered(entry, &mut ctx, node, pseudo, shadow_host);
                 if entry.revalidate != 0 && keep.is_some() {
                     revalidation.push((id, matched, entry.revalidate));
                 }
@@ -1325,17 +1532,17 @@ impl Stylist {
             }
         };
         if shortcuts {
-            for rules in index.layers() {
-                if let Some(buckets) = rules.buckets(pseudo) {
-                    buckets.each_list(e, tree.document_element == Some(node), &mut visit);
-                }
-            }
+            index.visit(e, tree.document_element == Some(node), (pseudo, false), &reach, &lower, &mut visit);
         } else {
             let all: Vec<Slot> = (0..index.len() as u32)
                 .filter_map(|id| {
                     let entry = index.entry(id)?;
                     let complex = entry.selectors.0.get(entry.complex)?;
-                    (complex.pseudo == pseudo).then_some(Slot { id, revalidate: entry.revalidate, ancestors: entry.ancestors })
+                    (complex.pseudo == pseudo && entry.reaches(index.tree_of(id), &reach)).then_some(Slot {
+                        id,
+                        revalidate: entry.revalidate,
+                        ancestors: entry.ancestors,
+                    })
                 })
                 .collect();
             visit(&all);
@@ -1373,7 +1580,7 @@ impl Stylist {
         (node, pseudo): (NodeId, Pseudo),
     ) -> bool {
         self.ensure_index(device);
-        let Stylist { index, filters, shortcuts, has_anchors, child_flags, marks, .. } = self;
+        let Stylist { index, filters, hosts, shortcuts, has_anchors, child_flags, marks, .. } = self;
         if !*shortcuts {
             return true;
         }
@@ -1387,21 +1594,23 @@ impl Stylist {
         let mut filters = Filters { filter: None, memo: filters, shortcuts: true };
         marks.begin(index.len());
         let mut found = false;
-        for rules in index.layers() {
-            let Some(buckets) = rules.pseudo_content.get(pseudo.index()) else { continue };
-            buckets.each_list(e, tree.document_element == Some(node), &mut |list: &[Slot]| {
-                for slot in list {
-                    if found {
-                        return;
-                    }
-                    if !marks.first(slot.id) || !index.is_active(slot.id) || filters.rejects(&slot.ancestors, tree, node) {
-                        continue;
-                    }
-                    let Some(entry) = index.entry(slot.id) else { continue };
-                    found = match_unfiltered(entry, &mut ctx, node, Some(pseudo)).is_some();
+        let reach = index.reach_of(tree, node, hosts.as_mut());
+        let lower = std::cell::Cell::new(false);
+        index.visit(e, tree.document_element == Some(node), (Some(pseudo), true), &reach, &lower, &mut |list: &[Slot]| {
+            for slot in list {
+                if found {
+                    return;
                 }
-            });
-        }
+                if !marks.first(slot.id) || !index.is_active(slot.id) || filters.rejects(&slot.ancestors, tree, node) {
+                    continue;
+                }
+                let Some(entry) = index.entry(slot.id) else { continue };
+                if lower.get() && entry.normal >= LEVEL_AUTHOR_NORMAL {
+                    continue;
+                }
+                found = match_unfiltered(entry, &mut ctx, node, Some(pseudo), index.shadow_host(slot.id, &reach)).is_some();
+            }
+        });
         has_anchors.append(&mut ctx.anchors);
         child_flags.append(&mut ctx.child_flags);
         found || ctx.exhausted
@@ -1477,11 +1686,13 @@ impl Stylist {
 
     pub fn begin_pass(&mut self) {
         self.filters = Some(FastMap::default());
+        self.hosts = Some(FastMap::default());
         self.sharing = self.shortcuts.then(Sharing::default);
     }
 
     pub fn end_pass(&mut self) {
         self.filters = None;
+        self.hosts = None;
         self.sharing = None;
     }
 
@@ -1517,17 +1728,28 @@ fn match_entry<'a, H: Host>(
     tree: &Tree,
     node: NodeId,
     pseudo: Option<Pseudo>,
+    shadow_host: Option<NodeId>,
 ) -> Option<u32> {
     if filters.rejects(&entry.ancestors, tree, node) {
         return None;
     }
-    match_unfiltered(entry, ctx, node, pseudo)
+    match_unfiltered(entry, ctx, node, pseudo, shadow_host)
 }
 
 #[inline(always)]
-fn match_unfiltered<'a, H: Host>(entry: &'a IndexEntry, ctx: &mut Ctx<'a, H>, node: NodeId, pseudo: Option<Pseudo>) -> Option<u32> {
+fn match_unfiltered<'a, H: Host>(
+    entry: &'a IndexEntry,
+    ctx: &mut Ctx<'a, H>,
+    node: NodeId,
+    pseudo: Option<Pseudo>,
+    shadow_host: Option<NodeId>,
+) -> Option<u32> {
     let complex = entry.selectors.0.get(entry.complex)?;
     ctx.nesting = entry.nest.as_deref();
+    ctx.shadow_host = shadow_host;
+    if entry.shadow & SHADOW_SLOTTED != 0 {
+        return matches_slotted(ctx, complex, node, pseudo).then_some(0);
+    }
     let proximity = match &entry.scope {
         Some(scope) => matches_scoped(ctx, scope, entry.owner, complex, node, pseudo).map(|distance| u32::MAX - distance),
         None => {
@@ -1547,6 +1769,7 @@ fn match_unfiltered<'a, H: Host>(entry: &'a IndexEntry, ctx: &mut Ctx<'a, H>, no
 #[derive(Default)]
 pub(crate) struct Targets {
     pub all: bool,
+    pub tree: Option<NodeId>,
     unconfirmable: bool,
     lists: Vec<Arc<SelectorList>>,
     subjects: Vec<Box<[TargetKey]>>,
@@ -1726,7 +1949,7 @@ impl Targets {
     }
 
     pub fn is_empty(&self) -> bool {
-        !self.all && self.subjects.is_empty()
+        !self.all && self.tree.is_none() && self.subjects.is_empty()
     }
 
     pub fn matches(&self, element: &crate::tree::Element) -> bool {
@@ -1835,6 +2058,11 @@ impl Buckets {
         }
     }
 
+    fn add_plain(&mut self, slot: Slot) {
+        self.len += 1;
+        self.universal.push(slot);
+    }
+
     fn add(&mut self, complex: &Complex, slot: Slot) {
         self.len += 1;
         let mut keys = Vec::new();
@@ -1913,7 +2141,7 @@ impl SharedRules {
     pub(crate) fn build(sheets: &[&Stylesheet]) -> Option<SharedRules> {
         let (normal, important) = levels(Origin::UserAgent);
         let sheets: Vec<(&Stylesheet, RuleAt)> =
-            (1u64..).zip(sheets).map(|(id, sheet)| (*sheet, RuleAt { sheet: SheetId(id), base: None, owner: None, normal, important })).collect();
+            (1u64..).zip(sheets).map(|(id, sheet)| (*sheet, RuleAt { sheet: SheetId(id), base: None, owner: None, tree: None, normal, important })).collect();
         let mut rules = Rules::default();
         let mut requires = Vec::new();
         let mut order = 0u32;

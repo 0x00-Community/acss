@@ -298,7 +298,7 @@ fn restyle_bench() {
                 });
                 dom.engine.remove_sheet(sheet.unwrap());
                 settle(&mut dom);
-                let setup = SheetSetup { base_url: Some(base), scope_root: None, disabled: false };
+                let setup = SheetSetup { base_url: Some(base), scope_root: None, tree: None, disabled: false };
                 timed(&mut dom, b, |d| sheet = d.engine.add_sheet_with(&rule, Origin::Author, "", None, setup));
                 dom.engine.remove_sheet(sheet.unwrap());
                 settle(&mut dom);

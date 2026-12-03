@@ -81,6 +81,7 @@ pub enum Field {
     TextChildren,
     InDocument,
     DocumentElement,
+    ShadowChild,
 }
 
 impl Field {
@@ -99,6 +100,7 @@ impl Field {
             Field::TextChildren => "text-children",
             Field::InDocument => "in-document",
             Field::DocumentElement => "document-element",
+            Field::ShadowChild => "shadow-child",
         }
     }
 }
@@ -144,7 +146,7 @@ impl Engine {
                 audit.record(Some(node), Field::Missing);
                 continue;
             };
-            for field in self.compare(element, &facts, tree.links(node), host.in_xml_document(node)) {
+            for field in self.compare(element, &facts, tree.links(node), (host.in_xml_document(node), host.shadow_child(node))) {
                 audit.record(Some(node), field);
             }
             if element.in_document != tree.in_document.contains(&node) {
@@ -200,7 +202,9 @@ impl Engine {
                 restyle: 0,
                 has_anchor: Vec::new(),
                 child_flags: 0,
+                shadow_child: host.shadow_child(node),
             });
+            self.tree.has_shadow |= host.shadow_child(node);
         }
         self.tree.document_element = tree.root.filter(|n| self.tree.get(*n).is_some());
         if let Some(root) = self.tree.document_element {
@@ -210,8 +214,11 @@ impl Engine {
         log::info!("acss: rebuilt the element table from the host ({} elements)", self.tree.len());
     }
 
-    fn compare(&self, element: &Element, facts: &ElementFacts<'_>, links: Links, xml: bool) -> Vec<Field> {
+    fn compare(&self, element: &Element, facts: &ElementFacts<'_>, links: Links, (xml, shadow_child): (bool, bool)) -> Vec<Field> {
         let mut fields = Vec::new();
+        if element.shadow_child != shadow_child {
+            fields.push(Field::ShadowChild);
+        }
         if element.parent != links.parent {
             fields.push(Field::Parent);
         }

@@ -17,6 +17,7 @@ pub(crate) struct NthCache {
     langs: crate::hash::FastMap<NodeId, Option<std::sync::Arc<str>>>,
     directions: crate::hash::FastMap<NodeId, Direction>,
     heading_offsets: crate::hash::FastMap<NodeId, i32>,
+    slots: crate::hash::FastMap<NodeId, crate::hash::FastMap<Box<str>, NodeId>>,
 }
 
 impl NthCache {
@@ -25,6 +26,7 @@ impl NthCache {
         self.langs.clear();
         self.directions.clear();
         self.heading_offsets.clear();
+        self.slots.clear();
     }
 }
 
@@ -33,6 +35,7 @@ pub(crate) struct Ctx<'a, H: Host> {
     pub atoms: &'a Atoms,
     pub host: &'a H,
     pub scope: Option<NodeId>,
+    pub shadow_host: Option<NodeId>,
     nth: &'a mut NthCache,
     element_steps: u32,
     step_limit: u32,
@@ -58,6 +61,7 @@ impl<'a, H: Host> Ctx<'a, H> {
             atoms,
             host,
             scope,
+            shadow_host: None,
             nth,
             element_steps: 0,
             step_limit: limits::MATCH_STEPS,
@@ -271,12 +275,105 @@ fn matches_list<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, node: NodeId
     list.0.iter().any(|c| !c.has_pseudo_element && matches_complex(ctx, c, node, None))
 }
 
-fn step(ctx: &Ctx<'_, impl Host>, comb: Combinator, node: NodeId) -> Option<NodeId> {
+fn step(ctx: &mut Ctx<'_, impl Host>, comb: Combinator, node: NodeId) -> Option<NodeId> {
     let e = ctx.element(node)?;
+    if ctx.tree.has_shadow {
+        if ctx.shadow_host == Some(node) {
+            return None;
+        }
+        return match comb {
+            Combinator::Descendant | Combinator::Child => e.parent,
+            Combinator::NextSibling | Combinator::LaterSibling => same_tree_sibling(ctx, e.shadow_child, e.prev),
+        };
+    }
     match comb {
         Combinator::Descendant | Combinator::Child => e.parent,
         Combinator::NextSibling | Combinator::LaterSibling => e.prev,
     }
+}
+
+fn same_tree_sibling<H: Host>(ctx: &mut Ctx<'_, H>, shadow_child: bool, mut cursor: Option<NodeId>) -> Option<NodeId> {
+    while let Some(current) = cursor {
+        let e = ctx.element(current)?;
+        if e.shadow_child == shadow_child {
+            return Some(current);
+        }
+        if !ctx.tick() {
+            return None;
+        }
+        cursor = e.prev;
+    }
+    None
+}
+
+pub(crate) fn matches_slotted<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node: NodeId, pseudo: Option<Pseudo>) -> bool {
+    let Some(inner) = complex.slotted() else { return false };
+    let Some(e) = ctx.element(node) else { return false };
+    let Some(host) = e.parent.filter(|_| !e.shadow_child) else { return false };
+    if ctx.shadow_host != Some(host) || complex.pseudo != pseudo {
+        return false;
+    }
+    if ctx.element_steps > limits::ELEMENT_MATCH_STEPS {
+        ctx.exhausted = true;
+        return false;
+    }
+    ctx.begin_match();
+    ctx.shadow_host = None;
+    let slotted = matches_compound(ctx, inner, node);
+    ctx.shadow_host = Some(host);
+    if !slotted {
+        return false;
+    }
+    let Some(slot) = assigned_slot(ctx, host, node) else { return false };
+    ctx.pseudo = pseudo.is_some();
+    let matched = matches_complex(ctx, complex, slot, None);
+    ctx.pseudo = false;
+    matched && !ctx.over_budget
+}
+
+fn assigned_slot<H: Host>(ctx: &mut Ctx<'_, H>, host: NodeId, node: NodeId) -> Option<NodeId> {
+    if !ctx.nth.slots.contains_key(&host) {
+        let slots = slots_of(ctx, host)?;
+        ctx.nth.slots.insert(host, slots);
+    }
+    let wanted = ctx.host.attr(node, Some(""), "slot").unwrap_or("");
+    ctx.nth.slots.get(&host)?.get(wanted).copied()
+}
+
+fn slots_of<H: Host>(ctx: &mut Ctx<'_, H>, host: NodeId) -> Option<crate::hash::FastMap<Box<str>, NodeId>> {
+    let tree = ctx.tree;
+    let mut slots = crate::hash::FastMap::default();
+    let mut stack: Vec<NodeId> = Vec::new();
+    let mut child = tree.get(host).and_then(|h| h.last_child);
+    while let Some(c) = child {
+        if !ctx.tick() {
+            return None;
+        }
+        let e = tree.get(c)?;
+        if e.shadow_child {
+            stack.push(c);
+        }
+        child = e.prev;
+    }
+    while let Some(current) = stack.pop() {
+        if !ctx.tick() {
+            return None;
+        }
+        let Some(e) = tree.get(current) else { continue };
+        if e.html && ctx.atoms.name(e.local) == Some("slot") {
+            let name = ctx.host.attr(current, Some(""), "name").unwrap_or("");
+            slots.entry(Box::from(name)).or_insert(current);
+        }
+        let mut child = e.last_child;
+        while let Some(c) = child {
+            let Some(ce) = tree.get(c) else { break };
+            if !ce.shadow_child {
+                stack.push(c);
+            }
+            child = ce.prev;
+        }
+    }
+    Some(slots)
 }
 
 fn matches_complex<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, anchor: Option<NodeId>) -> bool {
@@ -352,7 +449,11 @@ fn matches_complex_at<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, 
             match c.compounds.get(level) {
                 Some(compound) => {
                     ctx.role = role_of(comb, outer);
-                    let matched = matches_compound(ctx, compound, candidate);
+                    let matched = if ctx.tree.has_shadow && ctx.shadow_host == Some(candidate) {
+                        matches_featureless(ctx, compound, candidate)
+                    } else {
+                        matches_compound(ctx, compound, candidate)
+                    };
                     ctx.role = outer;
                     matched
                 }
@@ -399,6 +500,17 @@ fn matches_complex_at<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, 
 
 fn matches_compound<H: Host>(ctx: &mut Ctx<'_, H>, compound: &Compound, node: NodeId) -> bool {
     compound.0.iter().all(|s| matches_simple(ctx, s, node))
+}
+
+fn matches_featureless<H: Host>(ctx: &mut Ctx<'_, H>, compound: &Compound, node: NodeId) -> bool {
+    compound.0.iter().all(|s| s.matches_featureless_host() && matches_simple(ctx, s, node))
+}
+
+fn matches_as_host<H: Host>(ctx: &mut Ctx<'_, H>, compound: &Compound, node: NodeId) -> bool {
+    let outer = ctx.shadow_host.take();
+    let matched = matches_compound(ctx, compound, node);
+    ctx.shadow_host = outer;
+    matched
 }
 
 fn namespace_ok(ctx: &Ctx<'_, impl Host>, ns: &NsMatch, e: &Element) -> bool {
@@ -498,6 +610,24 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
             levels.is_empty() || levels.contains(&level)
         }
         Simple::PseudoElement(_) => ctx.pseudo,
+        Simple::Host(inner) => ctx.shadow_host == Some(node) && inner.as_deref().is_none_or(|c| matches_as_host(ctx, c, node)),
+        Simple::HostContext(inner) => {
+            if ctx.shadow_host != Some(node) {
+                return false;
+            }
+            let mut cursor = Some(node);
+            while let Some(current) = cursor {
+                if !ctx.tick() {
+                    return false;
+                }
+                if matches_as_host(ctx, inner, current) {
+                    return true;
+                }
+                cursor = ctx.element(current).and_then(|e| e.parent);
+            }
+            false
+        }
+        Simple::Slotted(_) => true,
         Simple::Never(_) | Simple::Unmatchable | Simple::Unparsed(_) => false,
     }
 }

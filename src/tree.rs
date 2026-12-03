@@ -110,6 +110,7 @@ pub struct Element {
     pub restyle: u8,
     pub has_anchor: Vec<(usize, u8)>,
     pub child_flags: u16,
+    pub shadow_child: bool,
 }
 
 pub struct Matched {
@@ -185,6 +186,7 @@ pub struct Tree {
     slots: Vec<Option<Element>>,
     len: usize,
     pub document_element: Option<NodeId>,
+    pub has_shadow: bool,
 }
 
 impl Tree {
@@ -227,6 +229,39 @@ impl Tree {
         self.slots.clear();
         self.len = 0;
         self.document_element = None;
+        self.has_shadow = false;
+    }
+
+    pub fn shadow_host_of(&self, node: NodeId, memo: Option<&mut crate::hash::FastMap<NodeId, Option<NodeId>>>) -> Option<NodeId> {
+        if !self.has_shadow {
+            return None;
+        }
+        let mut walked = Vec::new();
+        let mut cursor = Some(node);
+        let found = loop {
+            let Some(current) = cursor else { break None };
+            if let Some(known) = memo.as_deref().and_then(|m| m.get(&current)) {
+                break *known;
+            }
+            let Some(e) = self.get(current) else { break None };
+            if walked.len() > self.len {
+                break None;
+            }
+            walked.push(current);
+            if e.shadow_child {
+                break e.parent;
+            }
+            cursor = e.parent;
+        };
+        if let Some(memo) = memo {
+            if memo.len().saturating_add(walked.len()) > crate::limits::ANCESTOR_FILTER_MEMO {
+                memo.clear();
+            }
+            for n in walked {
+                memo.insert(n, found);
+            }
+        }
+        found
     }
 
     pub fn len(&self) -> usize {

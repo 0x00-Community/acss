@@ -59,6 +59,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `register_property(名字, 语法, 是否继承, Option<初始值>)` | JS 的 `CSS.registerProperty`. 不合法返回 `RegisterError::Syntax` (JS 抛 `SyntaxError`), 同名注册过返回 `AlreadyRegistered` (JS 抛 `InvalidModificationError`), 注册数到了上限 (`REGISTRATIONS`, [stability.md](stability.md)「上限」) 返回 `TooMany`; 盖过同名的 `@property` |
 | `set_document_element(Option<node>)` | 文档的根元素 |
 | `direction_changed(node)` | `dir=auto` 元素 (或没有合法 `dir` 的 `<bdi>`) 的 `Host::auto_direction` 可能变了 (它下面的文字改了). acss 当作这个元素的 `dir` 属性变了 (有 `:dir()` 规则时重算子树). 宿主自己找该报的元素: blitz 从改了的文字往上, 报一路上的 `dir=auto` / `<bdi>`, 碰到带 `dir` 的元素就停 |
+| `set_shadow_child(node, 是否)` | 元素是不是它父元素的影子根的孩子 (宿主把影子根的孩子当宿主元素的孩子存, 见 [cascade.md](cascade.md)「Shadow DOM」). 要先有父 (没有返回 `Error::NoParent`); `remove` 时清掉. 在文档里的元素改了这一项重算它的子树. blitz 照节点的 `NodeFlags::IS_SHADOW_CHILD` 报 (`BaseDocument::set_shadow_child`, libacde 的 `ShadowRoot` 插入孩子时调) |
 | `set_xml_document(node, 是否)` | 元素所在的文档是不是 XML 文档 (XHTML、`DOMParser` / `createDocument` 建的 XML 文档). 建元素时当 HTML 文档; XML 文档里标签名、属性名、属性值都区分大小写 ([data-model.md](data-model.md)「原子」). 在文档里的元素改了这一项整页重算 (只在收养时发生). blitz 在建元素时照节点的 `NodeFlags::IN_XML_DOCUMENT` 报, 节点被收养到另一种文档时 (`acss_xml_document_changed`) 再报 |
 
 通知只改表和标记, 不算样式, 代价是 O(改动); 算在 `restyle` 里.
@@ -74,6 +75,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `container_size(node) -> Option<(宽, 高)>` (默认 `None`) | `@container` 和容器单位 (`cqw`…) 求值: 这个元素上一次排版的内容框 (去掉滚动条, 没取整), 用排版的像素 (带着容器自己的 `zoom`, acss 除以容器的有效缩放). 还没排过是 `None` |
 | `document_element()`、`elements()`、`element(node) -> Option<ElementFacts>`、`children(node)` | 只在对账和重建时调 (见「对账和重建」) |
 | `in_xml_document(node) -> bool` (默认 `false`) | 同上, 只在对账和重建时调: 对账时和 `set_xml_document` 报的不一样算 `Name` 不一致, 重建时照它设 |
+| `shadow_child(node) -> bool` (默认 `false`) | 同上: 元素是不是它父元素的影子根的孩子 (`set_shadow_child` 报的), 对账时不一样算 `ShadowChild` 不一致, 重建时照它设 |
 | `auto_direction(node) -> Option<Direction>` (默认 `None`) | 匹配 `:dir()` 时, 对 `dir=auto` 和没有合法 `dir` 的 `<bdi>` 问: HTML 的 auto directionality (文本里第一个强方向字符, 跳过带 `dir` 的、`<bdi>`、`<script>`、`<style>`、`<textarea>` 后代; 表单控件看它的值). 没有强方向字符是 `None` (acss 当 `ltr`). 文本变了要宿主报 `direction_changed` |
 
 **设备.** 宿主用 `set_device(Device) -> bool` 给, 和上一次不一样时引擎丢掉依赖设备的结果 (媒体查询、视口单位、`light-dark()`、系统颜色) 重算 (只有视口大小变了时只重算翻转的媒体查询下的规则和用了视口单位的元素, 见 [incremental.md](incremental.md)「环境变了」); `device()` 读回. 返回值说生效的规则是不是可能变了: 视口以外的项变了或有媒体查询翻转时是 `true`, 宿主这时才重新读 `font_faces` 这类按规则来的东西.
@@ -112,10 +114,11 @@ blitz 照它透出 `BaseDocument::set_environment`, libacde 用它给窗口控�
 | 调用 | 说明 |
 | --- | --- |
 | `Shared::new(&[UA 样式表的文字…]) -> Arc<Shared>`、`Engine::with_shared(&shared)`、`shared_sheets() -> &[Option<SheetId>]` | UA 样式表在建 `Shared` 时一次全给 (顺序就是层叠顺序), 进程里建一次, 每个文档用 `with_shared` 建引擎. `shared_sheets()` 按给的顺序是每张在这个文档里的 `SheetId` (超了表数或大小的上限是 `None`), 宿主拿它删表、读统计. 后来再用 `add_sheet(…, Origin::UserAgent, …)` 加的 UA 表照常生效, 只是这个文档的规则索引就不再用共享的那份 ([cascade.md](cascade.md)「UA 样式表」). 共享的表不能经 CSSOM 改 (改规则的调用返回 `NotFound`), 换文字 (`set_sheet_text`) 可以 |
-| `add_sheet(文字, 来源, media, 插在哪张之前) -> Option<SheetId>`、`add_sheet_with(…, SheetSetup { base_url, scope_root, disabled })` | 用户、作者的表, 和后加的 UA 表. 超了表数或总字节的上限是 `None`. 表一出生就知道自己的基地址、`@scope` 的根和启停时用 `add_sheet_with`: 加表只对这张表能命中的元素失效, 追加在最后一张作者表后时规则索引也接着用; 加完再调下面的三个 setter 改成别的值时, 基地址和根是整页重算 (索引也重建), 启停是对这张表的目标失效 (索引重建). setter 给的值和现在的一样时什么都不做 |
+| `add_sheet(文字, 来源, media, 插在哪张之前) -> Option<SheetId>`、`add_sheet_with(…, SheetSetup { base_url, scope_root, tree, disabled })` | 用户、作者的表, 和后加的 UA 表. 超了表数或总字节的上限是 `None`. 表一出生就知道自己的基地址、`@scope` 的根、所在的影子树和启停时用 `add_sheet_with`: 加表只对这张表能命中的元素失效, 追加在最后一张作者表后时规则索引也接着用; 加完再调下面的三个 setter 改成别的值时, 基地址和根是整页重算 (索引也重建), 启停是对这张表的目标失效 (索引重建). setter 给的值和现在的一样时什么都不做 |
 | `set_base_url(Option<网址>)`、`set_sheet_base_url(表, Option<网址>)` | 解析 `url()` 用的基地址: 文档的 (内联样式、呈现提示和没给自己地址的表用它) 和每张表自己的 (`<link>` 取来的表是表的网址). 计算值里的相对网址照 WHATWG URL 规则拼成绝对的 (`url` crate, 和 blitz-dom 同一个), 只有片段的 (`url(#clip)`, 指向本文档里的元素) 照 css-values-4 保持原文 (先照 WHATWG URL 去掉首尾的空格和控制字符: `url(' #g ')` 是 `url("#g")`, SVG 的 linking.html「Processing URL references」也这样); 指定值 (CSSOM 读出来的) 保持原文. `@import` 和 `@font-face` 的网址也照它拼 |
 | `remove_sheet`、`set_sheet_media`、`set_sheet_disabled`、`sheet_disabled` | `sheet_disabled` 读回 `CSSStyleSheet.disabled`; 没有这张表时是 `None` |
 | `set_sheet_scope_root(表, Option<元素>)` | 没写起点的 `@scope` 的根: 宿主对 `<style>` 的表给它的父元素; 不给就是文档根 |
+| `set_sheet_tree(表, Option<宿主>)`、`sheet_tree(表)` | 表在哪个宿主的影子树里 (`None` 是文档的): 只管那棵树和宿主 (见 [cascade.md](cascade.md)「Shadow DOM」). 换树重建索引, 重算新旧两个宿主的子树. blitz 给 `<style>` / `<link>` 所在的树, 节点进出影子根时改 |
 | `set_sheet_text(表, 文字) -> bool` | 表的文字变了. 重新解析后按规则和旧的对比, 只对差量失效 (索引整个重建, [cascade.md](cascade.md)「整表换文字」) |
 | `sheet_css_text(表) -> Option<String>` | 整张表 (含 CSSOM 改过的) 序列化回文字, 顶层规则之间一个换行 |
 | `sheet_stats(表)`、`sheet_imports(表)` | 规则数、声明数这些统计 (blitz 记内存用); 表里 `@import` 的网址 |

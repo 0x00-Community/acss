@@ -494,6 +494,16 @@ impl Deps {
                 self.add_list_at(list, role, distance, depth + 1, nest, None);
             }
             Simple::Is(list) | Simple::Where(list) | Simple::Not(list) => self.add_list_at(list, role, distance, depth + 1, nest, inner),
+            Simple::Host(Some(compound)) | Simple::Slotted(compound) => {
+                for simple in &compound.0 {
+                    self.add_simple(simple, role, distance, (depth + 1, need), nest, inner);
+                }
+            }
+            Simple::HostContext(compound) => {
+                for simple in &compound.0 {
+                    self.add_simple(simple, role | ROLE_SUBTREE, distance, (depth + 1, need), nest, inner);
+                }
+            }
             Simple::Nth(nth) => {
                 self.positional = true;
                 if let Some(list) = &nth.of {

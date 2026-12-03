@@ -1,7 +1,5 @@
 use cssparser::{Delimiter, ParseError, Parser, Token, parse_nth, serialize_identifier};
 
-use super::serialize::compound_to_string;
-
 use super::{
     Attr, AttrOp, CaseFlag, Combinator, Complex, Compound, LEGACY_PSEUDO_ELEMENTS, NEVER_PSEUDO_CLASSES, Name, Namespaces, NsMatch, Nth, NthKind,
     PSEUDO_ELEMENTS, Pseudo, STATE_PSEUDO_CLASSES, SelectorList, Simple, Specificity, Structural,
@@ -147,11 +145,7 @@ fn pseudo_class_allowed(context: Context, simple: &Simple) -> bool {
             Simple::Is(_) | Simple::Where(_) | Simple::Not(_) => true,
             _ => false,
         },
-        Context::Part => match simple {
-            Simple::Structural(_) | Simple::Nth(_) | Simple::Has(_) => false,
-            Simple::Never(text) => !text.starts_with(":host"),
-            _ => true,
-        },
+        Context::Part => !matches!(simple, Simple::Structural(_) | Simple::Nth(_) | Simple::Has(_) | Simple::Host(_) | Simple::HostContext(_)),
     }
 }
 
@@ -305,7 +299,7 @@ fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> 
             _ => specificity(s),
         })
     });
-    let has_pseudo_element = compounds.first().is_some_and(|c| c.0.iter().any(|s| matches!(s, Simple::PseudoElement(_))));
+    let has_pseudo_element = compounds.first().is_some_and(|c| c.0.iter().any(Simple::is_pseudo_element));
     let pseudo = compounds.first().and_then(|c| match c.0.last() {
         Some(Simple::PseudoElement(text)) if c.0.iter().filter(|s| matches!(s, Simple::PseudoElement(_))).count() == 1 => Pseudo::parse(text),
         _ => None,
@@ -354,7 +348,12 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                     Some(_) => Context::UserAction,
                 };
                 let simple = pseudo(ctx, p, Flags { context, ..flags })?;
-                if let Simple::PseudoElement(text) = &simple {
+                let element_text = match &simple {
+                    Simple::PseudoElement(text) => Some(&**text),
+                    Simple::Slotted(_) => Some("::slotted("),
+                    _ => None,
+                };
+                if let Some(text) = element_text {
                     if !flags.pseudo_elements || !pseudo_element_may_follow(last_pseudo, text) {
                         return Err(invalid(p));
                     }
@@ -534,6 +533,9 @@ fn pseudo<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> R
                 let border = ctx.name("border");
                 return Ok(Simple::Attr(Box::new(Attr::new(NsMatch::Unspecified, border, AttrOp::HtmlNonzero, "".into(), CaseFlag::Default))));
             }
+            if lower == "host" {
+                return Ok(Simple::Host(None));
+            }
             if NEVER_PSEUDO_CLASSES.contains(&lower.as_str()) {
                 return Ok(Simple::Never(format!(":{lower}").into()));
             }
@@ -615,10 +617,10 @@ fn functional<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, 
             })?;
             Simple::Heading(levels)
         }
-        "host" => {
+        "host" | "host-context" => {
             let (inner, _) = compound(ctx, p, Flags { compound_only: true, ..flags.nested(false, false) })?;
             p.skip_whitespace();
-            Simple::Never(format!(":host({})", compound_to_string(&inner)).into())
+            if name == "host" { Simple::Host(Some(Box::new(inner))) } else { Simple::HostContext(Box::new(inner)) }
         }
         _ => return Err(invalid(p)),
     };
@@ -642,6 +644,16 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
             let lower = name.to_ascii_lowercase();
             if flags.depth >= limits::SELECTOR_NESTING {
                 return Err(invalid(p));
+            }
+            if lower == "slotted" {
+                let inner = p.parse_nested_block(|p| {
+                    p.skip_whitespace();
+                    let (inner, _) = compound(ctx, p, flags.nested(false, false))?;
+                    p.skip_whitespace();
+                    p.expect_exhausted()?;
+                    Ok::<_, Error>(inner)
+                })?;
+                return Ok(Simple::Slotted(Box::new(inner)));
             }
             let args = p.parse_nested_block(|p| {
                 p.skip_whitespace();
@@ -670,11 +682,6 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
                         Token::Delim('*') if lower != "picker" => out.push('*'),
                         _ => return Err(invalid(p)),
                     },
-                    "slotted" => {
-                        let (compound, _) = compound(ctx, p, flags.nested(false, false))?;
-                        out = compound_to_string(&compound);
-                        p.skip_whitespace();
-                    }
                     _ => return Err(invalid(p)),
                 }
                 p.expect_exhausted()?;
@@ -687,6 +694,10 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
         }
         _ => Err(invalid(p)),
     }
+}
+
+fn compound_specificity(compound: &Compound) -> Specificity {
+    compound.0.iter().fold(Specificity::default(), |acc, s| acc.add(specificity(s)))
 }
 
 fn specificity(simple: &Simple) -> Specificity {
@@ -702,6 +713,9 @@ fn specificity(simple: &Simple) -> Specificity {
         Simple::Unmatchable | Simple::Unparsed(_) => Specificity::default(),
         Simple::Heading(_) => CLASS,
         Simple::Never(_) => CLASS,
+        Simple::Host(inner) => CLASS.add(inner.as_deref().map(compound_specificity).unwrap_or_default()),
+        Simple::HostContext(inner) => CLASS.add(compound_specificity(inner)),
+        Simple::Slotted(inner) => TYPE.add(compound_specificity(inner)),
         Simple::Nth(nth) => CLASS.add(nth.of.as_ref().map(max).unwrap_or_default()),
         Simple::Is(list) | Simple::Not(list) | Simple::Has(list) => max(list),
     }

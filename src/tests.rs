@@ -30,6 +30,7 @@ struct Dom {
     font_metrics: bool,
     xml: std::collections::HashSet<u64>,
     sizes: HashMap<u64, (f32, f32)>,
+    shadow: std::collections::HashSet<u64>,
 }
 
 impl Dom {
@@ -92,6 +93,10 @@ impl Host for Dom {
 
     fn in_xml_document(&self, node: NodeId) -> bool {
         self.xml.contains(&node.as_u64())
+    }
+
+    fn shadow_child(&self, node: NodeId) -> bool {
+        self.shadow.contains(&node.as_u64())
     }
 
     fn elements(&self) -> Vec<NodeId> {
@@ -205,6 +210,7 @@ impl Page {
     }
 
     fn detach(&mut self, child: NodeId) {
+        self.dom.shadow.remove(&child.as_u64());
         let Some(parent) = self.dom.node(child).parent else { return };
         if self.dom.is_element(child) && self.dom.is_element(parent) {
             self.engine.remove(child).unwrap();
@@ -288,6 +294,7 @@ impl Page {
 mod cssom;
 mod nth_of;
 mod props;
+mod shadow;
 
 #[test]
 fn links_follow_inserts_and_removes() {
@@ -6097,7 +6104,7 @@ fn a_sheet_added_with_its_setup_and_setters_that_change_nothing_do_not_restyle_t
     page.value(p, "color");
     let full = |page: &Page| page.engine.restyle_stats().full;
     let before = full(&page);
-    let setup = crate::SheetSetup { base_url: Some("https://a.test/dir/s.css"), scope_root: Some(div), disabled: false };
+    let setup = crate::SheetSetup { base_url: Some("https://a.test/dir/s.css"), scope_root: Some(div), tree: None, disabled: false };
     let css = ".a { background-image: url(x.png) } @scope { :scope { color: red } p { color: green } }";
     let id = page.engine.add_sheet_with(css, crate::Origin::Author, "", None, setup).unwrap();
     assert_eq!(page.value(div, "background-image"), "url(\"https://a.test/dir/x.png\")");

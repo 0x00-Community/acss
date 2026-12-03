@@ -69,6 +69,9 @@ pub trait Host {
     fn in_xml_document(&self, _node: NodeId) -> bool {
         false
     }
+    fn shadow_child(&self, _node: NodeId) -> bool {
+        false
+    }
     fn auto_direction(&self, _node: NodeId) -> Option<Direction> {
         None
     }
@@ -262,6 +265,7 @@ pub struct RestyleStats {
 pub struct SheetSetup<'a> {
     pub base_url: Option<&'a str>,
     pub scope_root: Option<NodeId>,
+    pub tree: Option<NodeId>,
     pub disabled: bool,
 }
 
@@ -390,7 +394,7 @@ impl Engine {
         }
         let sheet = Stylesheet::parse(text, &mut self.atoms, parse_mode(origin));
         let base = setup.base_url.and_then(|u| url::Url::parse(u).ok()).map(Arc::new);
-        let placed = crate::stylist::Placed { base, owner: setup.scope_root, disabled: setup.disabled };
+        let placed = crate::stylist::Placed { base, owner: setup.scope_root, tree: setup.tree, disabled: setup.disabled };
         let id = self.stylist.add(sheet, origin, MediaList::parse_text(media), text.len(), before, placed)?;
         self.invalidate_sheet(id, SheetRules::New);
         Some(id)
@@ -433,6 +437,22 @@ impl Engine {
         set
     }
 
+    pub fn sheet_tree(&self, id: SheetId) -> Option<Option<NodeId>> {
+        self.stylist.sheet_tree(id)
+    }
+
+    pub fn set_sheet_tree(&mut self, id: SheetId, tree: Option<NodeId>) -> bool {
+        match self.stylist.sheet_tree(id) {
+            None => return false,
+            Some(now) if now == tree => return true,
+            Some(_) => {}
+        }
+        self.invalidate_sheet(id, SheetRules::Old);
+        let set = self.stylist.set_tree(id, tree);
+        self.invalidate_sheet(id, SheetRules::New);
+        set
+    }
+
     pub fn sheet_disabled(&self, id: SheetId) -> Option<bool> {
         self.stylist.disabled(id)
     }
@@ -466,6 +486,12 @@ impl Engine {
             return;
         };
         if targets.is_empty() {
+            return;
+        }
+        if let Some(host) = targets.tree {
+            if self.tree.get(host).is_some_and(|e| e.in_document) {
+                self.mark(host, RESTYLE_SUBTREE);
+            }
             return;
         }
         if rules == SheetRules::Old {

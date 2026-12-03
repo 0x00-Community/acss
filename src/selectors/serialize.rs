@@ -64,12 +64,6 @@ fn ns(ns: &NsMatch, out: &mut String) {
     }
 }
 
-pub(super) fn compound_to_string(c: &Compound) -> String {
-    let mut out = String::new();
-    compound(c, &mut out);
-    out
-}
-
 fn compound(c: &Compound, out: &mut String) {
     let only = c.0.len() == 1;
     for simple in &c.0 {
@@ -172,6 +166,22 @@ fn compound(c: &Compound, out: &mut String) {
                 }
             }
             Simple::Never(text) | Simple::PseudoElement(text) | Simple::Unparsed(text) => out.push_str(text),
+            Simple::Host(None) => out.push_str(":host"),
+            Simple::Host(Some(inner)) => {
+                out.push_str(":host(");
+                compound(inner, out);
+                out.push(')');
+            }
+            Simple::HostContext(inner) => {
+                out.push_str(":host-context(");
+                compound(inner, out);
+                out.push(')');
+            }
+            Simple::Slotted(inner) => {
+                out.push_str("::slotted(");
+                compound(inner, out);
+                out.push(')');
+            }
             Simple::Unmatchable => {}
         }
     }

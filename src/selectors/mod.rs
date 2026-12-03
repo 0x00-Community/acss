@@ -4,7 +4,7 @@ mod serialize;
 
 mod deps;
 pub(crate) use deps::{AncestorAttrs, Change, Deps, HasDeps, Lookup, ROLE_ALL, ROLE_NTH, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Subject as DepSubject};
-pub(crate) use matching::{Ctx, NthCache, matches_element, matches_one, matches_pseudo, matches_scoped, sibling_position, start_element};
+pub(crate) use matching::{Ctx, NthCache, matches_element, matches_one, matches_pseudo, matches_scoped, matches_slotted, sibling_position, start_element};
 pub(crate) use parse::{ParseContext, parse_list, parse_nested_list, parse_scope_end, parse_scope_start, supports_selector};
 
 use crate::atom::Atom;
@@ -495,6 +495,36 @@ pub(crate) enum Simple {
     Unparsed(Box<str>),
     Unmatchable,
     PseudoElement(Box<str>),
+    Host(Option<Box<Compound>>),
+    HostContext(Box<Compound>),
+    Slotted(Box<Compound>),
+}
+
+impl Simple {
+    pub(crate) fn is_pseudo_element(&self) -> bool {
+        matches!(self, Simple::PseudoElement(_) | Simple::Slotted(_))
+    }
+
+    pub(crate) fn matches_featureless_host(&self) -> bool {
+        matches!(self, Simple::Host(_) | Simple::HostContext(_) | Simple::PseudoElement(_))
+    }
+}
+
+impl Complex {
+    pub(crate) fn host_subject(&self) -> bool {
+        self.compounds.first().is_some_and(|c| c.0.iter().any(|s| matches!(s, Simple::Host(_) | Simple::HostContext(_))))
+    }
+
+    pub(crate) fn featureless_subject(&self) -> bool {
+        self.compounds.first().is_some_and(|c| c.0.iter().all(Simple::matches_featureless_host))
+    }
+
+    pub(crate) fn slotted(&self) -> Option<&Compound> {
+        self.compounds.first()?.0.iter().find_map(|s| match s {
+            Simple::Slotted(inner) => Some(&**inner),
+            _ => None,
+        })
+    }
 }
 
 pub(crate) const STATE_PSEUDO_CLASSES: &[(&str, State)] = &[
@@ -531,7 +561,7 @@ pub(crate) const STATE_PSEUDO_CLASSES: &[(&str, State)] = &[
     ("user-invalid", State::USER_INVALID),
 ];
 
-pub(crate) const NEVER_PSEUDO_CLASSES: &[&str] = &["visited", "host"];
+pub(crate) const NEVER_PSEUDO_CLASSES: &[&str] = &["visited"];
 
 pub(crate) const PSEUDO_ELEMENTS: &[&str] = &[
     "before",

@@ -81,9 +81,9 @@
 跑法: `WPT_DIR=<WPT 检出> cargo test --test wpt_selectors -- --ignored --nocapture` (另一个换成 `--test wpt_selector_parsing`).
 宿主要给的状态位 (`:link` 只给有 `href` 的 `a` / `area`, `:checked`、`:disabled` / `:enabled` 照 HTML 的规则) 由测试里的宿主算, 这一层是我们写的, 出错时先查它.
 
-2026-11-18 的数: `wpt_selectors` 34 条无效的全拒, 793 个有效用例全对 (同一个文件在 stylo 版运行时的 WPT 里整体超时). `wpt_selector_parsing` 544 / 618;
-剩下的 74 处: 试验中的 (`*.tentative.html`: `:has-slotted` 19、`.foo-*` 23) 42 处; 滚动按钮、分栏、`::checkmark` 这几个新伪元素后面能跟什么 22 处;
-`::part()` 后的媒体 / WebVTT / XR 状态类 8 处; `:host-context()` 2 处.
+2026-11-18 的数: `wpt_selectors` 34 条无效的全拒, 793 个有效用例全对 (同一个文件在 stylo 版运行时的 WPT 里整体超时). `wpt_selector_parsing` 546 / 618;
+剩下的 72 处: 试验中的 (`*.tentative.html`: `:has-slotted` 19、`.foo-*` 23) 42 处; 滚动按钮、分栏、`::checkmark` 这几个新伪元素后面能跟什么 22 处;
+`::part()` 后的媒体 / WebVTT / XR 状态类 8 处.
 
 #### 解析: `wpt_values.rs`
 

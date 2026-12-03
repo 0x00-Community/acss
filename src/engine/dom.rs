@@ -78,6 +78,7 @@ impl Engine {
             restyle: 0,
             has_anchor: Vec::new(),
             child_flags: 0,
+            shadow_child: false,
         });
         Ok(())
     }
@@ -120,6 +121,22 @@ impl Engine {
         if was_in_document {
             self.mark_in_document(node, false);
             self.invalidate_structure(parent, node, None, next);
+        }
+        Ok(())
+    }
+
+    pub fn set_shadow_child(&mut self, node: NodeId, on: bool) -> Result<(), Error> {
+        let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
+        if element.shadow_child == on {
+            return Ok(());
+        }
+        let Some(parent) = element.parent else { return Err(Error::NoParent) };
+        element.shadow_child = on;
+        let (in_document, next) = (element.in_document, element.next);
+        self.tree.has_shadow |= on;
+        if in_document {
+            self.mark(node, crate::tree::RESTYLE_SUBTREE);
+            self.invalidate_structure(parent, node, Some(node), next);
         }
         Ok(())
     }
@@ -282,6 +299,7 @@ impl Engine {
     fn unlink(&mut self, node: NodeId) {
         let Some(element) = self.tree.get_mut(node) else { return };
         let (parent, prev, next) = (element.parent.take(), element.prev.take(), element.next.take());
+        element.shadow_child = false;
         let Some(parent) = parent else { return };
         self.set_next_of(parent, prev, next);
         self.set_prev_of(parent, next, prev);
