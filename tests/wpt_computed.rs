@@ -463,6 +463,7 @@ fn wpt_computed() {
             report.bucket("files with a script error (calls before it still count)");
         }
     }
+    assert!(!report.by_helper.is_empty(), "no computed calls judged from {calls_path} under {}", wpt.display());
     print_report(&report, total);
 }
 

@@ -78,6 +78,7 @@ fn wpt_register_property_syntax() {
             }
         }
     }
+    assert!(total > 0, "no literal registration calls found under {}", wpt.display());
     for w in &wrong {
         println!("FAIL {w}");
     }

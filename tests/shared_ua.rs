@@ -146,10 +146,12 @@ fn check_page(wpt: &Path, file: &Path, texts: &[&str], ua: &Shared) -> usize {
 #[ignore = "UA_SHEETS=<css files> PAGES=<html files> [WPT_DIR=<dir>] cargo test --test shared_ua -- --ignored --nocapture"]
 fn shared_ua_sheets_match_unshared() {
     let texts: Vec<String> = std::env::var("UA_SHEETS").expect("UA_SHEETS").split_whitespace().map(|p| std::fs::read_to_string(p).expect("UA sheet")).collect();
+    assert!(!texts.is_empty(), "UA_SHEETS must list at least one stylesheet");
     let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
     let ua = Shared::new(&texts);
     assert!(ua.is_prepared(), "the UA sheets were not prepared for sharing");
     let pages: Vec<PathBuf> = std::env::var("PAGES").expect("PAGES").split_whitespace().map(PathBuf::from).collect();
+    assert!(!pages.is_empty(), "PAGES must list at least one HTML file");
     let mut differences = 0;
     for file in &pages {
         let wpt = std::env::var("WPT_DIR").map(PathBuf::from).unwrap_or_else(|_| file.parent().map(Path::to_path_buf).unwrap_or_default());

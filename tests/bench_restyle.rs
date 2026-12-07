@@ -111,17 +111,21 @@ fn load_page(text: &str, ua: &Shared, shortcuts: bool) -> (Dom, Vec<usize>, Shee
     (dom, all, sheets)
 }
 
+fn benchmark_inputs() -> (std::sync::Arc<Shared>, String) {
+    let ua_path = std::env::var("UA_SHEET").expect("UA_SHEET must point to Blitz's default.css");
+    let pages = std::env::var("BENCH_PAGES").expect("BENCH_PAGES must list HTML files");
+    assert!(pages.split_whitespace().next().is_some(), "BENCH_PAGES must list at least one HTML file");
+    let ua = Shared::new(&[&std::fs::read_to_string(&ua_path).unwrap_or_else(|err| panic!("{ua_path}: {err}"))]);
+    (ua, pages)
+}
+
 #[test]
 #[ignore = "benchmark"]
 fn restyle_bench() {
     let runs: usize = std::env::var("BENCH_RUNS").ok().and_then(|s| s.parse().ok()).unwrap_or(101);
-    let Ok(ua_path) = std::env::var("UA_SHEET") else {
-        eprintln!("set UA_SHEET (blitz's default.css) and BENCH_PAGES (space-separated HTML files)");
-        return;
-    };
-    let ua_text = std::fs::read_to_string(ua_path).unwrap();
-    let ua = Shared::new(&[&ua_text]);
-    for path in std::env::var("BENCH_PAGES").unwrap_or_default().split_whitespace() {
+    assert!(runs > 0, "BENCH_RUNS must be positive");
+    let (ua, pages) = benchmark_inputs();
+    for path in pages.split_whitespace() {
         let page = std::path::Path::new(path).file_stem().unwrap().to_string_lossy().to_string();
         let text = std::fs::read_to_string(path).unwrap();
         let (mut dom, all, sheets) = load_page(&text, &ua, true);
@@ -530,11 +534,7 @@ fn same_styles(fast: &Dom, full: &Dom, nodes: &[usize], what: &str) {
 #[test]
 #[ignore = "benchmark"]
 fn animation_frames_match_full_restyles() {
-    let (Ok(ua_path), Ok(pages)) = (std::env::var("UA_SHEET"), std::env::var("BENCH_PAGES")) else {
-        eprintln!("set UA_SHEET (blitz's default.css) and BENCH_PAGES (space-separated HTML files)");
-        return;
-    };
-    let ua = Shared::new(&[&std::fs::read_to_string(ua_path).unwrap()]);
+    let (ua, pages) = benchmark_inputs();
     for path in pages.split_whitespace() {
         let text = std::fs::read_to_string(path).unwrap();
         let (mut a, all, sheets) = load_page(&text, &ua, true);
@@ -623,11 +623,7 @@ const NTH_OF_PROBES: &str = ":nth-last-child(1 of :not([hidden])) { outline-colo
 #[test]
 #[ignore = "benchmark"]
 fn mutations_match_full_restyles() {
-    let (Ok(ua_path), Ok(pages)) = (std::env::var("UA_SHEET"), std::env::var("BENCH_PAGES")) else {
-        eprintln!("set UA_SHEET (blitz's default.css) and BENCH_PAGES (space-separated HTML files)");
-        return;
-    };
-    let ua = Shared::new(&[&std::fs::read_to_string(ua_path).unwrap()]);
+    let (ua, pages) = benchmark_inputs();
     for path in pages.split_whitespace() {
         let text = std::fs::read_to_string(path).unwrap();
         let (mut a, all, _) = load_page(&text, &ua, true);

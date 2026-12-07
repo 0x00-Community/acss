@@ -1050,6 +1050,7 @@ fn wpt_interpolation() {
             }
         }
     }
+    assert!(!report.by_helper.is_empty(), "no interpolation subtests judged from {calls_path} under {}", wpt.display());
     print_report(&report, self_check);
 }
 

@@ -57,6 +57,7 @@ fn wpt_parentnode_query_selector_all() {
 
     let invalid = array(&selectors, "invalidSelectors");
     let valid = array(&selectors, "validSelectors");
+    assert!(!invalid.is_empty(), "selectors.js did not supply invalid selectors");
     let (mut invalid_ok, mut valid_ok, mut valid_run) = (0, 0, 0);
     let mut failed = Vec::new();
 
@@ -113,5 +114,6 @@ fn wpt_parentnode_query_selector_all() {
     for f in &failed {
         println!("FAIL {f}");
     }
+    assert!(valid_run > 0, "selectors.js did not supply any valid query cases");
     assert!(failed.is_empty(), "{} failures", failed.len());
 }

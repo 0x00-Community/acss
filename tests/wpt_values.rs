@@ -262,6 +262,7 @@ fn wpt_values() {
         }
     }
     let (passed, failed) = report.by_helper.values().fold((0, 0), |(p, f), t| (p + t.passed, f + t.failed));
+    assert!(passed + failed > 0, "no value calls judged from {path}");
     println!("WPT value calls recorded: {total}");
     println!("judged: {} ({passed} passed, {failed} failed)", passed + failed);
     for (bucket, n) in &report.buckets {

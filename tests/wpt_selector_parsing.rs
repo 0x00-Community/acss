@@ -139,6 +139,7 @@ fn wpt_selector_parsing() {
         }
     }
     let (passed, total) = by_dir.values().fold((0, 0), |(p, t), (a, b)| (p + a, t + b));
+    assert!(total > 0, "no literal selector parsing calls found under {}", wpt.display());
     println!("selector parsing: {passed} of {total} calls right; {unextracted} calls not literal (not run); CSS.supports(selector()) not checked");
     for (dir, (p, t)) in &by_dir {
         println!("  {dir}: {p}/{t}");

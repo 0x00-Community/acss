@@ -113,6 +113,7 @@ fn sibling_combinators_inside_of_reach_every_sibling() {
     assert_eq!(greens(&mut p, &items), [3], "the earlier match stops being the last one");
     p.set_attr(items[2], "class", None);
     assert_eq!(greens(&mut p, &items), [1]);
+    assert_eq!(full(&p), before);
 
     let spec = list(&[&[], &[("class", "d")], &[], &[("class", "c")], &[("class", "d")]]);
     let (mut p, ids) = page(css, &spec);
@@ -124,7 +125,6 @@ fn sibling_combinators_inside_of_reach_every_sibling() {
     p.set_attr(items[0], "class", None);
     assert_eq!(greens(&mut p, &items), [4]);
     assert_eq!(full(&p), before_d);
-    let _ = before;
 }
 
 #[test]

@@ -26,7 +26,9 @@ impl Rng {
 }
 
 fn iterations(default: usize) -> usize {
-    std::env::var("FUZZ_ITERATIONS").ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+    let count = std::env::var("FUZZ_ITERATIONS").map_or(default, |v| v.parse().expect("FUZZ_ITERATIONS must be a positive integer"));
+    assert!(count > 0, "FUZZ_ITERATIONS must be positive");
+    count
 }
 
 fn seed(default: u64) -> Rng {
@@ -346,20 +348,22 @@ fn incremental_with_animations_equals_the_full_restyle_reference() {
 
 #[test]
 fn incremental_replay() {
-    let Some(path) = std::env::var_os("INC_REPLAY") else { return };
-    fuzz_props::incremental(&std::fs::read(path).unwrap());
+    if let Some(path) = std::env::var_os("INC_REPLAY") {
+        fuzz_props::incremental(&std::fs::read(path).unwrap());
+        return;
+    }
+    let repeated = include_bytes!("data/fuzz/incremental-repeated-declarations-timeout.bin");
+    let started = std::time::Instant::now();
+    fuzz_props::incremental(repeated);
+    assert!(started.elapsed().as_secs() < 5, "repeated declarations input took {:?}", started.elapsed());
 }
 
 #[test]
 fn cases_found_by_cargo_fuzz() {
-    let slow = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/fuzz/declaration-all-var-timeout.bin")).unwrap_or_default();
+    let slow = include_bytes!("data/fuzz/declaration-all-var-timeout.bin");
     let started = std::time::Instant::now();
-    fuzz_props::declaration(&slow);
+    fuzz_props::declaration(slow);
     assert!(started.elapsed().as_secs() < 5, "all: var() input took {:?}", started.elapsed());
-    let repeated = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/fuzz/incremental-repeated-declarations-timeout.bin")).unwrap_or_default();
-    let started = std::time::Instant::now();
-    fuzz_props::incremental(&repeated);
-    assert!(started.elapsed().as_secs() < 5, "repeated declarations input took {:?}", started.elapsed());
     fuzz_props::declaration("--\u{1c}: :".as_bytes());
     fuzz_props::declaration(b"transition:inf4\0");
     fuzz_props::declaration(b"animation:\"\0\0\0r\0\0@BZ+B ");

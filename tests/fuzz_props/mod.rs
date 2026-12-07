@@ -159,7 +159,7 @@ pub fn declaration(data: &[u8]) {
         assert!(read.len() <= 64 + 24 * value.len(), "{name}: {} bytes of value serialize to {} bytes", value.len(), read.len());
         if !read.is_empty() {
             let mut again = DeclarationBlock::default();
-            assert!(again.set_property(name, &read, "") || read.is_empty(), "{name}: {read:?} does not parse back");
+            assert!(again.set_property(name, &read, ""), "{name}: {read:?} does not parse back");
             assert_eq!(again.property_value(name), read, "{name}: {value:?} -> {read:?} does not round-trip");
         }
         let css = block.css_text();
@@ -200,9 +200,9 @@ pub fn selector(data: &[u8]) {
     let Ok(serialized) = engine.selector_text(&text) else { return };
     assert_eq!(engine.selector_text(&serialized).as_deref(), Ok(serialized.as_str()), "{text:?} -> {serialized:?} does not round-trip");
     let roots: Vec<NodeId> = tree.ids().into_iter().take(1).collect();
-    let Ok(all) = engine.query_all(&tree, &roots, None, &text) else { return };
+    let all = engine.query_all(&tree, &roots, None, &text).unwrap_or_else(|err| panic!("{text:?}: query rejected a parsed selector: {err:?}"));
     for node in tree.ids() {
-        let matched = engine.matches(&tree, node, &text).unwrap_or(false);
+        let matched = engine.matches(&tree, node, &text).unwrap_or_else(|err| panic!("{text:?}: matches rejected a parsed selector: {err:?}"));
         assert_eq!(matched, all.contains(&node), "{text:?}: matches() and querySelectorAll disagree");
     }
 }

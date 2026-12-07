@@ -217,11 +217,11 @@ fn plans_substitute_exactly_like_the_walk() {
 #[test]
 #[ignore = "needs ACSS_PLAN_CORPUS: files whose var() uses are compared"]
 fn plans_agree_on_a_corpus() {
-    let files = std::env::var("ACSS_PLAN_CORPUS").unwrap_or_default();
+    let files = std::env::var("ACSS_PLAN_CORPUS").expect("ACSS_PLAN_CORPUS must list CSS files");
     let mut texts = Vec::new();
     let mut customs = CustomMap::new();
     for file in files.split_whitespace() {
-        let Ok(css) = std::fs::read_to_string(file) else { continue };
+        let css = std::fs::read_to_string(file).unwrap_or_else(|err| panic!("{file}: {err}"));
         for chunk in css.split([';', '{', '}']) {
             let Some((property, value)) = chunk.split_once(':') else { continue };
             let property = property.trim();
@@ -234,6 +234,7 @@ fn plans_agree_on_a_corpus() {
         }
     }
     let (planned, total) = plans_agree(&texts, &customs);
+    assert!(planned > 0, "ACSS_PLAN_CORPUS produced {total} inputs and no comparable substitution plans");
     println!("PLANS {planned} of {total} texts planned, all agree with the walk");
 }
 
