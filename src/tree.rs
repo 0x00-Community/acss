@@ -108,9 +108,23 @@ pub struct Element {
     pub inline: Option<Arc<DeclarationBlock>>,
     pub hints: Option<Arc<DeclarationBlock>>,
     pub restyle: u8,
-    pub has_anchor: Vec<(usize, u8)>,
+    pub has_anchor: Option<Box<HasAnchors>>,
     pub child_flags: u16,
     pub shadow_child: bool,
+}
+
+pub enum HasAnchors {
+    One((usize, u8)),
+    Many(Vec<(usize, u8)>),
+}
+
+impl HasAnchors {
+    pub fn as_slice(&self) -> &[(usize, u8)] {
+        match self {
+            Self::One(anchor) => std::slice::from_ref(anchor),
+            Self::Many(lists) => lists,
+        }
+    }
 }
 
 pub struct Matched {

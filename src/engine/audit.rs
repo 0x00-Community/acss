@@ -200,7 +200,7 @@ impl Engine {
                 inline: kept.get(&node).and_then(|k| k.0.clone()),
                 hints: kept.get(&node).and_then(|k| k.1.clone()),
                 restyle: 0,
-                has_anchor: Vec::new(),
+                has_anchor: None,
                 child_flags: 0,
                 shadow_child: host.shadow_child(node),
             });

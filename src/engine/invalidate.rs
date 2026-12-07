@@ -125,7 +125,7 @@ impl Engine {
                 let mut previous = self.tree.get(current).and_then(|e| e.prev);
                 while let Some(p) = previous {
                     let element = self.tree.get(p);
-                    if element.is_some_and(|e| !e.has_anchor.is_empty()) {
+                    if element.is_some_and(|e| e.has_anchor.is_some()) {
                         out.push(p);
                     }
                     previous = element.and_then(|e| e.prev);
@@ -133,7 +133,7 @@ impl Engine {
             }
             let parent = self.tree.get(current).and_then(|e| e.parent);
             if let Some(p) = parent
-                && self.tree.get(p).is_some_and(|e| !e.has_anchor.is_empty())
+                && self.tree.get(p).is_some_and(|e| e.has_anchor.is_some())
             {
                 out.push(p);
             }
@@ -147,7 +147,7 @@ impl Engine {
         let mut budget = limits::HAS_INVALIDATION_WORK;
         let mut marks = Vec::new();
         for &anchor in anchors {
-            let Some(lists) = self.tree.get(anchor).map(|e| e.has_anchor.as_slice()) else { continue };
+            let Some(lists) = self.tree.get(anchor).and_then(|e| e.has_anchor.as_deref()).map(crate::tree::HasAnchors::as_slice) else { continue };
             let mut role = 0;
             for &(key, list_role) in lists {
                 if role & list_role == list_role {
@@ -277,7 +277,7 @@ impl Engine {
                 let mut child = self.tree.get(parent).and_then(|e| e.first_child);
                 while let Some(c) = child {
                     let element = self.tree.get(c);
-                    if element.is_some_and(|e| !e.has_anchor.is_empty()) {
+                    if element.is_some_and(|e| e.has_anchor.is_some()) {
                         anchors.push(c);
                     }
                     child = element.and_then(|e| e.next);

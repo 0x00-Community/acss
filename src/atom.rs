@@ -1,19 +1,27 @@
 use std::collections::{HashMap, HashSet};
+use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use crate::limits;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
-pub struct Atom(u32);
+pub struct Atom(NonZeroU32);
 
 impl Atom {
-    pub(crate) const fn raw(self) -> u32 {
-        self.0
+    pub const OVERFLOW: Atom = Atom(NonZeroU32::MAX);
+
+    fn from_slot(slot: u32) -> Option<Self> {
+        let value = NonZeroU32::new(slot.checked_add(1)?)?;
+        (value != NonZeroU32::MAX).then_some(Self(value))
     }
-}
 
-impl Atom {
-    pub const OVERFLOW: Atom = Atom(u32::MAX);
+    const fn slot(self) -> u32 {
+        self.0.get() - 1
+    }
+
+    pub(crate) const fn raw(self) -> u32 {
+        self.0.get()
+    }
 }
 
 #[derive(Debug)]
@@ -34,7 +42,7 @@ pub struct Atoms {
     offset: u32,
     map: HashMap<Arc<str>, Atom>,
     names: Vec<Option<Arc<str>>>,
-    free: Vec<u32>,
+    free: Vec<Atom>,
     swept_at: usize,
     overflow_logged: bool,
 }
@@ -67,18 +75,18 @@ impl Atoms {
         }
         let name: Arc<str> = Arc::from(text);
         let atom = match self.free.pop() {
-            Some(raw) => {
-                if let Some(slot) = raw.checked_sub(self.offset).and_then(|own| self.names.get_mut(own as usize)) {
+            Some(atom) => {
+                if let Some(slot) = atom.slot().checked_sub(self.offset).and_then(|own| self.names.get_mut(own as usize)) {
                     *slot = Some(name.clone());
                 }
-                Atom(raw)
+                atom
             }
             None => {
-                let Some(raw) = u32::try_from(self.names.len()).ok().and_then(|n| n.checked_add(self.offset)).filter(|raw| *raw != u32::MAX) else {
+                let Some(atom) = u32::try_from(self.names.len()).ok().and_then(|n| n.checked_add(self.offset)).and_then(Atom::from_slot) else {
                     return Atom::OVERFLOW;
                 };
                 self.names.push(Some(name.clone()));
-                Atom(raw)
+                atom
             }
         };
         self.map.insert(name, atom);
@@ -90,9 +98,9 @@ impl Atoms {
     }
 
     pub fn name(&self, atom: Atom) -> Option<&str> {
-        match atom.0.checked_sub(self.offset) {
+        match atom.slot().checked_sub(self.offset) {
             Some(own) => self.names.get(own as usize).and_then(|n| n.as_deref()),
-            None => self.base.as_ref().and_then(|base| base.names.get(atom.0 as usize)).and_then(|n| n.as_deref()),
+            None => self.base.as_ref().and_then(|base| base.names.get(atom.slot() as usize)).and_then(|n| n.as_deref()),
         }
     }
 
@@ -107,12 +115,12 @@ impl Atoms {
     pub fn sweep(&mut self, live: &HashSet<Atom>) {
         let dead: Vec<Atom> = self.map.values().copied().filter(|a| !live.contains(a)).collect();
         for atom in dead {
-            let Some(own) = atom.0.checked_sub(self.offset) else { continue };
+            let Some(own) = atom.slot().checked_sub(self.offset) else { continue };
             if let Some(slot) = self.names.get_mut(own as usize)
                 && let Some(name) = slot.take()
             {
                 self.map.remove(&name);
-                self.free.push(atom.0);
+                self.free.push(atom);
             }
         }
         self.swept_at = self.map.len();
@@ -123,6 +131,18 @@ impl Atoms {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn optional_atoms_keep_slot_zero_and_overflow_distinct() {
+        assert_eq!(std::mem::size_of::<Option<Atom>>(), std::mem::size_of::<u32>());
+        let mut atoms = Atoms::default();
+        let zero = atoms.intern("");
+        assert_eq!(zero.slot(), 0);
+        assert_eq!(atoms.name(zero), Some(""));
+        assert_ne!(zero, Atom::OVERFLOW);
+        assert_eq!(Atom::OVERFLOW.raw(), u32::MAX);
+        assert_eq!(atoms.name(Atom::OVERFLOW), None);
+    }
 
     #[test]
     fn same_text_same_atom() {

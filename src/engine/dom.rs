@@ -76,7 +76,7 @@ impl Engine {
             inline: None,
             hints: None,
             restyle: 0,
-            has_anchor: Vec::new(),
+            has_anchor: None,
             child_flags: 0,
             shadow_child: false,
         });
@@ -306,7 +306,7 @@ impl Engine {
             element.parent = Some(parent);
             element.prev = prev;
             element.next = next;
-            anchored = !element.has_anchor.is_empty();
+            anchored = element.has_anchor.is_some();
         }
         if anchored && let Some(p) = self.tree.get_mut(parent) {
             p.child_flags |= CHILD_ANCHORS;

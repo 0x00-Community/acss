@@ -11,7 +11,7 @@ use crate::selectors::Pseudo;
 use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylist::Subject;
-use crate::tree::{CHILD_ANCHORS, CHILD_SIBLING_USES, NodeId, PseudoStyles};
+use crate::tree::{CHILD_ANCHORS, CHILD_SIBLING_USES, HasAnchors, NodeId, PseudoStyles};
 use crate::values::font::FontFace;
 use crate::values::{Device, Display, Uses};
 
@@ -155,7 +155,20 @@ impl Engine {
                 p.child_flags |= CHILD_ANCHORS;
             }
             let Some(e) = self.tree.get_mut(anchor) else { continue };
-            let lists = &mut e.has_anchor;
+            let anchors = e.has_anchor.get_or_insert_with(|| Box::new(HasAnchors::One((key, role))));
+            let lists = match anchors.as_mut() {
+                HasAnchors::One(entry) if entry.0 == key => {
+                    entry.1 |= role;
+                    continue;
+                }
+                HasAnchors::One(entry) => {
+                    let mut lists = Vec::with_capacity(4);
+                    lists.extend([*entry, (key, role)]);
+                    **anchors = HasAnchors::Many(lists);
+                    continue;
+                }
+                HasAnchors::Many(lists) => lists,
+            };
             if let Some(entry) = lists.iter_mut().find(|(k, _)| *k == key) {
                 entry.1 |= role;
                 continue;
