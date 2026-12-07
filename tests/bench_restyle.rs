@@ -739,20 +739,20 @@ fn mutations_match_full_restyles() {
         assert_eq!(sheet, &b_sheets.last().unwrap().1);
         let at = a.engine.rule_count(*sheet, &[]).unwrap();
         let rule = "[data-acss-bench] { outline-style: solid !important; outline-width: 7px !important }";
-        step(&mut a, &mut b, "insertRule", &|d| {
+        step(&mut a, &mut b, "insertRule", &[], &|d| {
             d.engine.insert_rule(*sheet, &[], rule, at).unwrap();
         });
         if let Some(&probe) = chosen.first() {
-            step(&mut a, &mut b, "selector attribute added", &|d| d.set_attr(probe, "", "data-acss-bench", ""));
+            step(&mut a, &mut b, "selector attribute added", &[], &|d| d.set_attr(probe, "", "data-acss-bench", ""));
             assert_eq!(a.engine.style(id(probe)).unwrap().value("outline-width").as_deref(), Some("7px"));
             let replacement = format!("{css}\n[data-acss-bench] {{ outline-style: solid !important; outline-width: 9px !important }}");
-            step(&mut a, &mut b, "stylesheet text replaced", &|d| {
+            step(&mut a, &mut b, "stylesheet text replaced", &[], &|d| {
                 d.engine.set_sheet_text(*sheet, &replacement);
             });
             assert_eq!(a.engine.style(id(probe)).unwrap().value("outline-width").as_deref(), Some("9px"));
-            step(&mut a, &mut b, "selector attribute removed", &|d| d.remove_attr(probe, "", "data-acss-bench"));
+            step(&mut a, &mut b, "selector attribute removed", &[], &|d| d.remove_attr(probe, "", "data-acss-bench"));
         }
-        step(&mut a, &mut b, "deleteRule", &|d| {
+        step(&mut a, &mut b, "deleteRule", &[], &|d| {
             d.engine.delete_rule(*sheet, &[], at).unwrap();
         });
         for &e in &chosen {
