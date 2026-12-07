@@ -532,7 +532,7 @@ mod tests {
     }
 
     fn parse_path(text: &str) -> Vec<PathCommand> {
-        crate::values::svg::parse_path(text).unwrap_or_default()
+        crate::values::svg::parse_path(text).unwrap_or_else(|| panic!("invalid path fixture: {text}"))
     }
 
     #[test]
@@ -550,7 +550,7 @@ mod tests {
 
     #[test]
     fn a_path_becomes_the_equivalent_shape_commands() {
-        let (from, commands) = path_as_shape(&parse_path("M 5 5 q 0 80 10 10 A 10 20 30 1 1 15 -15 h 3 Z")).unwrap_or_else(|_| (center(), Vec::new()));
+        let (from, commands) = path_as_shape(&parse_path("M 5 5 q 0 80 10 10 A 10 20 30 1 1 15 -15 h 3 Z")).unwrap();
         assert_eq!(from.css(), "5px 5px");
         let text: Vec<String> = commands.iter().map(|c| c.css()).collect();
         assert_eq!(text, ["curve by 10px 10px with 0px 80px", "arc to 15px -15px of 10px 20px cw large rotate 30deg", "hline by 3px", "close"]);

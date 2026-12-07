@@ -320,7 +320,7 @@ fn restyle_bench() {
             report(&page, "full-unchanged", unchanged);
         }
 
-        if ["tick", "anim", "transition"].iter().any(|op| wants(op)) {
+        if ["tick", "anim", "pseudo", "transition"].iter().any(|op| wants(op)) {
             animation_ops(&mut dom, &page, &all, runs, warm, &wants, (last_sheet, &last_text));
         }
     }
@@ -370,11 +370,14 @@ fn frames(dom: &mut Dom, clock: &mut Clock, page: &str, op: &str, runs: usize, w
         if let Some(p) = probe
             && matches!(k + 1, 1 | 2 | 30)
         {
-            seen.push(format!("f{}={}", k + 1, pseudo_opacity(dom, p)));
+            let value = pseudo_opacity(dom, p);
+            assert!(value.parse::<f64>().is_ok(), "{op}: missing probe opacity on {page} ({p:?})");
+            seen.push(format!("f{}={value}", k + 1));
         }
     }
     if let Some(p) = probe {
         println!("PROBE acss {page} {op} opacity {}", seen.join(" "));
+        assert!(seen.len() >= 2, "{op}: too few probe samples on {page} ({p:?})");
         assert!(seen.windows(2).all(|w| w[0].split('=').nth(1) != w[1].split('=').nth(1)), "{op}: the probe did not animate on {page} ({p:?})");
     }
     report(page, op, stat);
@@ -457,7 +460,8 @@ fn animation_ops(dom: &mut Dom, page: &str, all: &[usize], runs: usize, warm: us
         clock.advance(dom, FRAME_MS);
         settle(dom);
         let probe = chosen.iter().copied().find(|i| dom.engine.pseudo_style(id(*i), Pseudo::Before).is_some());
-        frames(dom, &mut clock, page, &format!("anim-pseudo-{n}"), runs, warm, probe.map(|p| (p, Some(Pseudo::Before))));
+        let probe = probe.unwrap_or_else(|| panic!("{page}: no animated ::before probe"));
+        frames(dom, &mut clock, page, &format!("anim-pseudo-{n}"), runs, warm, Some((probe, Some(Pseudo::Before))));
         for (i, c) in chosen.iter().zip(&classes) {
             dom.set_attr(*i, "", "class", c);
         }
@@ -637,44 +641,47 @@ fn mutations_match_full_restyles() {
         a.descendants(body, &mut below);
         let in_body: Vec<usize> = below.into_iter().filter(|i| a.is_element(*i) && shown(&a, *i)).collect();
         let chosen: Vec<usize> = (0..40.min(in_body.len())).map(|k| in_body[k * in_body.len() / 40.min(in_body.len())]).collect();
+        assert!(!chosen.is_empty(), "{path}: no visible mutation targets");
         let before = a.engine.restyle_stats().full;
         let mut steps = 0usize;
-        let mut step = |a: &mut Dom, b: &mut Dom, what: &str, change: &dyn Fn(&mut Dom)| {
+        let mut step = |a: &mut Dom, b: &mut Dom, what: &str, added: &[usize], change: &dyn Fn(&mut Dom)| {
             change(a);
             change(b);
             full(b);
             settle(a);
             settle(b);
             same_styles(a, b, &all, what);
+            same_styles(a, b, added, what);
             steps += 1;
         };
         for &e in &chosen {
             let class = a.attr_value(e, "", "class").map(str::to_owned);
-            step(&mut a, &mut b, "class removed", &|d| d.remove_attr(e, "", "class"));
+            step(&mut a, &mut b, "class removed", &[], &|d| d.remove_attr(e, "", "class"));
             if let Some(c) = &class {
-                step(&mut a, &mut b, "class restored", &|d| d.set_attr(e, "", "class", c));
+                step(&mut a, &mut b, "class restored", &[], &|d| d.set_attr(e, "", "class", c));
             }
             let base = a.nodes[e].state;
             let mut hovered = base;
             hovered.set(State::HOVER, true);
-            step(&mut a, &mut b, "hover on", &|d| d.set_state(e, hovered));
-            step(&mut a, &mut b, "hover off", &|d| d.set_state(e, base));
+            step(&mut a, &mut b, "hover on", &[], &|d| d.set_state(e, hovered));
+            step(&mut a, &mut b, "hover off", &[], &|d| d.set_state(e, base));
             if a.attr_value(e, "", "hidden").is_none() {
-                step(&mut a, &mut b, "hidden on", &|d| d.set_attr(e, "", "hidden", ""));
-                step(&mut a, &mut b, "hidden off", &|d| d.remove_attr(e, "", "hidden"));
+                step(&mut a, &mut b, "hidden on", &[], &|d| d.set_attr(e, "", "hidden", ""));
+                step(&mut a, &mut b, "hidden off", &[], &|d| d.remove_attr(e, "", "hidden"));
             }
             if a.nodes[e].parent.is_some_and(|p| p != body) {
                 let sub = (a.create(acss::HTML_NAMESPACE, "div"), b.create(acss::HTML_NAMESPACE, "div"));
                 assert_eq!(sub.0, sub.1);
                 let sub = sub.0;
+                let span = a.create(acss::HTML_NAMESPACE, "span");
+                assert_eq!(span, b.create(acss::HTML_NAMESPACE, "span"));
                 for d in [&mut a, &mut b] {
                     d.set_attr(sub, "", "class", "monaco-list-row");
-                    let span = d.create(acss::HTML_NAMESPACE, "span");
                     d.set_attr(span, "", "class", "codicon");
                     d.append(sub, span);
                 }
-                step(&mut a, &mut b, "subtree inserted", &|d| insert_before(d, sub, e));
-                step(&mut a, &mut b, "subtree removed", &|d| detach(d, sub));
+                step(&mut a, &mut b, "subtree inserted", &[sub, span], &|d| insert_before(d, sub, e));
+                step(&mut a, &mut b, "subtree removed", &[], &|d| detach(d, sub));
             }
         }
         let fulls = a.engine.restyle_stats().full - before;

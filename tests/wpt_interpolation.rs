@@ -1002,7 +1002,10 @@ fn not_judged(call: &Call, after_write: bool) -> Option<&'static str> {
 fn wpt_interpolation() {
     let calls_path = std::env::var("WPT_INTERPOLATION").expect("WPT_INTERPOLATION");
     let wpt = PathBuf::from(std::env::var("WPT_DIR").expect("WPT_DIR"));
-    let ua_text = std::env::var("UA_SHEET").ok().and_then(|p| std::fs::read_to_string(p).ok());
+    let ua_text = std::env::var_os("UA_SHEET").map(|p| {
+        let path = Path::new(&p);
+        std::fs::read_to_string(path).unwrap_or_else(|err| panic!("UA_SHEET {}: {err}", path.display()))
+    });
     let ua = ua_text.as_deref().map(|text| Shared::new(&[text]));
     let self_check = std::env::var("WPT_INTERPOLATION_SELF_CHECK").is_ok_and(|v| v == "1");
     let files: Vec<FileCalls> = serde_json::from_str(&std::fs::read_to_string(&calls_path).unwrap()).unwrap();

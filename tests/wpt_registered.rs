@@ -62,6 +62,7 @@ fn wpt_register_property_syntax() {
     let mut wrong = Vec::new();
     for file in FILES {
         let source = std::fs::read_to_string(wpt.join(file)).expect("test file");
+        let before = total;
         for (function, valid) in [("assert_valid", true), ("assert_invalid", false)] {
             for args in calls(&source, function) {
                 let Some([Value::Str(syntax), Value::Str(initial)]) = args.as_deref() else {
@@ -77,8 +78,8 @@ fn wpt_register_property_syntax() {
                 }
             }
         }
+        assert!(total > before, "no literal registration calls found in {file} under {}", wpt.display());
     }
-    assert!(total > 0, "no literal registration calls found under {}", wpt.display());
     for w in &wrong {
         println!("FAIL {w}");
     }

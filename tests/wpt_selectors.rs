@@ -81,6 +81,7 @@ fn wpt_parentnode_query_selector_all() {
             "fragment" => (vec![id(fragment_root)], None),
             _ => (dom.element_children(element), Some(id(element))),
         };
+        let mut context_run = 0;
         for s in &valid {
             let exclude = strings(s, "exclude");
             let test_type = match field(s, "testType") {
@@ -92,7 +93,7 @@ fn wpt_parentnode_query_selector_all() {
             }
             let q = string(s, "selector");
             let expect = strings(s, "expect");
-            valid_run += 1;
+            context_run += 1;
             let result = dom.engine.query_all(&dom.tree, &roots, scope, &q);
             let got = match result {
                 Ok(found) => found,
@@ -109,11 +110,12 @@ fn wpt_parentnode_query_selector_all() {
                 failed.push(format!("{context}: {q:?}\n    expected {expect:?}\n    got      {ids:?}{}", if clean { "" } else { " (clones)" }));
             }
         }
+        assert!(context_run > 0, "selectors.js did not supply valid query cases for {context}");
+        valid_run += context_run;
     }
     println!("invalid selectors rejected: {invalid_ok} of {}; valid selector cases (4 contexts) right: {valid_ok} of {valid_run}", invalid.len());
     for f in &failed {
         println!("FAIL {f}");
     }
-    assert!(valid_run > 0, "selectors.js did not supply any valid query cases");
     assert!(failed.is_empty(), "{} failures", failed.len());
 }

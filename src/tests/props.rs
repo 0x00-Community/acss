@@ -397,4 +397,9 @@ fn a_host_environment_variable_restyles_only_what_reads_env() {
     assert_eq!(after.elements - before.elements, 2, "only the elements that read env()");
     assert!(p.engine.set_environment("titlebar-area-height", None));
     assert_eq!(p.value(ids[1], "padding-top"), "5px", "the fallback again once the host withdraws it");
+    assert_eq!(p.value(ids[3], "height"), "auto");
+    assert_eq!(p.value(ids[2], "width"), "10px");
+    let withdrawn = p.engine.restyle_stats();
+    assert_eq!(withdrawn.full, after.full);
+    assert_eq!(withdrawn.elements - after.elements, 2);
 }

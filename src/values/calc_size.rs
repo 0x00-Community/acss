@@ -343,7 +343,7 @@ mod tests {
         use crate::values::calc::ComputedLp;
         let free = |text: &str| {
             let mut p = Parser::new(text);
-            let calc = p.parse_entirely(|i| parse(i, WIDTH)).ok()?;
+            let calc = p.parse_entirely(|i| parse(i, WIDTH)).unwrap_or_else(|err| panic!("{text}: {err:?}"));
             calc.size_free().map(ComputedLp::from_node)
         };
         assert_eq!(free("calc-size(auto, 10px + (0 * size))"), Some(ComputedLp::Px(10.0)));

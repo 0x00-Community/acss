@@ -241,8 +241,6 @@ mod tests {
         assert_eq!(close_open_blocks("\"a\\").as_deref(), Some("\"a\""));
         assert_eq!(close_open_blocks("'a\\\\\\").as_deref(), Some("'a\\\\'"));
         assert_eq!(close_open_blocks("url(a\\").as_deref(), Some("url(a\u{fffd})"));
-        assert_eq!(close_open_blocks("\"a\\").as_deref(), Some("\"a\""));
-        assert_eq!(close_open_blocks("url(a\\").as_deref(), Some("url(a\u{fffd})"));
         assert_eq!(close_open_blocks("a\0b\r\nc\rd\u{c}e").as_deref(), Some("a\u{fffd}b\nc\nd\ne"));
     }
 

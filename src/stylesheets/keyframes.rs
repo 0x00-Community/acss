@@ -337,6 +337,7 @@ mod tests {
         assert_eq!(frames.len(), 3);
         let first = frames.first().map(|f| (f.offset, props(&f.block), f.timing.clone()));
         assert_eq!(first, Some((0.0, vec!["color", "opacity"], None)));
+        assert_eq!(frames[0].block.property_value("opacity"), "0.5");
         let second = frames.get(1).map(|f| (f.offset, props(&f.block), f.timing.clone()));
         assert_eq!(second, Some((0.0, vec!["margin-left"], Some(Easing::Linear))));
         assert_eq!(frames.get(2).map(|f| f.offset), Some(1.0));

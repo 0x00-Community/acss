@@ -270,7 +270,7 @@ mod tests {
         let a = ShadowsOf::<ComputedShadow, false>(vec![shadow(rgb(10.0, 0.0, 0.0), 1.0, 2.0, None, false)]);
         let b = ShadowsOf::<ComputedShadow, false>(vec![shadow(rgb(20.0, 0.0, 0.0), 3.0, 4.0, None, false), shadow(rgb(0.0, 0.0, 0.0), 5.0, 6.0, None, false)]);
         let added = ShadowsOf::<Shadow, false>::animate(&a, &b, Procedure::Add, &cx).unwrap();
-        assert_eq!(added.0.len(), 3);
+        assert_eq!(css(&added), "rgb(10, 0, 0) 1px 1px 2px, rgb(20, 0, 0) 3px 3px 4px, rgb(0, 0, 0) 5px 5px 6px");
         let accumulated = ShadowsOf::<Shadow, false>::animate(&a, &b, ACCUMULATE, &cx).unwrap();
         assert_eq!(css(&accumulated), "rgb(30, 0, 0) 4px 4px 6px, rgb(0, 0, 0) 5px 5px 6px");
     }
@@ -307,7 +307,7 @@ mod tests {
         let blur = FilterOf(vec![ComputedFilterFunction::Blur(1.0)]);
         assert_eq!(Filter::animate(&url, &url, HALF, &cx), Err(NotAnimatable));
         assert_eq!(Filter::animate(&url, &blur, ACCUMULATE, &cx), Err(NotAnimatable));
-        assert_eq!(Filter::animate(&url, &blur, Procedure::Add, &cx).unwrap().0.len(), 2);
+        assert_eq!(css(&Filter::animate(&url, &blur, Procedure::Add, &cx).unwrap()), r##"url("#a") blur(1px)"##);
     }
 
     #[test]

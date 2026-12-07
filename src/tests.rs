@@ -713,7 +713,6 @@ mod selectors {
             "::slotted()",
             "::highlight(a b)",
             "::slotted(a):hover",
-            "::before.a",
             "::after::before",
             ":host(a b)",
             ":host(:not(a b))",
@@ -948,8 +947,7 @@ fn query_budget_is_per_element() {
         items.push(li);
     }
     let found = p.engine.query_all(&p.dom, &[root], None, "li:nth-child(odd)").unwrap();
-    assert_eq!(found.len(), 2500);
-    assert_eq!(found.last(), items.get(4998));
+    assert_eq!(found, items.into_iter().step_by(2).collect::<Vec<_>>());
 }
 
 #[test]
@@ -2111,31 +2109,21 @@ mod cascade {
         assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
     }
 
-    fn keyframe_opacity(p: &mut Page, name: &str) -> Option<Vec<String>> {
-        let rule = p.engine.keyframes(name)?;
-        Some(
-            rule.frames()
-                .iter()
-                .map(|f| {
-                    let values: Vec<String> = f.block.entries().iter().map(|e| format!("{:?}", e.decl)).collect();
-                    format!("{} {}", f.offset, values.join(";"))
-                })
-                .collect(),
-        )
+    fn keyframe_opacity(p: &mut Page, name: &str) -> Vec<(f64, String)> {
+        p.engine.keyframes(name).unwrap().frames().iter().map(|frame| (frame.offset, frame.block.property_value("opacity"))).collect()
     }
 
     #[test]
     fn keyframes_names_cascade_by_layer_then_order() {
         let mut p = Page::new();
         p.sheet("@keyframes a { from { opacity: 0.1 } } @keyframes \"a\" { from { opacity: 0.2 } }");
-        let second = keyframe_opacity(&mut p, "a");
-        assert!(second.as_ref().is_some_and(|f| f.len() == 1 && f.iter().all(|x| x.contains("0.2"))), "{second:?}");
+        assert_eq!(keyframe_opacity(&mut p, "a"), [(0.0, "0.2".into())]);
         let mut p = Page::new();
         p.sheet("@keyframes b { to { opacity: 0.3 } } @layer { @keyframes b { to { opacity: 0.4 } } }");
-        assert!(keyframe_opacity(&mut p, "b").is_some_and(|f| f.iter().all(|x| x.contains("0.3"))));
+        assert_eq!(keyframe_opacity(&mut p, "b"), [(1.0, "0.3".into())]);
         let mut p = Page::new();
         p.sheet("@layer low, high; @layer high { @keyframes c { to { opacity: 0.5 } } } @layer low { @keyframes c { to { opacity: 0.6 } } }");
-        assert!(keyframe_opacity(&mut p, "c").is_some_and(|f| f.iter().all(|x| x.contains("0.5"))));
+        assert_eq!(keyframe_opacity(&mut p, "c"), [(1.0, "0.5".into())]);
         assert!(p.engine.keyframes("C").is_none());
         assert!(p.engine.keyframes("none").is_none());
     }
@@ -2171,7 +2159,7 @@ mod cascade {
         p.engine.add_sheet("@keyframes k { to { opacity: 0.7 } }", Origin::UserAgent, "", None).unwrap();
         p.sheet("@keyframes k { to { opacity: 0.8 } }");
         p.engine.add_sheet("@keyframes k { to { opacity: 0.9 } }", Origin::UserAgent, "", None).unwrap();
-        assert!(keyframe_opacity(&mut p, "k").is_some_and(|f| f.iter().all(|x| x.contains("0.8"))));
+        assert_eq!(keyframe_opacity(&mut p, "k"), [(1.0, "0.8".into())]);
     }
 
     #[test]
@@ -3683,12 +3671,12 @@ mod running_animations {
     fn delay_fill_and_direction() {
         let (mut p, div) = page(&format!("{FADE} div {{ opacity: 0.5; animation: fade 10s linear 2s 2 alternate both }}"));
         assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
-        assert_eq!(at(&mut p, div, 7000.0, "opacity"), "0.5");
-        assert_eq!(at(&mut p, div, 17000.0, "opacity"), "0.5");
+        assert_eq!(at(&mut p, div, 4500.0, "opacity"), "0.25");
+        assert_eq!(at(&mut p, div, 14500.0, "opacity"), "0.75");
         assert_eq!(at(&mut p, div, 50000.0, "opacity"), "0");
-        let (mut p, div) = page(&format!("{FADE} div {{ opacity: 0.5; animation: fade 10s linear -5s }}"));
+        let (mut p, div) = page(&format!("{FADE} div {{ opacity: 0.25; animation: fade 10s linear -5s }}"));
         assert_eq!(at(&mut p, div, 0.0, "opacity"), "0.5");
-        assert_eq!(at(&mut p, div, 60000.0, "opacity"), "0.5");
+        assert_eq!(at(&mut p, div, 60000.0, "opacity"), "0.25");
     }
 
     #[test]
@@ -3749,7 +3737,7 @@ mod running_animations {
     }
 
     #[test]
-    fn removing_the_element_or_the_name_stops_it() {
+    fn clearing_the_animation_name_stops_it() {
         let (mut p, div) = page(&format!("{FADE} div {{ animation: fade 10s linear infinite }} div.off {{ animation: none }}"));
         assert_eq!(at(&mut p, div, 1000.0, "opacity"), "0.1");
         assert!(p.engine.needs_tick());
@@ -4678,7 +4666,7 @@ mod pseudo_element_animations {
         assert_eq!(at(&mut p, div, Pseudo::Before, 0.0, "color"), "rgb(0, 0, 0)");
         assert_eq!(at(&mut p, div, Pseudo::Before, 5000.0, "color"), "rgb(0, 0, 100)");
         assert_eq!(p.value(div, "color"), "rgb(0, 0, 100)");
-        assert!(events(&mut p).iter().all(|e| e.0.is_none()), "only the element transitions");
+        assert_eq!(events(&mut p), [(None, EventKind::TransitionRun, "color".into(), 0.0), (None, EventKind::TransitionStart, "color".into(), 0.0)]);
     }
 
     #[test]

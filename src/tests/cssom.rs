@@ -360,6 +360,7 @@ fn same_as_reparsed(p: &mut Page, ids: &[crate::NodeId], s: SheetId) {
     let mut fresh = Page::new();
     let fresh_ids = fresh.tree(DIFF_TREE);
     fresh.sheet(&css);
+    assert_eq!(ids.len(), fresh_ids.len());
     for (node, other) in ids.iter().zip(&fresh_ids) {
         for prop in DIFF_PROPS {
             assert_eq!(p.value(*node, prop), fresh.value(*other, prop), "{prop} on {node:?} after edits; sheet now:\n{css}");
@@ -626,6 +627,7 @@ fn same_as_reparsed_tree(p: &mut Page, ids: &[crate::NodeId], s: SheetId, tree: 
     let mut fresh = Page::new();
     let fresh_ids = fresh.tree(tree);
     fresh.sheet(&css);
+    assert_eq!(ids.len(), fresh_ids.len());
     for (node, other) in ids.iter().zip(&fresh_ids) {
         for prop in DIFF_PROPS {
             assert_eq!(p.value(*node, prop), fresh.value(*other, prop), "{prop}; sheet now:\n{css}");

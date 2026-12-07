@@ -243,5 +243,6 @@ fn the_device_accent_drives_accentcolor_and_its_text() {
     let dark = Device { accent: Some([0, 64, 128]), ..Device::default() };
     assert_eq!(computed(&dark, "accentcolor"), "rgb(0, 64, 128)");
     assert_eq!(computed(&dark, "AccentColorText"), "rgb(255, 255, 255)");
-    assert_eq!(computed(&dark, "Canvas"), computed(&unset, "Canvas"), "other system colours keep their values");
+    assert_eq!(computed(&unset, "Canvas"), "rgb(255, 255, 255)");
+    assert_eq!(computed(&dark, "Canvas"), "rgb(255, 255, 255)");
 }

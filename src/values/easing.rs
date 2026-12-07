@@ -196,10 +196,10 @@ mod tests {
     #[test]
     fn keywords_match_their_cubic_bezier_definitions() {
         let cases = [
-            (ComputedEasing::Ease, EASE),
-            (ComputedEasing::EaseIn, EASE_IN),
-            (ComputedEasing::EaseOut, EASE_OUT),
-            (ComputedEasing::EaseInOut, EASE_IN_OUT),
+            (ComputedEasing::Ease, (0.25, 0.1, 0.25, 1.0)),
+            (ComputedEasing::EaseIn, (0.42, 0.0, 1.0, 1.0)),
+            (ComputedEasing::EaseOut, (0.0, 0.0, 0.58, 1.0)),
+            (ComputedEasing::EaseInOut, (0.42, 0.0, 0.58, 1.0)),
             (ComputedEasing::Linear, (0.0, 0.0, 1.0, 1.0)),
         ];
         for (easing, (x1, y1, x2, y2)) in cases {

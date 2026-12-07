@@ -1032,7 +1032,9 @@ mod tests {
         let t = at("translate(50%, 10px) rotate(30deg)", "scale(2) translate(10%)", 0.5);
         assert!(matches!(t.0.as_slice(), [ComputedFunction::Mix(_)]), "{}", css(&t));
         let resolved = at("translate(50px, 10px) rotate(30deg)", "scale(2) translate(10px)", 0.5);
-        assert_eq!(t.to_matrix(100.0, 200.0), resolved.to_matrix(100.0, 200.0));
+        assert_eq!(t.to_matrix(100.0, 200.0).unwrap(), resolved.to_matrix(100.0, 200.0).unwrap());
+        let wider = at("translate(150px, 10px) rotate(30deg)", "scale(2) translate(30px)", 0.5);
+        assert_eq!(t.to_matrix(300.0, 200.0).unwrap(), wider.to_matrix(300.0, 200.0).unwrap());
         assert_eq!(css(&at("translate(50%) rotate(30deg)", "translate(10%) rotate(60deg)", 0.5)), "translate(30%) rotate(45deg)");
         assert_eq!(css(&at("translate(50%) rotate(30deg)", "scale(2)", 0.0)), css(&at("translate(0px) rotate(30deg)", "scale(2)", 0.0)));
     }

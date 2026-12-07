@@ -192,7 +192,7 @@ mod tests {
         let device = Device::default();
         let cx = AnimateContext::new(&device);
         assert_eq!(animate(None, Some("1px"), Some("2px"), &AbsoluteColor::BLACK, HALF, &cx), Err(NotAnimatable));
-        let universal = Registration::new("*", true, None).ok();
-        assert_eq!(animate(universal.as_ref(), Some("1px"), Some("2px"), &AbsoluteColor::BLACK, HALF, &cx), Err(NotAnimatable));
+        let universal = Registration::new("*", true, None).unwrap();
+        assert_eq!(animate(Some(&universal), Some("1px"), Some("2px"), &AbsoluteColor::BLACK, HALF, &cx), Err(NotAnimatable));
     }
 }
