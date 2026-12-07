@@ -136,8 +136,8 @@ impl Engine {
         if index > len {
             return Err(CssomError::IndexSize);
         }
-        let new = match kind {
-            ListKind::Page => parse_margin_rule(text).ok_or(CssomError::Syntax)?,
+        let (new, metadata) = match kind {
+            ListKind::Page => (parse_margin_rule(text).ok_or(CssomError::Syntax)?, None),
             _ => {
                 if !ctx.top_level && starts_with_at_rule(text, &["import", "namespace"]) {
                     return Err(CssomError::HierarchyRequest);
@@ -152,13 +152,7 @@ impl Engine {
                 {
                     check_top_level_insert(list, index, &rule)?;
                 }
-                if let Some(s) = self.stylist.sheet_mut(sheet).and_then(|s| owner_mut(s, path)) {
-                    add_stats(&mut s.stats, stats);
-                    if let Some(namespaces) = namespaces {
-                        s.namespaces = namespaces;
-                    }
-                }
-                rule
+                (rule, Some((stats, namespaces)))
             }
         };
         let bytes = held.saturating_add(rule_bytes(&new));
@@ -169,6 +163,14 @@ impl Engine {
             return Err(CssomError::NotFound);
         };
         rules.insert(index, new);
+        if let Some((stats, namespaces)) = metadata
+            && let Some(s) = self.stylist.sheet_mut(sheet).and_then(|s| owner_mut(s, path))
+        {
+            add_stats(&mut s.stats, stats);
+            if let Some(namespaces) = namespaces {
+                s.namespaces = namespaces;
+            }
+        }
         self.stylist.set_sheet_bytes(sheet, bytes);
         let appended = (path.is_empty() && index == len).then_some(index);
         self.after_edit(sheet, path, index, SourceChange::Inserted, appended);
@@ -750,5 +752,32 @@ impl Engine {
 impl Engine {
     pub(crate) fn sheet_bytes(&self, sheet: SheetId) -> Option<usize> {
         self.stylist.sheet_bytes(sheet)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Origin;
+
+    #[test]
+    fn inserting_a_rule_that_serializes_over_the_byte_limit_is_atomic() {
+        let mut engine = Engine::new();
+        let sheet = engine.add_sheet("@namespace kept 'urn:kept';", Origin::Author, "", None).unwrap();
+        let original_bytes = engine.sheet_bytes(sheet).unwrap();
+        let original_css = engine.sheet_css_text(sheet);
+        let original_stats = engine.sheet_stats(sheet);
+        for rejected in ["@namespace ghost 'urn:ghost';", "p::before{content:'x'}"] {
+            let held = crate::limits::SHEET_BYTES - rejected.len();
+            engine.stylist.set_sheet_bytes(sheet, held);
+            assert_eq!(engine.insert_rule(sheet, &[], rejected, 1), Err(CssomError::Limit), "{rejected}");
+            assert_eq!(engine.rule_count(sheet, &[]), Some(1));
+            assert_eq!(engine.sheet_css_text(sheet), original_css);
+            assert_eq!(engine.sheet_bytes(sheet), Some(held));
+            assert_eq!(engine.sheet_stats(sheet), original_stats);
+        }
+        engine.stylist.set_sheet_bytes(sheet, original_bytes);
+        assert_eq!(engine.insert_rule(sheet, &[], "ghost|p { color: red }", 1), Err(CssomError::Syntax));
+        assert_eq!(engine.insert_rule(sheet, &[], "kept|p { color: green }", 1), Ok(1));
     }
 }
