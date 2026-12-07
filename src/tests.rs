@@ -6694,6 +6694,22 @@ fn documents_share_the_initial_style_of_a_device() {
     assert!(a.as_ref().zip(b.as_ref()).is_some_and(|(a, b)| std::sync::Arc::ptr_eq(a, b)), "one computation per device");
     let dark = style(crate::values::Device { dark: true, ..wide });
     assert!(a.as_ref().zip(dark.as_ref()).is_some_and(|(a, d)| !std::sync::Arc::ptr_eq(a, d)), "another device computes its own");
+
+    let new_device = crate::values::Device { width: 1456.0, ..wide };
+    let gate = std::sync::Barrier::new(8);
+    let first_styles = std::thread::scope(|scope| {
+        let workers = (0..8)
+            .map(|_| {
+                scope.spawn(|| {
+                    gate.wait();
+                    style(new_device).unwrap()
+                })
+            })
+            .collect::<Vec<_>>();
+        workers.into_iter().map(|worker| worker.join().unwrap()).collect::<Vec<_>>()
+    });
+    let cached = style(new_device).unwrap();
+    assert!(first_styles.iter().all(|computed| std::sync::Arc::ptr_eq(&cached, computed)), "racing misses share the installed style");
 }
 
 mod shared_ua {

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::restyle::{impact_of, keep_unchanged_custom, keep_unchanged_pseudos};
 use super::running::Key;
@@ -67,15 +67,21 @@ impl CascadeCache {
 }
 
 fn initial_style(device: &Device) -> Option<Arc<ComputedStyle>> {
-    static CACHE: std::sync::Mutex<Vec<(Device, Arc<ComputedStyle>)>> = std::sync::Mutex::new(Vec::new());
-    let mut cache = CACHE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some((_, style)) = cache.iter().find(|(d, _)| d == device) {
-        return Some(style.clone());
+    static CACHE: Mutex<Vec<(Device, Arc<ComputedStyle>)>> = Mutex::new(Vec::new());
+    {
+        let cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, style)) = cache.iter().find(|(d, _)| d == device) {
+            return Some(style.clone());
+        }
     }
     let Some(style) = ComputedStyle::initial(device).map(Arc::new) else {
         log::error!("acss: an initial value in the property table does not parse; no styles will be computed");
         return None;
     };
+    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, existing)) = cache.iter().find(|(d, _)| d == device) {
+        return Some(existing.clone());
+    }
     if cache.len() >= limits::INITIAL_STYLES {
         cache.remove(0);
     }
