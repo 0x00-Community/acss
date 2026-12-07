@@ -1684,6 +1684,14 @@ impl Stylist {
         self.index.as_ref().is_none_or(|i| i.wide())
     }
 
+    pub fn has_slotted_rules(&mut self, device: &Device, host: NodeId) -> bool {
+        self.ensure_index(device);
+        self.index
+            .as_ref()
+            .and_then(|index| index.own.trees.get(&host))
+            .is_some_and(|rules| rules.slotted.elements.len > 0 || rules.slotted.pseudo.iter().any(|bucket| bucket.len > 0))
+    }
+
     pub fn begin_pass(&mut self) {
         self.filters = Some(FastMap::default());
         self.hosts = Some(FastMap::default());

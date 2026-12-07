@@ -6,7 +6,7 @@ use super::{Engine, Error, HTML_NAMESPACE};
 use crate::atom::{Atom, Atoms};
 use crate::selectors::Change;
 use crate::stylist::KeyCounts;
-use crate::tree::{CHILD_ANCHORS, Element, NodeId, State};
+use crate::tree::{CHILD_ANCHORS, Element, NodeId, RESTYLE_SELF, RESTYLE_SUBTREE, State};
 
 pub(super) fn split_classes(class: Option<&str>) -> Vec<&str> {
     let mut out: Vec<&str> = Vec::new();
@@ -226,7 +226,26 @@ impl Engine {
             }
         }
         self.invalidate_change(node, &Change::Attr(name.1));
+        if namespace.is_empty() && matches!(local, "slot" | "name") && self.tree.has_shadow && !self.dirty {
+            self.invalidate_slot_assignment(node, local);
+        }
         Ok(())
+    }
+
+    fn invalidate_slot_assignment(&mut self, node: NodeId, local: &str) {
+        let Some(element) = self.tree.get(node).filter(|e| e.in_document) else { return };
+        let affected = match local {
+            "slot" if !element.shadow_child => element.parent.map(|host| (host, node, RESTYLE_SELF)),
+            "name" if element.html && self.atoms.name(element.local) == Some("slot") => {
+                self.tree.shadow_host_of(node, None).map(|host| (host, host, RESTYLE_SUBTREE))
+            }
+            _ => None,
+        };
+        if let Some((host, target, flags)) = affected
+            && self.stylist.has_slotted_rules(&self.device, host)
+        {
+            self.mark(target, flags);
+        }
     }
 
     pub fn direction_changed(&mut self, node: NodeId) -> Result<(), Error> {

@@ -146,6 +146,30 @@ fn slotted_rules_match_the_light_children_a_slot_takes() {
 }
 
 #[test]
+fn slotted_styles_follow_changes_to_the_slot_and_its_assignee() {
+    let mut s = Shadow::new("");
+    let host = s.host;
+    let shell = s.shadow_child(host, "div");
+    s.child(shell, "slot", &[]);
+    let named = s.child(shell, "slot", &[("name", "a")]);
+    let light = s.child(host, "span", &[]);
+    s.shadow_sheet(host, "::slotted(span) { color: green } slot[name=a]::slotted(span) { color: blue }");
+    assert_eq!(s.value(light, "color"), GREEN);
+    let full = s.page.engine.restyle_stats().full;
+    s.page.set_attr(light, "slot", Some("a"));
+    assert_eq!(s.value(light, "color"), BLUE);
+    s.page.set_attr(named, "name", Some("b"));
+    assert_eq!(s.value(light, "color"), BLACK);
+    s.page.set_attr(light, "slot", Some("b"));
+    assert_eq!(s.value(light, "color"), GREEN);
+    s.page.set_attr(named, "name", Some("a"));
+    assert_eq!(s.value(light, "color"), BLACK);
+    s.page.set_attr(light, "slot", None);
+    assert_eq!(s.value(light, "color"), GREEN);
+    assert_eq!(s.page.engine.restyle_stats().full, full);
+}
+
+#[test]
 fn a_child_marked_after_insertion_and_a_tree_given_later_restyle() {
     let mut s = Shadow::new("");
     let host = s.host;
