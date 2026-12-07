@@ -5976,7 +5976,10 @@ fn container_units_use_the_nearest_container_per_axis() {
 fn restyles_report_what_changed_and_how_far() {
     use crate::properties::Affects;
     let mut page = Page::new();
-    page.sheet(".big { width: 10px } .red { color: red } .zoomed { zoom: 2 } .gone { display: none }");
+    page.sheet(
+        ".big { width: 10px } .red { color: red } .zoomed { zoom: 2 } .gone { display: none } \
+         .passive { pointer-events: none } .meta { --flag: 1 }",
+    );
     let ids = page.tree(&[("div", None, &[]), ("p", Some(0), &[]), ("span", Some(1), &[])]);
     let (div, p, span) = (ids[0], ids[1], ids[2]);
     page.value(div, "color");
@@ -5990,6 +5993,12 @@ fn restyles_report_what_changed_and_how_far() {
     };
     assert!(changes(&mut page).len() >= 3);
     assert!(changes(&mut page).is_empty());
+    page.set_attr(span, "class", Some("passive"));
+    assert_eq!(changes(&mut page), vec![(span, None, Affects::Nothing)]);
+    assert_eq!(page.value(span, "pointer-events"), "none");
+    page.set_attr(span, "class", Some("passive meta"));
+    assert_eq!(changes(&mut page), vec![(span, None, Affects::Nothing)]);
+    assert_eq!(page.value(span, "--flag"), "1");
     page.set_attr(p, "class", Some("red"));
     assert_eq!(changes(&mut page), vec![(p, None, Affects::Repaint), (span, None, Affects::Repaint)]);
     page.set_attr(p, "class", Some("red big"));

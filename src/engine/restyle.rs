@@ -83,9 +83,13 @@ pub(super) fn impact_of(old: Option<&Arc<ComputedStyle>>, new: Option<&Arc<Compu
     use crate::properties::Affects;
     match (old, new) {
         (None, None) => None,
-        (Some(o), Some(n)) if Arc::ptr_eq(o, n) || o.same_with(n, &mut |a, b| memo.same(a, b)) => None,
+        (Some(o), Some(n)) if Arc::ptr_eq(o, n) => None,
         (Some(o), Some(n)) => {
-            let affects = o.groups.max_affects(&n.groups);
+            let affects = o.groups.change_affects(&n.groups);
+            if affects.is_none() && o.same_metadata_with(n, &mut |a, b| memo.same(a, b)) {
+                return None;
+            }
+            let affects = affects.unwrap_or(Affects::Nothing);
             let laid_out_again = o.effective_zoom() != n.effective_zoom()
                 || o.establishes_fixed_containing_block() != n.establishes_fixed_containing_block()
                 || o.establishes_absolute_containing_block() != n.establishes_absolute_containing_block();
@@ -132,21 +136,16 @@ impl Engine {
         fn pseudo(styles: Option<&PseudoStyles>, p: Pseudo) -> Option<&Arc<ComputedStyle>> {
             styles.and_then(|s| s.get(p.index())).and_then(|s| s.as_ref())
         }
-        let mut found = Vec::new();
-        if let Some(impact) = own.unwrap_or_else(|| impact_of(old.0, new.0, &mut self.custom_memo)) {
-            found.push(StyleChange { node, pseudo: None, impact });
-        }
-        for p in [Pseudo::Before, Pseudo::After] {
-            if let Some(impact) = impact_of(pseudo(old.1, p), pseudo(new.1, p), &mut self.custom_memo) {
-                found.push(StyleChange { node, pseudo: Some(p), impact });
-            }
-        }
-        for change in found {
+        let element = own.unwrap_or_else(|| impact_of(old.0, new.0, &mut self.custom_memo));
+        let before = impact_of(pseudo(old.1, Pseudo::Before), pseudo(new.1, Pseudo::Before), &mut self.custom_memo);
+        let after = impact_of(pseudo(old.1, Pseudo::After), pseudo(new.1, Pseudo::After), &mut self.custom_memo);
+        for (pseudo, impact) in [(None, element), (Some(Pseudo::Before), before), (Some(Pseudo::After), after)] {
+            let Some(impact) = impact else { continue };
             if self.changes.len() >= limits::STYLE_CHANGES {
                 self.changes_complete = false;
                 return;
             }
-            self.changes.push(change);
+            self.changes.push(StyleChange { node, pseudo, impact });
         }
     }
 

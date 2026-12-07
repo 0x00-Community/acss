@@ -537,10 +537,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         .collect();
     writeln!(s, "        {}", if inherited.is_empty() { "true".to_owned() } else { inherited.join("\n            && ") })?;
     writeln!(s, "    }}")?;
-    writeln!(s, "    pub fn max_affects(&self, other: &Groups) -> Affects {{\n        let mut out = Affects::Nothing;")?;
+    writeln!(s, "    pub fn max_affects(&self, other: &Groups) -> Affects {{\n        self.change_affects(other).unwrap_or(Affects::Nothing)\n    }}")?;
+    writeln!(
+        s,
+        "    pub(crate) fn change_affects(&self, other: &Groups) -> Option<Affects> {{\n        let mut out = Affects::Nothing;\n        let mut changed = false;"
+    )?;
     for (g, (_, members)) in &groups {
         let f = field(g);
         writeln!(s, "        if !std::sync::Arc::ptr_eq(&self.{f}, &other.{f}) && self.{f} != other.{f} {{")?;
+        writeln!(s, "            changed = true;")?;
         for p in members.iter() {
             let a = lookup(AFFECTS, &p.l.affects, "", "").unwrap_or("Nothing");
             let m = field(&p.l.name);
@@ -548,7 +553,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         writeln!(s, "        }}")?;
     }
-    writeln!(s, "        out\n    }}")?;
+    writeln!(s, "        changed.then_some(out)\n    }}")?;
     writeln!(s, "    pub fn changed_groups(&self, other: &Groups) -> Vec<&'static str> {{\n        let mut out = Vec::new();")?;
     for g in groups.keys() {
         writeln!(s, "        if !std::sync::Arc::ptr_eq(&self.{0}, &other.{0}) && self.{0} != other.{0} {{ out.push({1:?}); }}", field(g), g)?;
