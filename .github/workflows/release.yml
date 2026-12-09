@@ -1,0 +1,73 @@
+name: release
+
+# A v0.0.<n> tag on ces (for example v0.0.25) publishes acss 0.0.<n> to crates.io; the tag must match the
+# version in Cargo.toml. `check` checks the tag, packages and builds the crate and runs the tests. `publish`,
+# the only job that may ask for a token, gets a short-lived one through crates.io trusted publishing, publishes
+# the tagged crate and compares what crates.io serves with it.
+on:
+  push:
+    tags:
+      - 'v0.0.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUST_VERSION: '1.100.1'
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch ces and the annotated tag
+        run: git fetch --force origin "+refs/heads/ces:refs/remotes/origin/ces" "+refs/tags/$TAG:refs/tags/$TAG"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - name: Check the tag, package, build and test the crate
+        run: bash scripts/release/crate.sh check "$TAG"
+
+  publish:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch ces and the annotated tag
+        run: git fetch --force origin "+refs/heads/ces:refs/remotes/origin/ces" "+refs/tags/$TAG:refs/tags/$TAG"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - name: Obtain a short-lived crates.io publish token
+        id: registry-auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish the tagged crate and compare it with crates.io
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.registry-auth.outputs.token }}
+        run: bash scripts/release/crate.sh publish "$TAG"
