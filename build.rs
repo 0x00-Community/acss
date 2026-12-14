@@ -142,6 +142,7 @@ const FORMS: &[(&str, &str)] = &[
     ("font-synthesis", "FontSynthesis"),
     ("legacy-break", "LegacyBreak"),
     ("animation-range", "AnimationRange"),
+    ("timeline", "Timeline"),
     ("gap-rule", "GapRule"),
     ("inset", "Inset"),
     ("pair-repeat", "PairRepeat"),

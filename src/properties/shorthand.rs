@@ -707,6 +707,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         Form::FontSynthesis => return parse_font_synthesis(input, longhands),
         Form::LegacyBreak => return parse_legacy_break(input, id),
         Form::AnimationRange => return parse_animation_range(input),
+        Form::Timeline => return parse_timeline(input, id == ShorthandId::ViewTimeline),
         Form::GapRule => return super::gaps::parse_gap_rule(input, longhands),
         Form::Inset => return super::gaps::parse_inset(input, longhands),
         Form::TextSpacing => return parse_text_spacing(input),
@@ -775,6 +776,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         | Form::FontSynthesis
         | Form::LegacyBreak
         | Form::AnimationRange
+        | Form::Timeline
         | Form::GapRule
         | Form::Inset
         | Form::TextSpacing
@@ -1031,6 +1033,7 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
         (Form::FontSynthesis, [weight, style, small_caps, position]) => join_font_synthesis(weight, style, small_caps, position),
         (Form::LegacyBreak, [value]) => legacy_break_text(id, value).to_owned(),
         (Form::AnimationRange, [start, end]) => super::animation::join_animation_range(start, end),
+        (Form::Timeline, texts) => super::animation::join_timeline(texts),
         (Form::SideRadius, texts) => super::decoration::join_side_radius(texts),
         (Form::Corner, texts) => super::decoration::join_corner(id, texts),
         (Form::PositionTry, [order, fallbacks]) => {
@@ -1130,6 +1133,28 @@ fn join_font_synthesis(weight: &str, style: &str, small_caps: &str, position: &s
             .flatten()
             .collect();
     if words.is_empty() { "none".to_owned() } else { words.join(" ") }
+}
+
+fn parse_timeline(input: &mut Parser, view: bool) -> PResult<Vec<Declaration>> {
+    use crate::values::scroll::{TimelineAxes, TimelineAxis, TimelineNames, timeline_axis, timeline_name};
+    let (mut names, mut axes) = (Vec::new(), Vec::new());
+    loop {
+        if names.len() == crate::limits::NAME_LIST {
+            return invalid();
+        }
+        names.push(timeline_name(input)?);
+        axes.push(input.try_parse(timeline_axis).unwrap_or(TimelineAxis::Block));
+        if input.try_parse(|i| i.expect_comma()).is_err() {
+            break;
+        }
+    }
+    input.expect_exhausted()?;
+    let (names, axes) = (TimelineNames(names), TimelineAxes(axes));
+    Ok(if view {
+        vec![Declaration::ViewTimelineName(names), Declaration::ViewTimelineAxis(axes)]
+    } else {
+        vec![Declaration::ScrollTimelineName(names), Declaration::ScrollTimelineAxis(axes)]
+    })
 }
 
 fn parse_animation_range(input: &mut Parser) -> PResult<Vec<Declaration>> {

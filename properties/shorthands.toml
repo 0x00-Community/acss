@@ -551,6 +551,18 @@ longhands = ["animation-range-start", "animation-range-end"]
 form = "animation-range"
 spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-animation-range"
 
+[[shorthand]]
+name = "scroll-timeline"
+longhands = ["scroll-timeline-name", "scroll-timeline-axis"]
+form = "timeline"
+spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-scroll-timeline"
+
+[[shorthand]]
+name = "view-timeline"
+longhands = ["view-timeline-name", "view-timeline-axis"]
+form = "timeline"
+spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-view-timeline"
+
 # css-gaps-1 gap decorations
 
 [[shorthand]]

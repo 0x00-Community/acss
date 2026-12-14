@@ -4923,3 +4923,13 @@ group = "box"
 animation = "none"
 affects = "none"
 spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-view-timeline-axis"
+
+[[longhand]]
+name = "view-timeline-inset"
+value = "ViewInsets"
+initial = "auto"
+inherited = false
+group = "box"
+animation = "none"
+affects = "none"
+spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-view-timeline-inset"

@@ -730,7 +730,7 @@ fn timeline_keyword(input: &mut Parser, words: &'static [&'static str]) -> Optio
         .ok()
 }
 
-fn timeline_inset(input: &mut Parser) -> Option<TimelineInset<LengthPercentage>> {
+pub(crate) fn timeline_inset(input: &mut Parser) -> Option<TimelineInset<LengthPercentage>> {
     if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
         return Some(TimelineInset::Auto);
     }
@@ -807,28 +807,35 @@ impl<L: ToCss + PartialEq> ToCss for TimelineOf<L> {
                 if *axis != "block" {
                     parts.push((*axis).to_owned());
                 }
-                let text = |i: &TimelineInset<L>| match i {
-                    TimelineInset::Auto => "auto".to_owned(),
-                    TimelineInset::Length(l) => {
-                        let mut s = String::new();
-                        l.to_css(&mut s);
-                        s
-                    }
-                };
-                let [first, second] = inset;
-                if first == second {
-                    if *first != TimelineInset::Auto {
-                        parts.push(text(first));
-                    }
-                } else {
-                    parts.push(text(first));
-                    parts.push(text(second));
+                let pair = inset_pair_css(inset);
+                if pair != "auto" {
+                    parts.push(pair);
                 }
                 dest.push_str("view(");
                 dest.push_str(&parts.join(" "));
                 dest.push(')');
             }
         }
+    }
+}
+
+pub(crate) fn inset_pair_css<L: ToCss + PartialEq>(pair: &[TimelineInset<L>; 2]) -> String {
+    let text = |i: &TimelineInset<L>| match i {
+        TimelineInset::Auto => "auto".to_owned(),
+        TimelineInset::Length(l) => {
+            let mut s = String::new();
+            l.to_css(&mut s);
+            s
+        }
+    };
+    let [first, second] = pair;
+    if first == second { text(first) } else { format!("{} {}", text(first), text(second)) }
+}
+
+pub(crate) fn compute_inset(inset: &TimelineInset<LengthPercentage>, cx: &Context) -> TimelineInset<super::calc::ComputedLp> {
+    match inset {
+        TimelineInset::Auto => TimelineInset::Auto,
+        TimelineInset::Length(l) => TimelineInset::Length(l.compute(cx, Range::All)),
     }
 }
 
@@ -840,13 +847,7 @@ impl ToComputed for Timeline {
             TimelineOf::None => TimelineOf::None,
             TimelineOf::Named(n) => TimelineOf::Named(n.clone()),
             TimelineOf::Scroll { scroller, axis } => TimelineOf::Scroll { scroller, axis },
-            TimelineOf::View { axis, inset } => TimelineOf::View {
-                axis,
-                inset: inset.clone().map(|i| match i {
-                    TimelineInset::Auto => TimelineInset::Auto,
-                    TimelineInset::Length(l) => TimelineInset::Length(l.compute(cx, Range::All)),
-                }),
-            },
+            TimelineOf::View { axis, inset } => TimelineOf::View { axis, inset: inset.clone().map(|i| compute_inset(&i, cx)) },
         }
     }
 }

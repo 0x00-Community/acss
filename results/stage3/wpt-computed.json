@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      6572,
-      6663
+      6608,
+      6708
     ],
     "test_pseudo_computed_value": [
       69,
@@ -1642,6 +1642,10 @@
       6,
       6
     ],
+    "scroll-timeline": [
+      12,
+      12
+    ],
     "scroll-timeline-axis": [
       12,
       12
@@ -1926,9 +1930,17 @@
       25,
       25
     ],
+    "view-timeline": [
+      9,
+      18
+    ],
     "view-timeline-axis": [
       12,
       12
+    ],
+    "view-timeline-inset": [
+      15,
+      15
     ],
     "view-timeline-name": [
       14,
@@ -2061,15 +2073,15 @@
     "judged": 996,
     "passed": 995
   },
-  "judged": 14704,
+  "judged": 14749,
   "not_judged": {
     "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 382,
+    "property not in our table": 337,
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 14563,
+  "passed": 14599,
   "recorded": 16874
 }

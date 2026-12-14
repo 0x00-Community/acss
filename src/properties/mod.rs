@@ -232,6 +232,7 @@ pub enum Form {
     FontSynthesis,
     LegacyBreak,
     AnimationRange,
+    Timeline,
     TextSpacing,
     TextBox,
     LineClamp,

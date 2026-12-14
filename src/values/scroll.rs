@@ -1,5 +1,6 @@
 use cssparser::Parser;
 
+use super::animation::{TimelineInset, compute_inset, inset_pair_css, timeline_inset};
 use super::calc::ComputedLp;
 use super::length::{LengthPercentage, Range};
 use super::{Context, PResult, Parse, ToComputed, ToCss, invalid, resolved_as_computed, write_number};
@@ -205,7 +206,7 @@ resolved_as_computed!(Px, ComputedScrollPadding, ScrollSnapType, ScrollSnapAlign
 #[derive(Clone, PartialEq, Debug)]
 pub struct TimelineNames(pub Vec<Option<Box<str>>>);
 
-fn timeline_name(input: &mut Parser) -> PResult<Option<Box<str>>> {
+pub(crate) fn timeline_name(input: &mut Parser) -> PResult<Option<Box<str>>> {
     let ident = input.expect_ident()?.clone();
     if ident.eq_ignore_ascii_case("none") {
         return Ok(None);
@@ -269,7 +270,7 @@ impl TimelineAxis {
 #[derive(Clone, PartialEq, Debug)]
 pub struct TimelineAxes(pub Vec<TimelineAxis>);
 
-fn timeline_axis(input: &mut Parser) -> PResult<TimelineAxis> {
+pub(crate) fn timeline_axis(input: &mut Parser) -> PResult<TimelineAxis> {
     match input.expect_ident()?.to_ascii_lowercase().as_str() {
         "block" => Ok(TimelineAxis::Block),
         "inline" => Ok(TimelineAxis::Inline),
@@ -311,3 +312,50 @@ impl ToComputed for TimelineAxes {
 }
 
 resolved_as_computed!(TimelineNames, TimelineAxes);
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct ViewInsetsOf<L>(pub Vec<[TimelineInset<L>; 2]>);
+
+pub type ViewInsets = ViewInsetsOf<LengthPercentage>;
+pub type ComputedViewInsets = ViewInsetsOf<ComputedLp>;
+
+fn view_inset_pair(input: &mut Parser) -> Option<[TimelineInset<LengthPercentage>; 2]> {
+    let first = timeline_inset(input)?;
+    let second = timeline_inset(input).unwrap_or_else(|| first.clone());
+    Some([first, second])
+}
+
+impl Parse for ViewInsets {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let mut pairs = Vec::new();
+        loop {
+            if pairs.len() == crate::limits::NAME_LIST {
+                return invalid();
+            }
+            match view_inset_pair(input) {
+                Some(pair) => pairs.push(pair),
+                None => return invalid(),
+            }
+            if input.try_parse(|i| i.expect_comma()).is_err() {
+                break;
+            }
+        }
+        Ok(ViewInsetsOf(pairs))
+    }
+}
+
+impl<L: ToCss + PartialEq> ToCss for ViewInsetsOf<L> {
+    fn to_css(&self, dest: &mut String) {
+        let texts: Vec<String> = self.0.iter().map(inset_pair_css).collect();
+        dest.push_str(&texts.join(", "));
+    }
+}
+
+impl ToComputed for ViewInsets {
+    type Computed = ComputedViewInsets;
+    fn to_computed(&self, cx: &Context) -> ComputedViewInsets {
+        ViewInsetsOf(self.0.iter().map(|[a, b]| [compute_inset(a, cx), compute_inset(b, cx)]).collect())
+    }
+}
+
+resolved_as_computed!(ComputedViewInsets);

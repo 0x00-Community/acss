@@ -132,6 +132,12 @@ pub fn join_animation_range(starts: &str, ends: &str) -> String {
     items.join(", ")
 }
 
+pub fn join_timeline(texts: &[String]) -> String {
+    let Some(split) = columns(texts) else { return String::new() };
+    let [names, axes] = split.as_slice() else { return String::new() };
+    names.iter().zip(axes).map(|(name, axis)| if axis == "block" { name.clone() } else { format!("{name} {axis}") }).collect::<Vec<_>>().join(", ")
+}
+
 pub fn join_transition(texts: &[String]) -> String {
     let Some(split) = columns(texts) else { return String::new() };
     let [property, duration, easing, delay, behavior] = split.as_slice() else { return String::new() };

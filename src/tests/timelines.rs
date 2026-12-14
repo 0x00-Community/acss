@@ -61,3 +61,32 @@ fn moving_a_running_animation_off_the_document_timeline_stops_it() {
     p.set_attr(div, "class", None);
     assert_eq!(at(&mut p, div, 7000.0), "0px", "back on the document timeline it starts again");
 }
+
+#[test]
+fn timeline_shorthands_and_view_timeline_inset_parse_and_serialize_like_chrome() {
+    let cases: &[(&str, &str, &str)] = &[
+        ("view-timeline", "--a inline, --b block, --c y", "--a inline, --b, --c y"),
+        ("view-timeline", "none block", "none"),
+        ("view-timeline", "--table-header block", "--table-header"),
+        ("scroll-timeline", "--abc x", "--abc x"),
+        ("scroll-timeline", "--inline block", "--inline"),
+        ("view-timeline-inset", "1px 1px, 2px 3px", "1px, 2px 3px"),
+        ("view-timeline-inset", "auto auto, auto auto", "auto, auto"),
+        ("view-timeline-inset", "1px 2em", "1px 20px"),
+    ];
+    for (property, value, want) in cases {
+        let mut p = Page::new();
+        p.sheet(&format!("div {{ font-size: 10px; {property}: {value} }}"));
+        let ids = p.tree(&[("div", None, &[])]);
+        assert_eq!(p.value(ids[0], property), *want, "{property}: {value}");
+    }
+    for (property, value) in [
+        ("view-timeline", "block none"),
+        ("view-timeline", "--abc --abc"),
+        ("view-timeline", "--abcd 1px 2px"),
+        ("scroll-timeline", "inline --abc"),
+        ("view-timeline-inset", "1px 2px auto"),
+    ] {
+        assert!(!crate::cssom::css_supports_declaration(property, value), "{property}: {value} should be invalid");
+    }
+}

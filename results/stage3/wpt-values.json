@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      8270,
-      8277
+      8298,
+      8305
     ],
     "test_shorthand_value": [
-      1845,
-      1848
+      1869,
+      1888
     ],
     "test_valid_value": [
-      16959,
-      17177
+      16999,
+      17226
     ]
   },
   "by_property": {
@@ -1906,6 +1906,10 @@
       11,
       11
     ],
+    "scroll-timeline": [
+      33,
+      33
+    ],
     "scroll-timeline-axis": [
       18,
       18
@@ -2198,9 +2202,17 @@
       39,
       39
     ],
+    "view-timeline": [
+      33,
+      58
+    ],
     "view-timeline-axis": [
       18,
       18
+    ],
+    "view-timeline-inset": [
+      26,
+      26
     ],
     "view-timeline-name": [
       20,
@@ -2286,15 +2298,15 @@
   "failures_by_feature": {
     "color-layers()": 153,
     "display: grid-lanes (tentative)": 9,
-    "other": 49,
+    "other": 74,
     "relative color syntax": 17
   },
-  "judged": 29301,
+  "judged": 29418,
   "not_judged": {
     "computed-value calls (judged after the cascade lands)": 16874,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 840
+    "property not in our table": 752
   },
-  "passed": 29073,
+  "passed": 29165,
   "recorded": 45596
 }
