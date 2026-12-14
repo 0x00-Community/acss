@@ -8,6 +8,8 @@
 // (start times, before-change styles), so the reference is then a second engine that gets exactly the same calls and
 // the same times but recomputes the whole document without shortcuts at every restyle (set_shortcuts(false) forces a
 // full recompute that does not count as a style change); every element must match it after each restyle.
+// Animated inputs also declare scroll and view timelines and change the host's scroll geometry; both engines are asked
+// Engine::timelines_changed at the same points and must answer the same.
 
 use acss::properties::LonghandId;
 use acss::{Device, ElementFacts, Engine, HTML_NAMESPACE, Host, NodeId, Origin, Pseudo, SheetId, State, ValueSource};
@@ -209,7 +211,33 @@ const ANIMATION_DECLARATIONS: &[&str] = &[
     "margin-inline-start: 2px !important",
     "background-color: red !important",
     "opacity: inherit; width: inherit",
+    "overflow: auto",
+    "overflow-y: hidden",
+    "position: relative",
+    "scroll-padding: 4px 10%",
+    "scroll-timeline: --t0",
+    "scroll-timeline: --t1 x",
+    "view-timeline: --t0 inline",
+    "view-timeline-inset: 5px 10%",
+    "timeline-scope: --t0",
+    "timeline-scope: all",
+    "animation-timeline: scroll()",
+    "animation-timeline: scroll(root x)",
+    "animation-timeline: --t0",
+    "animation-timeline: --t1, view()",
+    "animation-timeline: view(20px)",
+    "animation-range: entry 10% exit 90%",
+    "animation-range: 20% 300px",
+    "animation: k0 auto linear; animation-timeline: scroll(self)",
+    "animation: k1 2s linear both; animation-timeline: --t0",
+    "animation: k2 1s 500ms 2 alternate; animation-timeline: view(); animation-range: contain",
+    "animation: k0 1s linear both; animation-timeline: scroll()",
+    "animation: k1 auto ease-in; animation-timeline: scroll(root)",
+    "animation: k0 auto linear forwards; animation-timeline: view(block 10px)",
 ];
+const SCROLL_GEOMETRIES: &[Option<([f32; 2], [f32; 2])>] =
+    &[None, Some(([0.0, 0.0], [0.0, 0.0])), Some(([0.0, 40.0], [0.0, 200.0])), Some(([30.0, 200.0], [60.0, 200.0])), Some(([0.0, 900.0], [300.0, 900.0]))];
+const BOXES: &[Option<[f32; 4]>] = &[None, Some([0.0, 150.0, 80.0, 40.0]), Some([10.0, 600.0, 50.0, 300.0])];
 const KEYFRAME_SELECTORS: &[&str] = &["from", "to", "0%", "50%", "100%", "25%, 75%", "from, to", "40%"];
 const KEYFRAME_DECLARATIONS: &[&str] = &[
     "opacity: 0.2",
@@ -256,6 +284,8 @@ pub struct Node {
     inline: Option<String>,
     hints: Option<String>,
     size: Option<(f32, f32)>,
+    scroll: Option<acss::ScrollGeometry>,
+    rect: Option<[f32; 4]>,
 }
 
 pub struct Doc {
@@ -334,6 +364,12 @@ impl Host for Doc {
     }
     fn container_size(&self, node: NodeId) -> Option<(f32, f32)> {
         self.nodes.get(index(node))?.size
+    }
+    fn scroll_geometry(&self, scroller: NodeId) -> Option<acss::ScrollGeometry> {
+        self.nodes.get(index(scroller))?.scroll
+    }
+    fn box_in_scroller(&self, subject: NodeId, _scroller: NodeId) -> Option<[f32; 4]> {
+        self.nodes.get(index(subject))?.rect
     }
 }
 
@@ -526,7 +562,19 @@ impl Doc {
     fn new_element(&mut self, e: &mut Engines, b: &mut Bytes) -> usize {
         let local = b.pick(TAGS);
         let i = self.nodes.len();
-        self.nodes.push(Node { local, parent: None, children: vec![], attrs: vec![], state: State::empty(), text: 0, inline: None, hints: None, size: None });
+        self.nodes.push(Node {
+            local,
+            parent: None,
+            children: vec![],
+            attrs: vec![],
+            state: State::empty(),
+            text: 0,
+            inline: None,
+            hints: None,
+            size: None,
+            scroll: None,
+            rect: Some([0.0, 60.0 * i as f32, 80.0, 40.0]),
+        });
         assert!(e.all(|e| e.create(id(i), HTML_NAMESPACE, local).is_ok()));
         i
     }
@@ -566,7 +614,7 @@ impl Doc {
 
     fn step(&mut self, e: &mut Engines, b: &mut Bytes) -> String {
         let any = |doc: &Doc, b: &mut Bytes| b.below(doc.nodes.len());
-        match b.below(if b.animated { 19 } else { 16 }) {
+        match b.below(if b.animated { 21 } else { 16 }) {
             0 | 1 => {
                 let child = self.new_element(e, b);
                 let parent = self.inside(b);
@@ -711,6 +759,20 @@ impl Doc {
                     e.containers_changed(doc);
                 });
                 format!("container size of {node} = {:?}", self.nodes[node].size)
+            }
+            19 => {
+                let node = if b.below(2) == 0 { self.root.unwrap_or(0) } else { b.below(self.nodes.len()) };
+                let geometry = SCROLL_GEOMETRIES[b.below(SCROLL_GEOMETRIES.len())];
+                self.nodes[node].scroll = geometry.map(|(offset, max)| acss::ScrollGeometry { offset, max, port: [100.0, 100.0] });
+                self.nodes[node].rect = BOXES[b.below(BOXES.len())];
+                let doc = &*self;
+                let changed = e.all(|e| e.timelines_changed(doc));
+                format!("scroll geometry of {node} = {geometry:?}, box {:?}: timelines changed {changed}", self.nodes[node].rect)
+            }
+            20 => {
+                let doc = &*self;
+                let changed = e.all(|e| e.timelines_changed(doc));
+                format!("frame: timelines changed {changed}")
             }
             _ => "nothing".to_owned(),
         }
@@ -873,6 +935,7 @@ pub fn incremental(data: &[u8]) {
     engines.each(|e| e.set_random_seed(RANDOM_SEED));
     let html = doc.new_element(&mut engines, &mut Bytes { data: &[0], at: 0, has_on_subjects: false, plain_rules: false, animated: false });
     doc.nodes[html].local = "div";
+    doc.nodes[html].scroll = animated.then_some(acss::ScrollGeometry { offset: [0.0, 40.0], max: [0.0, 200.0], port: [100.0, 100.0] });
     doc.root = Some(html);
     assert!(engines.all(|e| e.set_document_element(Some(id(html))).is_ok()));
     engines.each(|e| {
@@ -930,6 +993,11 @@ pub fn incremental(data: &[u8]) {
             .filter(|s| s.longhand_css(LonghandId::AnimationName) != "none" || s.longhand_css(LonghandId::TransitionDuration) != "0s")
             .count();
         eprintln!("PSEUDO animated or transitioning {pseudo_animated} events {}", engines.pseudo_events);
+        eprintln!(
+            "TIMELINES changed {} of {} samples",
+            log.iter().filter(|l| l.ends_with("timelines changed true")).count(),
+            log.iter().filter(|l| l.contains("timelines changed")).count()
+        );
         eprintln!(
             "STATS animated {animated} nodes {} connected {} sheets {} steps {} restyles {} full {} marked {} elements {} reused matches {} now {} ticking restyles {}",
             doc.nodes.len(),

@@ -192,6 +192,13 @@ blitz 用的 taffy 没有尺寸包含 (`contain: size` 和 `container-type` 都�
 blitz-dom 的测试 `a_container_its_contents_size_stops_looping` 钉住这个例子两轮就停. Chrome 在这个例子里给容器 0 宽 (尺寸包含), 我们给内容的宽,
 这是 taffy 缺尺寸包含的差别, 要在 taffy 里补.
 
+### 时间线的采样
+
+`timelines_changed` 每次只看按滚动跑的动画 (每个元素至多 `ANIMATIONS_PER_ELEMENT` 个), 一个动画的工作量: 找来源往上走祖先, `timeline-scope` 在后代里找声明的元素,
+两种走法的步数都以元素数为上限, 不递归; 同一次调用里每个滚动容器的几何只问宿主一次, 每个 (作用域元素, 名字) 的后代搜索只做一次. 宿主一帧最多调两次
+([host-interface.md](host-interface.md)「滚动和视图时间线」). 动画改了自己的滚动容器或主体的大小时进度和排版可以互相推着变, 宿主每帧只多排一轮,
+剩下的变化等下一帧, 不自己要帧, 所以不会转个不停.
+
 ## 会涨的表
 
 | 表 | 怎么不无限涨 |
@@ -285,7 +292,11 @@ blitz-dom 的测试 `a_container_its_contents_size_stops_looping` 钉住这个�
   从头算的引擎没有历史 (开始时间、改之前的样式), 参照换成另一个引擎: 收到一模一样的调用和时间, 但每次重算前 `set_shortcuts(false)`, 每次都关掉捷径整页重算.
   每次重算后比全部元素 (含伪元素), 外加 `needs_tick()` 和两边取走的事件 (排序后逐个比). 量过一次: 种子 1 的 400 串里 157 串结束时有在动画或过渡的伪元素样式,
   两边比过的伪元素事件共 1514 个.
-- **统计和复现**: `INC_STATS=1` 打出增量引擎走整页和走标记的次数、在动画的元素和伪元素 (`ANIM`、`PSEUDO`、`STATS` 行). 冒烟版报错时把输入写到
+  带动画的输入还声明滚动和视图时间线 (`overflow`、`position: relative`、`scroll-padding`、`scroll-timeline` / `view-timeline` / `view-timeline-inset`、
+  `timeline-scope`、`animation-timeline` 的 `scroll()` / `view()` / 名字、`animation-range`), 宿主答滚动几何 (根元素一开始就能滚, 每个元素有一个盒子),
+  另有两步: 改某个元素 (一半是根) 的滚动几何和盒子再问 `timelines_changed`, 和只问 `timelines_changed` (一帧); 两个引擎答的必须一样.
+  量过一次: 种子 1 的 400 串里问了 2059 次, 204 次进度变了.
+- **统计和复现**: `INC_STATS=1` 打出增量引擎走整页和走标记的次数、在动画的元素和伪元素、时间线采样变了几次 (`ANIM`、`PSEUDO`、`TIMELINES`、`STATS` 行). 冒烟版报错时把输入写到
   `target/incremental-failure.bin`, `INC_REPLAY=<路径>` 跑 `incremental_replay` 重放.
 
 两个引擎走同一段代码、和走哪条路无关的错, 两边错得一样, 差分比不出来, 只能靠单元测试 (比如过渡那次层叠丢掉 CSS 动画的值). 过渡开始不开始按元素、
@@ -300,6 +311,7 @@ blitz-dom 的测试 `a_container_its_contents_size_stops_looping` 钉住这个�
 - 父上的结构标记: 第一段的兄弟步不记 (种子 4)、左边的段的兄弟步不记 (种子 1)、`*-of-type` 不记 (种子 5)、首末类不记 (种子 1)、首末变了的孩子不标 (种子 1)、
   下标类的角色一律当「自己」和「有下标标记就不看首末标记」 (要词汇里有 `:is(:nth-child(2n) *)`、`:is(:first-child *)`).
 - 伪元素的动画: 每帧的快路上有状态的伪元素不重新盖动画值、直接留上次的样式 (种子 1–5 全报); 伪元素不看 `Uses::PARENT_RESET` (种子 3、5).
+- 时间线: `timelines_changed` 进度变了不标元素 (种子 1–6 全报). 加了时间线的词汇以后重跑过 `set_time` 不标、整页重算前不存改之前的样式 (种子 1–3 全报).
 - `var()` 替换缓存 (`substitution` 的冒烟版 `cached_substitution_equals_uncached`, 种子 1–8 各 400 串): 验证一律通过 (种子 1)、不比 taint (种子 8)、
   `attr()` / `inherit()` / `ident()` 当不读元素 (各在种子 1). 键里去掉长写抓不到 (长写声明各有自己的 `Arc`, 这一位只是防守); 预算抓不到 (要 16 MiB 的值),
   由单元测试 `substitution_cache::an_entry_needs_the_budget_it_cost` 抓; `tests.rs` 的 `substitution_cache` 一组对上面每种变异 (还有超过名字上限也缓存、内联样式也缓存)
