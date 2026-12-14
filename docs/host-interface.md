@@ -91,6 +91,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `reduced_motion`、`more_contrast`、`reduced_transparency` | `false` | `prefers-reduced-motion`、`prefers-contrast`、`prefers-reduced-transparency` 照它们成立 |
 | `print` | `false` | 媒体类型 `print` |
 | `hover`、`fine_pointer` | `true` | 指针能力 (`hover`、`pointer`) |
+| `color_gamut` | `ColorGamut::Srgb` | 屏幕色域 (`Srgb` < `P3` < `Rec2020`). `(color-gamut: X)` 在屏幕色域不小于 X 时成立 (规范的「大致覆盖」), 所以 P3 屏上 `srgb` 和 `p3` 都成立 |
+| `high_dynamic_range` | `false` | 屏幕能显示高动态范围: `(dynamic-range: high)`、`(video-dynamic-range: high)` 成立; `standard` 总是成立 |
 | `accent` | `None` | 系统强调色 (sRGB 字节, 宿主从设置门户的 `accent-color` 换算): 设了时系统颜色 `AccentColor` 就是它, `AccentColorText` 按对比度取白或黑 (同 `contrast-color()`); 没设时两者取 `named::SYSTEM` 的默认值 |
 
 blitz (`device.rs` 的 `acss_device`) 填 `width`、`height`、`dppx`、`dark`、`print`、`reduced_transparency`、`accent`, 别的留默认值; 视口、缩放、

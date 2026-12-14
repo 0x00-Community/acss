@@ -3,7 +3,7 @@ use cssparser::{Parser, Token};
 use crate::limits;
 use crate::values::calc::{Accept, Calc, Node, Unit, is_math_function, parse_math_function};
 use crate::values::length::{LengthPercentage, Range};
-use crate::values::{Context, Device, PResult, ToCss, invalid, write_number};
+use crate::values::{ColorGamut, Context, Device, PResult, ToCss, invalid, write_number};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kleene {
@@ -636,11 +636,19 @@ fn actual(name: &str, device: &Device) -> Option<Value> {
         "update" => Value::Ident(if device.print { "none" } else { "fast" }.into()),
         "overflow-block" => Value::Ident(if device.print { "paged" } else { "scroll" }.into()),
         "overflow-inline" => Value::Ident("scroll".into()),
-        "color-gamut" => Value::Ident("srgb".into()),
-        "dynamic-range" | "video-dynamic-range" => Value::Ident("standard".into()),
+        "color-gamut" => Value::Ident(device.color_gamut.keyword().into()),
+        "dynamic-range" | "video-dynamic-range" => Value::Ident(if device.high_dynamic_range { "high" } else { "standard" }.into()),
         "display-mode" => Value::Ident("browser".into()),
         _ => return None,
     })
+}
+
+fn covers(name: &str, actual: &str, asked: &str) -> bool {
+    match name {
+        "color-gamut" => ColorGamut::from_keyword(actual).zip(ColorGamut::from_keyword(asked)).is_some_and(|(a, b)| a >= b),
+        "dynamic-range" | "video-dynamic-range" => asked == "standard" || actual == asked,
+        _ => actual == asked,
+    }
 }
 
 fn numeric(v: &Value, cx: &Context) -> Option<f64> {
@@ -680,7 +688,7 @@ impl Condition {
                         other => numeric(other, cx).is_some_and(|n| n != 0.0),
                     }),
                     Some(v) => match (&actual, v) {
-                        (Value::Ident(a), Value::Ident(b)) => Kleene::from_bool(a == b),
+                        (Value::Ident(a), Value::Ident(b)) => Kleene::from_bool(covers(name, a, b)),
                         _ => match (numeric(&actual, cx), numeric(v, cx)) {
                             (Some(a), Some(b)) => Kleene::from_bool(prefix.unwrap_or(Cmp::Eq).holds(a, b)),
                             _ => Kleene::Unknown,
@@ -840,6 +848,24 @@ mod tests {
         assert!(holds("(prefers-reduced-transparency: reduce)", &reduced));
         assert!(!holds("(prefers-reduced-transparency: no-preference)", &reduced));
         assert!(holds("(prefers-reduced-transparency)", &reduced));
+    }
+
+    #[test]
+    fn color_gamut_and_dynamic_range_follow_the_device() {
+        let d = Device::default();
+        assert!(holds("(color-gamut: srgb)", &d) && holds("(color-gamut)", &d));
+        assert!(!holds("(color-gamut: p3)", &d) && !holds("(color-gamut: rec2020)", &d));
+        assert!(holds("(dynamic-range: standard)", &d) && !holds("(dynamic-range: high)", &d));
+        assert!(holds("(video-dynamic-range: standard)", &d) && !holds("(video-dynamic-range: high)", &d));
+        let wide = Device { color_gamut: ColorGamut::P3, high_dynamic_range: true, ..Device::default() };
+        assert!(holds("(color-gamut: srgb)", &wide) && holds("(color-gamut: p3)", &wide));
+        assert!(!holds("(color-gamut: rec2020)", &wide));
+        assert!(holds("(dynamic-range: high)", &wide) && holds("(dynamic-range: standard)", &wide));
+        assert!(holds("(video-dynamic-range: high)", &wide));
+        assert!(holds("not (color-gamut: rec2020)", &wide));
+        let widest = Device { color_gamut: ColorGamut::Rec2020, ..Device::default() };
+        assert!(holds("(color-gamut: srgb) and (color-gamut: p3) and (color-gamut: rec2020)", &widest));
+        assert!(!holds("(color-gamut: cmyk)", &widest));
     }
 
     #[test]

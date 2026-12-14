@@ -33,8 +33,8 @@ pub use stylesheets::font_face::{FontDisplay, FontFaceRule, FontFaceSource, Font
 pub use stylesheets::keyframes::{Frame, KeyframeBlock, KeyframesRule};
 pub use stylist::SheetId;
 pub use tree::{NodeId, State};
-pub use values::Device;
 pub use values::font::{ComputedFontStyle, Family, FontFace, FontFamily, FontMetrics};
+pub use values::{ColorGamut, Device};
 
 #[cfg(test)]
 mod tests;

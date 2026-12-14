@@ -140,6 +140,30 @@ pub struct Device {
     pub fine_pointer: bool,
     pub reduced_transparency: bool,
     pub accent: Option<[u8; 3]>,
+    pub color_gamut: ColorGamut,
+    pub high_dynamic_range: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
+pub enum ColorGamut {
+    #[default]
+    Srgb,
+    P3,
+    Rec2020,
+}
+
+impl ColorGamut {
+    pub fn keyword(self) -> &'static str {
+        match self {
+            ColorGamut::Srgb => "srgb",
+            ColorGamut::P3 => "p3",
+            ColorGamut::Rec2020 => "rec2020",
+        }
+    }
+
+    pub fn from_keyword(keyword: &str) -> Option<Self> {
+        [ColorGamut::Srgb, ColorGamut::P3, ColorGamut::Rec2020].into_iter().find(|g| g.keyword() == keyword)
+    }
 }
 
 impl Default for Device {
@@ -156,6 +180,8 @@ impl Default for Device {
             fine_pointer: true,
             reduced_transparency: false,
             accent: None,
+            color_gamut: ColorGamut::Srgb,
+            high_dynamic_range: false,
         }
     }
 }
