@@ -296,6 +296,7 @@ mod keyframes;
 mod nth_of;
 mod props;
 mod shadow;
+mod timelines;
 
 #[test]
 fn links_follow_inserts_and_removes() {

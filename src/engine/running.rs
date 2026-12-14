@@ -14,7 +14,7 @@ use crate::stylesheets::keyframes::KeyframesRule;
 use crate::tree::{NodeId, RESTYLE_ANIMATIONS};
 use crate::values::animate::AnimateContext;
 use crate::values::animation::{
-    AnimationName, Composition, ComputedEasing, ComputedIterationCount, Direction, FillMode, PlayState, TransitionBehavior, TransitionProperties,
+    AnimationName, Composition, ComputedEasing, ComputedIterationCount, Direction, FillMode, PlayState, TimelineOf, TransitionBehavior, TransitionProperties,
     TransitionProperty,
 };
 use crate::values::{ToComputed, Uses};
@@ -282,6 +282,10 @@ fn with_uses(style: Arc<ComputedStyle>, uses: Uses) -> Arc<ComputedStyle> {
 
 fn cycle<T: Clone>(list: &[T], index: usize) -> Option<T> {
     if list.is_empty() { None } else { list.get(index % list.len()).cloned() }
+}
+
+fn on_document_timeline(style: &ComputedStyle, index: usize) -> bool {
+    matches!(cycle(&style.groups.animation_timeline().0, index), None | Some(TimelineOf::Auto))
 }
 
 fn timing(style: &ComputedStyle, index: usize) -> Timing {
@@ -557,6 +561,9 @@ impl Engine {
         let mut timings = Vec::new();
         for (index, name) in list.iter().enumerate().take(limits::ANIMATIONS_PER_ELEMENT) {
             let AnimationName::Name(name) = name else { continue };
+            if !on_document_timeline(&base, index) {
+                continue;
+            }
             let Some(rule) = self.stylist.keyframes(&self.device, name) else { continue };
             let t = timing(&base, index);
             let mut animation = match old.iter().position(|a| *a.name == **name) {

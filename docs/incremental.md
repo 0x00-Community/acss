@@ -417,6 +417,10 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
   关键帧扫描和每次关键帧层叠都记账, 见 [stability.md](stability.md)「上限」), 用完了这一帧后面的动画不出值
   (测试 `many_animations_with_many_keyframes_stay_within_the_work_budget`). 一次重算结束时, 不在文档里或者没有样式 (自己或祖先 `display: none`) 的元素的状态丢掉.
   基础样式是 `display: none` 的元素不跑 CSS 动画.
+- **时间线**: 只有 `animation-timeline` 是 `auto` (文档时间线) 的那一项跑. 别的 (`none`、`scroll()`、`view()`、带 `--` 的名字) 拿不到进度:
+  滚动和视图时间线还没做 (见「还没做」), 宿主也不给滚动位置. 照 css-animations-2 和 Web Animations, 没有时间线或时间线不活跃的动画当前时间未定,
+  不出值、不出事件、不要下一帧, 元素用基础样式 (测试 `src/tests/timelines.rs`). 不能拿文档时钟代替: 这种动画的时长多半是 `auto` (算成 0),
+  按文档时钟一开始就到了结尾, `animation-fill-mode: both` 时停在最后一个关键帧 (Trilium 的滚动条手柄因此贴在底上).
 - **时间到进度**: 照 Web Animations 的时间模型: 本地时间 = 现在 (暂停了就是暂停时刻) − 开始时间; 延迟、阶段 (之前 / 进行中 / 之后)、
   `animation-fill-mode`、迭代次数 (含 `infinite` 和 0)、时长 0、方向 (`alternate` 按迭代奇偶) 算出迭代内进度. CSS 动画整体的缓动是线性的,
   缓动用在关键帧之间: 每个属性只看声明了它的关键帧 (属性各自的关键帧), 缺 0% / 100% 的补成元素现在的值 (中性), 进度落在哪一段就用那一段起点关键帧的
@@ -562,6 +566,9 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
     字体装好了、`@font-face` 变了都没有通知 (设计里是让用了字体度量单位的元素重新层叠).
   - 够到锚的子树外面的 `:has()` 精确失效 (像 Blink 那样给这种参数另建失效表); 现在整页重算.
   - `:nth-child(… of S)` 的下标没有缓存: 标了一串兄弟以后每个兄弟各数一遍, 一串 n 个是 O(n²) 次匹配 `S`.
+- **滚动和视图时间线**: `scroll()`、`view()`、`scroll-timeline-*`、`view-timeline-*`、`timeline-scope`、`animation-range-*` 只到计算值.
+  要做的: 宿主给滚动容器的滚动位置和可滚范围、主体在滚动容器里的位置 (像 `container_size` 那样问宿主), 滚动了宿主通知, 按进度采样,
+  `auto` 时长占满范围, 时间换成范围里的比例. 现在这些动画不跑 (上面「时间线」).
 - **遍历**: 设计里是无栈 (靠元素表的链接), 走的时候维护祖先过滤 (进一个元素把它的哈希加进去, 出来时减掉); 现在用栈,
   祖先过滤在匹配时按元素现建 ([cascade.md](cascade.md)「缓存」).
 - **动画**
