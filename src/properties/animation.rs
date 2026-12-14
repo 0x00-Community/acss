@@ -134,8 +134,18 @@ pub fn join_animation_range(starts: &str, ends: &str) -> String {
 
 pub fn join_timeline(texts: &[String]) -> String {
     let Some(split) = columns(texts) else { return String::new() };
-    let [names, axes] = split.as_slice() else { return String::new() };
-    names.iter().zip(axes).map(|(name, axis)| if axis == "block" { name.clone() } else { format!("{name} {axis}") }).collect::<Vec<_>>().join(", ")
+    let (names, axes, insets) = match split.as_slice() {
+        [names, axes] => (names, axes, None),
+        [names, axes, insets] => (names, axes, Some(insets)),
+        _ => return String::new(),
+    };
+    let item = |i: usize| {
+        let mut parts = vec![at(names, i)];
+        parts.extend(Some(at(axes, i)).filter(|a| *a != "block"));
+        parts.extend(insets.map(|insets| at(insets, i)).filter(|inset| *inset != "auto"));
+        parts.join(" ")
+    };
+    (0..names.len()).map(item).collect::<Vec<_>>().join(", ")
 }
 
 pub fn join_transition(texts: &[String]) -> String {

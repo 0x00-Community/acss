@@ -119,7 +119,7 @@
 逻辑属性组要一致, webref 没有的长写算一处不一致; 每个简写展开成哪些要一致 (webref 有时列的是子简写, 如 `border` 列 `border-width` …,
 先展开成长写再按集合比). 不一致的逐条列在 `properties/webref-exceptions.toml`, 每条写原因; 例外里列了、其实已经一致的, 测试也报错,
 免得例外只增不减. webref 是我们改不了的, 所以它是属性表的裁判. 测试打印「webref 有多少 (不算旧名)、表里有多少、缺多少」和例外条数, 这个数上记分板,
-以测试的输出为准. 照测试的算法数现在的表: 758 个里有 612 个、缺 146 个; 例外 19 条 (13 条简写展开成哪些、4 条 webref 没有的属性、
+以测试的输出为准. 照测试的算法数现在的表: 758 个里有 612 个、缺 146 个; 例外 20 条 (14 条简写展开成哪些、4 条 webref 没有的属性、
 2 条逻辑组).
 
 ### 各属性的取值
@@ -367,9 +367,9 @@
   「start [end]」, 省掉 end 时: start 带范围名就是同名范围的 100%, 不然是 `normal`; 序列化时 end 正好等于这个隐含值 (或 start 没有范围名时 end 是 `100%`)
   就不写. 两个长写项数不同时读不出简写.
 - 时间线的声明: `scroll-timeline-name` / `view-timeline-name` (`none` 或带 `--` 的名字)、`-axis` (`block`、`inline`、`x`、`y`)、`view-timeline-inset`
-  (每项一到两个 `auto` 或长度百分比, 两个相同时只写一个)、`timeline-scope`; 简写 `scroll-timeline` 和 `view-timeline` 每项「名字 [轴]」, 轴是 `block` 时不写,
-  两个长写项数不同时读不出简写. `view-timeline` 只设名字和轴: webref 的长写表这么列 (它的语法里有 inset, 两处自相矛盾), 我们照长写表, WPT
-  `view-timeline-shorthand.html` 里带 inset 的 25 条因此不过.
+  (每项一到两个 `auto` 或长度百分比, 两个相同时只写一个)、`timeline-scope`; 简写 `scroll-timeline` 每项「名字 [轴]」, `view-timeline` 每项「名字 [轴 || inset]」,
+  轴是 `block`、inset 是 `auto` 时不写, 长写项数不同时读不出简写. webref 的 `view-timeline` 长写表只列名字和轴 (它的语法里有 inset, 两处自相矛盾),
+  我们照语法和规范, 例外文件记了一条.
 - 没做: 解析时就能算出常数的 `calc()` 的范围检查 (2 条).
 
 #### 阴影、滤镜和别的效果

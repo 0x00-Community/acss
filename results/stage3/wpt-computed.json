@@ -21,7 +21,7 @@
       26
     ],
     "test_computed_value": [
-      6608,
+      6617,
       6708
     ],
     "test_pseudo_computed_value": [
@@ -1931,7 +1931,7 @@
       25
     ],
     "view-timeline": [
-      9,
+      18,
       18
     ],
     "view-timeline-axis": [
@@ -2082,6 +2082,6 @@
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 14599,
+  "passed": 14608,
   "recorded": 16874
 }

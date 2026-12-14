@@ -68,6 +68,10 @@ fn timeline_shorthands_and_view_timeline_inset_parse_and_serialize_like_chrome()
         ("view-timeline", "--a inline, --b block, --c y", "--a inline, --b, --c y"),
         ("view-timeline", "none block", "none"),
         ("view-timeline", "--table-header block", "--table-header"),
+        ("view-timeline", "--abcd 1px 2px inline", "--abcd inline 1px 2px"),
+        ("view-timeline", "--abcd block 1px 1px", "--abcd 1px"),
+        ("view-timeline", "--abcd auto auto block", "--abcd"),
+        ("view-timeline", "--a 1px 2em, --b", "--a 1px 20px, --b"),
         ("scroll-timeline", "--abc x", "--abc x"),
         ("scroll-timeline", "--inline block", "--inline"),
         ("view-timeline-inset", "1px 1px, 2px 3px", "1px, 2px 3px"),
@@ -83,12 +87,21 @@ fn timeline_shorthands_and_view_timeline_inset_parse_and_serialize_like_chrome()
     for (property, value) in [
         ("view-timeline", "block none"),
         ("view-timeline", "--abc --abc"),
-        ("view-timeline", "--abcd 1px 2px"),
+        ("view-timeline", "--abc red red"),
+        ("view-timeline", "--abc 1px block 2px"),
+        ("view-timeline", "auto"),
+        ("scroll-timeline", "--abc 1px"),
         ("scroll-timeline", "inline --abc"),
         ("view-timeline-inset", "1px 2px auto"),
     ] {
         assert!(!crate::cssom::css_supports_declaration(property, value), "{property}: {value} should be invalid");
     }
+    let mut p = Page::new();
+    p.sheet("div { view-timeline: --a 1px inline, --b auto 3px }");
+    let ids = p.tree(&[("div", None, &[])]);
+    assert_eq!(p.value(ids[0], "view-timeline-name"), "--a, --b");
+    assert_eq!(p.value(ids[0], "view-timeline-axis"), "inline, block");
+    assert_eq!(p.value(ids[0], "view-timeline-inset"), "1px, auto 3px", "the shorthand sets the inset too");
 }
 
 fn geometry(p: &mut Page, node: NodeId, offset: [f32; 2], max: [f32; 2], port: [f32; 2]) {

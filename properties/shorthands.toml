@@ -559,7 +559,7 @@ spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-scroll-timeline"
 
 [[shorthand]]
 name = "view-timeline"
-longhands = ["view-timeline-name", "view-timeline-axis"]
+longhands = ["view-timeline-name", "view-timeline-axis", "view-timeline-inset"]
 form = "timeline"
 spec = "https://drafts.csswg.org/scroll-animations-1/#propdef-view-timeline"
 

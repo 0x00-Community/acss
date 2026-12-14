@@ -319,7 +319,7 @@ pub struct ViewInsetsOf<L>(pub Vec<[TimelineInset<L>; 2]>);
 pub type ViewInsets = ViewInsetsOf<LengthPercentage>;
 pub type ComputedViewInsets = ViewInsetsOf<ComputedLp>;
 
-fn view_inset_pair(input: &mut Parser) -> Option<[TimelineInset<LengthPercentage>; 2]> {
+pub(crate) fn view_inset_pair(input: &mut Parser) -> Option<[TimelineInset<LengthPercentage>; 2]> {
     let first = timeline_inset(input)?;
     let second = timeline_inset(input).unwrap_or_else(|| first.clone());
     Some([first, second])

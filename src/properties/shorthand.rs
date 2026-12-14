@@ -1136,14 +1136,33 @@ fn join_font_synthesis(weight: &str, style: &str, small_caps: &str, position: &s
 }
 
 fn parse_timeline(input: &mut Parser, view: bool) -> PResult<Vec<Declaration>> {
-    use crate::values::scroll::{TimelineAxes, TimelineAxis, TimelineNames, timeline_axis, timeline_name};
-    let (mut names, mut axes) = (Vec::new(), Vec::new());
+    use crate::values::animation::TimelineInset;
+    use crate::values::scroll::{TimelineAxes, TimelineAxis, TimelineNames, ViewInsetsOf, timeline_axis, timeline_name, view_inset_pair};
+    let (mut names, mut axes, mut insets) = (Vec::new(), Vec::new(), Vec::new());
     loop {
         if names.len() == crate::limits::NAME_LIST {
             return invalid();
         }
         names.push(timeline_name(input)?);
-        axes.push(input.try_parse(timeline_axis).unwrap_or(TimelineAxis::Block));
+        let (mut axis, mut inset) = (None, None);
+        loop {
+            if axis.is_none()
+                && let Ok(a) = input.try_parse(timeline_axis)
+            {
+                axis = Some(a);
+                continue;
+            }
+            if view
+                && inset.is_none()
+                && let Some(pair) = view_inset_pair(input)
+            {
+                inset = Some(pair);
+                continue;
+            }
+            break;
+        }
+        axes.push(axis.unwrap_or(TimelineAxis::Block));
+        insets.push(inset.unwrap_or([TimelineInset::Auto, TimelineInset::Auto]));
         if input.try_parse(|i| i.expect_comma()).is_err() {
             break;
         }
@@ -1151,7 +1170,7 @@ fn parse_timeline(input: &mut Parser, view: bool) -> PResult<Vec<Declaration>> {
     input.expect_exhausted()?;
     let (names, axes) = (TimelineNames(names), TimelineAxes(axes));
     Ok(if view {
-        vec![Declaration::ViewTimelineName(names), Declaration::ViewTimelineAxis(axes)]
+        vec![Declaration::ViewTimelineName(names), Declaration::ViewTimelineAxis(axes), Declaration::ViewTimelineInset(ViewInsetsOf(insets))]
     } else {
         vec![Declaration::ScrollTimelineName(names), Declaration::ScrollTimelineAxis(axes)]
     })
