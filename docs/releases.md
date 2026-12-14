@@ -32,3 +32,4 @@
 | 0.1.0 | 2026-12-07 | `v0.1.0` | Shadow DOM 样式表按树隔离, 支持 `:host` 和 `::slotted()`; 修正 slot 分配变化后的重算和被拒 CSSOM 插入的原子性; 重算比较样式组时只比一次, 同时补强回归测试 | 是: `SheetSetup::tree`、`Engine::set_sheet_tree`、`Engine::set_shadow_child` 和 `Host::shadow_child` |
 | 0.1.1 | 2026-12-07 | `v0.1.1` | 压缩可选 atom 和元素的 `:has()` 锚点存储, 缩短初始样式缓存的锁持有时间 | 否 |
 | 0.1.2 | 2026-12-14 | `v0.1.2` | build 和 dev 依赖的 serde 从被撤回 (yank) 的 1.0.229 改钉 1.0.230, 依赖它的 crate 才能解析; 代码没变 | 否 |
+| 0.1.3 | 2026-12-14 | `v0.1.3` | 加、删、改带 `@keyframes` 的表 (和 CSSOM 改 `@keyframes`) 不再整页重算, 只重算 `animation-name` 用到这些名字的元素, 追加的 `@keyframes` 也不再让规则索引重建 (Trilium 打开集合时加一张表 8.5 ms → 0.7 ms); `animation-timeline` 不是 `auto` 的动画 (`scroll()`、`view()`、`none`、命名时间线) 不再按文档时钟跑, 以前时长 `auto` 的滚动动画一开始就停在最后一帧 (Trilium 的滚动条手柄贴在底上) | 否: 接口不变, acrender 钉到这一版就行 |
