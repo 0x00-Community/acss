@@ -27,6 +27,7 @@ use crate::stylesheets::keyframes::KeyframesRule;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
 use crate::stylist::{KeyCounts, RuleSet, SharedRules, SheetId, Spliced, Stylist, Targets};
 use crate::tree::{MatchTable, NodeId, PseudoStyles, RESTYLE_APPENDED, RESTYLE_DECLARATIONS, RESTYLE_SELF, RESTYLE_SUBTREE, State, Tree};
+use crate::values::animation::AnimationName;
 use crate::values::font::{FontFace, FontMetrics};
 use crate::values::{Device, Uses};
 
@@ -485,6 +486,8 @@ impl Engine {
             self.dirty = true;
             return;
         };
+        let keyframes = targets.take_keyframes();
+        self.restyle_keyframes_users(&keyframes);
         if targets.is_empty() {
             return;
         }
@@ -518,6 +521,24 @@ impl Engine {
         }
         self.pending_sheets.push(targets);
         self.pending = true;
+    }
+
+    pub(crate) fn restyle_keyframes_users(&mut self, names: &crate::hash::FastSet<Box<str>>) {
+        if names.is_empty() || self.dirty {
+            return;
+        }
+        let uses =
+            |style: &ComputedStyle| style.groups.animation_name().0.iter().any(|n| matches!(n, AnimationName::Name(name) if names.contains(name.as_str())));
+        let users: Vec<NodeId> = self
+            .tree
+            .iter()
+            .filter(|e| e.in_document)
+            .filter(|e| e.style.as_deref().is_some_and(uses) || e.pseudo_styles.as_deref().is_some_and(|all| all.iter().flatten().any(|s| uses(s))))
+            .map(|e| e.id)
+            .collect();
+        for node in users {
+            self.mark(node, RESTYLE_SELF);
+        }
     }
 
     fn apply_pending_sheets(&mut self, host: &impl Host) {

@@ -292,6 +292,7 @@ impl Page {
 }
 
 mod cssom;
+mod keyframes;
 mod nth_of;
 mod props;
 mod shadow;
@@ -2163,19 +2164,19 @@ mod cascade {
     }
 
     #[test]
-    fn a_sheet_with_keyframes_restyles_the_document() {
+    fn a_sheet_with_keyframes_restyles_only_the_elements_that_name_them() {
         let spec: &[Spec] = &[("div", None, &[]), ("p", Some(0), &[])];
         let (mut p, ids) = page("p { color: blue }", spec);
         assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
         let before = p.engine.restyle_stats();
         let sheet = p.sheet("@keyframes spin { to { opacity: 0 } }");
         assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
-        assert_eq!(p.engine.restyle_stats().full - before.full, 1);
+        assert_eq!((p.engine.restyle_stats().full - before.full, p.engine.restyle_stats().elements - before.elements), (0, 0));
         assert_eq!(p.engine.sheet_stats(sheet).map(|s| (s.ignored_at_rules, s.invalid_rules)), Some((0, 0)));
         let before = p.engine.restyle_stats();
         p.engine.remove_sheet(sheet);
         assert_eq!(p.value(ids[1], "color"), "rgb(0, 0, 255)");
-        assert_eq!(p.engine.restyle_stats().full - before.full, 1);
+        assert_eq!((p.engine.restyle_stats().full - before.full, p.engine.restyle_stats().elements - before.elements), (0, 0));
     }
 
     #[test]
@@ -3371,7 +3372,10 @@ mod cascade {
 
     #[test]
     fn a_flipped_media_query_with_rules_targets_cannot_name_restyles_the_page() {
-        let (mut p, ids) = page("@media (min-width: 1000px) { @keyframes k { to { opacity: 0.5 } } div { color: red } }", &[("div", None, &[])]);
+        let (mut p, ids) = page(
+            "@media (min-width: 1000px) { @keyframes k { to { opacity: 0.5 } } @property --x { syntax: '*'; inherits: false } div { color: red } }",
+            &[("div", None, &[])],
+        );
         assert_eq!(p.value(ids[0], "color"), "rgb(0, 0, 0)");
         let full = p.engine.restyle_stats().full;
         p.engine.set_device(Device { width: 1200.0, ..Device::default() });

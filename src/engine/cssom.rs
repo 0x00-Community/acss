@@ -93,6 +93,11 @@ impl Engine {
         self.stylist.rules_targets(sheet, &self.device, RuleSet::These(std::slice::from_ref(rule)))
     }
 
+    fn keyframes_edited<'a>(&mut self, names: impl IntoIterator<Item = &'a str>) {
+        let names: crate::hash::FastSet<Box<str>> = names.into_iter().map(Box::from).collect();
+        self.restyle_keyframes_users(&names);
+    }
+
     fn after_edit(&mut self, sheet: SheetId, path: &[usize], index: usize, change: SourceChange, appended_from: Option<usize>) {
         if let Some(s) = self.stylist.sheet_mut(sheet) {
             s.mark_edited(top_index(path, index), if path.is_empty() { change } else { SourceChange::Changed });
@@ -123,14 +128,15 @@ impl Engine {
             }
             let mut blocks = rule.blocks.clone();
             blocks.push(block);
-            let replaced = Arc::new(KeyframesRule::new(rule.name.clone(), blocks));
+            let name = rule.name.clone();
+            let replaced = Arc::new(KeyframesRule::new(name.clone(), blocks));
             let Some(ListMut::Keyframes(slot)) = self.stylist.sheet_mut(sheet).and_then(|s| resolve_list_mut(s, path)) else {
                 return Err(CssomError::NotFound);
             };
             *slot = replaced;
             self.stylist.set_sheet_bytes(sheet, bytes);
             self.after_edit(sheet, path, len, SourceChange::Changed, None);
-            self.dirty = true;
+            self.keyframes_edited([&*name]);
             return Ok(len);
         }
         if index > len {
@@ -202,10 +208,11 @@ impl Engine {
             Some(ListMut::Keyframes(slot)) => {
                 let mut blocks = slot.blocks.clone();
                 let freed = if index < blocks.len() { keyframe_css(&blocks.remove(index)).len() } else { 0 };
-                *slot = Arc::new(KeyframesRule::new(slot.name.clone(), blocks));
+                let name = slot.name.clone();
+                *slot = Arc::new(KeyframesRule::new(name.clone(), blocks));
                 self.release_bytes(sheet, freed);
                 self.after_edit(sheet, path, index, SourceChange::Changed, None);
-                self.dirty = true;
+                self.keyframes_edited([&*name]);
             }
             Some(ListMut::Rules(rules)) if index < rules.len() => {
                 let removed = rules.remove(index);
@@ -331,7 +338,7 @@ enum StyleEdit<'a> {
 enum Touched {
     Nothing,
     Rule,
-    Keyframes,
+    Keyframes(Box<str>),
     Elsewhere,
 }
 
@@ -467,7 +474,7 @@ impl Engine {
                 let changed = blocks.get_mut(*index).is_some_and(|b| edit_keyframe(b, &edit, mode, &namespaces));
                 if changed {
                     *slot = Arc::new(KeyframesRule::new(slot.name.clone(), blocks));
-                    Touched::Keyframes
+                    Touched::Keyframes(slot.name.clone())
                 } else {
                     Touched::Nothing
                 }
@@ -497,9 +504,9 @@ impl Engine {
         match touched {
             Touched::Nothing => {}
             Touched::Elsewhere => self.after_edit(sheet, path, *index, SourceChange::Changed, None),
-            Touched::Keyframes => {
+            Touched::Keyframes(name) => {
                 self.after_edit(sheet, path, *index, SourceChange::Changed, None);
-                self.dirty = true;
+                self.keyframes_edited([&*name]);
             }
             Touched::Rule => {
                 self.after_edit(sheet, path, *index, SourceChange::Changed, None);
@@ -571,9 +578,10 @@ impl Engine {
         let mut blocks = slot.blocks.clone();
         let block = blocks.get_mut(*index).ok_or(CssomError::NotFound)?;
         block.offsets = offsets;
-        *slot = Arc::new(KeyframesRule::new(slot.name.clone(), blocks));
+        let name = slot.name.clone();
+        *slot = Arc::new(KeyframesRule::new(name.clone(), blocks));
         self.after_edit(sheet, path, *index, SourceChange::Changed, None);
-        self.dirty = true;
+        self.keyframes_edited([&*name]);
         Ok(())
     }
 
@@ -587,9 +595,10 @@ impl Engine {
             return Err(CssomError::NotSupported);
         };
         if *slot.name != *name {
+            let old = slot.name.clone();
             *slot = Arc::new(KeyframesRule::new(Box::from(name), slot.blocks.clone()));
             self.after_edit(sheet, path, index, SourceChange::Changed, None);
-            self.dirty = true;
+            self.keyframes_edited([&*old, name]);
         }
         Ok(())
     }

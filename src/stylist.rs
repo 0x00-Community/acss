@@ -438,6 +438,7 @@ struct Index {
     keyframes: crate::hash::FastMap<Box<str>, Arc<KeyframesRule>>,
     order: u32,
     author_root: u32,
+    author_keyframes: usize,
     pending: Vec<(SheetId, usize)>,
 }
 
@@ -464,8 +465,14 @@ fn appendable(rules: &[Rule], depth: usize) -> bool {
             Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::Scope { rules, .. } | Rule::Container { rules, .. } => {
                 appendable(rules, depth + 1)
             }
-            Rule::StartingStyle { .. } | Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) => true,
-            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Import(_) | Rule::Property { .. } | Rule::Keyframes(_) => false,
+            Rule::StartingStyle { .. }
+            | Rule::Namespace { .. }
+            | Rule::FontFace(_)
+            | Rule::PositionTry { .. }
+            | Rule::Margin { .. }
+            | Rule::Other(_)
+            | Rule::Keyframes(_) => true,
+            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Import(_) | Rule::Property { .. } => false,
         })
 }
 
@@ -1345,6 +1352,12 @@ impl Stylist {
                     &mut |rule, layer, conditions, containers, base, _| index.add_rule(rule, layer, (conditions, containers, base), &at),
                     &mut 0,
                 );
+                let mut named = Walk::new(Some(device), true);
+                named.rules(rules, 0, &mut |_, _, _, _, _, _| {}, &mut 0);
+                for (rule, _) in named.keyframes.into_iter().take(limits::RULES.saturating_sub(index.author_keyframes)) {
+                    index.author_keyframes += 1;
+                    index.keyframes.insert(rule.name.clone(), rule);
+                }
             }
             return;
         }
@@ -1378,11 +1391,12 @@ impl Stylist {
             for (name, registration) in walked.properties {
                 index.registry.insert(name, registration);
             }
-            for rule in walked.keyframes {
-                index.keyframes.insert(rule.name.clone(), rule);
-            }
             if origin == Origin::Author {
                 index.author_root = walked.root;
+                index.author_keyframes = walked.keyframes.len();
+            }
+            for rule in walked.keyframes {
+                index.keyframes.insert(rule.name.clone(), rule);
             }
         }
         self.skipped_imports = skipped_imports;
@@ -1785,6 +1799,7 @@ pub(crate) struct Targets {
     classes: FastSet<Atom>,
     attrs: FastSet<Atom>,
     tags: FastSet<Atom>,
+    keyframes: FastSet<Box<str>>,
 }
 
 #[derive(Clone, Copy)]
@@ -1872,7 +1887,11 @@ impl Targets {
             Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::Scope { rules, .. } | Rule::Container { rules, .. } => {
                 self.add_rules(rules, depth + 1)
             }
-            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Property { .. } | Rule::Keyframes(_) => false,
+            Rule::Keyframes(rule) => {
+                self.keyframes.insert(rule.name.clone());
+                true
+            }
+            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Property { .. } => false,
             Rule::Import(import) => import.loaded().is_none_or(|loaded| self.add_rules(&loaded.sheet.rules, depth + 1)),
             Rule::StartingStyle { .. } | Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) => true,
         })
@@ -1957,7 +1976,11 @@ impl Targets {
     }
 
     pub fn is_empty(&self) -> bool {
-        !self.all && self.tree.is_none() && self.subjects.is_empty()
+        !self.all && self.tree.is_none() && self.subjects.is_empty() && self.keyframes.is_empty()
+    }
+
+    pub fn take_keyframes(&mut self) -> FastSet<Box<str>> {
+        std::mem::take(&mut self.keyframes)
     }
 
     pub fn matches(&self, element: &crate::tree::Element) -> bool {
