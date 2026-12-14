@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::animate::{blend, composite_with};
+use super::timelines::Progress;
 use super::{AnimationLayer, Around, Eagerness, Engine, Host};
 use crate::animation::{AnimationEvent, Driver, EventKind};
 use crate::cascade::Animated;
@@ -14,8 +15,8 @@ use crate::stylesheets::keyframes::KeyframesRule;
 use crate::tree::{NodeId, RESTYLE_ANIMATIONS};
 use crate::values::animate::AnimateContext;
 use crate::values::animation::{
-    AnimationName, Composition, ComputedEasing, ComputedIterationCount, Direction, FillMode, PlayState, TimelineOf, TransitionBehavior, TransitionProperties,
-    TransitionProperty,
+    AnimationName, Composition, ComputedAnimationDuration, ComputedEasing, ComputedIterationCount, ComputedTimeline, Direction, FillMode, PlayState,
+    TimelineOf, TransitionBehavior, TransitionProperties, TransitionProperty,
 };
 use crate::values::{ToComputed, Uses};
 
@@ -60,6 +61,37 @@ pub(crate) struct Running {
     base: Option<Arc<ComputedStyle>>,
     important: Option<LonghandSet>,
     customs: Option<Arc<DeclarationBlock>>,
+}
+
+impl Running {
+    fn on_document_clock(&self) -> bool {
+        !self.transitions.is_empty() || self.css.iter().any(|a| a.scroll.is_none())
+    }
+
+    pub(super) fn has_scroll_driven(&self) -> bool {
+        self.css.iter().any(|a| a.scroll.is_some())
+    }
+
+    pub(super) fn base_style(&self) -> Option<Arc<ComputedStyle>> {
+        self.base.clone()
+    }
+
+    pub(super) fn scroll_driven(&self) -> impl Iterator<Item = (usize, &ComputedTimeline, usize)> {
+        self.css.iter().enumerate().filter_map(|(slot, a)| a.scroll.as_ref().map(|s| (slot, &s.timeline, s.index)))
+    }
+
+    pub(super) fn set_progress(&mut self, wanted: &[(usize, Option<Progress>)]) -> bool {
+        let mut changed = false;
+        for (slot, progress) in wanted {
+            if let Some(scroll) = self.css.get_mut(*slot).and_then(|a| a.scroll.as_mut())
+                && scroll.progress != *progress
+            {
+                scroll.progress = *progress;
+                changed = true;
+            }
+        }
+        changed
+    }
 }
 
 struct Transition {
@@ -169,8 +201,43 @@ struct CssAnimation {
     seen: Option<Seen>,
     active_span: (f64, f64),
     keyframe_styles: HashMap<usize, Arc<ComputedStyle>>,
+    scroll: Option<ScrollDriven>,
 }
 
+struct ScrollDriven {
+    timeline: ComputedTimeline,
+    index: usize,
+    progress: Option<Progress>,
+    held: Option<f64>,
+    elapsed: f64,
+}
+
+struct Converted {
+    timing: Timing,
+    local: Option<f64>,
+    per_ms: Option<f64>,
+    end_inclusive: bool,
+}
+
+fn scroll_timing(t: &Timing, auto: bool, local: f64, length: f64, end_inclusive: bool) -> Converted {
+    let length = length.max(0.0);
+    let (duration, delay, per_ms) = if auto {
+        let duration = if t.iterations.is_finite() && t.iterations > 0.0 { length / t.iterations } else { 0.0 };
+        (duration, 0.0, None)
+    } else {
+        let total = t.delay + t.duration * t.iterations;
+        if total.is_finite() && total > 0.0 {
+            let per_ms = length / total;
+            (t.duration * per_ms, t.delay * per_ms, Some(per_ms))
+        } else {
+            (0.0, 0.0, None)
+        }
+    };
+    let timing = Timing { duration, delay, ..t.clone() };
+    Converted { timing, local: Some(local), per_ms, end_inclusive }
+}
+
+#[derive(Clone)]
 struct Timing {
     duration: f64,
     delay: f64,
@@ -284,15 +351,11 @@ fn cycle<T: Clone>(list: &[T], index: usize) -> Option<T> {
     if list.is_empty() { None } else { list.get(index % list.len()).cloned() }
 }
 
-fn on_document_timeline(style: &ComputedStyle, index: usize) -> bool {
-    matches!(cycle(&style.groups.animation_timeline().0, index), None | Some(TimelineOf::Auto))
-}
-
 fn timing(style: &ComputedStyle, index: usize) -> Timing {
     let g = &style.groups;
     let seconds = |v: Option<f64>| v.unwrap_or(0.0) * 1000.0;
     Timing {
-        duration: seconds(cycle(&g.animation_duration().0, index).map(|s| s.0)).max(0.0),
+        duration: seconds(cycle(&g.animation_duration().0, index).and_then(|d| d.seconds())).max(0.0),
         delay: seconds(cycle(&g.animation_delay().0, index).map(|s| s.0)),
         iterations: match cycle(&g.animation_iteration_count().0, index) {
             Some(ComputedIterationCount::Infinite) => f64::INFINITY,
@@ -307,18 +370,19 @@ fn timing(style: &ComputedStyle, index: usize) -> Timing {
     }
 }
 
-fn position(t: &Timing, local: f64) -> Observed {
+fn position(t: &Timing, local: f64, end_inclusive: bool) -> Observed {
     let active_duration = if t.duration == 0.0 || t.iterations == 0.0 { 0.0 } else { t.duration * t.iterations };
     let end = t.delay + active_duration;
     let phase = if local < t.delay {
         Phase::Before
-    } else if local >= end {
+    } else if local > end || (local == end && !end_inclusive) {
         Phase::After
     } else {
         Phase::Active
     };
     let ticking = phase != Phase::After;
-    let raw_iteration = if t.duration > 0.0 && phase == Phase::Active { ((local - t.delay) / t.duration).floor() } else { 0.0 };
+    let raw_iteration =
+        if t.duration > 0.0 && phase == Phase::Active { ((local - t.delay) / t.duration).floor().min((t.iterations.ceil() - 1.0).max(0.0)) } else { 0.0 };
     let seen = Seen { phase, iteration: raw_iteration };
     let backwards = matches!(t.fill, FillMode::Backwards | FillMode::Both);
     let forwards = matches!(t.fill, FillMode::Forwards | FillMode::Both);
@@ -333,7 +397,7 @@ fn position(t: &Timing, local: f64) -> Observed {
     let overall = if t.duration == 0.0 { if phase == Phase::Before { 0.0 } else { t.iterations } } else { active_time / t.duration };
     let mut simple = if overall.is_infinite() { 0.0 } else { overall.rem_euclid(1.0) };
     let mut iteration = if overall.is_infinite() { f64::INFINITY } else { overall.floor() };
-    if simple == 0.0 && phase == Phase::After && t.iterations != 0.0 && active_time == active_duration {
+    if simple == 0.0 && phase != Phase::Before && t.iterations != 0.0 && active_time == active_duration {
         simple = 1.0;
         iteration -= 1.0;
     }
@@ -357,7 +421,7 @@ impl Engine {
             return;
         }
         self.now = now;
-        let nodes: Vec<NodeId> = self.running.keys().map(|k| k.node).collect();
+        let nodes: Vec<NodeId> = self.running.iter().filter(|(_, r)| r.on_document_clock()).map(|(k, _)| k.node).collect();
         for node in nodes {
             self.mark(node, RESTYLE_ANIMATIONS);
         }
@@ -419,7 +483,10 @@ impl Engine {
         if matches!(animation.seen.map(|s| s.phase), Some(Phase::Before | Phase::Active)) {
             let now = self.now;
             let (delay, active_duration) = animation.active_span;
-            let elapsed = (animation.paused_at.unwrap_or(now) - animation.start - delay).clamp(0.0, active_duration) / 1000.0;
+            let elapsed = match &animation.scroll {
+                Some(scroll) => scroll.elapsed,
+                None => (animation.paused_at.unwrap_or(now) - animation.start - delay).clamp(0.0, active_duration) / 1000.0,
+            };
             self.queue_event(key, EventKind::AnimationCancel, animation.name.clone(), (elapsed, now));
         }
     }
@@ -561,7 +628,8 @@ impl Engine {
         let mut timings = Vec::new();
         for (index, name) in list.iter().enumerate().take(limits::ANIMATIONS_PER_ELEMENT) {
             let AnimationName::Name(name) = name else { continue };
-            if !on_document_timeline(&base, index) {
+            let timeline = cycle(&base.groups.animation_timeline().0, index).unwrap_or(TimelineOf::Auto);
+            if timeline == TimelineOf::None {
                 continue;
             }
             let Some(rule) = self.stylist.keyframes(&self.device, name) else { continue };
@@ -577,22 +645,55 @@ impl Engine {
                     seen: None,
                     active_span: (0.0, 0.0),
                     keyframe_styles: HashMap::new(),
+                    scroll: None,
                 },
             };
             if !Arc::ptr_eq(&animation.rule, &rule) {
                 animation.keyframe_styles.clear();
             }
             animation.rule = rule;
-            match (t.paused, animation.paused_at) {
-                (true, None) => animation.paused_at = Some(now),
-                (false, Some(at)) => {
-                    animation.start += now - at;
+            let converted = if timeline == TimelineOf::Auto {
+                if animation.scroll.take().is_some() {
+                    animation.start = now;
                     animation.paused_at = None;
+                    animation.seen = None;
                 }
-                _ => {}
-            }
+                match (t.paused, animation.paused_at) {
+                    (true, None) => animation.paused_at = Some(now),
+                    (false, Some(at)) => {
+                        animation.start += now - at;
+                        animation.paused_at = None;
+                    }
+                    _ => {}
+                }
+                Converted { local: Some(animation.paused_at.unwrap_or(now) - animation.start), timing: t, per_ms: None, end_inclusive: false }
+            } else {
+                let scroll =
+                    animation.scroll.get_or_insert_with(|| ScrollDriven { timeline: timeline.clone(), index, progress: None, held: None, elapsed: 0.0 });
+                if scroll.timeline != timeline || scroll.index != index {
+                    *scroll = ScrollDriven { timeline, index, progress: None, held: None, elapsed: 0.0 };
+                }
+                let auto = cycle(&base.groups.animation_duration().0, index) == Some(ComputedAnimationDuration::Auto);
+                match scroll.progress {
+                    Some(p) => {
+                        let fraction = if p.end > p.start { (p.at - p.start) / (p.end - p.start) } else { 0.0 };
+                        let held = match (t.paused, scroll.held) {
+                            (true, None) => *scroll.held.insert(fraction),
+                            (true, Some(held)) => held,
+                            (false, _) => {
+                                scroll.held = None;
+                                fraction
+                            }
+                        };
+                        let length = p.end - p.start;
+                        let local = if length > 0.0 { held * length } else { p.at - p.start };
+                        scroll_timing(&t, auto, local, length, p.at_end && !t.paused)
+                    }
+                    None => Converted { local: None, timing: t, per_ms: None, end_inclusive: false },
+                }
+            };
             running.push(animation);
-            timings.push(t);
+            timings.push(converted);
         }
         for gone in old {
             self.cancel_animation(key, &gone);
@@ -604,13 +705,30 @@ impl Engine {
         let mut stack =
             Stack { out: &mut out, set: &mut set, budget: limits::ANIMATION_WORK, uses: Uses::default(), customs: std::collections::BTreeMap::new() };
         let mut stopped = None;
-        for (index, (animation, t)) in running.iter_mut().zip(&timings).enumerate() {
-            let local = animation.paused_at.unwrap_or(now) - animation.start;
-            let observed = position(t, local);
-            animation.ticking = observed.ticking;
+        for (index, (animation, converted)) in running.iter_mut().zip(&timings).enumerate() {
+            let t = &converted.timing;
+            let Some(local) = converted.local else {
+                animation.ticking = false;
+                animation.keyframe_styles.clear();
+                continue;
+            };
+            let observed = position(t, local, converted.end_inclusive);
+            let scroll_driven = animation.scroll.is_some();
+            animation.ticking = observed.ticking && !scroll_driven;
             for (kind, elapsed) in animation_events(animation.seen, &observed, t) {
-                let at = animation.start + t.delay + elapsed * 1000.0;
+                let (elapsed, at) = match (scroll_driven, converted.per_ms) {
+                    (false, _) => (elapsed, animation.start + t.delay + elapsed * 1000.0),
+                    (true, Some(per_ms)) if per_ms > 0.0 => (elapsed / per_ms, now),
+                    (true, _) => (0.0, now),
+                };
                 self.queue_event(key, kind, animation.name.clone(), (elapsed, at));
+            }
+            if let Some(scroll) = &mut animation.scroll {
+                let active = (local - t.delay).clamp(0.0, if t.duration == 0.0 || t.iterations == 0.0 { 0.0 } else { t.duration * t.iterations });
+                scroll.elapsed = match converted.per_ms {
+                    Some(per_ms) if per_ms > 0.0 => active / per_ms / 1000.0,
+                    _ => 0.0,
+                };
             }
             animation.seen = Some(observed.seen);
             animation.active_span = (t.delay, if t.duration == 0.0 || t.iterations == 0.0 { 0.0 } else { t.duration * t.iterations });

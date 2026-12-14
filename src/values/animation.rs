@@ -144,12 +144,38 @@ impl ToCss for AnimationDuration {
     }
 }
 
-impl ToComputed for AnimationDuration {
-    type Computed = Seconds;
-    fn to_computed(&self, cx: &Context) -> Seconds {
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ComputedAnimationDuration {
+    Auto,
+    Time(Seconds),
+}
+
+impl ComputedAnimationDuration {
+    pub fn seconds(self) -> Option<f64> {
         match self {
-            AnimationDuration::Auto => Seconds(0.0),
-            AnimationDuration::Time(t) => Seconds(t.seconds(cx, true)),
+            ComputedAnimationDuration::Auto => None,
+            ComputedAnimationDuration::Time(s) => Some(s.0),
+        }
+    }
+}
+
+impl ToCss for ComputedAnimationDuration {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            ComputedAnimationDuration::Auto => dest.push_str("auto"),
+            ComputedAnimationDuration::Time(s) => s.to_css(dest),
+        }
+    }
+}
+
+resolved_as_computed!(ComputedAnimationDuration);
+
+impl ToComputed for AnimationDuration {
+    type Computed = ComputedAnimationDuration;
+    fn to_computed(&self, cx: &Context) -> ComputedAnimationDuration {
+        match self {
+            AnimationDuration::Auto => ComputedAnimationDuration::Auto,
+            AnimationDuration::Time(t) => ComputedAnimationDuration::Time(Seconds(t.seconds(cx, true))),
         }
     }
 }

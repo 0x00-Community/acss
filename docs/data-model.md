@@ -350,7 +350,7 @@
 - `transition-property` (`none` 或一串 `all` / 标识符, 标识符原样留着)、`transition-duration`、`transition-timing-function`、`transition-delay`、
   `transition-behavior` 和简写 `transition`.
 - `animation-name` (标识符或字符串; 字符串能写成标识符的写成标识符, 和关键字撞名的 (`"none"`、`"initial"` …) 留成字符串)、`animation-duration`
-  (`auto` 或时间; `getComputedStyle` 把 `auto` 给成 `0s`)、`animation-timing-function`、`animation-delay`、`animation-iteration-count`、
+  (`auto` 或时间; 计算值留着 `auto`, 读出来时只有 `animation-timeline` 正好是一个 `auto` 才给成 `0s`, 照 css-animations-2 的向后兼容和 WPT `animation-duration-computed.html`)、`animation-timing-function`、`animation-delay`、`animation-iteration-count`、
   `animation-direction`、`animation-fill-mode`、`animation-play-state`、`animation-composition`、`animation-timeline` (`auto`、`none`、带 `--` 的名字、
   `scroll()` / `view()`)、`animation-range-start` / `-end` 和简写 `animation`、`animation-range`.
 - 都是逗号分隔的列表 (项数上限同背景的层数). 时间的计算值是秒.

@@ -280,10 +280,29 @@ impl ComputedStyle {
         if self.line_is_absent(physical) {
             return "0px".to_owned();
         }
+        if physical == LonghandId::AnimationDuration && matches!(self.groups.animation_timeline().0.as_slice(), [crate::values::animation::TimelineOf::Auto]) {
+            return self.document_timeline_durations();
+        }
         let cx = ResolveContext { color: self.color(), font_size: self.font_size() };
         let mut out = String::new();
         write_computed(&self.groups, physical, &cx, &mut out);
         out
+    }
+
+    fn document_timeline_durations(&self) -> String {
+        use crate::values::ToCss;
+        use crate::values::animation::{ComputedAnimationDuration, Seconds};
+        let items: Vec<String> = self
+            .groups
+            .animation_duration()
+            .0
+            .iter()
+            .map(|d| match d {
+                ComputedAnimationDuration::Auto => Seconds(0.0).css(),
+                ComputedAnimationDuration::Time(s) => s.css(),
+            })
+            .collect();
+        items.join(", ")
     }
 
     pub fn value(&self, name: &str) -> Option<String> {

@@ -76,6 +76,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `document_element()`、`elements()`、`element(node) -> Option<ElementFacts>`、`children(node)` | 只在对账和重建时调 (见「对账和重建」) |
 | `in_xml_document(node) -> bool` (默认 `false`) | 同上, 只在对账和重建时调: 对账时和 `set_xml_document` 报的不一样算 `Name` 不一致, 重建时照它设 |
 | `shadow_child(node) -> bool` (默认 `false`) | 同上: 元素是不是它父元素的影子根的孩子 (`set_shadow_child` 报的), 对账时不一样算 `ShadowChild` 不一致, 重建时照它设 |
+| `scroll_geometry(滚动容器) -> Option<ScrollGeometry>` (默认 `None`) | 滚动和视图时间线采样 (下面「滚动和视图时间线」): `ScrollGeometry { offset, max, port }`, 各是 `[x, y]`, 排版的像素 (带着滚动容器自己的 `zoom`, acss 除以它的有效缩放). `offset` 是现在的滚动位置, 从可滚区域的左上角量起 (不是负数, 右到左的内容也一样); `max` 是最大的滚动位置; `port` 是滚动视口 (内边距框去掉滚动条). 对根元素答视口的滚动. 还没排过或不是滚动容器是 `None` |
+| `box_in_scroller(主体, 滚动容器) -> Option<[x, y, 宽, 高]>` (默认 `None`) | 视图时间线采样: 主体的边框盒在滚动容器的可滚区域里的位置 (滚动位置是 0 时, 相对可滚区域左上角), 同样是排版的像素. 还没排过是 `None` |
 | `auto_direction(node) -> Option<Direction>` (默认 `None`) | 匹配 `:dir()` 时, 对 `dir=auto` 和没有合法 `dir` 的 `<bdi>` 问: HTML 的 auto directionality (文本里第一个强方向字符, 跳过带 `dir` 的、`<bdi>`、`<script>`、`<style>`、`<textarea>` 后代; 表单控件看它的值). 没有强方向字符是 `None` (acss 当 `ltr`). 文本变了要宿主报 `direction_changed` |
 
 **设备.** 宿主用 `set_device(Device) -> bool` 给, 和上一次不一样时引擎丢掉依赖设备的结果 (媒体查询、视口单位、`light-dark()`、系统颜色) 重算 (只有视口大小变了时只重算翻转的媒体查询下的规则和用了视口单位的元素, 见 [incremental.md](incremental.md)「环境变了」); `device()` 读回. 返回值说生效的规则是不是可能变了: 视口以外的项变了或有媒体查询翻转时是 `true`, 宿主这时才重新读 `font_faces` 这类按规则来的东西.
@@ -258,6 +260,19 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
 blitz 的做法 (`acss_sync/relayout.rs` 的 `acss_settle_containers`, 规则见 [stability.md](stability.md)「`@container` 的轮」): `Facts::container_size` 给 taffy 上一次排版的
 内容框; 排完版调 `containers_changed`, 返回真就 `restyle`、按改动清单标排版、再排一次; 尺寸回到这次 `resolve` 里排过的某一组就停 (回环), 到了轮数还在变就留给下一次重算.
 文档关掉时记一行 `acss container totals` (轮数、回环、没收敛、清单不完整的次数).
+
+### 滚动和视图时间线
+
+`animation-timeline` 不是 `auto` 的动画按滚动进度跑, 进度从宿主的滚动位置和排版来, 层叠时不问宿主:
+
+1. 宿主调 `timelines_changed(&host) -> bool`: acss 对每个按滚动跑的动画找时间线的来源, 问 `Host::scroll_geometry` (和视图时间线的
+   `Host::box_in_scroller`), 算出这一帧的进度存在动画上; 进度变了的元素标成重跑动画, 返回有没有要重算的. 来源怎么找、进度怎么算见
+   [incremental.md](incremental.md)「时间线」.
+2. 之后的 `restyle` 用存下的进度采样. 新出现的动画还没有进度, 这次重算不出值, 等下一次 `timelines_changed`.
+
+时机照 scroll-animations-1 的「帧里的顺序」: 进度取帧开头的滚动位置和上一次排版. blitz (acdom 的 `resolve`) 每帧重算前调一次 (这一帧之前的滚动生效);
+排完版再调一次, 返回真就当场再重算、再排一次版 (只多一轮), 免得新动画或刚变了的几何差一帧. 滚动本身已经让宿主出帧 (`write_scroll_offset` 要重画),
+所以按滚动跑的动画不要 `needs_tick`, `set_time` 也不标它们.
 
 ## 查询
 

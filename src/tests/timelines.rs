@@ -90,3 +90,260 @@ fn timeline_shorthands_and_view_timeline_inset_parse_and_serialize_like_chrome()
         assert!(!crate::cssom::css_supports_declaration(property, value), "{property}: {value} should be invalid");
     }
 }
+
+fn geometry(p: &mut Page, node: NodeId, offset: [f32; 2], max: [f32; 2], port: [f32; 2]) {
+    p.dom.scrolls.insert(node.as_u64(), crate::ScrollGeometry { offset, max, port });
+}
+
+fn scroll_to(p: &mut Page, node: NodeId, offset: [f32; 2]) {
+    if let Some(g) = p.dom.scrolls.get_mut(&node.as_u64()) {
+        g.offset = offset;
+    }
+}
+
+fn sampled(p: &mut Page, node: NodeId, property: &str) -> String {
+    p.engine.restyle(&p.dom);
+    p.engine.timelines_changed(&p.dom);
+    p.value(node, property)
+}
+
+fn document(css: &str) -> (Page, Vec<NodeId>) {
+    let mut p = Page::new();
+    p.sheet(&format!("{SLIDE} {css}"));
+    let ids = p.tree(&[("html", None, &[]), ("body", Some(0), &[]), ("div", Some(1), &[("id", "scroller")]), ("div", Some(2), &[("id", "target")])]);
+    p.engine.set_time(0.0);
+    p.engine.restyle(&p.dom);
+    (p, ids)
+}
+
+#[test]
+fn a_root_scroll_timeline_follows_the_scroll_position() {
+    let (mut p, ids) = document("#target { width: 7px; animation: slide linear; animation-timeline: scroll(root) }");
+    let (html, target) = (ids[0], ids[3]);
+    assert_eq!(p.value(target, "width"), "7px", "no geometry yet: the timeline is inactive");
+    geometry(&mut p, html, [0.0, 250.0], [0.0, 1000.0], [800.0, 600.0]);
+    assert!(p.engine.timelines_changed(&p.dom));
+    assert_eq!(p.value(target, "width"), "25px");
+    assert!(!p.engine.timelines_changed(&p.dom), "the same position changes nothing");
+    scroll_to(&mut p, html, [0.0, 500.0]);
+    assert_eq!(sampled(&mut p, target, "width"), "50px");
+    assert!(!p.engine.needs_tick(), "a scroll-driven animation needs no frames of the document clock");
+    p.engine.set_time(4000.0);
+    assert_eq!(p.value(target, "width"), "50px", "the document clock does not move it");
+}
+
+#[test]
+fn time_based_durations_and_delays_become_proportions_of_the_range() {
+    let cases = [
+        ("10s linear 10s", 750.0, "50px"),
+        ("10s linear 10s", 250.0, "7px"),
+        ("10s linear 10s both", 250.0, "0px"),
+        ("10s linear -5s", 200.0, "60px"),
+        ("10s linear 2", 250.0, "50px"),
+        ("auto linear 2", 750.0, "50px"),
+        ("10s linear infinite both", 500.0, "100px"),
+    ];
+    for (animation, offset, want) in cases {
+        let (mut p, ids) = document(&format!("#target {{ width: 7px; animation: slide {animation}; animation-timeline: scroll(root) }}"));
+        geometry(&mut p, ids[0], [0.0, offset], [0.0, 1000.0], [800.0, 600.0]);
+        assert_eq!(sampled(&mut p, ids[3], "width"), want, "{animation} at {offset}");
+    }
+}
+
+#[test]
+fn a_scroller_that_cannot_scroll_gives_an_inactive_timeline() {
+    let (mut p, ids) = document("#scroller { overflow: auto } #target { width: 7px; animation: slide linear both; animation-timeline: scroll() }");
+    geometry(&mut p, ids[2], [0.0, 0.0], [0.0, 0.0], [100.0, 100.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "7px");
+    geometry(&mut p, ids[2], [0.0, 30.0], [0.0, 60.0], [100.0, 100.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "50px");
+}
+
+#[test]
+fn scroll_nearest_follows_the_containing_block_chain() {
+    let (mut p, ids) =
+        document("#scroller { overflow: auto } #target { position: absolute; width: 7px; animation: slide linear both; animation-timeline: scroll(nearest) }");
+    geometry(&mut p, ids[2], [0.0, 10.0], [0.0, 100.0], [100.0, 100.0]);
+    geometry(&mut p, ids[0], [0.0, 400.0], [0.0, 1000.0], [800.0, 600.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "40px", "the scroller is not positioned, so the root scrolls the absolute box");
+    p.sheet("#scroller { position: relative }");
+    assert_eq!(sampled(&mut p, ids[3], "width"), "10px");
+}
+
+#[test]
+fn the_body_is_not_a_scroller_when_its_overflow_goes_to_the_viewport() {
+    let (mut p, ids) = document("body { overflow: auto } #target { width: 7px; animation: slide linear both; animation-timeline: scroll() }");
+    geometry(&mut p, ids[1], [0.0, 10.0], [0.0, 100.0], [100.0, 100.0]);
+    geometry(&mut p, ids[0], [0.0, 300.0], [0.0, 1000.0], [800.0, 600.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "30px");
+    p.sheet("html { overflow: hidden }");
+    assert_eq!(sampled(&mut p, ids[3], "width"), "10px", "with the root's own overflow set the body keeps its overflow");
+}
+
+#[test]
+fn a_named_scroll_timeline_is_found_on_an_ancestor() {
+    let (mut p, ids) =
+        document("#scroller { overflow: auto; scroll-timeline: --list x } #target { width: 7px; animation: slide linear both; animation-timeline: --list }");
+    geometry(&mut p, ids[2], [20.0, 70.0], [80.0, 100.0], [100.0, 100.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "25px");
+}
+
+#[test]
+fn a_scroll_timeline_wins_over_a_view_timeline_of_the_same_name() {
+    let (mut p, ids) = document(
+        "#scroller { overflow: auto; scroll-timeline: --t; view-timeline: --t } #target { width: 7px; animation: slide linear both; animation-timeline: --t }",
+    );
+    geometry(&mut p, ids[2], [0.0, 70.0], [0.0, 100.0], [100.0, 100.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "70px");
+}
+
+#[test]
+fn timeline_scope_lets_a_sibling_use_a_descendants_timeline() {
+    let mut p = Page::new();
+    p.sheet(&format!(
+        "{SLIDE} #parent {{ timeline-scope: --side }} #scroller, .twin {{ overflow: auto; scroll-timeline: --side }} \
+         #target {{ width: 7px; animation: slide linear both; animation-timeline: --side }}"
+    ));
+    let ids =
+        p.tree(&[("html", None, &[]), ("body", Some(0), &[("id", "parent")]), ("div", Some(1), &[("id", "scroller")]), ("div", Some(1), &[("id", "target")])]);
+    geometry(&mut p, ids[2], [0.0, 60.0], [0.0, 100.0], [100.0, 100.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "60px");
+    let twin = p.element("div");
+    p.set_attr(twin, "class", Some("twin"));
+    p.append(ids[1], twin);
+    assert_eq!(p.value(twin, "scroll-timeline-name"), "--side");
+    assert_eq!(sampled(&mut p, ids[3], "width"), "7px", "two descendants declare the name: the reference is inactive");
+    p.drop_subtree(twin);
+    p.sheet("#parent { timeline-scope: none }");
+    assert_eq!(sampled(&mut p, ids[3], "width"), "7px", "without the scope the sibling's name is not visible");
+}
+
+#[test]
+fn view_timelines_cover_the_subject_crossing_the_scrollport() {
+    let cases = [
+        ("normal", 475.0, "50px"),
+        ("normal", 400.0, "0px"),
+        ("entry", 425.0, "50px"),
+        ("exit", 525.0, "50px"),
+        ("contain", 475.0, "50px"),
+        ("exit-crossing", 510.0, "20px"),
+        ("entry-crossing", 410.0, "20px"),
+        ("cover 20% cover 60%", 460.0, "50px"),
+        ("entry 50% exit 50%", 475.0, "50px"),
+        ("100px 120px", 510.0, "50px"),
+    ];
+    for (range, offset, want) in cases {
+        let (mut p, ids) = document(&format!(
+            "#scroller {{ overflow: auto }} #target {{ width: 7px; animation: slide linear both; animation-timeline: view(); animation-range: {range} }}"
+        ));
+        geometry(&mut p, ids[2], [0.0, offset], [0.0, 900.0], [100.0, 100.0]);
+        p.dom.boxes.insert((ids[3].as_u64(), ids[2].as_u64()), [0.0, 500.0, 100.0, 50.0]);
+        assert_eq!(sampled(&mut p, ids[3], "width"), want, "{range} at {offset}");
+    }
+}
+
+#[test]
+fn view_timeline_insets_shrink_the_scrollport() {
+    let cases = [("view(10px 20px)", 480.0, "50px"), ("view(block auto)", 480.0, "50px"), ("view(20%)", 475.0, "50px")];
+    for (timeline, offset, want) in cases {
+        let (mut p, ids) = document(&format!(
+            "#scroller {{ overflow: auto; scroll-padding: 5px 0 15px }} #target {{ width: 7px; animation: slide linear both; animation-timeline: {timeline} }}"
+        ));
+        geometry(&mut p, ids[2], [0.0, offset], [0.0, 900.0], [100.0, 100.0]);
+        p.dom.boxes.insert((ids[3].as_u64(), ids[2].as_u64()), [0.0, 500.0, 100.0, 50.0]);
+        assert_eq!(sampled(&mut p, ids[3], "width"), want, "{timeline} at {offset}");
+    }
+}
+
+#[test]
+fn the_inline_axis_of_a_right_to_left_scroller_starts_at_the_right() {
+    let (mut p, ids) =
+        document("#scroller { overflow: auto; direction: rtl } #target { width: 7px; animation: slide linear both; animation-timeline: scroll(inline) }");
+    geometry(&mut p, ids[2], [75.0, 0.0], [100.0, 0.0], [100.0, 100.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "25px");
+}
+
+#[test]
+fn a_paused_scroll_driven_animation_holds_its_progress() {
+    let (mut p, ids) =
+        document("#target { width: 7px; animation: slide linear both; animation-timeline: scroll(root) } #target.paused { animation-play-state: paused }");
+    geometry(&mut p, ids[0], [0.0, 300.0], [0.0, 1000.0], [800.0, 600.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "30px");
+    p.set_attr(ids[3], "class", Some("paused"));
+    scroll_to(&mut p, ids[0], [0.0, 900.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "30px");
+    p.set_attr(ids[3], "class", None);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "90px");
+}
+
+#[test]
+fn scroll_driven_animations_fire_start_and_end_events() {
+    let (mut p, ids) = document("#target { width: 7px; animation: slide 10s linear 10s; animation-timeline: scroll(root) }");
+    geometry(&mut p, ids[0], [0.0, 100.0], [0.0, 1000.0], [800.0, 600.0]);
+    sampled(&mut p, ids[3], "width");
+    assert_eq!(events(&mut p), Vec::<String>::new(), "before the delay");
+    scroll_to(&mut p, ids[0], [0.0, 600.0]);
+    sampled(&mut p, ids[3], "width");
+    assert_eq!(events(&mut p), vec!["AnimationStart slide"]);
+    scroll_to(&mut p, ids[0], [0.0, 1000.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "100px");
+    assert_eq!(events(&mut p), Vec::<String>::new(), "at the end of the timeline the animation is still active");
+    p.sheet("#target { animation-range: normal 80% }");
+    sampled(&mut p, ids[3], "width");
+    assert_eq!(events(&mut p), vec!["AnimationEnd slide"]);
+}
+
+#[test]
+fn at_the_end_of_the_timeline_an_animation_without_fill_shows_its_last_frame() {
+    let (mut p, ids) = document("#target { width: 7px; animation: slide linear; animation-timeline: scroll(root) }");
+    geometry(&mut p, ids[0], [0.0, 1000.0], [0.0, 1000.0], [800.0, 600.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "100px");
+    p.sheet("#target { animation-range: normal 90% }");
+    assert_eq!(sampled(&mut p, ids[3], "width"), "7px", "a range that ends before the timeline does is over");
+}
+
+#[test]
+fn switching_from_a_scroll_timeline_to_the_document_timeline_restarts_the_animation() {
+    let (mut p, ids) =
+        document("#target { width: 7px; animation: slide 10s linear both; animation-timeline: scroll(root) } #target.doc { animation-timeline: auto }");
+    geometry(&mut p, ids[0], [0.0, 800.0], [0.0, 1000.0], [800.0, 600.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "80px");
+    p.engine.set_time(1000.0);
+    p.set_attr(ids[3], "class", Some("doc"));
+    assert_eq!(p.value(ids[3], "width"), "0px");
+    assert!(p.engine.needs_tick());
+    p.engine.set_time(6000.0);
+    assert_eq!(p.value(ids[3], "width"), "50px");
+}
+
+#[test]
+fn an_auto_duration_reads_as_0s_only_on_the_lone_document_timeline() {
+    let cases = [
+        ("auto", "auto", "0s"),
+        ("auto", "auto, auto", "auto"),
+        ("auto", "--t", "auto"),
+        ("auto", "none", "auto"),
+        ("auto", "view()", "auto"),
+        ("0s", "scroll()", "0s"),
+    ];
+    for (duration, timeline, want) in cases {
+        let mut p = Page::new();
+        p.sheet(&format!("div {{ animation-duration: {duration}; animation-timeline: {timeline} }}"));
+        let ids = p.tree(&[("div", None, &[])]);
+        assert_eq!(p.value(ids[0], "animation-duration"), want, "{duration} with {timeline}");
+    }
+}
+
+#[test]
+fn a_fractional_iteration_count_reports_whole_iterations_on_the_document_timeline() {
+    let (mut p, div) = page("div { animation: slide 1s linear 2.5 }");
+    let elapsed = |p: &mut Page| p.engine.take_events().into_iter().map(|e| format!("{:?} {}", e.kind, e.elapsed)).collect::<Vec<_>>();
+    at(&mut p, div, 100.0);
+    elapsed(&mut p);
+    at(&mut p, div, 1200.0);
+    assert_eq!(elapsed(&mut p), vec!["AnimationIteration 1"]);
+    at(&mut p, div, 2200.0);
+    assert_eq!(elapsed(&mut p), vec!["AnimationIteration 2"]);
+    at(&mut p, div, 2600.0);
+    assert_eq!(elapsed(&mut p), vec!["AnimationEnd 2.5"]);
+}

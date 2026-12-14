@@ -31,6 +31,8 @@ struct Dom {
     xml: std::collections::HashSet<u64>,
     sizes: HashMap<u64, (f32, f32)>,
     shadow: std::collections::HashSet<u64>,
+    scrolls: HashMap<u64, crate::ScrollGeometry>,
+    boxes: HashMap<(u64, u64), [f32; 4]>,
 }
 
 impl Dom {
@@ -129,6 +131,14 @@ impl Host for Dom {
 
     fn auto_direction(&self, node: NodeId) -> Option<crate::properties::keywords::Direction> {
         self.first_strong(node)
+    }
+
+    fn scroll_geometry(&self, scroller: NodeId) -> Option<crate::ScrollGeometry> {
+        self.scrolls.get(&scroller.as_u64()).copied()
+    }
+
+    fn box_in_scroller(&self, subject: NodeId, scroller: NodeId) -> Option<[f32; 4]> {
+        self.boxes.get(&(subject.as_u64(), scroller.as_u64())).copied()
     }
 }
 

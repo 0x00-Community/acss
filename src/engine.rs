@@ -6,10 +6,12 @@ mod dom;
 mod invalidate;
 mod restyle;
 mod running;
+mod timelines;
 
 pub use audit::{Audit, Field, Mismatch};
 use compute::CascadeCache;
 use running::Key;
+pub use timelines::ScrollGeometry;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -74,6 +76,12 @@ pub trait Host {
         false
     }
     fn auto_direction(&self, _node: NodeId) -> Option<Direction> {
+        None
+    }
+    fn scroll_geometry(&self, _scroller: NodeId) -> Option<ScrollGeometry> {
+        None
+    }
+    fn box_in_scroller(&self, _subject: NodeId, _scroller: NodeId) -> Option<[f32; 4]> {
         None
     }
 }
