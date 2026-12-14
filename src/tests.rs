@@ -6860,3 +6860,29 @@ mod shared_ua {
         assert!(a.engine.atom_count() + 3 <= alone.engine.atom_count(), "{} vs {}", a.engine.atom_count(), alone.engine.atom_count());
     }
 }
+
+#[test]
+fn a_size_container_query_decides_whether_after_is_generated() {
+    for (css, want) in [
+        ("@container c (block-size >= 250px) { .c::after { content: '' } }", true),
+        ("@container (block-size >= 250px) { .c::after { content: '' } }", true),
+        ("@container c (block-size >= 350px) { .c::after { content: '' } }", false),
+    ] {
+        let mut p = Page::new();
+        p.sheet(&format!("#x {{ display: block; container: c / size }} {css}"));
+        let ids = p.tree(&[("div", None, &[("id", "x")]), ("section", Some(0), &[("class", "c")])]);
+        p.dom.sizes.insert(ids[0].as_u64(), (400.0, 300.0));
+        p.engine.restyle(&p.dom);
+        assert_eq!(p.engine.pseudo_style(ids[1], crate::Pseudo::After).is_some(), want, "{css}");
+    }
+    let mut p = Page::new();
+    p.engine.set_device(crate::Device { width: 600.0, ..crate::Device::default() });
+    p.sheet("#x { display: block; container: c / size } @container c (block-size >= 250px) { @media (min-width: 800px) { .c::after { content: '' } } }");
+    let ids = p.tree(&[("div", None, &[("id", "x")]), ("section", Some(0), &[("class", "c")])]);
+    p.dom.sizes.insert(ids[0].as_u64(), (400.0, 300.0));
+    p.engine.restyle(&p.dom);
+    assert!(p.engine.pseudo_style(ids[1], crate::Pseudo::After).is_none());
+    p.engine.set_device(crate::Device { width: 1000.0, ..crate::Device::default() });
+    p.engine.restyle(&p.dom);
+    assert!(p.engine.pseudo_style(ids[1], crate::Pseudo::After).is_some(), "the media query inside the container rule now holds");
+}

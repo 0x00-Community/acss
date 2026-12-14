@@ -1604,6 +1604,7 @@ impl Stylist {
         }
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         ctx.recording = true;
+        ctx.device = Some(device);
         start_element(&mut ctx);
         let mut filters = Filters { filter: None, memo: filters, shortcuts: true };
         marks.begin(index.len());
