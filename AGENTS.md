@@ -44,7 +44,7 @@ blitz-dom, 宿主的样式全由 acss 算. 运行时库是 `0x00-Community/libac
   几个会话共用工作区: 提交一律 `git commit -- <自己的路径>`. 不 force push, 不 amend / rebase 已推送的提交.
 - 只推 `origin` (`git@github.com:0x00-Community/acss.git`), 推之前用户同意.
 - 提交前 `cargo fmt --all` (`rustfmt.toml`: 宽 160, `use_small_heuristics = "Max"`) 和 `cargo clippy --all-targets`, 都要干净.
-- 依赖版本一律钉死: crates.io 的写 `=x.y.z`, git 依赖写完整提交号 (`rev`). `Cargo.lock` 不进 git.
+- 依赖版本一律钉死: crates.io 的写 `=x.y.z`, git 依赖写完整提交号 (`rev`). `Cargo.lock` 进 git, CI 和发版用 `--locked` 按它构建 (库的锁文件不影响依赖它的 crate).
   加依赖要说理由, 能自己写好的不加.
 - 诊断用 `log` 的宏, 不用 `eprintln!` (测试除外).
 - 说明文档: 现在怎么做的写成现在时, 一个机制只写一处; 不写经过、日期和谁定的 (那些在提交信息里). 新增 `docs/` 文件时在下表加一行.
