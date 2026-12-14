@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      6459,
-      6550
+      6572,
+      6663
     ],
     "test_pseudo_computed_value": [
       69,
@@ -71,8 +71,8 @@
       13
     ],
     "animation": [
-      14,
-      14
+      16,
+      16
     ],
     "animation-composition": [
       2,
@@ -87,8 +87,8 @@
       4
     ],
     "animation-duration": [
-      9,
-      10
+      10,
+      11
     ],
     "animation-fill-mode": [
       4,
@@ -119,8 +119,8 @@
       31
     ],
     "animation-timeline": [
-      1,
-      1
+      46,
+      46
     ],
     "animation-timing-function": [
       42,
@@ -1642,6 +1642,14 @@
       6,
       6
     ],
+    "scroll-timeline-axis": [
+      12,
+      12
+    ],
+    "scroll-timeline-name": [
+      14,
+      14
+    ],
     "scrollbar-color": [
       2,
       2
@@ -1866,6 +1874,10 @@
       6,
       6
     ],
+    "timeline-scope": [
+      13,
+      13
+    ],
     "transform-box": [
       7,
       7
@@ -1913,6 +1925,14 @@
     "vertical-align": [
       25,
       25
+    ],
+    "view-timeline-axis": [
+      12,
+      12
+    ],
+    "view-timeline-name": [
+      14,
+      14
     ],
     "view-transition-class": [
       11,
@@ -2041,15 +2061,15 @@
     "judged": 996,
     "passed": 995
   },
-  "judged": 14591,
+  "judged": 14704,
   "not_judged": {
     "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 118,
+    "property not in our table": 382,
     "resolved value needs layout (not judged)": 775,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 14450,
-  "recorded": 16497
+  "passed": 14563,
+  "recorded": 16874
 }

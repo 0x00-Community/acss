@@ -5,16 +5,16 @@
       1999
     ],
     "test_invalid_value": [
-      8204,
-      8211
+      8270,
+      8277
     ],
     "test_shorthand_value": [
-      1833,
-      1836
+      1845,
+      1848
     ],
     "test_valid_value": [
-      16847,
-      17065
+      16959,
+      17177
     ]
   },
   "by_property": {
@@ -83,8 +83,8 @@
       17
     ],
     "animation": [
-      56,
-      56
+      75,
+      75
     ],
     "animation-composition": [
       8,
@@ -99,8 +99,8 @@
       9
     ],
     "animation-duration": [
-      17,
-      17
+      18,
+      18
     ],
     "animation-fill-mode": [
       9,
@@ -129,6 +129,10 @@
     "animation-range-start": [
       37,
       37
+    ],
+    "animation-timeline": [
+      69,
+      69
     ],
     "animation-timing-function": [
       84,
@@ -1902,6 +1906,14 @@
       11,
       11
     ],
+    "scroll-timeline-axis": [
+      18,
+      18
+    ],
+    "scroll-timeline-name": [
+      20,
+      20
+    ],
     "scrollbar-color": [
       13,
       13
@@ -2122,6 +2134,10 @@
       21,
       21
     ],
+    "timeline-scope": [
+      25,
+      25
+    ],
     "top": [
       524,
       524
@@ -2181,6 +2197,14 @@
     "vertical-align": [
       39,
       39
+    ],
+    "view-timeline-axis": [
+      18,
+      18
+    ],
+    "view-timeline-name": [
+      20,
+      20
     ],
     "view-transition-class": [
       13,
@@ -2265,12 +2289,12 @@
     "other": 49,
     "relative color syntax": 17
   },
-  "judged": 29111,
+  "judged": 29301,
   "not_judged": {
-    "computed-value calls (judged after the cascade lands)": 16497,
+    "computed-value calls (judged after the cascade lands)": 16874,
     "files with a script error (calls before it still count)": 1,
-    "property not in our table": 257
+    "property not in our table": 840
   },
-  "passed": 28883,
-  "recorded": 44457
+  "passed": 29073,
+  "recorded": 45596
 }

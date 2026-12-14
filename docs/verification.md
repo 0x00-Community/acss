@@ -87,7 +87,7 @@
 
 #### 解析: `wpt_values.rs`
 
-读的是 `css/` 下所有调 `test_valid_value` / `test_invalid_value` / `test_shorthand_value` / `fuzzy_test_valid_color` 这些辅助函数的文件. 照辅助函数的 JS 原样做:
+读的是 `css/`、`svg/` 和 `scroll-animations/` 下所有调 `test_valid_value` / `test_invalid_value` / `test_shorthand_value` / `fuzzy_test_valid_color` 这些辅助函数的文件. 照辅助函数的 JS 原样做:
 在一个声明块上 `set_property` 再读回来, 有效的要等于期望 (颜色的模糊比较照 `color-testcommon.js`: 数字差在 epsilon 内、去掉数字后的文字相同) 并且读回的再写一遍不变;
 无效的读回要是空串; 简写要把每个长写设成期望的值、且不碰别的长写.
 
@@ -99,8 +99,8 @@
 所以循环、模板字符串、数组表驱动的调用都录得到 (字面量提取只能拿到约三分之一). 算的、继承的 (`test_computed_value`、`assert_inherited` …) 也录了, 由下面的计算值裁判判.
 「判了」只算表里有的属性的解析类调用; 计算值类、表里没有的属性、自定义比较、值不是字符串的各进「不判」的一个桶, 单独计数.
 
-现在的数 (`results/stage3/wpt-values.json`, `gate.sh accept` 时更新): 录到 44457 次调用, 判了 29035, 过 28807. 没过的按功能: `color-layers()` 153、相对颜色 17、
-`display: grid-lanes` (试验中) 9、其余 49. 不判: 计算值类的调用 16497 (归下一个裁判)、表里没有的属性 333、脚本出错的文件 1 个.
+现在的数 (`results/stage3/wpt-values.json`, `gate.sh accept` 时更新): 录到 45596 次调用, 判了 29301, 过 29073. 没过的按功能: `color-layers()` 153、相对颜色 17、
+`display: grid-lanes` (试验中) 9、其余 49. 不判: 计算值类的调用 16874 (归下一个裁判)、表里没有的属性 840 (多半是试验中的 `animation-trigger`、`timeline-trigger-*`)、脚本出错的文件 1 个.
 
 #### 计算值: `wpt_computed.rs`
 
@@ -121,7 +121,7 @@ WPT_VALUES=target/judge/wpt-values.json WPT_DIR=<WPT 检出> UA_SHEET=<blitz 的
 (能重放的单独计数, 见下「期望值是测试运行时读出来的」); 自定义比较函数; 伪元素. 录调用的脚本同时按顺序记下测试之外对 DOM 的写 (设 style、`setAttribute`…):
 按 id 找到元素再改样式的那些照样重放, 重放不了的 (比如 `createElement`) 之后的调用归入「脚本改了 DOM」, 不判.
 
-现在的数 (`results/stage3/wpt-computed.json`): 录到 16497 次, 判了 14537, 过 14397. 不判: 要排版的解析值 775、脚本改了 DOM 317、表里没有的属性 168、别的辅助函数 24、
+现在的数 (`results/stage3/wpt-computed.json`): 录到 16874 次, 判了 14704, 过 14563. 不判: 要排版的解析值 775、脚本改了 DOM 317、表里没有的属性 382、别的辅助函数 24、
 期望里运行时读的值要排版 7、重放找不到元素 2.
 
 文件名带 `.sub.` 的测试, wptserve 发出去之前会把 `{{host}}`、`{{hosts[][]}}`、`{{ports[http][0]}}` 这类模板换成它的默认值 (`web-platform.test`、8000);

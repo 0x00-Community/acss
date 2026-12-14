@@ -290,6 +290,7 @@ function run(file: string): FileResult {
 const files: string[] = []
 walk(join(wpt, 'css'), files)
 walk(join(wpt, 'svg'), files)
+walk(join(wpt, 'scroll-animations'), files)
 const results: FileResult[] = []
 const needle = new RegExp(HELPERS.join('|'))
 for (const file of files) {
