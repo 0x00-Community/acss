@@ -31,3 +31,4 @@
 | 0.0.24 | 2026-12-02 | `f260e14` | `:nth-child(… of S)` / `:nth-last-child(… of S)` 不再让任何 DOM 改动都整页重算: `S` 用到的键改了, 标改动的元素的父的所有孩子 (新的依赖角色「下标」和父上的 `CHILD_NTH_OF_*` 标记); VS Code 工作台页上改 class / 悬停 / 插一棵子树的重算从约 20–35 ms 降到 0.2–0.7 ms. 判断「只有不继承的值变了」时自定义属性表也按 `CustomMemo` 比, 主题变量一变不再每个有孩子的元素展开两份表 | 否: 接口不变, blitz 钉到这一版就行 |
 | 0.1.0 | 2026-12-07 | `v0.1.0` | Shadow DOM 样式表按树隔离, 支持 `:host` 和 `::slotted()`; 修正 slot 分配变化后的重算和被拒 CSSOM 插入的原子性; 重算比较样式组时只比一次, 同时补强回归测试 | 是: `SheetSetup::tree`、`Engine::set_sheet_tree`、`Engine::set_shadow_child` 和 `Host::shadow_child` |
 | 0.1.1 | 2026-12-07 | `v0.1.1` | 压缩可选 atom 和元素的 `:has()` 锚点存储, 缩短初始样式缓存的锁持有时间 | 否 |
+| 0.1.2 | 2026-12-14 | `v0.1.2` | build 和 dev 依赖的 serde 从被撤回 (yank) 的 1.0.229 改钉 1.0.230, 依赖它的 crate 才能解析; 代码没变 | 否 |
