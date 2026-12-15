@@ -56,7 +56,7 @@ impl LengthPercentage {
             LengthPercentage::Percentage(p) => ComputedLp::Percent(*p),
             LengthPercentage::Calc(c) => ComputedLp::from_node(c.compute(cx)),
         };
-        computed.within(range)
+        computed.saturated(cx.device.dppx).within(range)
     }
 }
 

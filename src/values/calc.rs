@@ -2008,6 +2008,16 @@ impl ComputedLp {
         }
     }
 
+    pub fn saturated(self, dppx: f32) -> ComputedLp {
+        let limit = super::length_limit(dppx);
+        let clamp = |v: f32| v.clamp(-limit, limit);
+        match self {
+            ComputedLp::Px(v) => ComputedLp::Px(clamp(v)),
+            ComputedLp::Mixed { px, percent, range } => ComputedLp::Mixed { px: clamp(px), percent, range },
+            other => other,
+        }
+    }
+
     pub fn within(self, range: Range) -> ComputedLp {
         let clamp = |v: f32| if range == Range::NonNegative { v.max(0.0) } else { v };
         match self {
@@ -2130,6 +2140,26 @@ mod tests {
         for (text, accept, want) in cases {
             assert_eq!(parse(text, *accept).as_deref(), *want, "{text}");
         }
+    }
+
+    #[test]
+    fn an_infinite_length_saturates_at_blinks_css_length_limit_on_the_device() {
+        let parse = |text: &str| {
+            let mut parser = Parser::new(text);
+            let calc = parser
+                .parse_entirely(|p| {
+                    let name = p.expect_function()?.clone();
+                    parse_math_function(p, &name, Accept::LengthPercentage)
+                })
+                .unwrap();
+            ComputedLp::from_node(calc.node)
+        };
+        assert_eq!(parse("calc(infinity * 1px)").saturated(1.0), ComputedLp::Px(33_554_428.0));
+        assert_eq!(parse("calc(-infinity * 1px)").saturated(2.0), ComputedLp::Px(-16_777_214.0));
+        assert_eq!(parse("calc(1e9px)").saturated(1.0), ComputedLp::Px(33_554_428.0));
+        assert_eq!(parse("calc(12.5px)").saturated(3.0), ComputedLp::Px(12.5));
+        assert_eq!(parse("calc(infinity * 1px)").saturated(0.0), ComputedLp::Px(33_554_428.0));
+        assert_eq!(super::super::border::snap(33_554_428.0, 1.0), 33_554_428.0);
     }
 
     #[test]

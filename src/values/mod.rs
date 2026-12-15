@@ -260,6 +260,10 @@ pub struct ResolveContext<'a> {
     pub font_size: f32,
 }
 
+pub fn length_limit(dppx: f32) -> f32 {
+    if dppx.is_finite() && dppx > 0.0 { crate::limits::LENGTH / dppx } else { crate::limits::LENGTH }
+}
+
 pub fn finite(v: f32) -> f32 {
     if v.is_nan() {
         0.0

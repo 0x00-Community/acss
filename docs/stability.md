@@ -54,6 +54,7 @@
 | 一次选择器匹配的步数 (`MATCH_STEPS`; 怎么数见下「匹配的步数怎么数」) | 200,000 | 当不匹配, 记一条警告 |
 | 一个元素收集规则时所有选择器匹配的总步数 (`ELEMENT_MATCH_STEPS`) | 20,000,000 | 之后的候选规则都当不匹配, 记一条警告 |
 | 一个匹配上下文里 `:has()` 往里找的总步数 (`HAS_STEPS`; 收集规则时每个元素一个上下文, 选择器 API 和确认新样式表时每次调用一个) | 20,000,000 | 之后的 `:has()` 当不匹配, 记一条警告 |
+| 长度的计算值, 在设备像素里 (`LENGTH`, Blink 的 `kMaxValueForCssLength` 33554429 在 f32 里; 除以 `Device::dppx` 是 CSS px) | ±33,554,428 | 饱和: `calc(infinity * 1px)`、`1e9px` 算成这个值 (`ComputedLp::saturated`, 在 `LengthPercentage::compute` 里). 排版的盒子因此不会大到 f32 装不下: 两条无穷的边框加起来曾是无穷大, 页面整个画不出来. WPT 只要求大于 1e6 |
 | 特异性的每一位 (`u16`, 没有常量) | 65,535 | 饱和 |
 | 一个声明块里的自定义属性数 (`BLOCK_CUSTOM_PROPERTIES`) | 65,535 | 超出的声明丢掉 |
 | 每个文档的注册 (`REGISTRATIONS`): `@property` 和 `register_property` 各数各的 | 各 65,535 | 超出的 `@property` 不生效, `register_property` 返回 `RegisterError::TooMany` |
