@@ -151,9 +151,12 @@ impl Engine {
         }
         let mut child = self.tree.get(node).and_then(|e| e.first_child);
         while let Some(current) = child {
-            child = self.tree.get(current).and_then(|e| e.next);
+            let (next, in_document) = self.tree.get(current).map_or((None, false), |e| (e.next, e.in_document));
+            child = next;
             self.unlink(current);
-            self.mark_in_document(current, false);
+            if in_document {
+                self.mark_in_document(current, false);
+            }
         }
         self.tree.take(node);
         Ok(())

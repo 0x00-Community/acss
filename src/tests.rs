@@ -429,6 +429,40 @@ fn destroying_a_parent_orphans_its_children() {
 }
 
 #[test]
+fn destroying_a_tall_detached_tree_from_the_top_takes_linear_time() {
+    let mut page = Page::new();
+    let mut top = page.element("div");
+    for _ in 1..20_000 {
+        let parent = page.element("div");
+        page.append(parent, top);
+        top = parent;
+    }
+    let start = std::time::Instant::now();
+    page.drop_subtree(top);
+    let took = start.elapsed();
+    assert_eq!(page.engine.len(), 0);
+    assert!(took < std::time::Duration::from_secs(2), "{took:?}");
+}
+
+#[test]
+fn destroying_a_connected_parent_still_takes_its_subtree_out_of_the_document() {
+    let mut page = Page::new();
+    let root = page.element("html");
+    page.set_root(Some(root));
+    let parent = page.element("div");
+    let child = page.element("span");
+    let leaf = page.element("i");
+    page.append(root, parent);
+    page.append(parent, child);
+    page.append(child, leaf);
+    page.sheet("i { color: red }");
+    assert_eq!(page.value(leaf, "color"), "rgb(255, 0, 0)");
+    page.engine.destroy(parent).unwrap();
+    assert!(!page.engine.is_in_document(child) && !page.engine.is_in_document(leaf));
+    assert!(page.engine.style(leaf).is_none());
+}
+
+#[test]
 fn id_classes_attributes_state_text() {
     let mut page = Page::new();
     let root = page.element("div");
