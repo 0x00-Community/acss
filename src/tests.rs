@@ -6165,6 +6165,24 @@ fn becoming_a_containing_block_is_layout() {
 }
 
 #[test]
+fn a_size_container_is_not_a_containing_block() {
+    let mut page = Page::new();
+    page.sheet(".s { container-type: size } .i { container-type: inline-size } .l { contain: layout } .p { contain: paint } .t { transform: rotate(1deg) }");
+    let ids = page.tree(&[("div", None, &[])]);
+    let div = ids[0];
+    let mut claims = |class: &str| {
+        page.set_attr(div, "class", Some(class));
+        page.engine.restyle(&page.dom);
+        page.engine.style(div).map(|s| s.establishes_fixed_containing_block())
+    };
+    assert_eq!(claims("s"), Some(false));
+    assert_eq!(claims("i"), Some(false));
+    assert_eq!(claims("l"), Some(true));
+    assert_eq!(claims("p"), Some(true));
+    assert_eq!(claims("t"), Some(true));
+}
+
+#[test]
 fn display_before_blockification_is_kept_and_its_change_rebuilds() {
     use crate::properties::Affects;
     use crate::values::display::Display;

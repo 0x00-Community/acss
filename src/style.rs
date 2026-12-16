@@ -345,12 +345,7 @@ impl ComputedStyle {
             Contain::Strict | Contain::Content => true,
             Contain::Flags(f) => f.layout || f.paint,
         };
-        transformed
-            || will_change_claims(g.will_change()).0
-            || contained
-            || g.container_type().size.is_some()
-            || !g.filter().0.is_empty()
-            || !g.backdrop_filter().0.is_empty()
+        transformed || will_change_claims(g.will_change()).0 || contained || !g.filter().0.is_empty() || !g.backdrop_filter().0.is_empty()
     }
 
     pub fn establishes_absolute_containing_block(&self) -> bool {
