@@ -648,6 +648,10 @@ pub fn parse_path(text: &str) -> Option<Vec<PathCommand>> {
     whole.then_some(commands)
 }
 
+pub fn path_up_to_an_error(text: &str) -> Vec<PathCommand> {
+    scan_path(text).0
+}
+
 fn scan_path(text: &str) -> (Vec<PathCommand>, bool) {
     let mut scanner = PathScanner { rest: text.chars().peekable() };
     let mut commands = Vec::new();
@@ -901,6 +905,15 @@ mod tests {
         assert_eq!(parse_path(&lines), None);
         let fits = format!("M 0 0 {}", "Z".repeat(limits::PATH_COMMANDS - 1));
         assert_eq!(parse_path(&fits).map(|c| c.len()), Some(limits::PATH_COMMANDS));
+    }
+
+    #[test]
+    fn a_broken_path_attribute_is_drawn_up_to_the_error() {
+        let up_to = |text: &str| PathData::Path(path_up_to_an_error(text)).css();
+        assert_eq!(up_to("M 1 2 L 3 4 L 5"), "path(\"M 1 2 L 3 4\")");
+        assert_eq!(path_up_to_an_error("L 1 2").len(), 0);
+        let long = format!("M 0 0 {}", "Z".repeat(2 * limits::PATH_COMMANDS));
+        assert!(path_up_to_an_error(&long).len() <= limits::PATH_COMMANDS);
     }
 
     #[test]
