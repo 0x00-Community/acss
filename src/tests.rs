@@ -3442,14 +3442,35 @@ mod cascade {
         p.engine.restyle(&p.dom);
         let style = |p: &Page, id| p.engine.style(id).unwrap();
         let (own, a, b, c) = (style(&p, ids[2]), style(&p, ids[1]), style(&p, ids[3]), style(&p, ids[4]));
-        assert!(std::sync::Arc::ptr_eq(&own, &p.engine.style_under(&p.dom, ids[2], &a).unwrap()));
-        assert!(std::sync::Arc::ptr_eq(&own, &p.engine.style_under(&p.dom, ids[2], &c).unwrap()), "what it inherits is the same");
-        let under = p.engine.style_under(&p.dom, ids[2], &b).unwrap();
+        assert!(std::sync::Arc::ptr_eq(&own, &p.engine.style_under(&p.dom, ids[2], &a, ids[2]).unwrap()));
+        assert!(std::sync::Arc::ptr_eq(&own, &p.engine.style_under(&p.dom, ids[2], &c, ids[2]).unwrap()), "what it inherits is the same");
+        let under = p.engine.style_under(&p.dom, ids[2], &b, ids[2]).unwrap();
         assert_eq!(under.value("color").as_deref(), Some("rgb(0, 0, 255)"));
         assert_eq!(under.value("width").as_deref(), Some("20px"));
         assert_eq!(under.value("--x").as_deref(), Some("1px"));
-        assert_eq!(p.engine.style_under(&p.dom, ids[5], &c).unwrap().value("margin-top").as_deref(), Some("9px"));
+        assert_eq!(p.engine.style_under(&p.dom, ids[5], &c, ids[5]).unwrap().value("margin-top").as_deref(), Some("9px"));
         assert!(std::sync::Arc::ptr_eq(&own, &p.engine.style(ids[2]).unwrap()), "nothing is stored");
+    }
+
+    #[test]
+    fn a_copy_matches_no_selector_above_it() {
+        let (mut p, ids) = page(
+            "i b { color: red } b { color: green } #x > i > b { width: 1px } i:nth-child(2) b { width: 2px } b:not(#x *) { height: 3px } i:root { height: 4px }",
+            &[("div", None, &[("id", "x")]), ("p", Some(0), &[]), ("i", Some(0), &[]), ("b", Some(2), &[])],
+        );
+        p.engine.restyle(&p.dom);
+        let own = p.engine.style(ids[3]).unwrap();
+        let value = |style: &std::sync::Arc<crate::ComputedStyle>, name: &str| style.value(name).unwrap();
+        assert_eq!([value(&own, "color"), value(&own, "width"), value(&own, "height")], ["rgb(255, 0, 0)", "1px", "auto"]);
+        let parent = p.engine.style(ids[1]).unwrap();
+        let alone = p.engine.style_under(&p.dom, ids[3], &parent, ids[3]).unwrap();
+        assert_eq!([value(&alone, "color"), value(&alone, "width"), value(&alone, "height")], ["rgb(0, 128, 0)", "auto", "3px"]);
+        let inside = p.engine.style_under(&p.dom, ids[3], &parent, ids[2]).unwrap();
+        assert_eq!([value(&inside, "color"), value(&inside, "width"), value(&inside, "height")], ["rgb(255, 0, 0)", "auto", "3px"]);
+        assert_eq!(value(&p.engine.style_under(&p.dom, ids[2], &parent, ids[2]).unwrap(), "height"), "auto");
+        p.engine.set_state(ids[3], State::HOVER, true).unwrap();
+        p.engine.restyle(&p.dom);
+        assert_eq!(*p.engine.style(ids[3]).unwrap(), *own, "the document's own styles stay as they are");
     }
 
     #[test]

@@ -162,6 +162,16 @@ impl MatchTable {
         }
     }
 
+    pub fn take(&mut self, node: NodeId) -> Option<Matched> {
+        self.slots.get_mut(node.slot())?.take_if(|m| m.node == node)
+    }
+
+    pub fn put(&mut self, node: NodeId, matched: Option<Matched>) {
+        if let Some(cell) = self.slots.get_mut(node.slot()) {
+            *cell = matched;
+        }
+    }
+
     pub fn forget(&mut self, node: NodeId) {
         if let Some(cell) = self.slots.get_mut(node.slot())
             && cell.as_ref().is_some_and(|m| m.node == node)
@@ -195,10 +205,17 @@ pub const CHILD_SIBLING_USES: u16 = 1 << 7;
 pub const CHILD_NTH_OF_SELF: u16 = 1 << 8;
 pub const CHILD_NTH_OF_SUBTREE: u16 = 1 << 9;
 
+pub struct Place {
+    parent: Option<NodeId>,
+    prev: Option<NodeId>,
+    next: Option<NodeId>,
+}
+
 #[derive(Default)]
 pub struct Tree {
     slots: Vec<Option<Element>>,
     len: usize,
+    detached: Option<(NodeId, Option<NodeId>)>,
     pub document_element: Option<NodeId>,
     pub has_shadow: bool,
 }
@@ -210,6 +227,29 @@ impl Tree {
 
     pub fn get_mut(&mut self, node: NodeId) -> Option<&mut Element> {
         self.slots.get_mut(node.slot()).and_then(|s| s.as_mut()).filter(|e| e.id == node)
+    }
+
+    pub fn detach(&mut self, node: NodeId) -> Option<Place> {
+        let element = self.get_mut(node)?;
+        let place = Place { parent: element.parent.take(), prev: element.prev.take(), next: element.next.take() };
+        self.detached = Some((node, place.parent));
+        Some(place)
+    }
+
+    pub fn reattach(&mut self, node: NodeId, place: Place) {
+        self.detached = None;
+        if let Some(element) = self.get_mut(node) {
+            element.parent = place.parent;
+            element.prev = place.prev;
+            element.next = place.next;
+        }
+    }
+
+    pub fn parent_in_document(&self, node: NodeId) -> Option<NodeId> {
+        match self.detached {
+            Some((top, parent)) if top == node => parent,
+            _ => self.get(node)?.parent,
+        }
     }
 
     pub fn slot_taken(&self, node: NodeId) -> bool {

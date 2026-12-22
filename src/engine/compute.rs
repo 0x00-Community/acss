@@ -145,24 +145,54 @@ impl Engine {
         parent
     }
 
-    pub fn style_under(&mut self, host: &impl Host, node: NodeId, parent: &Arc<ComputedStyle>) -> Option<Arc<ComputedStyle>> {
-        self.nth_cache.clear();
+    pub fn style_under(&mut self, host: &impl Host, node: NodeId, parent: &Arc<ComputedStyle>, top: NodeId) -> Option<Arc<ComputedStyle>> {
         self.custom_memo.clear();
+        let kept = self.matched.take(node);
+        let place = match self.tree.shadow_host_of(node, None) {
+            None => self.tree.detach(top),
+            Some(_) => None,
+        };
+        self.nth_cache.clear();
+        let style = self.style_in_copy(host, node, parent, kept.as_ref());
+        self.nth_cache.clear();
+        if let Some(place) = place {
+            self.tree.reattach(top, place);
+        }
+        self.matched.put(node, kept);
+        style
+    }
+
+    fn style_in_copy(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        parent: &Arc<ComputedStyle>,
+        matched: Option<&crate::tree::Matched>,
+    ) -> Option<Arc<ComputedStyle>> {
         let element = self.tree.get(node)?;
         if !element.in_document {
             return None;
         }
         let parent_box = ParentBox::of(parent);
-        let own_parent = element.parent.and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
+        let own_parent = self.tree.parent_in_document(node).and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
         if let (Some(style), Some(own)) = (element.style.clone(), own_parent)
             && ParentBox::of(&own) == parent_box
             && (Arc::ptr_eq(&own, parent) || (only_reset_values_differ(&own, parent, &mut self.custom_memo) && !style.uses.contains(Uses::PARENT_RESET)))
+            && self.matches_as_recorded(host, node, matched)
         {
             return Some(style);
         }
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
         let around = Around { parent: Some(parent), root: root.as_ref(), parent_box: Some(parent_box) };
         self.compute(host, node, around, None, None)
+    }
+
+    fn matches_as_recorded(&mut self, host: &impl Host, node: NodeId, matched: Option<&crate::tree::Matched>) -> bool {
+        let applied = self.collect_element(host, node, false);
+        let (generation, _) = self.stylist.matched_now();
+        matched.is_some_and(|m| {
+            m.generation == generation && m.rules.iter().copied().eq(applied.iter().map(|a| (a.source.raw(), a.important, a.priority.proximity)))
+        })
     }
 
     pub(super) fn record_child_flags(&mut self, flags: &[(NodeId, u16)]) {
