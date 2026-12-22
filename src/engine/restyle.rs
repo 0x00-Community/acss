@@ -236,7 +236,7 @@ impl Engine {
                     continue;
                 }
                 let parent_box = self.parent_box(parent);
-                let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_box };
+                let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_box, device: None };
                 self.stats.elements += 1;
                 let tick = need == Force::Animations && self.stylist.shortcuts;
                 let kept = if tick { self.animation_base(Key::element(node)) } else { None };

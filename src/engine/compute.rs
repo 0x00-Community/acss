@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use super::restyle::{impact_of, keep_unchanged_custom, keep_unchanged_pseudos};
 use super::running::Key;
-use super::{AnimationLayer, Around, Eagerness, Engine, HTML_NAMESPACE, Host, MATHML_NAMESPACE, StoredStyles, only_reset_values_differ};
+use super::{AnimationLayer, Around, Eagerness, Engine, HTML_NAMESPACE, Host, MATHML_NAMESPACE, StoredStyles, Surroundings, only_reset_values_differ};
 
 use crate::cascade::{Animated, Inputs, ParentBox, cascade};
 use crate::limits;
@@ -138,7 +138,7 @@ impl Engine {
         let mut parent = base;
         let mut parent_box = parent.as_ref().map(|p| ParentBox::of(p));
         while let Some(current) = chain.pop() {
-            let style = self.compute(host, current, Around { parent: parent.as_ref(), root: root.as_ref(), parent_box }, None, None)?;
+            let style = self.compute(host, current, Around { parent: parent.as_ref(), root: root.as_ref(), parent_box, device: None }, None, None)?;
             parent_box = effective_box(&style, parent_box);
             parent = Some(style);
         }
@@ -146,6 +146,28 @@ impl Engine {
     }
 
     pub fn style_under(&mut self, host: &impl Host, node: NodeId, parent: &Arc<ComputedStyle>, top: NodeId) -> Option<Arc<ComputedStyle>> {
+        self.style_of_copy(host, node, parent, top, None)
+    }
+
+    pub fn style_elsewhere(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        parent: &Arc<ComputedStyle>,
+        top: NodeId,
+        there: Surroundings<'_>,
+    ) -> Option<Arc<ComputedStyle>> {
+        self.style_of_copy(host, node, parent, top, Some(there))
+    }
+
+    fn style_of_copy(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        parent: &Arc<ComputedStyle>,
+        top: NodeId,
+        there: Option<Surroundings<'_>>,
+    ) -> Option<Arc<ComputedStyle>> {
         self.custom_memo.clear();
         let kept = self.matched.take(node);
         let place = match self.tree.shadow_host_of(node, None) {
@@ -153,7 +175,7 @@ impl Engine {
             Some(_) => None,
         };
         self.nth_cache.clear();
-        let style = self.style_in_copy(host, node, parent, kept.as_ref());
+        let style = self.style_in_copy(host, node, parent, kept.as_ref(), there);
         self.nth_cache.clear();
         if let Some(place) = place {
             self.tree.reattach(top, place);
@@ -168,12 +190,17 @@ impl Engine {
         node: NodeId,
         parent: &Arc<ComputedStyle>,
         matched: Option<&crate::tree::Matched>,
+        there: Option<Surroundings<'_>>,
     ) -> Option<Arc<ComputedStyle>> {
         let element = self.tree.get(node)?;
         if !element.in_document {
             return None;
         }
         let parent_box = ParentBox::of(parent);
+        if let Some(Surroundings { root, device }) = there {
+            let around = Around { parent: Some(parent), root, parent_box: Some(parent_box), device: Some(device) };
+            return self.compute(host, node, around, None, None);
+        }
         let own_parent = self.tree.parent_in_document(node).and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
         if let (Some(style), Some(own)) = (element.style.clone(), own_parent)
             && ParentBox::of(&own) == parent_box
@@ -183,7 +210,7 @@ impl Engine {
             return Some(style);
         }
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
-        let around = Around { parent: Some(parent), root: root.as_ref(), parent_box: Some(parent_box) };
+        let around = Around { parent: Some(parent), root: root.as_ref(), parent_box: Some(parent_box), device: None };
         self.compute(host, node, around, None, None)
     }
 
@@ -345,7 +372,7 @@ impl Engine {
             Some(AnimationLayer::Both(block, values)) => (Some(block), Some(values)),
             None => (None, None),
         };
-        let Around { parent, root, parent_box } = around;
+        let Around { parent, root, parent_box, device } = around;
         let eager = matches!(pseudo, Some((_, Eagerness::Stored)));
         let pseudo = pseudo.map(|(p, _)| p);
         if self.initial.is_none() {
@@ -455,7 +482,7 @@ impl Engine {
             parent: parent.map(|p| &**p),
             root: if is_root { None } else { root.map(|r| &**r) },
             initial: &initial,
-            device: &self.device,
+            device: device.unwrap_or(&self.device),
             is_root,
             html_table,
             mathml,
@@ -511,7 +538,7 @@ impl Engine {
             return None;
         }
         let parent_box = own_box(style, || self.parent_box(self.tree.get(node).and_then(|e| e.parent)));
-        let around = Around { parent: Some(style), root, parent_box };
+        let around = Around { parent: Some(style), root, parent_box, device: None };
         let tick = tick.filter(|old| !old.is_display_none());
         if tick.is_some() && self.tree.get(node).is_some_and(|e| e.pseudo_styles.is_none()) {
             return None;
@@ -568,7 +595,7 @@ impl Engine {
         self.nth_cache.clear();
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
         let parent_box = own_box(&style, || self.parent_box(parent));
-        self.compute(host, node, Around { parent: Some(&style), root: root.as_ref(), parent_box }, Some((pseudo, Eagerness::OnDemand)), None)
+        self.compute(host, node, Around { parent: Some(&style), root: root.as_ref(), parent_box, device: None }, Some((pseudo, Eagerness::OnDemand)), None)
     }
 
     pub fn anonymous_style(&mut self, parent: &ComputedStyle, display: Display) -> Option<Arc<ComputedStyle>> {
@@ -636,7 +663,7 @@ impl Engine {
         let trace = Trace::new(id);
         self.nth_cache.clear();
         let eagerness = pseudo.map(|p| (p, Eagerness::OnDemand));
-        self.compute(host, node, Around { parent: parent.as_ref(), root: root.as_ref(), parent_box }, eagerness, Some(&trace))?;
+        self.compute(host, node, Around { parent: parent.as_ref(), root: root.as_ref(), parent_box, device: None }, eagerness, Some(&trace))?;
         Some(match trace.take() {
             Some(Won { source, important, value }) => match source.kind() {
                 SourceKind::Rule(rule) => ValueSource::Rule(self.stylist.rule_source(rule, important, value)?),
@@ -688,7 +715,7 @@ impl Engine {
             let parent_style = parent.and_then(|p| self.tree.get(p)).and_then(|e| e.style.clone());
             let parent_box = self.parent_box(parent);
             self.stats.elements += 1;
-            let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_box };
+            let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_box, device: None };
             let Some(style) = self.compute(host, node, around, None, None) else {
                 return;
             };

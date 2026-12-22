@@ -23,7 +23,7 @@ pub use cssom::{
 };
 pub use engine::{
     Audit, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Host, InvalidSelector, Mismatch, RestyleStats, ScrollGeometry, Shared, SheetSetup, SheetStats,
-    StyleChange,
+    StyleChange, Surroundings,
 };
 pub use selectors::Pseudo;
 pub use source::{RuleCondition, RuleSource, ValueSource};

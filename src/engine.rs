@@ -308,6 +308,13 @@ struct Around<'a> {
     parent: Option<&'a Arc<ComputedStyle>>,
     root: Option<&'a Arc<ComputedStyle>>,
     parent_box: Option<ParentBox>,
+    device: Option<&'a Device>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Surroundings<'a> {
+    pub root: Option<&'a Arc<ComputedStyle>>,
+    pub device: &'a Device,
 }
 
 impl Engine {

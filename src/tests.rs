@@ -3453,6 +3453,27 @@ mod cascade {
     }
 
     #[test]
+    fn a_copy_in_another_document_has_its_sizes() {
+        let (mut file, ids) = page(
+            ":root { font-size: 30px } b { width: 1rem; height: 10vw; color: light-dark(red, lime) } @media (width: 800px) { b { margin-top: 1px } }",
+            &[("div", None, &[]), ("b", Some(0), &[])],
+        );
+        file.engine.restyle(&file.dom);
+        let (mut other, there) =
+            page("div { font-size: 20px; color-scheme: light dark } i { --x: 7px; fill: red }", &[("div", None, &[]), ("i", Some(0), &[])]);
+        other.engine.set_device(crate::Device { width: 500.0, dark: true, ..*other.engine.device() });
+        other.engine.restyle(&other.dom);
+        let device = *other.engine.device();
+        let (root, parent) = (other.engine.style(there[0]).unwrap(), other.engine.style(there[1]).unwrap());
+        let surroundings = crate::Surroundings { root: Some(&root), device: &device };
+        let style = file.engine.style_elsewhere(&file.dom, ids[1], &parent, ids[1], surroundings).unwrap();
+        let values = ["width", "height", "color", "fill", "--x", "margin-top"].map(|name| style.value(name).unwrap());
+        assert_eq!(values, ["20px", "50px", "rgb(0, 255, 0)", "rgb(255, 0, 0)", "7px", "1px"], "the rules see the file's own device");
+        let own = file.engine.style(ids[1]).unwrap();
+        assert_eq!(["width", "height", "color"].map(|name| own.value(name).unwrap()), ["30px", "80px", "rgb(255, 0, 0)"]);
+    }
+
+    #[test]
     fn a_copy_matches_no_selector_above_it() {
         let (mut p, ids) = page(
             "i b { color: red } b { color: green } #x > i > b { width: 1px } i:nth-child(2) b { width: 2px } b:not(#x *) { height: 3px } i:root { height: 4px }",

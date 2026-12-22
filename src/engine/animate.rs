@@ -69,7 +69,7 @@ struct OwnedAround {
 
 impl OwnedAround {
     fn borrow(&self) -> Around<'_> {
-        Around { parent: self.parent.as_ref(), root: self.root.as_ref(), parent_box: self.parent_box }
+        Around { parent: self.parent.as_ref(), root: self.root.as_ref(), parent_box: self.parent_box, device: None }
     }
 }
 
