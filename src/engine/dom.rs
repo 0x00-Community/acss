@@ -380,7 +380,7 @@ impl Engine {
         names
     }
 
-    pub(super) fn sweep_atoms(&mut self) {
+    pub(crate) fn sweep_atoms(&mut self) {
         self.key_counts = None;
         let mut live = HashSet::new();
         for element in self.tree.iter() {

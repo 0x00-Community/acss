@@ -720,6 +720,42 @@ mod imports {
     }
 
     #[test]
+    fn an_import_carries_its_media_supports_and_layer_to_its_rules() {
+        use crate::{RuleCondition, ValueSource};
+        let mut p = Page::new();
+        let ids = p.tree(&[("html", None, &[]), ("p", Some(0), &[("class", "x")]), ("b", Some(1), &[])]);
+        let s = p.sheet(
+            "@import 'a.css' layer supports(display: grid) screen;
+             @import 'b.css' layer(low) supports(color: red);
+             @import 'c.css' screen;
+             @scope (.x) { b { top: 5px } } @container (width >= 0px) { b { left: 6px } }",
+        );
+        for (i, url, css) in [(0, "a.css", "p { z-index: 1; order: 1 }"), (1, "b.css", "p { z-index: 2 }"), (2, "c.css", "p { opacity: 0.5 }")] {
+            assert!(p.engine.set_import_sheet(s, &[i], url, Some(css), None, true));
+        }
+        p.engine.set_inline_style(ids[1], Some("display: block; container-type: inline-size")).unwrap();
+        p.engine.restyle(&p.dom);
+        p.dom.sizes.insert(ids[1].as_u64(), (10.0, 10.0));
+        assert!(p.engine.containers_changed(&p.dom));
+        p.engine.restyle(&p.dom);
+        let conditions = |p: &mut Page, node, name: &str| match p.engine.value_source(&p.dom, node, None, name) {
+            Some(ValueSource::Rule(r)) => r.conditions,
+            other => panic!("{name}: {other:?}"),
+        };
+        let media = || RuleCondition::Media("screen".into());
+        assert_eq!(p.value(ids[1], "z-index"), "2");
+        assert_eq!(conditions(&mut p, ids[1], "order"), [media(), RuleCondition::Supports("display: grid".into()), RuleCondition::Layer(None)]);
+        assert_eq!(conditions(&mut p, ids[1], "z-index"), [RuleCondition::Supports("color: red".into()), RuleCondition::Layer(Some("low".into()))]);
+        assert_eq!(conditions(&mut p, ids[1], "opacity"), [media()]);
+        assert_eq!(conditions(&mut p, ids[2], "top"), [RuleCondition::Scope]);
+        assert_eq!(conditions(&mut p, ids[2], "left"), [RuleCondition::Container("(width >= 0px)".into())]);
+        p.engine.set_device(crate::Device { print: true, ..Default::default() });
+        assert_eq!(p.value(ids[1], "order"), "0");
+        assert_eq!(p.value(ids[1], "opacity"), "1");
+        assert_eq!(p.value(ids[1], "z-index"), "2");
+    }
+
+    #[test]
     fn nested_imports_cycles_failures_and_depth() {
         let (mut e, s) = sheet("@import 'a.css'; @import 'b.css';");
         e.set_sheet_base_url(s, Some("http://h.test/main.css"));
@@ -1014,6 +1050,33 @@ fn font_face_descriptors_reach_the_host_typed() {
 }
 
 #[test]
+fn margin_rules_live_inside_page_rules() {
+    let (mut e, s) = sheet("@page { size: a4; @top-left { content: 'a'; color: red } @middle { color: red } @bottom-center {} }");
+    assert_eq!(e.rule_count(s, &[0]), Some(2));
+    let first = info(&e, s, &[0, 0]);
+    assert_eq!((first.interface, first.attribute("name")), ("CSSMarginRule", Some("top-left")));
+    assert_eq!(first.css_text, "@top-left { content: 'a'; color: red; }");
+    assert_eq!(text(&e, s, &[0]), "@page { size: a4; @top-left { content: 'a'; color: red; } @bottom-center { } }");
+
+    assert_eq!(e.insert_rule(s, &[0], "@right-middle { color: blue }", 1), Ok(1));
+    assert_eq!(e.insert_rule(s, &[0], "p { color: blue }", 1), Err(CssomError::Syntax));
+    assert_eq!(e.insert_rule(s, &[0], "@middle { color: blue }", 1), Err(CssomError::Syntax));
+    assert_eq!(e.insert_rule(s, &[0], "@top-left x { color: blue }", 1), Err(CssomError::Syntax));
+    assert_eq!(e.insert_rule(s, &[0], "@top-left { color: blue }", 9), Err(CssomError::IndexSize));
+    assert_eq!(info(&e, s, &[0, 1]).attribute("name"), Some("right-middle"));
+
+    e.rule_style_set_property(s, &[0, 1], "color", "green", true).unwrap();
+    assert_eq!(e.rule_style_get_property(s, &[0, 1], "color"), Some(("green".into(), true)));
+    assert_eq!(e.rule_style_remove_property(s, &[0, 1], "COLOR").as_deref(), Ok("green"));
+    assert_eq!(e.rule_style_css_text(s, &[0, 1]).as_deref(), Some(""));
+    e.rule_style_set_css_text(s, &[0, 1], "width: 1px; height: 2px").unwrap();
+    assert_eq!(e.rule_style_property_names(s, &[0, 1]), Some(vec!["width".into(), "height".into()]));
+
+    assert_eq!(e.delete_rule(s, &[0], 0), Ok(()));
+    assert_eq!(text(&e, s, &[0]), "@page { size: a4; @right-middle { width: 1px; height: 2px; } @bottom-center { } }");
+}
+
+#[test]
 fn position_try_rules_have_an_editable_style() {
     let (mut e, s) = sheet("@position-try --below { top: anchor(bottom); color: red }");
     assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("top: anchor(bottom);"));
@@ -1066,6 +1129,76 @@ fn position_try_rules_take_only_the_properties_css_anchor_position_lists() {
     ] {
         assert!(!kept(name, "unset"), "{name}");
     }
+}
+
+#[test]
+fn font_face_and_keyframe_styles_drop_what_is_removed() {
+    let (mut e, s) = sheet("@font-face { font-family: F; font-weight: bold } @keyframes k { from { top: 1px; animation-composition: add } }");
+    assert_eq!(e.rule_style_remove_property(s, &[0], "FONT-weight").as_deref(), Ok("bold"));
+    assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("font-family: F;"));
+    e.rule_style_set_property(s, &[0], "font-family", "  ", false).unwrap();
+    assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some(""));
+
+    assert_eq!(text(&e, s, &[1, 0]), "0% { top: 1px; animation-composition: add; }");
+    e.rule_style_set_property(s, &[1, 0], "animation-composition", "accumulate", false).unwrap();
+    assert_eq!(e.rule_style_get_property(s, &[1, 0], "animation-composition"), Some(("accumulate".into(), false)));
+    e.rule_style_set_property(s, &[1, 0], "top", "9px", true).unwrap();
+    assert_eq!(e.rule_style_get_property(s, &[1, 0], "top"), Some(("1px".into(), false)));
+    assert_eq!(e.rule_style_remove_property(s, &[1, 0], "animation-composition").as_deref(), Ok("accumulate"));
+    assert_eq!(e.rule_style_remove_property(s, &[1, 0], "top").as_deref(), Ok("1px"));
+    assert_eq!(text(&e, s, &[1, 0]), "0% { }");
+}
+
+#[test]
+fn edits_that_do_not_fit_the_rule_name_the_dom_exception() {
+    let (mut e, s) = sheet("@media all { p { color: red } } @keyframes k { from { top: 0 } } p { & b { top: 0 } top: 1px }");
+    let gone = {
+        let extra = e.add_sheet("p {}", Origin::Author, "", None).unwrap();
+        e.remove_sheet(extra);
+        extra
+    };
+    assert_eq!(e.rule_set_selector_text(s, &[0], "q"), Err(CssomError::NotSupported));
+    assert_eq!(e.rule_set_selector_text(s, &[9], "q"), Err(CssomError::NotFound));
+    assert_eq!(e.rule_set_selector_text(s, &[2, 1], "q"), Err(CssomError::NotSupported));
+    assert_eq!(e.rule_style_set_property(s, &[0], "color", "red", false), Err(CssomError::NotSupported));
+    assert_eq!(e.rule_style_set_property(gone, &[0], "color", "red", false), Err(CssomError::NotFound));
+    assert_eq!(e.keyframe_set_key_text(s, &[0, 0], "to"), Err(CssomError::NotFound));
+    assert_eq!(e.keyframe_set_key_text(s, &[1, 9], "to"), Err(CssomError::NotFound));
+    assert_eq!(e.keyframe_set_key_text(s, &[1, 0], "often"), Err(CssomError::Syntax));
+    assert_eq!(e.keyframes_set_name(s, &[0], "k"), Err(CssomError::NotSupported));
+    assert_eq!(e.insert_rule(s, &[1], "nonsense", 0), Err(CssomError::Syntax));
+    assert_eq!(e.insert_rule(gone, &[], "p {}", 0), Err(CssomError::NotFound));
+    assert_eq!(e.delete_rule(gone, &[], 0), Err(CssomError::NotFound));
+    assert_eq!(e.insert_rule(s, &[0], "@layer a; @layer b;", 0), Err(CssomError::Syntax));
+    assert_eq!(e.insert_rule(s, &[], "@namespace svg url(x);", 0), Err(CssomError::InvalidState));
+    let names = [
+        (CssomError::NotFound, "NotFoundError"),
+        (CssomError::Syntax, "SyntaxError"),
+        (CssomError::IndexSize, "IndexSizeError"),
+        (CssomError::HierarchyRequest, "HierarchyRequestError"),
+        (CssomError::InvalidState, "InvalidStateError"),
+        (CssomError::NotSupported, "NotSupportedError"),
+        (CssomError::Limit, "QuotaExceededError"),
+    ];
+    for (error, name) in names {
+        assert_eq!(error.dom_exception_name(), name);
+    }
+}
+
+#[test]
+fn inserted_and_deleted_namespaces_change_what_later_rules_select() {
+    const SVG: &str = "http://www.w3.org/2000/svg";
+    let (mut e, s) = sheet("");
+    assert_eq!(e.insert_rule(s, &[], &format!("@namespace s url({SVG});"), 0), Ok(0));
+    assert_eq!(e.insert_rule(s, &[], "@namespace url(urn:d);", 1), Ok(1));
+    assert_eq!(e.insert_rule(s, &[], "s|p { top: 0 }", 2), Ok(2));
+    assert_eq!(info(&e, s, &[2]).attribute("selectorText"), Some("s|p"));
+    assert_eq!(e.insert_rule(s, &[], "t|p { top: 0 }", 3), Err(CssomError::Syntax));
+    assert_eq!(e.delete_rule(s, &[], 0), Err(CssomError::InvalidState));
+    assert_eq!(e.delete_rule(s, &[], 2), Ok(()));
+    assert_eq!(e.delete_rule(s, &[], 0), Ok(()));
+    assert_eq!(e.insert_rule(s, &[], "s|p { top: 0 }", 1), Err(CssomError::Syntax));
+    assert_eq!(e.insert_rule(s, &[], "p { top: 0 }", 1), Ok(1));
 }
 
 #[test]

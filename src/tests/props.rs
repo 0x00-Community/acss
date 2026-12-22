@@ -1,19 +1,5 @@
-use super::{Page, Spec};
-use crate::NodeId;
+use super::{page_of as page, specified};
 use crate::properties::DeclarationBlock;
-
-fn page(css: &str, spec: &[Spec]) -> (Page, Vec<NodeId>) {
-    let mut p = Page::new();
-    p.sheet(css);
-    let ids = p.tree(spec);
-    (p, ids)
-}
-
-fn specified(property: &str, value: &str) -> String {
-    let mut block = DeclarationBlock::default();
-    block.set_property(property, value, "");
-    block.property_value(property)
-}
 
 fn computed(property: &str, value: &str) -> String {
     let (mut p, ids) = page(&format!("div {{ {property}: {value} }}"), &[("div", None, &[])]);

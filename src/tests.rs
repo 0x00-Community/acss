@@ -164,6 +164,19 @@ struct Page {
     engine: Engine,
 }
 
+fn page_of(css: &str, spec: &[Spec]) -> (Page, Vec<NodeId>) {
+    let mut p = Page::new();
+    p.sheet(css);
+    let ids = p.tree(spec);
+    (p, ids)
+}
+
+fn specified(property: &str, value: &str) -> String {
+    let mut block = crate::properties::DeclarationBlock::default();
+    block.set_property(property, value, "");
+    block.property_value(property)
+}
+
 impl Page {
     fn new() -> Self {
         Page { dom: Dom::default(), engine: Engine::new() }
@@ -304,10 +317,14 @@ impl Page {
 mod cssom;
 pub(crate) mod growth;
 mod keyframes;
+mod math;
+mod media;
 mod nth_of;
 mod props;
 mod shadow;
+mod sheets;
 mod timelines;
+mod values;
 
 #[test]
 fn links_follow_inserts_and_removes() {
@@ -1912,6 +1929,33 @@ mod cascade {
         assert_eq!(value("width: attr(data-n type(nonsense), 3px)", "width"), "3px");
         assert_eq!(value("width: attr(missing px, 5px)", "width"), "5px");
         assert_eq!(value("width: attr(missing px)", "width"), "auto");
+        for (text, syntax, initial, computed) in [
+            ("1px   2px", "<length>+", "0px", "1px 2px"),
+            ("1px, calc(1px + 1px)", "<length>#", "0px", "1px, 2px"),
+            ("50%", "<percentage>", "0%", "50%"),
+            ("calc(20% + 5%)", "<percentage>", "0%", "25%"),
+            ("0.5turn", "<angle>", "0deg", "180deg"),
+            ("calc(1turn / 4)", "<angle>", "0deg", "90deg"),
+            ("100ms", "<time>", "0s", "0.1s"),
+            ("96dpi", "<resolution>", "3dppx", "1dppx"),
+            ("-1dppx", "<resolution>", "3dppx", "3dppx"),
+            ("Some-Name", "<custom-ident>", "unset-name", "Some-Name"),
+            ("inherit", "<custom-ident>", "unset-name", "unset-name"),
+            ("'a b'", "<string>", "'none'", "\"a b\""),
+            ("big", "small | big", "small", "big"),
+            ("BIG", "small | big", "small", "small"),
+            ("7", "<integer>", "0", "7"),
+            ("7.5", "<integer>", "0", "0"),
+            ("rotate(1turn)", "<transform-function>", "scale(3)", "rotate(360deg)"),
+            ("scale(2) skewX(0deg)", "<transform-list>", "scale(3)", "scale(2) skewX(0deg)"),
+            ("1px 2px", "<length>", "0px", "0px"),
+        ] {
+            let mut p = Page::new();
+            p.engine.register_property("--typed", syntax, false, Some(initial)).unwrap();
+            p.sheet(&format!("div {{ --typed: attr(data-v type({syntax})) }}"));
+            let ids = p.tree(&[("div", None, &[("data-v", text)])]);
+            assert_eq!(p.value(ids[0], "--typed"), computed, "{text} as {syntax}");
+        }
         let (mut p, ids) = page("div::before { content: attr(missing) } div::after { content: attr(data-s) attr(data-n raw-string) attr(missing, 'f') }", spec);
         p.engine.restyle(&p.dom);
         assert_eq!(p.engine.pseudo_computed_value(&p.dom, ids[0], crate::Pseudo::Before, "content").as_deref(), Some("\"\""));

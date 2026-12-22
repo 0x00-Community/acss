@@ -1007,6 +1007,36 @@ mod tests {
     }
 
     #[test]
+    fn a_function_with_no_partner_starts_from_its_identity() {
+        for (to, middle) in [
+            ("translateX(10px)", "translateX(5px)"),
+            ("translateY(10%)", "translateY(5%)"),
+            ("translateZ(10px)", "translateZ(5px)"),
+            ("translate(10px, 20px)", "translate(5px, 10px)"),
+            ("translate3d(10px, 20px, 30px)", "translate3d(5px, 10px, 15px)"),
+            ("scale(3)", "scale(2)"),
+            ("scaleX(3)", "scaleX(2)"),
+            ("scaleY(3)", "scaleY(2)"),
+            ("scaleZ(3)", "scaleZ(2)"),
+            ("scale3d(3, 5, 7)", "scale3d(2, 3, 4)"),
+            ("rotate(90deg)", "rotate(45deg)"),
+            ("rotateX(90deg)", "rotateX(45deg)"),
+            ("rotateY(90deg)", "rotateY(45deg)"),
+            ("rotateZ(90deg)", "rotateZ(45deg)"),
+            ("rotate3d(1, 1, 0, 90deg)", "rotate3d(1, 1, 0, 45deg)"),
+            ("skew(40deg, 20deg)", "skew(20deg, 10deg)"),
+            ("skewX(40deg)", "skewX(20deg)"),
+            ("skewY(40deg)", "skewY(20deg)"),
+            ("perspective(100px)", "perspective(200px)"),
+            ("matrix(1, 0, 0, 1, 10, 20)", "matrix(1, 0, 0, 1, 5, 10)"),
+        ] {
+            assert_matrix(&at("none", to, 0.5), middle);
+            assert_matrix(&at(to, "none", 0.5), middle);
+            assert_matrix(&at("translateX(4px)", &format!("translateX(4px) {to}"), 0.5), &format!("translateX(4px) {middle}"));
+        }
+    }
+
+    #[test]
     fn matching_functions_interpolate_as_primitives() {
         assert_eq!(css(&at("translateX(10px)", "translateY(20px)", 0.5)), "translate(5px, 10px)");
         assert_eq!(css(&at("translateX(10px)", "translateZ(20px)", 0.5)), "translate3d(5px, 0px, 10px)");
