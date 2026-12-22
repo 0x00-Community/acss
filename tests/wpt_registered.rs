@@ -55,7 +55,7 @@ fn calls(source: &str, function: &str) -> Vec<Option<Vec<Value>>> {
 }
 
 #[test]
-#[ignore = "needs a WPT checkout: WPT_DIR=<wpt> cargo test --test wpt_registered -- --ignored --nocapture"]
+#[ignore = "needs WPT: run scripts/wpt/judge.sh (docs/verification.md)"]
 fn wpt_register_property_syntax() {
     let wpt = PathBuf::from(std::env::var("WPT_DIR").expect("WPT_DIR"));
     let (mut right, mut total, mut skipped) = (0, 0, 0);
@@ -84,4 +84,5 @@ fn wpt_register_property_syntax() {
         println!("FAIL {w}");
     }
     println!("register-property syntax: {right} of {total} calls right; {skipped} not literal (not run)");
+    common::expectations::check("wpt_registered", right, wrong);
 }

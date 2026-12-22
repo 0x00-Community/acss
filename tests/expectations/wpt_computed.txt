@@ -1,0 +1,1605 @@
+passed 15603
+css/css-anchor-position/anchor-ident-function.html	10		not judged: resolved value needs layout (not judged)
+css/css-anchor-position/anchor-ident-function.html	11		not judged: resolved value needs layout (not judged)
+css/css-anchor-position/anchor-ident-function.html	12		not judged: resolved value needs layout (not judged)
+css/css-anchor-position/anchor-ident-function.html	7		not judged: resolved value needs layout (not judged)
+css/css-anchor-position/anchor-ident-function.html	8		not judged: resolved value needs layout (not judged)
+css/css-anchor-position/anchor-ident-function.html	9		not judged: resolved value needs layout (not judged)
+css/css-animations/parsing/animation-delay-computed.html	3	test_computed_value	fail
+css/css-animations/parsing/animation-duration-computed.html	2	test_computed_value	fail
+css/css-animations/parsing/animation-iteration-count-computed.html	1	test_computed_value	fail
+css/css-backgrounds/parsing/background-position-x-computed.html	13	test_computed_value	fail
+css/css-backgrounds/parsing/background-position-y-computed.html	13	test_computed_value	fail
+css/css-backgrounds/parsing/border-image-outset-computed.html	5	test_computed_value	fail
+css/css-backgrounds/parsing/border-image-outset-computed.html	6	test_computed_value	fail
+css/css-backgrounds/parsing/border-image-slice-computed.html	5	test_computed_value	fail
+css/css-backgrounds/parsing/border-image-slice-computed.html	6	test_computed_value	fail
+css/css-borders/corner-shape/corner-top-left-computed.html	8	test_computed_value	fail
+css/css-borders/tentative/parsing/border-clip-computed.html	0	test_computed_value	fail
+css/css-borders/tentative/parsing/border-clip-computed.html	3	test_computed_value	fail
+css/css-borders/tentative/parsing/box-shadow-blur-computed.html	0		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-blur-computed.html	1		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-blur-computed.html	2		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-blur-computed.html	3		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	0		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	1		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	10		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	11		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	12		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	13		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	14		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	15		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	16		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	2		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	3		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	4		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	5		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	6		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	7		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	8		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-color-computed.html	9		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-offset-computed.html	0		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-offset-computed.html	1		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-offset-computed.html	2		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-offset-computed.html	3		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-offset-computed.html	4		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-offset-computed.html	5		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-position-computed.html	0		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-position-computed.html	1		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-position-computed.html	2		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-position-computed.html	3		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-spread-computed.html	0		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-spread-computed.html	1		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-spread-computed.html	2		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-spread-computed.html	3		not judged: property not in our table
+css/css-borders/tentative/parsing/box-shadow-spread-computed.html	4		not judged: property not in our table
+css/css-box/inheritance.html	10		not judged: resolved value needs layout (not judged)
+css/css-box/inheritance.html	2		not judged: resolved value needs layout (not judged)
+css/css-box/inheritance.html	3		not judged: resolved value needs layout (not judged)
+css/css-box/inheritance.html	4		not judged: resolved value needs layout (not judged)
+css/css-box/inheritance.html	5		not judged: resolved value needs layout (not judged)
+css/css-box/inheritance.html	7		not judged: resolved value needs layout (not judged)
+css/css-box/inheritance.html	8		not judged: resolved value needs layout (not judged)
+css/css-box/inheritance.html	9		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/margin-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/margin-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/margin-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/margin-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/margin-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/margin-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/margin-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/margin-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/padding-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/padding-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/padding-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/padding-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/padding-computed.html	12		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/padding-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/padding-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/padding-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/padding-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/padding-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/padding-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/padding-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-box/parsing/padding-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-color-adjust/inheritance.html	1		not judged: property not in our table
+css/css-color/parsing/color-computed-color-function.html	467	test_computed_value	fail
+css/css-color/parsing/color-computed-color-mix-function.html	960	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-color-mix-function.html	980	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-hsl.html	3752	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-hwb.html	69	test_computed_value	fail
+css/css-color/parsing/color-computed-lab.html	132	test_computed_value	fail
+css/css-color/parsing/color-computed-lab.html	133	test_computed_value	fail
+css/css-color/parsing/color-computed-lab.html	134	test_computed_value	fail
+css/css-color/parsing/color-computed-lab.html	135	test_computed_value	fail
+css/css-color/parsing/color-computed-none.html	11	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	136	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	149	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	156	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	180	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	193	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	200	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	224	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	237	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	244	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	275	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	319	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	363	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	407	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	451	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	495	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	55	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-none.html	99	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	122	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	131	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	172	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	181	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	225	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	234	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	275	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	284	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	29	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	301	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	302	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	31	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	314	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	316	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	338	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	339	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	40	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	42	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	423	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	462	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	464	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	511	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	546	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	553	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	80	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-powerless.html	89	fuzzy_test_computed_color	fail
+css/css-color/parsing/color-computed-rgb.html	98	fuzzy_test_computed_color	fail
+css/css-color/system-color-consistency.html	0		not judged: expected uses a run-time read of an element the replay cannot find (not judged)
+css/css-color/system-color-consistency.html	4		not judged: expected uses a run-time read of an element the replay cannot find (not judged)
+css/css-color/system-color-consistency.html	7	test_computed_value	fail (expected from the engine's own read)
+css/css-content/inheritance.html	1		not judged: property not in our table
+css/css-content/inheritance.html	2		not judged: property not in our table
+css/css-display/parsing/tentative/display-computed.html	0	test_computed_value	fail
+css/css-display/parsing/tentative/display-computed.html	1	test_computed_value	fail
+css/css-display/parsing/tentative/display-computed.html	2	test_computed_value	fail
+css/css-display/parsing/tentative/display-computed.html	3	test_computed_value	fail
+css/css-display/parsing/tentative/display-computed.html	4	test_computed_value	fail
+css/css-display/parsing/tentative/display-computed.html	5	test_computed_value	fail
+css/css-display/reading-flow/reading-flow-grid-lanes-computed.tentative.html	0	test_computed_value	fail
+css/css-display/reading-flow/reading-flow-grid-lanes-computed.tentative.html	1	test_computed_value	fail
+css/css-display/reading-flow/reading-flow-grid-lanes-computed.tentative.html	2	test_computed_value	fail
+css/css-exclusions/inheritance.html	0		not judged: property not in our table
+css/css-exclusions/inheritance.html	1		not judged: property not in our table
+css/css-flexbox/parsing/flex-computed.html	10	test_computed_value	fail
+css/css-flexbox/parsing/flex-computed.html	11	test_computed_value	fail
+css/css-fonts/parsing/font-computed.html	0		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	1		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	10		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	100		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	101		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	102		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	103		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	104		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	105		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	106		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	107		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	108		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	109		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	11		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	110		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	111		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	112		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	113		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	114		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	115		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	116		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	117		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	118		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	119		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	12		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	120		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	121		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	122		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	123		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	124		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	125		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	126		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	127		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	128		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	129		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	13		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	130		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	131		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	132		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	133		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	134		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	135		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	136		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	137		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	138		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	139		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	14		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	140		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	141		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	142		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	143		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	144		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	145		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	146		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	147		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	148		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	149		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	15		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	150		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	151		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	152		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	153		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	154		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	155		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	156		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	157		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	158		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	159		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	16		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	160		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	161		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	162		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	163		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	164		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	165		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	166		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	167		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	168		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	169		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	17		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	170		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	171		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	172		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	173		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	174		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	175		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	176		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	177		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	178		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	179		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	18		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	180		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	181		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	182		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	183		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	184		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	185		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	186		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	187		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	188		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	189		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	19		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	190		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	191		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	192		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	193		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	194		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	195		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	196		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	197		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	198		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	199		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	2		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	20		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	200		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	201		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	202		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	203		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	204		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	205		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	206		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	207		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	208		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	209		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	21		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	210		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	211		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	212		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	213		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	214		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	215		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	216		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	217		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	218		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	219		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	22		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	220		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	221		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	222		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	223		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	224		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	225		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	226		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	227		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	228		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	229		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	23		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	230		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	231		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	232		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	233		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	234		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	235		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	236		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	237		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	238		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	239		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	24		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	240		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	241		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	242		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	243		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	244		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	245		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	246		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	247		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	248		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	249		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	25		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	250		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	251		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	252		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	253		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	254		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	255		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	256		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	257		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	258		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	259		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	26		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	260		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	261		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	262		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	263		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	264		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	265		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	266		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	267		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	268		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	269		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	27		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	270		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	271		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	272		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	273		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	274		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	275		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	276		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	277		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	278		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	279		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	28		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	280		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	281		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	282		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	283		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	284		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	285		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	286		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	287		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	288		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	289		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	29		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	290		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	291		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	292		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	293		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	294		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	295		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	296		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	297		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	298		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	299		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	3		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	30		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	300		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	301		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	302		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	303		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	304		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	305		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	306		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	307		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	308		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	31		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	32		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	33		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	34		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	35		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	36		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	37		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	38		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	39		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	4		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	40		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	41		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	42		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	43		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	44		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	45		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	46		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	47		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	48		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	49		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	5		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	50		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	51		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	52		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	53		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	54		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	55		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	56		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	57		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	58		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	59		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	6		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	60		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	61		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	62		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	63		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	64		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	65		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	66		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	67		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	68		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	69		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	7		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	70		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	71		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	72		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	73		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	74		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	75		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	76		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	77		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	78		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	79		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	8		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	80		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	81		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	82		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	83		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	84		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	85		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	86		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	87		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	88		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	89		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	9		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	90		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	91		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	92		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	93		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	94		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	95		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	96		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	97		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	98		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-computed.html	99		not judged: script changed the DOM outside a test (not replayable)
+css/css-fonts/parsing/font-feature-settings-computed.html	8	test_computed_value	fail
+css/css-fonts/parsing/font-feature-settings-computed.html	9	test_computed_value	fail
+css/css-fonts/parsing/font-style-computed.html	16	test_computed_value	fail
+css/css-fonts/parsing/font-weight-computed.html	19	test_computed_value	fail
+css/css-fonts/parsing/font-width-computed.html	14	test_computed_value	fail
+css/css-fonts/parsing/font-width-computed.html	29	test_computed_value	fail
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	12		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	13		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	14		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	15		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	16		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	17		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	18		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	19		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	20		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	21		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	22		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	23		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	24		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	25		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	26		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	27		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	28		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	0		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	1		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	10		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	2		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	3		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	4		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	5		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	6		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	7		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	8		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	9		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-pack-computed.html	0		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-pack-computed.html	1		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	0		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	1		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	10		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	11		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	12		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	13		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	2		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	3		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	4		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	5		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	6		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	7		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	8		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	9		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	12		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	13		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	12		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	13		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-row-subgrid-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/inheritance.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/inheritance.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-area-computed.html	17	test_computed_value	fail
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	12		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	13		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	14		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	15		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	16		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	17		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	18		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	19		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	20		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	21		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	22		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	23		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	24		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	25		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	26		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	27		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	28		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	29		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	30		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	31		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-nogrid.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	12		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	13		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	14		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	15		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	16		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	17		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	18		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	19		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	20		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	21		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	22		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	23		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	24		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	25		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	26		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	27		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	28		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	29		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed-withcontent.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	12		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	13		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	14		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	15		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	16		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	17		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	18		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	19		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	20		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	21		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	22		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	23		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	24		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-nogrid.tentative.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-nogrid.tentative.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-nogrid.tentative.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-nogrid.tentative.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-nogrid.tentative.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-nogrid.tentative.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-nogrid.tentative.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-nogrid.tentative.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-nogrid.tentative.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-nogrid.tentative.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-nogrid.tentative.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-nogrid.tentative.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-withcontent.tentative.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-withcontent.tentative.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-withcontent.tentative.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-withcontent.tentative.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-withcontent.tentative.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-withcontent.tentative.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-withcontent.tentative.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed-withcontent.tentative.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed.tentative.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed.tentative.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed.tentative.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed.tentative.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed.tentative.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed.tentative.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed.tentative.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed.tentative.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed.tentative.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed.tentative.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed.tentative.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-columns-intrinsic-auto-repeat-computed.tentative.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	12		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	13		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	14		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	15		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	16		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	17		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	18		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	19		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	20		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	21		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	22		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	23		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-nogrid.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	12		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	13		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	14		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	15		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	16		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	17		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	18		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	19		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	20		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	21		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	22		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	23		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	24		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	25		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	26		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed-withcontent.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	12		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	13		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	14		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	15		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	16		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	17		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	18		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	19		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	20		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	21		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	22		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	23		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-nogrid.tentative.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-nogrid.tentative.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-nogrid.tentative.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-nogrid.tentative.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-nogrid.tentative.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-nogrid.tentative.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-nogrid.tentative.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-nogrid.tentative.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-nogrid.tentative.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-nogrid.tentative.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-nogrid.tentative.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-nogrid.tentative.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-withcontent.tentative.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-withcontent.tentative.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-withcontent.tentative.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-withcontent.tentative.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-withcontent.tentative.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-withcontent.tentative.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-withcontent.tentative.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed-withcontent.tentative.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed.tentative.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed.tentative.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed.tentative.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed.tentative.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed.tentative.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed.tentative.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed.tentative.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed.tentative.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed.tentative.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed.tentative.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed.tentative.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/parsing/grid-template-rows-intrinsic-auto-repeat-computed.tentative.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	12		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	13		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-invalid-subgrid.html	9		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	12		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	13		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	14		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	15		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	16		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	17		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	18		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	19		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	20		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	21		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	22		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	23		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	24		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	25		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	26		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	27		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	28		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	29		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	30		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	31		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	32		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	33		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	34		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	35		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	36		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	37		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	38		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	39		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	40		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	41		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	42		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	43		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	44		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	45		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	46		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	47		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	48		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	49		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/subgrid/grid-template-computed-nogrid.html	9		not judged: resolved value needs layout (not judged)
+css/css-inline/inheritance.html	3		not judged: property not in our table
+css/css-inline/inheritance.html	4		not judged: property not in our table
+css/css-inline/inheritance.html	5		not judged: property not in our table
+css/css-inline/inheritance.html	6		not judged: property not in our table
+css/css-inline/parsing/line-height-computed.html	12	test_computed_value	fail
+css/css-inline/parsing/line-height-computed.html	13	test_computed_value	fail
+css/css-inline/parsing/line-height-computed.html	14	test_computed_value	fail
+css/css-inline/text-box-trim/parsing/text-box-computed.html	19	test_computed_value	fail
+css/css-link-params/inheritance.html	0		not judged: property not in our table
+css/css-link-params/link-parameters-computed.html	0		not judged: property not in our table
+css/css-link-params/link-parameters-computed.html	1		not judged: property not in our table
+css/css-link-params/link-parameters-computed.html	10		not judged: property not in our table
+css/css-link-params/link-parameters-computed.html	11		not judged: property not in our table
+css/css-link-params/link-parameters-computed.html	2		not judged: property not in our table
+css/css-link-params/link-parameters-computed.html	3		not judged: property not in our table
+css/css-link-params/link-parameters-computed.html	4		not judged: property not in our table
+css/css-link-params/link-parameters-computed.html	5		not judged: property not in our table
+css/css-link-params/link-parameters-computed.html	6		not judged: property not in our table
+css/css-link-params/link-parameters-computed.html	7		not judged: property not in our table
+css/css-link-params/link-parameters-computed.html	8		not judged: property not in our table
+css/css-link-params/link-parameters-computed.html	9		not judged: property not in our table
+css/css-link-params/link-parameters-typed.html	12		not judged: property not in our table
+css/css-link-params/link-parameters-typed.html	13		not judged: property not in our table
+css/css-link-params/link-parameters-typed.html	14		not judged: property not in our table
+css/css-lists/parsing/counter-increment-computed.html	6	test_computed_value	fail
+css/css-lists/parsing/counter-increment-computed.html	7	test_computed_value	fail
+css/css-lists/parsing/counter-reset-computed.html	6	test_computed_value	fail
+css/css-lists/parsing/counter-reset-computed.html	7	test_computed_value	fail
+css/css-lists/parsing/counter-set-computed.html	6	test_computed_value	fail
+css/css-lists/parsing/counter-set-computed.html	7	test_computed_value	fail
+css/css-logical/inheritance.html	0		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	17		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	18		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	19		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	20		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	21		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	22		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	23		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	24		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	25		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	26		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	27		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	28		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	29		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	30		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	31		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	32		not judged: resolved value needs layout (not judged)
+css/css-logical/inheritance.html	33		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/block-size-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/block-size-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/block-size-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/block-size-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/block-size-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/block-size-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/block-size-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inline-size-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inline-size-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inline-size-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inline-size-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inline-size-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inline-size-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inline-size-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-block-inline-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-block-inline-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-block-inline-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-block-inline-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-block-inline-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-block-inline-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-block-inline-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-block-inline-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-block-inline-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-block-inline-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-block-inline-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-block-inline-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/inset-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/margin-block-inline-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/margin-block-inline-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/margin-block-inline-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/margin-block-inline-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/margin-block-inline-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/margin-block-inline-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/margin-block-inline-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/margin-block-inline-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/margin-block-inline-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/margin-block-inline-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/margin-block-inline-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/margin-block-inline-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-block-size-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-block-size-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-block-size-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-block-size-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-block-size-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-block-size-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-block-size-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-block-size-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-inline-size-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-inline-size-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-inline-size-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-inline-size-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-inline-size-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-inline-size-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-inline-size-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/max-inline-size-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-block-size-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-block-size-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-block-size-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-block-size-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-block-size-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-block-size-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-block-size-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-block-size-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-inline-size-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-inline-size-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-inline-size-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-inline-size-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-inline-size-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-inline-size-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-inline-size-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/min-inline-size-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	12		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	13		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	14		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	15		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-logical/parsing/padding-block-inline-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-position/inheritance.html	1		not judged: resolved value needs layout (not judged)
+css/css-position/inheritance.html	2		not judged: resolved value needs layout (not judged)
+css/css-position/inheritance.html	3		not judged: resolved value needs layout (not judged)
+css/css-position/inheritance.html	4		not judged: resolved value needs layout (not judged)
+css/css-position/overlay/overlay-computed.html	1	test_computed_value	fail
+css/css-position/parsing/bottom-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/bottom-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/bottom-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/bottom-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/bottom-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	12		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	13		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	14		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	15		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	16		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	17		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	18		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	19		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/inset-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/left-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/left-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/left-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/left-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/left-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/right-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/right-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/right-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/right-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/right-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/top-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/top-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/top-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/top-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-position/parsing/top-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-pseudo/parsing/marker-supported-properties.html	64	test_pseudo_computed_value	fail
+css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-computed.html	13		not judged: expected uses a run-time read of a value that needs layout (not judged)
+css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-computed.html	14		not judged: expected uses a run-time read of a value that needs layout (not judged)
+css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-computed.html	18		not judged: expected uses a run-time read of a value that needs layout (not judged)
+css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-computed.html	19		not judged: expected uses a run-time read of a value that needs layout (not judged)
+css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-computed.html	5		not judged: expected uses a run-time read of a value that needs layout (not judged)
+css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-computed.html	6		not judged: expected uses a run-time read of a value that needs layout (not judged)
+css/css-sizing/contain-intrinsic-size/parsing/contain-intrinsic-size-computed.html	7		not judged: expected uses a run-time read of a value that needs layout (not judged)
+css/css-sizing/inheritance-001.html	1		not judged: resolved value needs layout (not judged)
+css/css-sizing/inheritance-001.html	2		not judged: resolved value needs layout (not judged)
+css/css-sizing/inheritance-001.html	3		not judged: resolved value needs layout (not judged)
+css/css-sizing/inheritance-001.html	4		not judged: resolved value needs layout (not judged)
+css/css-sizing/inheritance-002.html	0		not judged: resolved value needs layout (not judged)
+css/css-sizing/inheritance-002.html	1		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-height-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-height-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-height-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-height-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-height-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-height-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-height-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-height-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-height-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-height-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-height-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-height-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-width-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-width-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-width-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-width-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-width-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-width-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-width-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-width-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-width-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-width-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-width-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/max-width-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-height-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-height-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-height-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-height-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-height-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-height-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-height-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-height-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-height-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-height-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-height-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-width-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-width-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-width-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-width-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-width-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-width-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-width-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-width-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-width-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-width-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-sizing/parsing/min-width-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-text-decor/inheritance.html	4	assert_initial	fail
+css/css-text-decor/parsing/text-decoration-inset-computed.html	15	test_computed_value	fail
+css/css-text-decor/parsing/text-decoration-inset-computed.html	5	test_computed_value	fail
+css/css-text-decor/parsing/text-decoration-inset-computed.html	7	test_computed_value	fail
+css/css-text-decor/parsing/text-decoration-inset-computed.html	8	test_computed_value	fail
+css/css-text/parsing/tab-size-computed.html	4	test_computed_value	fail
+css/css-text/parsing/tab-size-computed.html	9	test_computed_value	fail
+css/css-text/parsing/text-autospace-size-computed.html	0		not judged: property not in our table
+css/css-text/parsing/text-autospace-size-computed.html	1		not judged: property not in our table
+css/css-text/parsing/text-autospace-size-computed.html	2		not judged: property not in our table
+css/css-text/parsing/text-autospace-size-computed.html	3		not judged: property not in our table
+css/css-text/parsing/text-autospace-size-computed.html	4		not judged: property not in our table
+css/css-transforms/inheritance.html	2		not judged: resolved value needs layout (not judged)
+css/css-transforms/inheritance.html	5		not judged: resolved value needs layout (not judged)
+css/css-transforms/inheritance.html	7		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	12		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	13		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	14		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	15		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	16		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	17		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	18		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	19		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	20		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/perspective-origin-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-computed.html	6		not judged: property not in our table
+css/css-transforms/parsing/transform-computed.html	7		not judged: property not in our table
+css/css-transforms/parsing/transform-computed.html	8		not judged: property not in our table
+css/css-transforms/parsing/transform-origin-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	12		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	13		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	14		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	15		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	16		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	17		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	18		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	19		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	20		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	21		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	22		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-transforms/parsing/transform-origin-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-ui/inheritance.html	4		not judged: property not in our table
+css/css-ui/inheritance.html	5		not judged: property not in our table
+css/css-ui/inheritance.html	6		not judged: property not in our table
+css/css-ui/inheritance.html	7		not judged: property not in our table
+css/css-ui/parsing/cursor-computed.html	36	test_computed_value	fail
+css/css-ui/parsing/cursor-computed.html	37	test_computed_value	fail
+css/css-ui/parsing/cursor-computed.html	38	test_computed_value	fail
+css/css-values/calc-angle-values.html	0		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	1		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	10		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	11		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	12		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	13		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	14		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	15		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	16		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	17		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	18		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	19		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	2		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	20		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	21		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	22		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	23		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	24		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	25		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	26		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	3		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	4		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	5		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	6		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	7		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	8		not judged: resolved value needs layout (not judged)
+css/css-values/calc-angle-values.html	9		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	12		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	13		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	14		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	15		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	16		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	17		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	18		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	19		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	20		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	21		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	22		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	23		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	24		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	25		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	26		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	27		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	28		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	29		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	30		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	31		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	32		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	33		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	34		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	35		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	37		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	38		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	39		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	40		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	41		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	42		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	43		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	44		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	45		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	46		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	47		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	48		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	49		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	50		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	51		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	52		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	53		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	54		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	55		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	56		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	57		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	58		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	59		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	60		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	61		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	62		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	63		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	64		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	65		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	66		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	67		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	68		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	69		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	70		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	71		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	72		not judged: other helper
+css/css-values/calc-infinity-nan-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-values/calc-infinity-nan-computed.html	9		not judged: resolved value needs layout (not judged)
+css/css-values/random-item-computed.html	0	test_computed_value	fail
+css/css-values/random-item-computed.html	1	test_computed_value	fail
+css/css-values/random-item-computed.html	10	test_computed_value	fail
+css/css-values/random-item-computed.html	11	test_computed_value	fail
+css/css-values/random-item-computed.html	12	test_computed_value	fail
+css/css-values/random-item-computed.html	13	test_computed_value	fail
+css/css-values/random-item-computed.html	14	test_computed_value	fail
+css/css-values/random-item-computed.html	15	test_computed_value	fail
+css/css-values/random-item-computed.html	16	test_computed_value	fail
+css/css-values/random-item-computed.html	17	test_computed_value	fail
+css/css-values/random-item-computed.html	18	test_computed_value	fail
+css/css-values/random-item-computed.html	2	test_computed_value	fail
+css/css-values/random-item-computed.html	3	test_computed_value	fail
+css/css-values/random-item-computed.html	4	test_computed_value	fail
+css/css-values/random-item-computed.html	5	test_computed_value	fail
+css/css-values/random-item-computed.html	6	test_computed_value	fail
+css/css-values/random-item-computed.html	7	test_computed_value	fail
+css/css-values/random-item-computed.html	8	test_computed_value	fail
+css/css-values/random-item-computed.html	9	test_computed_value	fail
+css/css-values/typed_arithmetic.html	3		not judged: resolved value needs layout (not judged)
+css/css-values/typed_arithmetic.html	4		not judged: resolved value needs layout (not judged)
+css/css-values/typed_arithmetic.html	5		not judged: resolved value needs layout (not judged)
+css/css-values/typed_arithmetic.html	6		not judged: other helper
+css/css-values/typed_arithmetic.html	7		not judged: other helper
+css/css-values/typed_arithmetic.html	8		not judged: resolved value needs layout (not judged)
+css/css-view-transitions/parsing/view-transition-name-computed.html	10	test_computed_value	fail
+css/css-viewport/zoom/parsing/zoom-computed-with-sign-expression.html	7	test_computed_value	fail
+css/css-viewport/zoom/parsing/zoom-computed-with-sign-expression.html	8	test_computed_value	fail
+css/css-viewport/zoom/svg-computed-style.html	20		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	21		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	22		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	23		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	24		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	25		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	26		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	27		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	32		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	33		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	34		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	35		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	36		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	37		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	38		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	39		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	40		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	41		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	42		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	43		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	44		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	45		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	46		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	47		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	48		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	49		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	50		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	51		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	52		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	53		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	54		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	55		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	84		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	85		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	86		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/svg-computed-style.html	87		not judged: resolved value needs layout (not judged)
+css/css-viewport/zoom/text-indent-computed.html	5		not judged: script changed the DOM outside a test (not replayable)
+css/css-viewport/zoom/text-indent-computed.html	6		not judged: script changed the DOM outside a test (not replayable)
+css/css-viewport/zoom/text-indent-computed.html	7		not judged: script changed the DOM outside a test (not replayable)
+css/css-viewport/zoom/text-indent-computed.html	8		not judged: script changed the DOM outside a test (not replayable)
+css/css-viewport/zoom/text-indent-computed.html	9		not judged: script changed the DOM outside a test (not replayable)
+css/fill-stroke/inheritance.html	0		not judged: property not in our table
+css/fill-stroke/inheritance.html	1		not judged: property not in our table
+css/fill-stroke/text-decoration-fill/text-decoration-fill-computed.tentative.svg	0		not judged: property not in our table
+css/fill-stroke/text-decoration-fill/text-decoration-fill-computed.tentative.svg	1		not judged: property not in our table
+css/fill-stroke/text-decoration-fill/text-decoration-fill-computed.tentative.svg	2		not judged: property not in our table
+css/fill-stroke/text-decoration-fill/text-decoration-fill-computed.tentative.svg	3		not judged: property not in our table
+css/fill-stroke/text-decoration-fill/text-decoration-fill-computed.tentative.svg	4		not judged: property not in our table
+css/fill-stroke/text-decoration-fill/text-decoration-fill-computed.tentative.svg	5		not judged: property not in our table
+css/fill-stroke/text-decoration-fill/text-decoration-fill-computed.tentative.svg	6		not judged: property not in our table
+css/fill-stroke/text-decoration-stroke/text-decoration-stroke-computed.tentative.svg	0		not judged: property not in our table
+css/fill-stroke/text-decoration-stroke/text-decoration-stroke-computed.tentative.svg	1		not judged: property not in our table
+css/fill-stroke/text-decoration-stroke/text-decoration-stroke-computed.tentative.svg	2		not judged: property not in our table
+css/fill-stroke/text-decoration-stroke/text-decoration-stroke-computed.tentative.svg	3		not judged: property not in our table
+css/fill-stroke/text-decoration-stroke/text-decoration-stroke-computed.tentative.svg	4		not judged: property not in our table
+css/fill-stroke/text-decoration-stroke/text-decoration-stroke-computed.tentative.svg	5		not judged: property not in our table
+css/fill-stroke/text-decoration-stroke/text-decoration-stroke-computed.tentative.svg	6		not judged: property not in our table
+css/filter-effects/parsing/filter-computed.html	12	test_computed_value	fail
+css/filter-effects/parsing/filter-computed.html	13	test_computed_value	fail
+css/filter-effects/parsing/filter-computed.html	21	test_computed_value	fail
+css/filter-effects/parsing/filter-computed.html	22	test_computed_value	fail
+css/filter-effects/parsing/filter-computed.html	26	test_computed_value	fail
+css/filter-effects/parsing/filter-computed.html	37	test_computed_value	fail
+css/filter-effects/parsing/filter-computed.html	4	test_computed_value	fail
+css/filter-effects/parsing/filter-computed.html	42	test_computed_value	fail
+css/filter-effects/parsing/filter-computed.html	52	test_computed_value	fail
+css/filter-effects/parsing/filter-computed.html	62	test_computed_value	fail
+css/filter-effects/parsing/filter-computed.html	70	test_computed_value	fail
+css/filter-effects/parsing/filter-computed.html	71	test_computed_value	fail
+css/filter-effects/parsing/filter-computed.html	81	test_computed_value	fail
+scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html	16		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html	17		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html	18		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html	19		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html	20		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html	21		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html	22		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html	23		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html	24		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/animation-trigger-parsing.tentative.html	25		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	0		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	1		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	10		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	11		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	12		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	13		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	14		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	15		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	16		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	17		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	18		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	19		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	2		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	20		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	21		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	22		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	23		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	24		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	25		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	26		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	27		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	3		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	4		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	5		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	6		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	7		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	8		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-end.computed.tentative.html	9		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	42		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	43		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	44		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	45		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	46		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	47		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	48		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	49		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	50		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	51		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	52		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	53		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	54		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	55		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	56		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	57		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	58		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	59		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	60		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	61		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	62		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	63		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	64		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	65		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	66		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	67		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	68		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	69		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	70		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	71		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	72		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	73		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	74		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	75		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	76		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	77		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-shorthand.tentative.html	78		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	0		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	1		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	10		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	11		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	12		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	13		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	14		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	15		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	16		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	17		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	18		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	19		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	2		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	20		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	21		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	22		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	23		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	24		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	25		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	26		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	27		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	3		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	4		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	5		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	6		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	7		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	8		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-active-range-start-computed.tentative.html	9		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	0		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	1		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	10		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	11		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	12		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	13		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	14		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	15		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	16		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	17		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	18		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	19		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	2		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	20		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	21		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	22		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	23		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	24		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	25		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	26		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	3		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	4		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	5		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	6		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	7		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	8		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-end-computed.tentative.html	9		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	31		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	32		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	33		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	34		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	35		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	36		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	37		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	38		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	39		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	40		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	41		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	42		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	43		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	44		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	45		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	46		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	47		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	48		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	49		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	50		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	51		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	52		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	53		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	54		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	55		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	56		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	57		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	58		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	59		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	60		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	61		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	62		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-shorthand.tentative.html	63		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	0		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	1		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	10		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	11		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	12		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	13		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	14		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	15		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	16		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	17		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	18		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	19		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	2		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	20		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	21		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	22		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	23		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	24		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	25		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	26		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	3		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	4		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	5		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	6		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	7		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	8		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-entry-range-start-computed.tentative.html	9		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-name-parsing.html	12		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-name-parsing.html	13		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-name-parsing.html	14		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-name-parsing.html	15		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-name-parsing.html	16		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-name-parsing.html	17		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-name-parsing.html	18		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-name-parsing.html	19		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html	22		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html	23		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html	24		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html	25		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html	26		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html	27		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html	28		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html	29		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html	30		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html	31		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html	32		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html	33		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/timeline-trigger-shorthand.tentative.html	34		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/trigger-scope.tentative.html	11		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/trigger-scope.tentative.html	12		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/trigger-scope.tentative.html	13		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/trigger-scope.tentative.html	14		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/trigger-scope.tentative.html	15		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/trigger-scope.tentative.html	16		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/trigger-scope.tentative.html	17		not judged: property not in our table
+scroll-animations/animation-trigger/parsing/trigger-scope.tentative.html	18		not judged: property not in our table
+svg/geometry/parsing/sizing-properties-computed.svg	0		not judged: resolved value needs layout (not judged)
+svg/geometry/parsing/sizing-properties-computed.svg	1		not judged: resolved value needs layout (not judged)
+svg/geometry/parsing/sizing-properties-computed.svg	10		not judged: resolved value needs layout (not judged)
+svg/geometry/parsing/sizing-properties-computed.svg	11		not judged: resolved value needs layout (not judged)
+svg/geometry/parsing/sizing-properties-computed.svg	2		not judged: resolved value needs layout (not judged)
+svg/geometry/parsing/sizing-properties-computed.svg	3		not judged: resolved value needs layout (not judged)
+svg/geometry/parsing/sizing-properties-computed.svg	4		not judged: resolved value needs layout (not judged)
+svg/geometry/parsing/sizing-properties-computed.svg	5		not judged: resolved value needs layout (not judged)
+svg/geometry/parsing/sizing-properties-computed.svg	6		not judged: resolved value needs layout (not judged)
+svg/geometry/parsing/sizing-properties-computed.svg	7		not judged: resolved value needs layout (not judged)
+svg/geometry/parsing/sizing-properties-computed.svg	8		not judged: resolved value needs layout (not judged)
+svg/geometry/parsing/sizing-properties-computed.svg	9		not judged: resolved value needs layout (not judged)
+svg/styling/border-spacing-svg-zoom-computed.html	5		not judged: script changed the DOM outside a test (not replayable)
+svg/styling/border-spacing-svg-zoom-computed.html	6		not judged: script changed the DOM outside a test (not replayable)
+svg/styling/border-spacing-svg-zoom-computed.html	7		not judged: script changed the DOM outside a test (not replayable)
+svg/text/inheritance.svg	0		not judged: resolved value needs layout (not judged)
+svg/text/inheritance.svg	1		not judged: property not in our table
+svg/text/inheritance.svg	2		not judged: property not in our table

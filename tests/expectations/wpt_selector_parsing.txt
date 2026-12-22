@@ -1,0 +1,73 @@
+passed 546
+css/css-forms/parsing/checkmark-pseudo-element.html: test_valid_selector("::slotted(*)::checkmark"): rejected
+css/css-multicol/parsing/column-pseudo-invalid.html: test_invalid_selector("::column:hover"): accepted, serialized as "::column:hover"
+css/css-multicol/parsing/column-pseudo-valid.html: test_valid_selector("::before::column"): rejected
+css/css-multicol/parsing/column-pseudo-valid.html: test_valid_selector("::before::column::scroll-marker"): rejected
+css/css-multicol/parsing/column-pseudo-valid.html: test_valid_selector("::column::scroll-marker"): rejected
+css/css-overflow/parsing/scroll-buttons-invalid.html: test_invalid_selector("::scroll-button(north)"): accepted, serialized as "::scroll-button(north)"
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(block-end):disabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(block-end):enabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(block-start):disabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(block-start):enabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(down):disabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(down):enabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(inline-end):disabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(inline-end):enabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(inline-start):disabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(inline-start):enabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(left):disabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(left):enabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(right):disabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(right):enabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(up):disabled"): rejected
+css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(up):enabled"): rejected
+css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):active-view-transition"): rejected
+css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):active-view-transition-type(mytype)"): rejected
+css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):future"): rejected
+css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):past"): rejected
+css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):paused"): rejected
+css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):picture-in-picture"): rejected
+css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):playing"): rejected
+css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):xr-overlay"): rejected
+css/selectors/parsing/parse-class-prefix.tentative.html: test_valid_selector("*.foo-*"): rejected
+css/selectors/parsing/parse-class-prefix.tentative.html: test_valid_selector(".foo-* .bar"): rejected
+css/selectors/parsing/parse-class-prefix.tentative.html: test_valid_selector(".foo-*"): rejected
+css/selectors/parsing/parse-class-prefix.tentative.html: test_valid_selector(".foo-*:hover"): rejected
+css/selectors/parsing/parse-class-prefix.tentative.html: test_valid_selector(".foo--*"): rejected
+css/selectors/parsing/parse-class-prefix.tentative.html: test_valid_selector(".foo---*"): rejected
+css/selectors/parsing/parse-class-prefix.tentative.html: test_valid_selector(".foo-bar-*"): rejected
+css/selectors/parsing/parse-class-prefix.tentative.html: test_valid_selector(":not(.foo-*)"): rejected
+css/selectors/parsing/parse-class-prefix.tentative.html: test_valid_selector("h1.foo-*"): rejected
+css/selectors/parsing/parse-class-prefix.tentative.html: test_valid_selector("p.foo-*.bar-*"): rejected
+css/selectors/parsing/parse-has-class-prefix.tentative.html: test_valid_selector(".a:has(.foo-*)"): rejected
+css/selectors/parsing/parse-has-class-prefix.tentative.html: test_valid_selector(".foo-*:has(.a)"): rejected
+css/selectors/parsing/parse-has-class-prefix.tentative.html: test_valid_selector(":has(+ .foo-*)"): rejected
+css/selectors/parsing/parse-has-class-prefix.tentative.html: test_valid_selector(":has(.foo-*) .a"): rejected
+css/selectors/parsing/parse-has-class-prefix.tentative.html: test_valid_selector(":has(.foo-*)"): rejected
+css/selectors/parsing/parse-has-class-prefix.tentative.html: test_valid_selector(":has(.foo-*):has(.bar-*)"): rejected
+css/selectors/parsing/parse-has-class-prefix.tentative.html: test_valid_selector(":has(.foo-*, .bar-*)"): rejected
+css/selectors/parsing/parse-has-class-prefix.tentative.html: test_valid_selector(":has(> .foo-*) > .a"): rejected
+css/selectors/parsing/parse-has-class-prefix.tentative.html: test_valid_selector(":has(> .foo-*)"): rejected
+css/selectors/parsing/parse-has-class-prefix.tentative.html: test_valid_selector(":has(~ .bar .foo-*)"): rejected
+css/selectors/parsing/parse-has-class-prefix.tentative.html: test_valid_selector(":has(~ .bar > .foo-*)"): rejected
+css/selectors/parsing/parse-has-class-prefix.tentative.html: test_valid_selector(":has(~ .foo-*)"): rejected
+css/selectors/parsing/parse-has-class-prefix.tentative.html: test_valid_selector(":not(:has(.foo-*))"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(#id)"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(*)"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(.class)"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(:first-child)"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(:hover)"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(:not(:nth-last-of-type(2)):not([slot=\"foo\"]))"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(:not(foo))"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted([attr=\"foo\"])"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(bar)"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(div + div)"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(div:has(> span))"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(foo) + :has-slotted(bar)"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(foo):dir(ltr)"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(foo):first-child"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(foo):focus"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(foo):hover"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":has-slotted(foo):lang(en)"): rejected
+css/selectors/parsing/parse-has-slotted.tentative.html: test_valid_selector(":not(:has-slotted(foo))"): rejected

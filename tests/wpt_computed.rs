@@ -412,7 +412,7 @@ fn run_time_reads_fill_or_refuse() {
 }
 
 #[test]
-#[ignore = "needs the recorded WPT calls and a WPT checkout: see docs/verification.md"]
+#[ignore = "needs WPT: run scripts/wpt/judge.sh (docs/verification.md)"]
 fn wpt_computed() {
     let calls_path = std::env::var("WPT_VALUES").expect("WPT_VALUES");
     let wpt = PathBuf::from(std::env::var("WPT_DIR").expect("WPT_DIR"));
@@ -468,6 +468,9 @@ fn wpt_computed() {
     }
     assert!(!report.by_helper.is_empty(), "no computed calls judged from {calls_path} under {}", wpt.display());
     print_report(&report, total);
+    let passed = |line: &str| line.rsplit('\t').next().is_some_and(|status| status.starts_with("pass"));
+    let count = report.calls.iter().filter(|line| passed(line)).count();
+    common::expectations::check("wpt_computed", count, report.calls.into_iter().filter(|line| !passed(line)));
 }
 
 fn is_computed(helper: &str) -> bool {

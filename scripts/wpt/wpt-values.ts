@@ -4,9 +4,10 @@ import vm from 'node:vm'
 
 const [wpt, out, mode] = process.argv.slice(2)
 if (!wpt || !out || (mode !== undefined && mode !== 'interpolation')) {
-  console.error('usage: bun scripts/judge/wpt-values.ts <wpt checkout> <out.json> [interpolation]')
+  console.error('usage: bun scripts/wpt/wpt-values.ts <wpt checkout> <out.json> [interpolation]')
   process.exit(2)
 }
+const root: string = wpt
 // `interpolation` records the calls of css/support/interpolation-testcommon.js instead (stage 5's judge, tests/wpt_interpolation.rs)
 const INTERPOLATION = mode === 'interpolation'
 
@@ -171,7 +172,7 @@ function scripts(html: string): { src?: string; text?: string }[] {
 
 function resolveSrc(file: string, src: string): string | null {
   if (/^https?:/.test(src)) return null
-  if (src.startsWith('/')) return join(wpt, src.split('?')[0]!)
+  if (src.startsWith('/')) return join(root, src.split('?')[0]!)
   return join(file, '..', src.split('?')[0]!)
 }
 
@@ -192,7 +193,7 @@ function run(file: string): FileResult {
   writes = []
   reads = []
   callCount = 0
-  const result: FileResult = { file: relative(wpt, file), calls: [], errors: [], writes: [], reads: [] }
+  const result: FileResult = { file: relative(root, file), calls: [], errors: [], writes: [], reads: [] }
   const html = served(file, readFileSync(file, 'utf8'))
   const record = (helper: string) =>
     (...args: unknown[]) => {

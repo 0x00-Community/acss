@@ -998,7 +998,7 @@ fn not_judged(call: &Call, after_write: bool) -> Option<&'static str> {
 }
 
 #[test]
-#[ignore = "needs the recorded WPT interpolation calls and a WPT checkout: see docs/verification.md"]
+#[ignore = "needs WPT: run scripts/wpt/judge.sh (docs/verification.md)"]
 fn wpt_interpolation() {
     let calls_path = std::env::var("WPT_INTERPOLATION").expect("WPT_INTERPOLATION");
     let wpt = PathBuf::from(std::env::var("WPT_DIR").expect("WPT_DIR"));
@@ -1055,6 +1055,8 @@ fn wpt_interpolation() {
     }
     assert!(!report.by_helper.is_empty(), "no interpolation subtests judged from {calls_path} under {}", wpt.display());
     print_report(&report, self_check);
+    let count = report.lines.iter().filter(|line| line.ends_with("\tpass")).count();
+    common::expectations::check("wpt_interpolation", count, report.lines.into_iter().filter(|line| !line.ends_with("\tpass")));
 }
 
 fn is_interpolation(helper: &str) -> bool {

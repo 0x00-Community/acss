@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod expectations;
 pub mod html;
 
 use std::collections::BTreeMap;

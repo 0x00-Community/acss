@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use acss::{HTML_NAMESPACE, Host, State};
 
 #[test]
-#[ignore = "needs a WPT checkout: WPT_DIR=<wpt> cargo test --test wpt_selectors -- --ignored --nocapture"]
+#[ignore = "needs WPT: run scripts/wpt/judge.sh (docs/verification.md)"]
 fn wpt_parentnode_query_selector_all() {
     let wpt = PathBuf::from(std::env::var("WPT_DIR").expect("WPT_DIR"));
     let dir = wpt.join("dom/nodes");

@@ -1,3 +1,7 @@
+#![cfg(test)]
+
+mod common;
+
 use std::collections::BTreeMap;
 
 use acss::properties::{DeclarationBlock, PropertyId};
@@ -196,7 +200,7 @@ fn known(property: &str) -> bool {
 }
 
 #[test]
-#[ignore = "needs the recorded WPT calls: bun scripts/judge/wpt-values.ts <wpt> target/judge/wpt-values.json, then WPT_VALUES=target/judge/wpt-values.json cargo test --test wpt_values -- --ignored --nocapture"]
+#[ignore = "needs WPT: run scripts/wpt/judge.sh (docs/verification.md)"]
 fn wpt_values() {
     let path = std::env::var("WPT_VALUES").expect("WPT_VALUES");
     let files: Vec<FileCalls> = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
@@ -307,4 +311,21 @@ fn wpt_values() {
             println!("FAIL {p}: ... {} more", list.len() - limit);
         }
     }
+    common::expectations::check("wpt_values", passed, report.calls.into_iter().filter(|line| !line.ends_with("\tpass")));
+}
+
+#[test]
+fn expectation_files_report_every_change() {
+    use common::expectations::{differences, render};
+
+    let list = |lines: &[&str]| -> Vec<String> { lines.iter().map(|l| (*l).to_owned()).collect() };
+    let expected = render(3, &list(&["a\tfail", "b\tfail", "b\tfail"]));
+    assert!(differences(&expected, 3, &list(&["a\tfail", "b\tfail", "b\tfail"])).is_empty());
+    assert_eq!(
+        differences(&expected, 2, &list(&["a\tfail", "b\tfail", "b\tfail", "c\tfail"])),
+        ["passed: 2, expected 3", "not passing any more: 1", "  c\tfail"]
+    );
+    assert_eq!(differences(&expected, 4, &list(&["a\tfail", "b\tfail"])), ["passed: 4, expected 3", "listed as not passing, but gone: 1", "  b\tfail"]);
+    assert_eq!(differences(&expected, 2, &list(&["a\tfail", "b\tfail", "b\tfail"])), ["passed: 2, expected 3"]);
+    assert_eq!(differences("", 0, &[]), ["passed: 0, expected a `passed <number>` line"]);
 }

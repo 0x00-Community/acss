@@ -56,7 +56,6 @@
 | --- | --- |
 | `wpt-style.ts` | 只测样式的那批: 从几份 WPT 结果里挑出那 2340 个文件, 按并集算各家的通过数 |
 | `wpt-css.ts` | `css/` 全量: 每种测试的文件数、各状态的个数、通过的子测试; 给两个以上的标签时算哪些测试几轮结果不一样 |
-| `wpt-values.ts` | 录下 WPT 测试文件对辅助函数的调用, 给下面不用宿主的裁判 |
 | `freeze.ts` | 把在运行时里跑起来的 acde 应用「冻结」成静态页: 序列化 DOM (去掉脚本, 表单的值写回属性), 在页面里把样式表、图片、字体取下来按原路径存盘 |
 | `freeze-web.ts` | 把公开网站冻结成同样的静态页 (B 组, 见上) |
 | `chrome-diff.ts` | 和 Chrome 比. `chrome`: 用钉住的 Chrome 读每个元素的计算值、截图; `acdert`: 对同一批元素在运行时里读、截图; `compare`: 逐元素逐属性比, 出差异图 |
@@ -67,9 +66,17 @@
 
 ### 不用宿主就能跑的 WPT 裁判
 
-`tests/` 里忽略的测试, 在开发机上几秒跑完, 不等测试机. 它们是 WPT 那些测试的移植, 不是它们本身: 期望值原样从 WPT 读, 最终的判决仍然是真的 WPT
-在宿主上的结果. WPT 的 HTML 用 html5ever (只在测试里依赖, libacde 用的也是它) 读成测试用的 DOM (`tests/common/html.rs`). `WPT_DIR` 是钉住的 WPT 检出
-(和 libacde 钉的是同一个提交 `a17acfbc8a`); `UA_SHEET` 是 blitz 的 UA 样式表 `packages/blitz-dom/assets/default.css` (只在跑的时候读, 不进仓库).
+`tests/` 里忽略的 `wpt_*` 测试, 在开发机上十几秒跑完, 不等测试机; CI 每次也跑. 它们是 WPT 那些测试的移植, 不是它们本身: 期望值原样从 WPT 读, 最终的判决仍然是真的 WPT
+在宿主上的结果. WPT 的 HTML 用 html5ever (只在测试里依赖, libacde 用的也是它) 读成测试用的 DOM (`tests/common/html.rs`).
+
+**跑法和期望文件**: `scripts/wpt/judge.sh` 跑全部六个, 要 `bun`. 输入由 `scripts/wpt/inputs.sh` 备好: 裁判读到的那部分 WPT
+(提交写在 `scripts/wpt/revision`, 和 libacde 钉的是同一个), acdom 的 UA 样式表 `packages/acdom/assets/default.css` (acrender 的提交写在 `scripts/wpt/ua-sheet-revision`;
+只在跑的时候取, 不进仓库), 和 `scripts/wpt/wpt-values.ts` 录下来的两份调用. 放在 `target/wpt-inputs` (`WPT_INPUTS` 可改), 只取一次; 已有完整的 WPT 检出就用 `WPT_DIR` 指过去, 提交对不上会报错.
+单独跑一个裁判时, 下面各节的环境变量指到这个目录里的文件.
+
+每个裁判的结果和 `tests/expectations/<裁判>.txt` 比: 第一行是通过数, 其余每行一个没过或没判的调用. 有调用从过变成不过、清单里的变成过了、或者调用不见了, 测试都失败并列出来,
+所以清单总是和现状一样, 变好了也要更新. `judge.sh update` 重写清单和 `results/` 里的摘要. 清单的每处改动照「防糊弄」列出.
+`wpt_selectors` 没有清单, 一条都不许错.
 
 #### 选择器: `wpt_selectors.rs`、`wpt_selector_parsing.rs`
 
@@ -78,7 +85,7 @@
 | `wpt_selectors.rs` | `dom/nodes/ParentNode-querySelector-All-content.html` 和 `selectors.js` 的 `invalidSelectors`、`validSelectors` | 照 `ParentNode-querySelector-All.html` 的 JS 原样搭四种上下文 (文档、文档里的元素、游离的元素、片段; 特殊元素、克隆、`data-clone`、`#target`), 每条无效的选择器要被拒, 每条有效的在每种上下文里结果要和 `expect` 的 id 一样、顺序一样, 且不含克隆 |
 | `wpt_selector_parsing.rs` | `css/` 下所有调 `test_valid_selector` / `test_valid_forgiving_selector` / `test_invalid_selector` 的文件 (76 个) | 参数是字面量的那些 (618 处; 76 处是变量或拼出来的, 跳过并报数): 无效的要被拒; 有效的要能解析、`selectorText` 等于期望 (或在期望的几个里)、再解析一遍不变. 这个辅助函数还查 `CSS.supports(selector(…))`, 这一项不判 |
 
-跑法: `WPT_DIR=<WPT 检出> cargo test --test wpt_selectors -- --ignored --nocapture` (另一个换成 `--test wpt_selector_parsing`).
+单独跑: `WPT_DIR=<WPT 检出> cargo test --test wpt_selectors -- --ignored --nocapture` (另一个换成 `--test wpt_selector_parsing`).
 宿主要给的状态位 (`:link` 只给有 `href` 的 `a` / `area`, `:checked`、`:disabled` / `:enabled` 照 HTML 的规则) 由测试里的宿主算, 这一层是我们写的, 出错时先查它.
 
 2026-11-18 的数: `wpt_selectors` 34 条无效的全拒, 793 个有效用例全对 (同一个文件在 stylo 版运行时的 WPT 里整体超时). `wpt_selector_parsing` 546 / 618;
@@ -91,15 +98,15 @@
 在一个声明块上 `set_property` 再读回来, 有效的要等于期望 (颜色的模糊比较照 `color-testcommon.js`: 数字差在 epsilon 内、去掉数字后的文字相同) 并且读回的再写一遍不变;
 无效的读回要是空串; 简写要把每个长写设成期望的值、且不碰别的长写.
 
-跑法: 先录调用 `bun scripts/judge/wpt-values.ts <WPT 检出> target/judge/wpt-values.json`, 再
-`WPT_VALUES=target/judge/wpt-values.json cargo test --test wpt_values -- --ignored --nocapture` (加 `WPT_VALUES_SUMMARY=<文件>` 写摘要, `WPT_VALUES_CALLS=<文件>` 一行一个调用).
+单独跑: 先录调用 `bun scripts/wpt/wpt-values.ts <WPT 检出> <录制.json>`, 再
+`WPT_VALUES=<录制.json> cargo test --test wpt_values -- --ignored --nocapture` (加 `WPT_VALUES_SUMMARY=<文件>` 写摘要, `WPT_VALUES_CALLS=<文件>` 一行一个调用).
 
 录调用的脚本在 node 的 `vm` 里跑每个测试文件的脚本 (内联的和 `src` 引的, 除了 testharness 和被替换的几个 `*-testcommon.js`; 被替换的按解析后的路径认,
 `src` 写成相对路径 `../../support/…` 的也算), DOM、`CSS`、`getComputedStyle` 是什么都答应的空壳, 辅助函数换成只记参数的版本.
 所以循环、模板字符串、数组表驱动的调用都录得到 (字面量提取只能拿到约三分之一). 算的、继承的 (`test_computed_value`、`assert_inherited` …) 也录了, 由下面的计算值裁判判.
 「判了」只算表里有的属性的解析类调用; 计算值类、表里没有的属性、自定义比较、值不是字符串的各进「不判」的一个桶, 单独计数.
 
-现在的数 (`results/stage3/wpt-values.json`, `gate.sh accept` 时更新): 录到 45596 次调用, 判了 29418, 过 29190. 没过的按功能: `color-layers()` 153、相对颜色 17、
+现在的数 (`results/stage3/wpt-values.json`, `judge.sh update` 时更新): 录到 45596 次调用, 判了 29418, 过 29190. 没过的按功能: `color-layers()` 153、相对颜色 17、
 `display: grid-lanes` (试验中) 9、其余 49. 不判: 计算值类的调用 16874 (归下一个裁判)、表里没有的属性 752 (多半是试验中的 `animation-trigger`、`timeline-trigger-*`)、脚本出错的文件 1 个.
 
 #### 计算值: `wpt_computed.rs`
@@ -111,7 +118,7 @@
 跑法:
 
 ```
-WPT_VALUES=target/judge/wpt-values.json WPT_DIR=<WPT 检出> UA_SHEET=<blitz 的 packages/blitz-dom/assets/default.css> \
+WPT_VALUES=<录制.json> WPT_DIR=<WPT 检出> UA_SHEET=<acdom 的 default.css> \
   cargo test --release --test wpt_computed -- --ignored --nocapture
 ```
 
@@ -150,8 +157,8 @@ WPT_VALUES=target/judge/wpt-values.json WPT_DIR=<WPT 检出> UA_SHEET=<blitz 的
 (`width-interpolation.html` 的期望由 `innerWidth` 算); `neutralKeyframe` 录成 `{"neutral": true}`. 跑法:
 
 ```
-bun scripts/judge/wpt-values.ts <WPT 检出> target/judge/wpt-interpolation.json interpolation
-WPT_INTERPOLATION=target/judge/wpt-interpolation.json WPT_DIR=<WPT 检出> UA_SHEET=<同上> \
+bun scripts/wpt/wpt-values.ts <WPT 检出> <插值录制.json> interpolation
+WPT_INTERPOLATION=<插值录制.json> WPT_DIR=<WPT 检出> UA_SHEET=<同上> \
   cargo test --release --test wpt_interpolation -- --ignored --nocapture
 ```
 
@@ -167,7 +174,7 @@ WPT_INTERPOLATION=target/judge/wpt-interpolation.json WPT_DIR=<WPT 检出> UA_SH
   记号之间加空格, 网址只留最后一段), 单元测试 `normalize_matches_wpt` 里数和记号的期望是拿原版 JS (bun) 跑出来的, 网址那一条是照 `sanitizeUrls` 手推的
   (它要浏览器的 `<a>` 解析网址).
 - 判: `CSS.supports` 对起止值和 `underlying` 都要真 (假的算失败, 不算不判), 然后取实际值 (下面「三种做法怎么取值」); 取不到算失败 (原因「acss gave no value」).
-  这个裁判也在 `gate.sh` 里, 逐条子测试和基线比 (`target/judge/interpolation-calls.base`), 摘要在 `results/stage5/`.
+  摘要在 `results/stage5/`.
 - 不判、单独计数 (以子测试计): 表里没有的属性、矩阵要看盒子大小的 `transform` (见下一条)、自定义比较函数、期望里有运行时从页面读出的值、
   调用之前脚本改过页面 (这里不重放). 有脚本错误的文件另报个数.
 - 属性表里 `resolved = "layout"` 的属性: 浏览器里两边都是同一个结构里的目标上 `getComputedStyle` 读出的解析值, 解析值由计算值和盒子决定, 两个目标的盒子一样,
@@ -237,14 +244,8 @@ Driver = CssAnimation | WebAnimation | CssTransition { all: bool, allow_discrete
 
 ### 每一批的关
 
-`scripts/judge/gate.sh check`, 加属性、改解析或层叠的每个提交之前跑: `cargo fmt --all --check`、`cargo clippy --all-targets`、`cargo test`, 再把三个 WPT 裁判
-逐个调用的结果 (`WPT_VALUES_CALLS`、`WPT_COMPUTED_CALLS`、`WPT_INTERPOLATION_CALLS` 写出来的文件, 一行一个调用或子测试) 和上次认可的基线 (`target/judge/*-calls.base`) 比:
-有调用从过变成不过、或者原来过的调用不见了, 就退出 1 并列出来. 总数涨了但有回退的也不放行.
-
-`check` 过了以后 `gate.sh accept` 把这次的结果记成基线, 并把三份摘要拷进 `results/stage3/wpt-values.json`、`wpt-computed.json` 和 `results/stage5/wpt-interpolation.json`,
-摘要和这一批一起提交. 基线在 `target/` 里, 不进 git; 换机器或删了 `target/` 就在上一个提交上先跑一遍 `check` 再 `accept`.
-它要 `WPT_DIR` (默认见脚本开头)、`UA_SHEET` (默认 `target/judge/default.css`, 先把 blitz 的 `default.css` 拷过去) 和两份录下来的调用
-(`target/judge/wpt-values.json`、`target/judge/wpt-interpolation.json`, 录法见上).
+`scripts/judge/gate.sh check`, 加属性、改解析或层叠的每个提交之前跑: `cargo fmt --all --check`、`cargo clippy --all-targets`、`cargo test`, 再跑 `scripts/wpt/judge.sh`
+(见上「跑法和期望文件」). 结果有意变了, 用 `gate.sh accept` 重写期望文件和 `results/` 里的三份摘要, 和这一批一起提交. CI 在 Linux 和 macOS 上跑同样的几步.
 
 ### 动画和过渡在运行时里
 

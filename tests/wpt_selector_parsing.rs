@@ -84,7 +84,7 @@ fn allowed(v: &Value) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "needs a WPT checkout: WPT_DIR=<wpt> cargo test --test wpt_selector_parsing -- --ignored --nocapture"]
+#[ignore = "needs WPT: run scripts/wpt/judge.sh (docs/verification.md)"]
 fn wpt_selector_parsing() {
     let wpt = PathBuf::from(std::env::var("WPT_DIR").expect("WPT_DIR"));
     let mut all = Vec::new();
@@ -147,4 +147,5 @@ fn wpt_selector_parsing() {
     for f in &failures {
         println!("FAIL {f}");
     }
+    common::expectations::check("wpt_selector_parsing", passed, failures);
 }
