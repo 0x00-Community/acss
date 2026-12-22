@@ -6592,6 +6592,19 @@ fn svg1_writing_mode_keywords_are_aliases() {
 }
 
 #[test]
+fn svg1_baseline_keywords_are_aliases() {
+    let mut page = Page::new();
+    page.sheet(
+        ".a { dominant-baseline: text-before-edge; alignment-baseline: before-edge } \
+         .b { dominant-baseline: after-edge; alignment-baseline: Text-After-Edge }",
+    );
+    let ids = page.tree(&[("body", None, &[]), ("div", Some(0), &[("class", "a")]), ("div", Some(0), &[("class", "b")])]);
+    let mut got = |id| ["dominant-baseline", "alignment-baseline"].map(|name| page.value(id, name));
+    assert_eq!(got(ids[1]), ["text-top", "text-top"]);
+    assert_eq!(got(ids[2]), ["text-bottom", "text-bottom"]);
+}
+
+#[test]
 fn min_max_and_clamp_order_negative_zero_below_zero() {
     let mut page = Page::new();
     page.sheet(
