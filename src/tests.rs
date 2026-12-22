@@ -3471,6 +3471,9 @@ mod cascade {
         assert_eq!(values, ["20px", "50px", "rgb(0, 255, 0)", "rgb(255, 0, 0)", "7px", "1px"], "the rules see the file's own device");
         let own = file.engine.style(ids[1]).unwrap();
         assert_eq!(["width", "height", "color"].map(|name| own.value(name).unwrap()), ["30px", "80px", "rgb(255, 0, 0)"]);
+        let whole = file.engine.style_elsewhere(&file.dom, ids[0], &parent, ids[0], surroundings).unwrap();
+        assert_eq!(whole.value("font-size").unwrap(), "20px", "the file's root is not `:root` where it is shown");
+        assert_eq!(file.engine.style(ids[0]).unwrap().value("font-size").unwrap(), "30px");
     }
 
     #[test]

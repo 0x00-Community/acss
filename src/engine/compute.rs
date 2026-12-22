@@ -174,9 +174,13 @@ impl Engine {
             None => self.tree.detach(top),
             Some(_) => None,
         };
+        let document_element = self.tree.document_element;
+        let root = document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
+        self.tree.document_element = document_element.filter(|&root| root != top);
         self.nth_cache.clear();
-        let style = self.style_in_copy(host, node, parent, kept.as_ref(), there);
+        let style = self.style_in_copy(host, node, parent, root.as_ref(), kept.as_ref(), there);
         self.nth_cache.clear();
+        self.tree.document_element = document_element;
         if let Some(place) = place {
             self.tree.reattach(top, place);
         }
@@ -189,6 +193,7 @@ impl Engine {
         host: &impl Host,
         node: NodeId,
         parent: &Arc<ComputedStyle>,
+        root: Option<&Arc<ComputedStyle>>,
         matched: Option<&crate::tree::Matched>,
         there: Option<Surroundings<'_>>,
     ) -> Option<Arc<ComputedStyle>> {
@@ -209,8 +214,7 @@ impl Engine {
         {
             return Some(style);
         }
-        let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
-        let around = Around { parent: Some(parent), root: root.as_ref(), parent_box: Some(parent_box), device: None };
+        let around = Around { parent: Some(parent), root, parent_box: Some(parent_box), device: None };
         self.compute(host, node, around, None, None)
     }
 
