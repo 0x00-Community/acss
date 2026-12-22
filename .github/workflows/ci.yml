@@ -35,9 +35,10 @@ env:
   APT_PACKAGES: ''
   CLIPPY_ARGS: --workspace --all-targets --all-features
   NEXTEST_ARGS: --workspace
-  EXTRA_TESTS: ''
-  BUN_DIR: ''
-  BUN_VERSION: ''
+  # the WPT judges against tests/expectations (docs/verification.md)
+  EXTRA_TESTS: scripts/wpt/judge.sh
+  BUN_DIR: scripts/wpt
+  BUN_VERSION: '1.4.4'
   # the same everywhere
   ARM_FALLBACK: '"macos-15"'
   NEXTEST_VERSION: '0.9.152'
