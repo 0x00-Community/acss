@@ -2734,6 +2734,11 @@ mod cascade {
         assert_eq!(p.value(circle, "cy"), "0px");
         p.engine.set_presentation_attributes(circle, &[("r", "var(--r)"), ("transform", "rotate(90 10 10)")]).unwrap();
         assert_eq!(p.value(circle, "r"), "7px");
+        for (filter, expected) in [("blur(3)", "none"), ("hue-rotate(45)", "none"), ("drop-shadow(1 2 0 red)", "drop-shadow(rgb(255, 0, 0) 1px 2px 0px)")] {
+            p.engine.set_presentation_attributes(circle, &[("filter", filter)]).unwrap();
+            assert_eq!(p.value(circle, "filter"), expected, "{filter}: as in Chrome 159");
+        }
+        p.engine.set_presentation_attributes(circle, &[("transform", "rotate(90 10 10)")]).unwrap();
         assert_eq!(p.value(circle, "transform"), "translate(10px, 10px) rotate(90deg) translate(-10px, -10px)");
         p.engine.set_presentation_attributes(css, &[("x", "10"), ("d", "M 0 0")]).unwrap();
         assert_eq!(p.value(css, "x"), "5px");

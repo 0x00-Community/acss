@@ -493,7 +493,7 @@
   文法里的 `<length>` / `<length-percentage>` 也收 `<number>` (当 px), `<angle>` 也收 `<number>` (当 deg): `x="10"`、`stroke-width="2"`、
   `transform-origin="1 1"`、`font-style="oblique 10"`. 写在样式表和 `style` 里不带单位照样不合法. 这个模式靠一个线程局部的开关
   (`values::svg::PresentationAttribute`, 解析这条值的时候开, 出来就关) 让长度和角度的解析认数, 不用给每个属性的解析函数加参数.
-  `calc()` 里的类型不跟着放宽 (`x="calc(10)"` 不合法).
+  `calc()` 里的类型不跟着放宽 (`x="calc(10)"` 不合法), `filter` 的 `blur()` 和 `hue-rotate()` 里也不 (`blur(3)` 不合法, `drop-shadow(1 2 0 red)` 合法, 同 Chrome 159).
 - 不合法的丢掉 (这个属性当没写, 照 Chrome 和 Firefox; 规范说当写了初始值, 没有 WPT 测).
 - `d`: 原文是路径数据 (不是 `path("…")`). 出错时照 SVG 2 paths.html「Error handling in path data」留出错那条命令之前的部分
   (`M 0 0 L 10 10 20` 是 `path("M 0 0 L 10 10")`), 一条都没留下 (空、开头不是 `M`) 是 `none`.

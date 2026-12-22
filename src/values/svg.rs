@@ -20,6 +20,10 @@ impl PresentationAttribute {
     pub(crate) fn enter() -> PresentationAttribute {
         PresentationAttribute(NUMBERS_ARE_UNITS.try_with(|n| n.replace(true)).unwrap_or(false))
     }
+
+    pub(crate) fn leave() -> PresentationAttribute {
+        PresentationAttribute(NUMBERS_ARE_UNITS.try_with(|n| n.replace(false)).unwrap_or(false))
+    }
 }
 
 impl Drop for PresentationAttribute {
