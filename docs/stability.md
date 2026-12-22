@@ -82,7 +82,8 @@
 | 名字列表的项数 (`NAME_LIST`): `anchor-name`、`anchor-scope`、`timeline-scope`、`scroll-timeline-name` / `-axis`、`view-timeline-name` / `-axis` / `-inset`, 简写 `scroll-timeline`、`view-timeline` 的项数 | 1024 | 这条声明当无效 |
 | `font-feature-settings`、`font-variation-settings` 的项数, `font-variant-alternates` 里的名字数 (`FONT_SETTINGS`) | 各 1024 | 这条声明当无效 |
 | `content` 的项数 (替代文字另算, 也是 1024)、`quotes` 的对数、计数器属性里的计数器个数 (`CONTENT_ITEMS`) | 各 1024 | 这条声明当无效 |
-| `d` 和 `path()` 的一条路径里的命令数, `polygon()` 的点数, `shape()` 的命令数 (`PATH_COMMANDS`) | 各 65,536 | 这条声明当无效 |
+| `d` 和 `path()` 的一条路径里的命令数 (`PATH_COMMANDS`; 地图、描图会把几十万个命令写在一条路径里) | 1,048,576 | 这条声明当无效 |
+| `polygon()` 的点数, `shape()` 的命令数 (`SHAPE_ITEMS`) | 各 65,536 | 这条声明当无效 |
 | 一个网格轨道列表的项数 (轨道、线名组、`repeat()` 里的都算)、`grid-template-areas` 的行数和格数 (`GRID_TRACKS`) | 4096 | 这条声明当无效 |
 | 一组网格线名的个数 (`GRID_LINE_NAMES`) | 1024 | 这条声明当无效 |
 | 网格 `repeat()` 的次数 (`GRID_REPEAT`) | 10,000 | 钳到上限 |

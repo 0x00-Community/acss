@@ -311,7 +311,7 @@ fn shape_function(input: &mut Parser, name: &str) -> PResult<BasicShape> {
             let mut count = 0usize;
             let points = input.parse_comma_separated(|i| {
                 count = count.saturating_add(1);
-                if count > limits::PATH_COMMANDS {
+                if count > limits::SHAPE_ITEMS {
                     return invalid();
                 }
                 let x = lp(i)?;
@@ -338,7 +338,7 @@ fn shape_function(input: &mut Parser, name: &str) -> PResult<BasicShape> {
             let mut count = 0usize;
             let commands = input.parse_comma_separated(|i| {
                 count = count.saturating_add(1);
-                if count > limits::PATH_COMMANDS {
+                if count > limits::SHAPE_ITEMS {
                     return invalid();
                 }
                 command(i)
@@ -1264,9 +1264,9 @@ mod tests {
 
     #[test]
     fn long_polygons_and_shapes_are_refused() {
-        let points = vec!["1px 1px"; limits::PATH_COMMANDS + 1].join(", ");
+        let points = vec!["1px 1px"; limits::SHAPE_ITEMS + 1].join(", ");
         assert_eq!(clip(&format!("polygon({points})")), None);
-        let commands = vec!["close"; limits::PATH_COMMANDS + 1].join(", ");
+        let commands = vec!["close"; limits::SHAPE_ITEMS + 1].join(", ");
         assert_eq!(clip(&format!("shape(from 0 0, {commands})")), None);
     }
 }
