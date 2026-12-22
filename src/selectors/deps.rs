@@ -672,6 +672,7 @@ mod tests {
     use super::*;
     use crate::atom::Atoms;
     use crate::selectors::{ParseContext, parse_list};
+    use crate::tests::growth;
 
     fn deps_of(atoms: &mut Atoms, css: &[String]) -> Deps {
         let mut deps = Deps::default();
@@ -684,21 +685,24 @@ mod tests {
 
     #[test]
     fn huge_compounds_stay_linear() {
-        let mut atoms = Atoms::default();
-        let compound: String = (0..1000).map(|i| format!(".c{i}")).collect();
-        let rules: Vec<String> = (0..200).map(|r| format!("{compound}:hover .x{r}")).collect();
-        let started = std::time::Instant::now();
-        let deps = deps_of(&mut atoms, &rules);
-        assert_eq!(deps.needs.len(), 1);
-        assert!(deps.needs.iter().all(|n| n.items() <= limits::DEP_NEED_ITEMS));
-        let classes: Vec<Atom> = (0..1000).map(|i| atoms.intern(&format!("c{i}"))).collect();
-        let local = atoms.intern("div");
-        let subject = Subject { classes: &classes, id: None, state: 0, local };
-        for _ in 0..100 {
-            let role = deps.reach(&Change::Classes(&classes), &AncestorAttrs::default(), &subject);
-            assert_ne!(role & ROLE_SUBTREE, 0);
-        }
-        assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+        growth::assert_linear(400, |size| {
+            let mut atoms = Atoms::default();
+            let compound: String = (0..size).map(|i| format!(".c{i}")).collect();
+            let rules: Vec<String> = (0..100).map(|r| format!("{compound}:hover .x{r}")).collect();
+            let (took, ()) = growth::timed(|| {
+                let deps = deps_of(&mut atoms, &rules);
+                assert_eq!(deps.needs.len(), 1);
+                assert!(deps.needs.iter().all(|n| n.items() <= limits::DEP_NEED_ITEMS));
+                let classes: Vec<Atom> = (0..size).map(|i| atoms.intern(&format!("c{i}"))).collect();
+                let local = atoms.intern("div");
+                let subject = Subject { classes: &classes, id: None, state: 0, local };
+                for _ in 0..100 {
+                    let role = deps.reach(&Change::Classes(&classes), &AncestorAttrs::default(), &subject);
+                    assert_ne!(role & ROLE_SUBTREE, 0);
+                }
+            });
+            took
+        });
     }
 
     #[test]
@@ -711,12 +715,15 @@ mod tests {
         let local = atoms.intern("div");
         let hover = crate::tree::State::HOVER.bits();
         let subject = Subject { classes: &classes, id: None, state: hover, local };
-        let started = std::time::Instant::now();
-        for _ in 0..if cfg!(debug_assertions) { 3 } else { 30 } {
-            assert_eq!(deps.reach(&Change::State(hover), &AncestorAttrs::default(), &subject) & ROLE_SUBTREE, 0);
-            assert_eq!(deps.reach(&Change::Classes(&classes[180_000..]), &AncestorAttrs::default(), &subject) & ROLE_SUBTREE, 0);
-        }
-        assert!(started.elapsed() < std::time::Duration::from_secs(2), "took {:?}", started.elapsed());
+        growth::assert_within(std::time::Duration::from_secs(2), || {
+            let (took, ()) = growth::timed(|| {
+                for _ in 0..if cfg!(debug_assertions) { 3 } else { 30 } {
+                    assert_eq!(deps.reach(&Change::State(hover), &AncestorAttrs::default(), &subject) & ROLE_SUBTREE, 0);
+                    assert_eq!(deps.reach(&Change::Classes(&classes[180_000..]), &AncestorAttrs::default(), &subject) & ROLE_SUBTREE, 0);
+                }
+            });
+            took
+        });
     }
 
     #[test]

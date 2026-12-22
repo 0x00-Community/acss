@@ -29,6 +29,11 @@ toml = "=1.2.2"
 # tests/wpt_selectors.rs: loads WPT's HTML fixtures into the test DOM (the parser acdert uses)
 html5ever = "=0.40.1"
 
+# src/tests/growth.rs: the CPU time of a thread, which a busy machine does not stretch (std has only the wall clock,
+# and unsafe is forbidden here)
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "time"] }
+
 # stability: no unsafe, and no panic outside tests (clippy.toml lets tests unwrap, expect, panic and index)
 [lints.rust]
 unsafe_code = "forbid"

@@ -302,6 +302,7 @@ impl Page {
 }
 
 mod cssom;
+pub(crate) mod growth;
 mod keyframes;
 mod nth_of;
 mod props;
@@ -430,18 +431,18 @@ fn destroying_a_parent_orphans_its_children() {
 
 #[test]
 fn destroying_a_tall_detached_tree_from_the_top_takes_linear_time() {
-    let mut page = Page::new();
-    let mut top = page.element("div");
-    for _ in 1..20_000 {
-        let parent = page.element("div");
-        page.append(parent, top);
-        top = parent;
-    }
-    let start = std::time::Instant::now();
-    page.drop_subtree(top);
-    let took = start.elapsed();
-    assert_eq!(page.engine.len(), 0);
-    assert!(took < std::time::Duration::from_secs(2), "{took:?}");
+    growth::assert_linear(5000, |depth| {
+        let mut page = Page::new();
+        let mut top = page.element("div");
+        for _ in 1..depth {
+            let parent = page.element("div");
+            page.append(parent, top);
+            top = parent;
+        }
+        let (took, ()) = growth::timed(|| page.drop_subtree(top));
+        assert_eq!(page.engine.len(), 0);
+        took
+    });
 }
 
 #[test]
@@ -526,18 +527,21 @@ fn audit_reports_missed_notifications_and_rebuild_repairs() {
 
 #[test]
 fn wide_trees_audit_in_linear_time() {
-    let mut page = Page::new();
-    let root = page.element("ul");
-    page.set_root(Some(root));
-    for _ in 0..30_000 {
-        let li = page.element("li");
-        page.append(root, li);
-    }
-    let started = std::time::Instant::now();
-    page.assert_clean();
-    page.engine.rebuild(&page.dom);
-    page.assert_clean();
-    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+    growth::assert_linear(7500, |width| {
+        let mut page = Page::new();
+        let root = page.element("ul");
+        page.set_root(Some(root));
+        for _ in 0..width {
+            let li = page.element("li");
+            page.append(root, li);
+        }
+        let (took, ()) = growth::timed(|| {
+            page.assert_clean();
+            page.engine.rebuild(&page.dom);
+            page.assert_clean();
+        });
+        took
+    });
 }
 
 #[test]
@@ -954,31 +958,37 @@ mod selectors {
 
     #[test]
     fn long_descendant_chains_stay_linear() {
-        let mut page = Page::new();
-        let root = page.element("a");
-        page.set_root(Some(root));
-        let mut parent = root;
-        for _ in 0..2000 {
-            let n = page.element("a");
-            page.append(parent, n);
-            parent = n;
-        }
-        let selector = format!("{} b", "a ".repeat(40));
-        let started = std::time::Instant::now();
-        assert!(page.engine.query_all(&page.dom, &[root], None, &selector).unwrap().is_empty());
-        let deep = format!("{}a", "a ".repeat(40));
-        assert_eq!(page.engine.query_all(&page.dom, &[root], None, &deep).unwrap().len(), 2001 - 40);
-        assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+        super::growth::assert_linear(1000, |depth| {
+            let mut page = Page::new();
+            let root = page.element("a");
+            page.set_root(Some(root));
+            let mut parent = root;
+            for _ in 0..depth {
+                let n = page.element("a");
+                page.append(parent, n);
+                parent = n;
+            }
+            let (took, ()) = super::growth::timed(|| {
+                let unmatched = format!("{} b", "a ".repeat(40));
+                assert!(page.engine.query_all(&page.dom, &[root], None, &unmatched).unwrap().is_empty());
+                let deep = format!("{}a", "a ".repeat(40));
+                assert_eq!(page.engine.query_all(&page.dom, &[root], None, &deep).unwrap().len(), depth + 1 - 40);
+            });
+            took
+        });
     }
 }
 
 #[test]
 fn a_new_engine_is_cheap() {
-    let started = std::time::Instant::now();
-    for _ in 0..10_000 {
-        let _ = Engine::new();
-    }
-    assert!(started.elapsed().as_millis() < 500, "10,000 engines took {:?}", started.elapsed());
+    growth::assert_within(std::time::Duration::from_millis(500), || {
+        let (took, ()) = growth::timed(|| {
+            for _ in 0..10_000 {
+                let _ = Engine::new();
+            }
+        });
+        took
+    });
 }
 
 #[test]
@@ -998,26 +1008,29 @@ fn query_budget_is_per_element() {
 
 #[test]
 fn nth_child_over_long_sibling_lists_is_linear() {
-    let mut p = Page::new();
-    let root = p.element("ul");
-    p.set_root(Some(root));
-    let mut items = Vec::new();
-    for _ in 0..100_000 {
-        let li = p.element("li");
-        p.append(root, li);
-        items.push(li);
-    }
-    let started = std::time::Instant::now();
-    let found = p.engine.query_all(&p.dom, &[root], None, "li:nth-child(odd)").unwrap();
-    assert_eq!(found.len(), 50_000);
-    let last = p.engine.query_all(&p.dom, &[root], None, "li:nth-last-of-type(1)").unwrap();
-    assert_eq!(last, vec![*items.last().unwrap()]);
-    p.sheet("li:nth-child(3n) { color: red }");
-    p.engine.restyle(&p.dom);
-    assert_eq!(p.value(items[2], "color"), "rgb(255, 0, 0)");
-    assert_eq!(p.value(items[99_997], "color"), "rgb(0, 0, 0)");
-    assert_eq!(p.value(items[98_999], "color"), "rgb(255, 0, 0)");
-    assert!(started.elapsed().as_secs() < 20, "took {:?}", started.elapsed());
+    growth::assert_linear(24_000, |width| {
+        let mut p = Page::new();
+        let root = p.element("ul");
+        p.set_root(Some(root));
+        let mut items = Vec::new();
+        for _ in 0..width {
+            let li = p.element("li");
+            p.append(root, li);
+            items.push(li);
+        }
+        let (took, ()) = growth::timed(|| {
+            let found = p.engine.query_all(&p.dom, &[root], None, "li:nth-child(odd)").unwrap();
+            assert_eq!(found.len(), width / 2);
+            let last = p.engine.query_all(&p.dom, &[root], None, "li:nth-last-of-type(1)").unwrap();
+            assert_eq!(last, vec![*items.last().unwrap()]);
+            p.sheet("li:nth-child(3n) { color: red }");
+            p.engine.restyle(&p.dom);
+        });
+        assert_eq!(p.value(items[2], "color"), "rgb(255, 0, 0)");
+        assert_eq!(p.value(items[width - 2], "color"), "rgb(0, 0, 0)");
+        assert_eq!(p.value(items[width - 1], "color"), "rgb(255, 0, 0)");
+        took
+    });
 }
 
 #[test]
@@ -4029,15 +4042,18 @@ mod running_transitions {
 
     #[test]
     fn a_long_transition_property_list_stays_cheap() {
-        let all = vec!["all"; 20_000].join(", ");
-        let (mut p, div) = page(&format!(
-            "div {{ opacity: 0; transition-property: {all}, opacity; transition-duration: 10s; transition-timing-function: linear }} div.on {{ opacity: 1 }}"
-        ));
-        class(&mut p, div, "on");
-        let started = std::time::Instant::now();
-        assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
-        assert_eq!(at(&mut p, div, 5000.0, "opacity"), "0.5");
-        assert!(started.elapsed() < std::time::Duration::from_secs(10), "took {:?}", started.elapsed());
+        super::growth::assert_linear(5000, |entries| {
+            let all = vec!["all"; entries].join(", ");
+            let (mut p, div) = page(&format!(
+                "div {{ opacity: 0; transition-property: {all}, opacity; transition-duration: 10s; transition-timing-function: linear }} div.on {{ opacity: 1 }}"
+            ));
+            class(&mut p, div, "on");
+            let (took, ()) = super::growth::timed(|| {
+                assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
+                assert_eq!(at(&mut p, div, 5000.0, "opacity"), "0.5");
+            });
+            took
+        });
     }
 
     #[test]
@@ -5672,16 +5688,19 @@ mod animated_custom_properties {
 
     #[test]
     fn many_custom_properties_in_many_keyframes_stay_linear() {
-        let names = 3000;
-        let frames = 64;
-        let block: String = (0..names).map(|n| format!("--c{n}: {n}px; ")).collect();
-        let keyframes: String = (0..frames).map(|f| format!("{}% {{ {block} }} ", f * 100 / (frames - 1))).collect();
-        let css = format!("@keyframes many {{ {keyframes} }} div {{ animation: many 10s linear; width: var(--c7) }}");
-        let started = std::time::Instant::now();
-        let (mut p, div, _) = page(&css, &[]);
-        assert_eq!(at(&mut p, div, 5000.0, "--c7"), "7px");
-        assert_eq!(at(&mut p, div, 5016.0, "width"), "7px");
-        assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+        let sample = |names: usize, frames: usize| {
+            let block: String = (0..names).map(|n| format!("--c{n}: {n}px; ")).collect();
+            let keyframes: String = (0..frames).map(|f| format!("{}% {{ {block} }} ", f * 100 / (frames - 1))).collect();
+            let css = format!("@keyframes many {{ {keyframes} }} div {{ animation: many 10s linear; width: var(--c7) }}");
+            let (took, ()) = super::growth::timed(|| {
+                let (mut p, div, _) = page(&css, &[]);
+                assert_eq!(at(&mut p, div, 5000.0, "--c7"), "7px");
+                assert_eq!(at(&mut p, div, 5016.0, "width"), "7px");
+            });
+            took
+        };
+        super::growth::assert_linear(500, |names| sample(names, 64));
+        super::growth::assert_linear(16, |frames| sample(2000, frames));
     }
 
     #[test]
@@ -5710,33 +5729,37 @@ mod animated_custom_properties {
 
 #[test]
 fn a_long_font_size_cycle_through_custom_properties_stays_linear() {
-    let n = 60_000;
-    let chain: String = (0..n).map(|i| format!("--c{i}: var(--c{}); ", i + 1)).collect();
-    let css = format!("div {{ font-size: var(--c0); {chain} --c{n}: 1em; }}");
-    let started = std::time::Instant::now();
-    let mut p = Page::new();
-    p.engine.register_property(&format!("--c{n}"), "<length>", false, Some("3px")).unwrap();
-    p.sheet(&css);
-    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[])]);
-    assert_eq!(p.value(ids[1], "font-size"), "16px");
-    assert_eq!(p.value(ids[1], &format!("--c{n}")), "3px");
-    assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+    growth::assert_linear(15_000, |n| {
+        let chain: String = (0..n).map(|i| format!("--c{i}: var(--c{}); ", i + 1)).collect();
+        let css = format!("div {{ font-size: var(--c0); {chain} --c{n}: 1em; }}");
+        let (took, ()) = growth::timed(|| {
+            let mut p = Page::new();
+            p.engine.register_property(&format!("--c{n}"), "<length>", false, Some("3px")).unwrap();
+            p.sheet(&css);
+            let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[])]);
+            assert_eq!(p.value(ids[1], "font-size"), "16px");
+            assert_eq!(p.value(ids[1], &format!("--c{n}")), "3px");
+        });
+        took
+    });
 }
 
 #[test]
 fn many_references_back_into_a_deep_cycle_stay_linear() {
-    let n = 20_000;
-    let chain: String = (0..n).map(|i| format!("--c{i}: var(--c{}); ", i + 1)).collect();
-    let back = vec!["var(--c0)"; 20_000].join(" ");
-    let css = format!("div {{ {chain} --c{n}: {back}; --after: var(--c5, ok) }}");
-    let started = std::time::Instant::now();
-    let mut p = Page::new();
-    p.sheet(&css);
-    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[])]);
-    assert_eq!(p.value(ids[1], "--c0"), "");
-    assert_eq!(p.value(ids[1], &format!("--c{n}")), "");
-    assert_eq!(p.value(ids[1], "--after"), "ok");
-    assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
+    growth::assert_linear(5000, |n| {
+        let chain: String = (0..n).map(|i| format!("--c{i}: var(--c{}); ", i + 1)).collect();
+        let back = vec!["var(--c0)"; n].join(" ");
+        let css = format!("div {{ {chain} --c{n}: {back}; --after: var(--c5, ok) }}");
+        let (took, ()) = growth::timed(|| {
+            let mut p = Page::new();
+            p.sheet(&css);
+            let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[])]);
+            assert_eq!(p.value(ids[1], "--c0"), "");
+            assert_eq!(p.value(ids[1], &format!("--c{n}")), "");
+            assert_eq!(p.value(ids[1], "--after"), "ok");
+        });
+        took
+    });
 }
 
 #[test]
@@ -6098,21 +6121,23 @@ fn a_full_recompute_that_changes_nothing_keeps_every_style() {
 #[test]
 fn a_root_variable_change_compares_each_pair_of_maps_once() {
     let vars: String = (0..3000).map(|i| format!("--v{i}: {i}px; ")).collect();
-    let mut page = Page::new();
-    page.sheet(&format!(".theme {{ {vars} }} .theme.alt {{ --v7: 70px }} span {{ margin-left: var(--v7) }}"));
-    let mut spec: Vec<Spec> = vec![("html", None, &[("class", "theme")])];
-    for i in 0..600 {
-        spec.push(("div", Some(0), &[]));
-        spec.push(("span", Some(1 + 2 * i), &[]));
-    }
-    let ids = page.tree(&spec);
-    let last = *ids.last().unwrap();
-    assert_eq!(page.value(last, "margin-left"), "7px");
-    let started = std::time::Instant::now();
-    page.set_attr(ids[0], "class", Some("theme alt"));
-    assert_eq!(page.value(last, "margin-left"), "70px");
-    let took = started.elapsed();
-    assert!(took < std::time::Duration::from_millis(if cfg!(debug_assertions) { 800 } else { 80 }), "took {took:?}");
+    growth::assert_within(std::time::Duration::from_millis(if cfg!(debug_assertions) { 800 } else { 80 }), || {
+        let mut page = Page::new();
+        page.sheet(&format!(".theme {{ {vars} }} .theme.alt {{ --v7: 70px }} span {{ margin-left: var(--v7) }}"));
+        let mut spec: Vec<Spec> = vec![("html", None, &[("class", "theme")])];
+        for i in 0..600 {
+            spec.push(("div", Some(0), &[]));
+            spec.push(("span", Some(1 + 2 * i), &[]));
+        }
+        let ids = page.tree(&spec);
+        let last = *ids.last().unwrap();
+        assert_eq!(page.value(last, "margin-left"), "7px");
+        let (took, ()) = growth::timed(|| {
+            page.set_attr(ids[0], "class", Some("theme alt"));
+            assert_eq!(page.value(last, "margin-left"), "70px");
+        });
+        took
+    });
 }
 
 #[test]

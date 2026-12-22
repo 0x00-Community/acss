@@ -17,19 +17,21 @@
 | 内存一直涨 | 每张会涨的表有回收或上限, 见下「会涨的表」 |
 | 依赖里的 panic | cssparser 是久经考验的分词器; 它的嵌套上限我们显式设 (`Parser::set_nested_block_limit`, 它的缺省是 75). 新依赖加之前看它的 panic 和 `unsafe` |
 
-防平方级的几处 (每处有一个钉住它的测试):
+防平方级的几处 (每处有一个钉住它的测试). 说「线性」的测试用 `src/tests/growth.rs` 的 `assert_linear`: 同一件事在规模 n 和 4n 各跑一遍, 大的不许超过小的 8 倍
+(线性约 4 倍, 平方级约 16 倍), 不写死秒数, 所以和机器快慢、调试还是发布构建无关. 量的是线程占的 CPU 时间 (`rustix`, 只在测试里依赖):
+机器忙的时候墙上时间会把长的那次拉得更长, 倍数反而不准. 超了就再量, 两边各取最快的, 最多六轮. 有固定上限的用 `assert_within`, 也是取最快的一次:
 
 - `&` 不展开. 例外: 依赖表给 `:has()` 记键时把参数里的 `&` 换成父选择器的键, 每个父规则在一张依赖表 (和每个 `:has()` 的那份) 里只展开一次, 按 `Nest` 的地址记着,
   所以是线性的; 判断 `:has()` 的参数离不离开锚的子树 (`reaches_outside_parent_in`) 时同样每个父规则只看一次. 测试 `nesting_selectors_in_has_expand_each_parent_once`:
   40 层、每层四个 `&` 的嵌套规则, 每个父规则不记着的话 60 秒建不完, 记着 0.06 秒.
 - `:nth-child()` 的下标、`:lang()`、`:heading()` 的结果在一次重算 (或一次选择器 API 调用) 里有缓存 (`NthCache`).
 - 经字体相对单位成的环 (`cascade::custom::unit_cycles`, [cascade.md](cascade.md)): 建图、找环上的点 (两遍可达性, 显式栈)、重解时查「这个名字在不在环上」(哈希集合)
-  都是线性的. 测试 `a_long_font_size_cycle_through_custom_properties_stays_linear`: `font-size` 经 60000 个自定义属性的链到 `1em`, debug 0.84 秒 (不线性时 13 秒).
+  都是线性的. 测试 `a_long_font_size_cycle_through_custom_properties_stays_linear`: `font-size` 经 60000 个自定义属性的链到 `1em`, 不线性时 13 秒.
 - 计算值时按量纲合并 `calc()` 的子树 (`calc::simplify_computed`) 在每一层对子树求一次量纲, 是「节点数 × 树深」, 节点数有上限 `CALC_NODES` (4096), 递归深度也拿它截.
 - 失效的候选太多就退成整棵子树.
 - 解析声明块时重复的属性 (`all` 一次展开成几百个长属性): 解析期用 `BlockBuilder` 只给旧位置打空, 读完一次压实, 是线性的 (每次从数组中间删掉旧的、
-  整块重建索引的话是「重复次数 × 块大小」). 测试 `repeated_declarations_parse_in_linear_time`: 3000 遍 `all: inherit; color: red; --x: 1` 在 0.6 秒以内
-  (平方级时 106.8 秒); 模糊测试找到的那个输入在 `tests/data/fuzz/incremental-repeated-declarations-timeout.bin`.
+  整块重建索引的话是「重复次数 × 块大小」). 测试 `repeated_declarations_parse_in_linear_time`: `all: inherit; color: red; --x: 1` 重复 750 遍和 3000 遍
+  (平方级时 3000 遍要 106.8 秒); 模糊测试找到的那个输入在 `tests/data/fuzz/incremental-repeated-declarations-timeout.bin`.
 
 ## 上限
 
@@ -325,7 +327,9 @@ blitz-dom 的测试 `a_container_its_contents_size_stops_looping` 钉住这个�
 - **冒烟版**: `tests/fuzz_smoke.rs` 用固定种子从一堆 CSS 记号里随机拼输入, 每次 `cargo test` 都跑 (`FUZZ_SEED`、`FUZZ_ITERATIONS` 可调). 默认: `declarations` 4000 次、
   `stylesheets` 1500、`selectors` 6000、`custom_maps_match_a_flat_model` 2000、`cached_substitution_equals_uncached` 300、增量的不带动画的
   (`incremental_equals_from_scratch`) 和带动画的 (`incremental_with_animations_equals_the_full_restyle_reference`) 各 60 串 (这两个调试构建约 12 秒, 并行跑).
-- **找到过的输入**: cargo-fuzz 报出的输入修好后放进 `tests/data/fuzz/` 或写进 `cases_found_by_cargo_fuzz`, 冒烟版每次重放 (超时的输入要在 5 秒内跑完).
+- **找到过的输入**: cargo-fuzz 报出的输入修好后放进 `tests/data/fuzz/` 或写进 `cases_found_by_cargo_fuzz`, 冒烟版每次重放 (超时的输入要在 5 秒内跑完, 最多试三次).
+- **每晚**: `.github/workflows/fuzz.yml` 在 GitHub 的机器上对 `new` 跑每个目标两小时, 语料留到下一晚接着用; 改了目标或性质的推送各跑五分钟.
+  失败的输入在那次运行的附件 `fuzz-<目标>` 里, 日志第一行有提交号和 `ACSS_HASH_SEED`. GitHub 只按默认分支上的那份文件排定时.
 - **长跑**: 24 小时不崩是毕业标准之一 ([verification.md](verification.md)「毕业标准」). 在测试机 A 上检出要测的提交, `nice -n 19 cargo +nightly fuzz build --release`,
   再对每个目标 `nice -n 19 cargo +nightly fuzz run --release <目标> -- -max_total_time=86400 -rss_limit_mb=4096 -timeout=30 -max_len=4096` (单个输入超过 30 秒或 4 GiB 算失败).
   失败的输入在检出的 `fuzz/artifacts/<目标>/`. 种子照上面「表的哈希」那段固定.

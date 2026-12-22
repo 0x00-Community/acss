@@ -680,16 +680,18 @@ fn folding_shorthands(long: LonghandId) -> &'static [ShorthandId] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::growth;
 
     #[test]
     fn repeated_declarations_parse_in_linear_time() {
-        let text = "all: inherit; color: red; --x: 1; ".repeat(3000);
-        let started = std::time::Instant::now();
-        let block = DeclarationBlock::parse(&text);
-        assert!(started.elapsed().as_secs() < 3, "took {:?}", started.elapsed());
-        assert_eq!(block.entries().len(), DeclarationBlock::parse("all: inherit; color: red; --x: 1;").entries().len());
-        assert_eq!(block.property_value("color"), "red");
-        assert_eq!(block.property_value("--x"), "1");
+        growth::assert_linear(750, |times| {
+            let text = "all: inherit; color: red; --x: 1; ".repeat(times);
+            let (took, block) = growth::timed(|| DeclarationBlock::parse(&text));
+            assert_eq!(block.entries().len(), DeclarationBlock::parse("all: inherit; color: red; --x: 1;").entries().len());
+            assert_eq!(block.property_value("color"), "red");
+            assert_eq!(block.property_value("--x"), "1");
+            took
+        });
     }
 
     #[test]
@@ -747,12 +749,13 @@ mod tests {
 
     #[test]
     fn many_custom_properties_stay_linear() {
-        let text: String = (0..20_000).map(|i| format!("--v{i}: {i};")).collect();
-        let started = std::time::Instant::now();
-        let b = DeclarationBlock::parse(&text);
-        assert_eq!(b.len(), 20_000);
-        assert_eq!(b.property_value("--v19999"), "19999");
-        assert!(started.elapsed().as_secs() < 5, "took {:?}", started.elapsed());
+        growth::assert_linear(5000, |count| {
+            let text: String = (0..count).map(|i| format!("--v{i}: {i};")).collect();
+            let (took, b) = growth::timed(|| DeclarationBlock::parse(&text));
+            assert_eq!(b.len(), count);
+            assert_eq!(b.property_value(&format!("--v{}", count - 1)), (count - 1).to_string());
+            took
+        });
     }
 
     #[test]

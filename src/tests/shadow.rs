@@ -224,27 +224,28 @@ fn shadow_selectors_parse_and_serialize() {
 
 #[test]
 fn a_host_with_many_light_children_stays_linear() {
-    let mut s = Shadow::new("");
-    let host = s.host;
-    let shell = s.shadow_child(host, "div");
-    s.child(shell, "slot", &[]);
-    s.child(shell, "slot", &[("name", "a")]);
-    let mut lights = Vec::new();
-    for i in 0..30_000 {
-        let span = s.page.element("span");
-        if i % 2 == 1 {
-            s.page.set_attr(span, "slot", Some("a"));
+    super::growth::assert_linear(7500, |width| {
+        let mut s = Shadow::new("");
+        let host = s.host;
+        let shell = s.shadow_child(host, "div");
+        s.child(shell, "slot", &[]);
+        s.child(shell, "slot", &[("name", "a")]);
+        let mut lights = Vec::new();
+        for i in 0..width {
+            let span = s.page.element("span");
+            if i % 2 == 1 {
+                s.page.set_attr(span, "slot", Some("a"));
+            }
+            s.page.append(host, span);
+            lights.push(span);
         }
-        s.page.append(host, span);
-        lights.push(span);
-    }
-    let tail = s.shadow_child(host, "i");
-    s.shadow_sheet(host, "::slotted(span) { color: green } slot[name=a]::slotted(span) { color: blue } div + i { color: red } div ~ i { width: 3px }");
-    let started = std::time::Instant::now();
-    s.page.engine.restyle(&s.page.dom);
-    assert_eq!(s.value(lights[0], "color"), GREEN);
-    assert_eq!(s.value(lights[29_999], "color"), BLUE);
-    assert_eq!(s.value(tail, "color"), RED, "the light children between are skipped, not counted as siblings");
-    assert_eq!(s.value(tail, "width"), "3px");
-    assert!(started.elapsed().as_secs() < 20, "took {:?}", started.elapsed());
+        let tail = s.shadow_child(host, "i");
+        s.shadow_sheet(host, "::slotted(span) { color: green } slot[name=a]::slotted(span) { color: blue } div + i { color: red } div ~ i { width: 3px }");
+        let (took, ()) = super::growth::timed(|| s.page.engine.restyle(&s.page.dom));
+        assert_eq!(s.value(lights[0], "color"), GREEN);
+        assert_eq!(s.value(lights[width - 1], "color"), BLUE);
+        assert_eq!(s.value(tail, "color"), RED, "the light children between are skipped, not counted as siblings");
+        assert_eq!(s.value(tail, "width"), "3px");
+        took
+    });
 }
