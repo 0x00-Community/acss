@@ -431,7 +431,7 @@ fn destroying_a_parent_orphans_its_children() {
 
 #[test]
 fn destroying_a_tall_detached_tree_from_the_top_takes_linear_time() {
-    growth::assert_linear(5000, |depth| {
+    growth::assert_linear(60_000, |depth| {
         let mut page = Page::new();
         let mut top = page.element("div");
         for _ in 1..depth {
@@ -1510,7 +1510,7 @@ mod cascade {
         css.push_str(&"}".repeat(28));
         css.push_str(" .a { margin-top: 1px }");
         let (mut p, ids) = page(&css, &[("div", None, &[("class", "a")]), ("p", Some(0), &[("class", "a")])]);
-        let started = std::time::Instant::now();
+        let started = crate::tests::growth::CpuTimer::start();
         assert_eq!(p.value(ids[1], "margin-top"), "1px");
         assert!(started.elapsed().as_secs() < 30, "took {:?}", started.elapsed());
     }
@@ -1886,7 +1886,7 @@ mod cascade {
             spec.push(("div", Some(i), &[]));
         }
         let css = format!("{}* {{ z-index: 1 }}{}", "@scope (div) to (:scope div div div) { ".repeat(12), " }".repeat(12));
-        let start = std::time::Instant::now();
+        let start = crate::tests::growth::CpuTimer::start();
         let (mut p, ids) = page(&css, &spec);
         let _ = p.value(ids[400], "z-index");
         assert!(start.elapsed() < std::time::Duration::from_secs(30), "took {:?}", start.elapsed());
@@ -2327,7 +2327,7 @@ mod cascade {
         assert_eq!(p.value(ids[1], "margin-top"), "5px");
         assert_eq!(p.value(ids[1], "--x"), "base");
         let (mut p, ids) = page(&layers(5000), &[("div", None, &[]), ("q", Some(0), &[])]);
-        let started = std::time::Instant::now();
+        let started = crate::tests::growth::CpuTimer::start();
         assert_eq!(p.value(ids[1], "margin-top"), "0px");
         assert_eq!(p.value(ids[1], "--x"), "");
         assert!(started.elapsed().as_secs() < 30, "took {:?}", started.elapsed());
@@ -2336,7 +2336,7 @@ mod cascade {
             css.push_str(&format!("@layer a{i} {{ q {{ all: var(--u, revert-layer) }} }}"));
         }
         let (mut p, ids) = page(&css, &[("div", None, &[]), ("q", Some(0), &[])]);
-        let started = std::time::Instant::now();
+        let started = crate::tests::growth::CpuTimer::start();
         assert_eq!(p.value(ids[1], "margin-top"), "0px");
         assert!(started.elapsed().as_secs() < 30, "took {:?}", started.elapsed());
     }
@@ -2546,7 +2546,7 @@ mod cascade {
         let (mut p, ids) = page(&format!("div {{ --big: {long}; --small: 1px 2px }}"), &[("div", None, &[]), ("div", Some(0), &[])]);
         p.engine.register_property("--big", &syntax.join(" | "), false, Some("0px")).unwrap();
         p.engine.register_property("--small", &syntax.join(" | "), false, Some("0px")).unwrap();
-        let started = std::time::Instant::now();
+        let started = crate::tests::growth::CpuTimer::start();
         assert_eq!(p.value(ids[1], "--big"), "0px");
         assert_eq!(p.value(ids[1], "--small"), "1px 2px");
         assert!(started.elapsed().as_secs() < 30, "took {:?}", started.elapsed());
@@ -3536,7 +3536,7 @@ mod cascade {
         let classes: Vec<String> = (0..300).map(|i| format!("k{i}")).collect();
         p.set_attr(leaf, "class", Some(&classes.join(" ")));
         p.append(ids[60], leaf);
-        let started = std::time::Instant::now();
+        let started = crate::tests::growth::CpuTimer::start();
         p.engine.restyle(&p.dom);
         assert!(started.elapsed().as_secs() < 30, "took {:?}", started.elapsed());
         assert_eq!(p.value(leaf, "color"), "rgb(255, 0, 0)");
@@ -3779,7 +3779,7 @@ mod running_animations {
         let names = vec!["big"; 256].join(", ");
         let (mut p, div) =
             page(&format!("@keyframes big {{ {frames} }} div {{ animation-name: {names}; animation-duration: 10s; animation-timing-function: linear }}"));
-        let started = std::time::Instant::now();
+        let started = crate::tests::growth::CpuTimer::start();
         let value = at(&mut p, div, 5000.0, "width");
         assert!(started.elapsed() < std::time::Duration::from_secs(20), "took {:?}", started.elapsed());
         assert!(value.ends_with("px"));
@@ -5308,7 +5308,7 @@ mod selector_limits {
         let other = p.element("p");
         p.set_attr(other, "class", Some("other"));
         p.append(ids[1], other);
-        let started = std::time::Instant::now();
+        let started = crate::tests::growth::CpuTimer::start();
         p.engine.restyle(&p.dom);
         let took = started.elapsed();
         eprintln!("hostile restyle at {} components: {took:?}", crate::limits::SELECTOR_COMPONENTS);
@@ -5541,7 +5541,7 @@ fn nesting_selectors_in_has_expand_each_parent_once() {
     let mut p = Page::new();
     p.sheet(&css);
     let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[("class", "a")]), ("div", Some(1), &[("class", "a b")])]);
-    let started = std::time::Instant::now();
+    let started = crate::tests::growth::CpuTimer::start();
     let _ = p.value(ids[2], "color");
     p.set_attr(ids[2], "class", Some("a"));
     let _ = p.value(ids[2], "color");

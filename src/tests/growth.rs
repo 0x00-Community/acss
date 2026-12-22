@@ -6,19 +6,31 @@ const ATTEMPTS: usize = 6;
 const GIVE_UP: Duration = Duration::from_secs(10);
 
 pub(crate) fn timed<T>(work: impl FnOnce() -> T) -> (Duration, T) {
-    let started = clock();
+    let started = CpuTimer::start();
     let result = work();
-    (clock().saturating_sub(started), result)
+    (started.elapsed(), result)
+}
+
+pub(crate) struct CpuTimer(Duration);
+
+impl CpuTimer {
+    pub(crate) fn start() -> CpuTimer {
+        CpuTimer(cpu_time())
+    }
+
+    pub(crate) fn elapsed(&self) -> Duration {
+        cpu_time().saturating_sub(self.0)
+    }
 }
 
 #[cfg(unix)]
-fn clock() -> Duration {
+fn cpu_time() -> Duration {
     let now = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
     Duration::new(now.tv_sec as u64, now.tv_nsec as u32)
 }
 
 #[cfg(not(unix))]
-fn clock() -> Duration {
+fn cpu_time() -> Duration {
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     START.get_or_init(std::time::Instant::now).elapsed()
 }
