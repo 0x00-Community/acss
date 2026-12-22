@@ -8,10 +8,10 @@ edition = "2024"
 cargo-fuzz = true
 
 [dependencies]
-libfuzzer-sys = "0.4"
+libfuzzer-sys = "=0.4.13"
 acss = { path = ".." }
 # tests/fuzz_props tokenizes computed values to check that their numbers are finite
-cssparser = "0.38"
+cssparser = "=0.38.0"
 
 [workspace]
 members = ["."]
