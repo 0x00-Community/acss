@@ -2800,6 +2800,7 @@ spec = "https://drafts.csswg.org/filter-effects-2/#propdef-backdrop-filter"
 
 [[longhand]]
 name = "clip-path"
+aliases = ["-webkit-clip-path"]
 value = "ClipPath"
 initial = "none"
 inherited = false
