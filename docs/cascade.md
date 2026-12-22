@@ -138,7 +138,7 @@ CSSOM 看得见的规则都在 `Rule` 里, 层叠的遍历跳过不管的那些;
 - `font-family`: 字符串或标识符序列, 单个 CSS 全局关键字和 `default` 不行.
 - `src`: 逗号分开的若干项, 每项是 `url()` 后面可选 `format()` (一个字符串或 `collection` / `embedded-opentype` / `opentype` / `svg` / `truetype` / `woff` /
   `woff2`) 和 `tech()` (逗号列表), 或 `local(字体名)`; 坏的项丢掉, 一项都不剩才整条无效; `url()` 写成带引号的.
-- `font-weight` (`auto` 或一到两个 `normal` / `bold` / 1 到 1000 的数)、`font-style` (`auto` / `normal` / `italic` / `oblique` 加零到两个 -90deg 到 90deg 的角度)、
+- `font-weight` (`auto` 或一到两个 `normal` / `bold` / 1 到 1000 的数)、`font-style` (`auto` / `normal` / `italic` / `oblique` 加零到两个 -90deg 到 90deg 的角度, 零也要带单位)、
   `font-stretch` (`font-width` 是同一个描述符; `auto` 或一到两个关键字 / 非负百分比)、`unicode-range`、`font-display`.
 - `ascent-override` / `descent-override` / `line-gap-override` (`normal` 或非负百分比, 百分比照写的数字写回, `100000000000%` 不变)、`size-adjust`.
 - `font-feature-settings` / `font-variation-settings` 借属性的解析和序列化.

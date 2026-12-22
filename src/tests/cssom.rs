@@ -968,6 +968,52 @@ mod font_faces {
 }
 
 #[test]
+fn font_face_descriptors_reach_the_host_typed() {
+    use crate::{FontDisplay, FontFaceRule, FontFaceStyle};
+    let face = |body: &str| -> FontFaceRule {
+        let (e, s) = sheet(&format!("@font-face {{ font-family: F; src: url(f.woff2); {body} }}"));
+        e.font_faces(s).pop().unwrap()
+    };
+    for (value, want) in [
+        ("normal", Some(FontFaceStyle::Normal)),
+        ("italic", Some(FontFaceStyle::Italic)),
+        ("auto", None),
+        ("oblique", Some(FontFaceStyle::Oblique(14.0, 14.0))),
+        ("oblique 0", None),
+        ("oblique 0deg 20deg", Some(FontFaceStyle::Oblique(0.0, 20.0))),
+        ("oblique 50grad", Some(FontFaceStyle::Oblique(45.0, 45.0))),
+        ("oblique -0.125turn 0.25turn", Some(FontFaceStyle::Oblique(-45.0, 90.0))),
+        ("oblique 91deg", None),
+        ("oblique 10px", None),
+        ("slanted", None),
+    ] {
+        assert_eq!(face(&format!("font-style: {value}")).style, want, "{value}");
+    }
+    let Some(FontFaceStyle::Oblique(low, high)) = face("font-style: oblique 0.5rad").style else { panic!("not oblique") };
+    assert!((low - 28.6479).abs() < 1e-3 && low == high, "{low} {high}");
+    for (value, want) in [
+        ("auto", FontDisplay::Auto),
+        ("block", FontDisplay::Block),
+        ("SWAP", FontDisplay::Swap),
+        ("fallback", FontDisplay::Fallback),
+        ("optional", FontDisplay::Optional),
+        ("later", FontDisplay::Auto),
+    ] {
+        assert_eq!(face(&format!("font-display: {value}")).display, want, "{value}");
+    }
+    assert_eq!(face("font-weight: normal").weight, Some((400.0, 400.0)));
+    assert_eq!(face("font-weight: normal bold").weight, Some((400.0, 700.0)));
+    assert_eq!(face("font-weight: auto").weight, None);
+    assert_eq!(face("font-stretch: auto").stretch, None);
+    assert_eq!(face("font-stretch: ultra-condensed ultra-expanded").stretch, Some((50.0, 200.0)));
+    let tags = |text: &str| face(&format!("font-feature-settings: {text}")).feature_settings;
+    assert_eq!(tags("normal"), []);
+    assert_eq!(tags("'liga' off, 'swsh' 2, 'kern' on, 'dlig'"), [("liga".into(), 0), ("swsh".into(), 2), ("kern".into(), 1), ("dlig".into(), 1)]);
+    assert_eq!(tags("inherit"), []);
+    assert_eq!(face("font-variation-settings: normal").variation_settings, []);
+}
+
+#[test]
 fn position_try_rules_have_an_editable_style() {
     let (mut e, s) = sheet("@position-try --below { top: anchor(bottom); color: red }");
     assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("top: anchor(bottom);"));

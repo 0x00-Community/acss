@@ -192,7 +192,6 @@ fn angle(input: &mut Parser) -> PResult<f32> {
             "turn" => value * 360.0,
             _ => return invalid(),
         },
-        Token::Number { value: 0.0, .. } => 0.0,
         _ => return invalid(),
     };
     if (-90.0..=90.0).contains(&deg) { Ok(deg) } else { invalid() }
