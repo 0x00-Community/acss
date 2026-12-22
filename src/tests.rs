@@ -2641,6 +2641,23 @@ mod cascade {
     }
 
     #[test]
+    fn a_gradient_mixes_old_colors_in_srgb_and_others_in_oklab() {
+        use crate::values::color::{HueMethod, Space};
+        let mixed = |text: &str| {
+            let (mut p, ids) = page(&format!("b {{ background-image: {text} }}"), &[("b", None, &[])]);
+            p.engine.restyle(&p.dom);
+            let style = p.engine.style(ids[0]).unwrap();
+            match &style.groups.background_image().0[..] {
+                [crate::values::image::ImageOf::Gradient(gradient)] => gradient.interpolation(),
+                other => panic!("{text}: {other:?}"),
+            }
+        };
+        assert_eq!(mixed("linear-gradient(red, 20%, hsl(120 50% 50%), currentcolor)"), (Space::Srgb, HueMethod::Shorter));
+        assert_eq!(mixed("linear-gradient(red, oklch(0.5 0.1 20))"), (Space::Oklab, HueMethod::Shorter));
+        assert_eq!(mixed("conic-gradient(in hsl longer hue, red, color(srgb 1 0 0))"), (Space::Hsl, HueMethod::Longer));
+    }
+
+    #[test]
     fn computed_linear_gradients_leave_out_a_downward_angle() {
         let mut p = Page::new();
         let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[])]);

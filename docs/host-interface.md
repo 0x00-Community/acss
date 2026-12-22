@@ -380,7 +380,8 @@ blitz 里每个读样式的地方都读 acss 的 `ComputedStyle`; blitz 的工�
 - 尺寸 (`width` / `height`、`min-*`、`max-*`、`flex-basis`) 多一支 `SizeOf::CalcSize`, 化不掉的 `calc()` 带范围 (上「计算值的类型归谁」).
 - `display`: `Pair { outside, inside, list_item }` / `Internal` / `Contents` / `None`; `table-caption` 是 `Internal(TableCaption)`; `-webkit-box` 是 `Inside::WebkitBox`;
   `run-in` blitz 当块盒 (不并入后面的块).
-- 图和形状: `background-image`、`mask-image`、`list-style-image` 里的渐变和 `clip-path` 的形状都是 acss 自己的模型.
+- 图和形状: `background-image`、`mask-image`、`list-style-image` 里的渐变和 `clip-path` 的形状都是 acss 自己的模型. 渐变的颜色在哪个色彩空间里混、色相往哪边走由 `ComputedGradient::interpolation()` 给出
+  (没写时, 都是老式颜色用 sRGB, 否则用 Oklab).
 - `outline-color` 多一个 `auto`; `mask-position` 照 Chrome 拆成 `-webkit-mask-position-x` / `-y` 两个长写; `text-align` 的厂商值是 `-webkit-*`.
 
 **不是属性的依赖:**

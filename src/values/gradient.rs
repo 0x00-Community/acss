@@ -342,6 +342,13 @@ fn computed_is_legacy(color: &ComputedColor) -> bool {
     }
 }
 
+impl ComputedGradient {
+    pub fn interpolation(&self) -> (Space, HueMethod) {
+        let legacy = self.stops.iter().all(|stop| matches!(stop, Stop::Color(color, _) if computed_is_legacy(color)) || matches!(stop, Stop::Hint(_)));
+        self.method.unwrap_or((default_space(legacy), HueMethod::Shorter))
+    }
+}
+
 trait StopColor {
     fn legacy(&self) -> bool;
 }
