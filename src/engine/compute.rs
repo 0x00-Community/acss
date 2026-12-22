@@ -145,6 +145,26 @@ impl Engine {
         parent
     }
 
+    pub fn style_under(&mut self, host: &impl Host, node: NodeId, parent: &Arc<ComputedStyle>) -> Option<Arc<ComputedStyle>> {
+        self.nth_cache.clear();
+        self.custom_memo.clear();
+        let element = self.tree.get(node)?;
+        if !element.in_document {
+            return None;
+        }
+        let parent_box = ParentBox::of(parent);
+        let own_parent = element.parent.and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
+        if let (Some(style), Some(own)) = (element.style.clone(), own_parent)
+            && ParentBox::of(&own) == parent_box
+            && (Arc::ptr_eq(&own, parent) || (only_reset_values_differ(&own, parent, &mut self.custom_memo) && !style.uses.contains(Uses::PARENT_RESET)))
+        {
+            return Some(style);
+        }
+        let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
+        let around = Around { parent: Some(parent), root: root.as_ref(), parent_box: Some(parent_box) };
+        self.compute(host, node, around, None, None)
+    }
+
     pub(super) fn record_child_flags(&mut self, flags: &[(NodeId, u16)]) {
         for &(parent, flag) in flags {
             if let Some(e) = self.tree.get_mut(parent) {

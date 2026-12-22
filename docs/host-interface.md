@@ -229,6 +229,8 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
 - 读: `style(node)`、`pseudo_style(node, 伪元素)` (只有预先算的 `Pseudo::EAGER`: `::before` / `::after`)、`pseudo_style_of(&host, node, 伪元素)`
   (别的伪元素, 含 `::selection`、`::placeholder`, 要的时候算, 见 [cascade.md](cascade.md)「伪元素」). `display: none` 的子树不算也不存;
   `getComputedStyle` 要的时候 `style_of_undisplayed(&host, node)` 现算 (从最近的有样式的祖先往下), 不存.
+- 换个父亲: `style_under(&host, node, &父样式) -> Option<Arc<ComputedStyle>>` 给这个元素放在另一个父亲下面时的样式 (SVG `<use>` 引用的元素从 `<use>`
+  继承): 规则照它在文档里的位置匹配, 继承的值取给的父样式. 继承到的和它自己的父亲给的一样时就是存着的那个 `Arc`; 否则现算, 不存, 也没有它身上动画的值.
 - 匿名盒: `anonymous_style(&父样式, display) -> Option<Arc<ComputedStyle>>` 给一个只继承的样式: 可继承的属性和自定义属性取父的, 其余是初始值,
   `display` 是给的那个 (宿主建盒时已经定了, 不再按父盒子块化或改成 `inline-block`). 不进缓存, 也不留在元素表里; `Arc` 的身份归宿主管 (父样式没变时宿主留着旧的).
 - 动画: `set_time(毫秒)` 给文档时间轴的现在 (只往前走: 比现在早的、不是有限数的都不理, `time()` 还是原来的; 宿主的时钟要单调, 见

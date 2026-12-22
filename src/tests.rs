@@ -3426,6 +3426,33 @@ mod cascade {
     }
 
     #[test]
+    fn an_element_is_styled_under_another_parent() {
+        let (mut p, ids) = page(
+            "#a { color: red; font-size: 20px; margin: 3px } #b { color: blue; font-size: 10px } #c { color: red; font-size: 20px; margin: 9px }
+             span { width: 2em; --x: var(--y, none) } #b { --y: 1px } q { margin: inherit }",
+            &[
+                ("div", None, &[]),
+                ("p", Some(0), &[("id", "a")]),
+                ("span", Some(1), &[]),
+                ("p", Some(0), &[("id", "b")]),
+                ("p", Some(0), &[("id", "c")]),
+                ("q", Some(1), &[]),
+            ],
+        );
+        p.engine.restyle(&p.dom);
+        let style = |p: &Page, id| p.engine.style(id).unwrap();
+        let (own, a, b, c) = (style(&p, ids[2]), style(&p, ids[1]), style(&p, ids[3]), style(&p, ids[4]));
+        assert!(std::sync::Arc::ptr_eq(&own, &p.engine.style_under(&p.dom, ids[2], &a).unwrap()));
+        assert!(std::sync::Arc::ptr_eq(&own, &p.engine.style_under(&p.dom, ids[2], &c).unwrap()), "what it inherits is the same");
+        let under = p.engine.style_under(&p.dom, ids[2], &b).unwrap();
+        assert_eq!(under.value("color").as_deref(), Some("rgb(0, 0, 255)"));
+        assert_eq!(under.value("width").as_deref(), Some("20px"));
+        assert_eq!(under.value("--x").as_deref(), Some("1px"));
+        assert_eq!(p.engine.style_under(&p.dom, ids[5], &c).unwrap().value("margin-top").as_deref(), Some("9px"));
+        assert!(std::sync::Arc::ptr_eq(&own, &p.engine.style(ids[2]).unwrap()), "nothing is stored");
+    }
+
+    #[test]
     fn media_and_supports() {
         let (mut p, ids) = page(
             "@media (min-width: 1000px) { p { color: red } } @supports (display: flex) { q { color: blue } } @supports (display: bogus) { q { color: red } }",
