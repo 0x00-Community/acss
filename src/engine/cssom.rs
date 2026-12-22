@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use super::{Engine, SheetRules, parse_mode};
 use crate::cssom::{CssRuleInfo, CssomError, ImportRequest};
+use crate::properties::block::{parse_position_try, position_try_accepts};
 use crate::properties::{Animation, DeclarationBlock};
 use crate::stylesheets::Renest;
 use crate::stylesheets::cssom::{
@@ -364,6 +365,23 @@ fn edit_block(block: &mut Arc<DeclarationBlock>, edit: &StyleEdit, mode: crate::
     changed
 }
 
+fn edit_position_try(block: &mut Arc<DeclarationBlock>, edit: &StyleEdit, mode: crate::properties::ParseMode) -> bool {
+    match edit {
+        StyleEdit::Set(name, value, important) => {
+            let mut probe = DeclarationBlock::default();
+            let accepted = probe.set_property(name, value, "") && probe.entries().iter().all(|e| position_try_accepts(&e.decl, *important));
+            accepted && edit_block(block, edit, mode)
+        }
+        StyleEdit::Remove(_) => edit_block(block, edit, mode),
+        StyleEdit::Text(text) => {
+            let parsed = parse_position_try(&mut cssparser::Parser::new(text), mode);
+            let changed = parsed != **block;
+            *block = Arc::new(parsed);
+            changed
+        }
+    }
+}
+
 fn edit_descriptors(descriptors: &mut Descriptors, edit: &StyleEdit, rules: DescriptorRules) -> bool {
     match edit {
         StyleEdit::Set(name, value, important) => {
@@ -482,7 +500,7 @@ impl Engine {
             Some(ListMut::Rules(rules)) => {
                 let changed = match rules.get_mut(*index) {
                     Some(Rule::Style(style)) => edit_block(&mut style.block, &edit, mode).then_some(Touched::Rule),
-                    Some(Rule::PositionTry { block, .. }) => edit_block(block, &edit, mode).then_some(Touched::Elsewhere),
+                    Some(Rule::PositionTry { block, .. }) => edit_position_try(block, &edit, mode).then_some(Touched::Elsewhere),
                     Some(Rule::FontFace(face)) => {
                         let mut next = face.descriptors.clone();
                         let changed = edit_descriptors(&mut next, &edit, DescriptorRules::FontFace);

@@ -968,6 +968,61 @@ mod font_faces {
 }
 
 #[test]
+fn position_try_rules_have_an_editable_style() {
+    let (mut e, s) = sheet("@position-try --below { top: anchor(bottom); color: red }");
+    assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("top: anchor(bottom);"));
+    for (name, value, important) in [("left", "3px", false), ("left", "4px", true), ("position", "static", false), ("--x", "1", false), ("left", "red", false)]
+    {
+        e.rule_style_set_property(s, &[0], name, value, important).unwrap();
+    }
+    assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("top: anchor(bottom); left: 3px;"));
+    assert_eq!(e.rule_style_remove_property(s, &[0], "top").as_deref(), Ok("anchor(bottom)"));
+    assert_eq!(text(&e, s, &[0]), "@position-try --below { left: 3px; }");
+    e.rule_style_set_css_text(s, &[0], "color: red; top: 10px; top: 20px !important; --x: 1").unwrap();
+    assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("top: 10px;"));
+}
+
+#[test]
+fn position_try_rules_take_only_the_properties_css_anchor_position_lists() {
+    let kept = |name: &str, value: &str| {
+        let (e, s) = sheet(&format!("@position-try --pf {{ {name}: {value} }}"));
+        e.rule_style_get_property(s, &[0], name).is_some_and(|(v, _)| !v.is_empty())
+    };
+    let sides = ["top", "right", "bottom", "left", "block", "inline", "block-start", "block-end", "inline-start", "inline-end"];
+    let margins = sides.iter().map(|s| format!("margin-{s}"));
+    let insets = sides.iter().map(|s| if ["top", "right", "bottom", "left"].contains(s) { (*s).to_owned() } else { format!("inset-{s}") });
+    let sizes = ["", "min-", "max-"].iter().flat_map(|p| ["width", "height", "block-size", "inline-size"].map(|s| format!("{p}{s}")));
+    let rest = ["margin", "inset", "place-self", "align-self", "justify-self", "position-anchor", "position-area"].map(str::to_owned);
+    for name in margins.chain(insets).chain(sizes).chain(rest) {
+        for value in ["unset", "revert-layer", "var(--x)"] {
+            assert!(kept(&name, value), "{name}: {value}");
+        }
+        assert!(!kept(&name, "unset !important"), "{name}: unset !important");
+    }
+    for name in [
+        "--custom",
+        "color",
+        "font-size",
+        "border-width",
+        "padding",
+        "display",
+        "position",
+        "float",
+        "background",
+        "writing-mode",
+        "direction",
+        "justify-content",
+        "align-content",
+        "justify-items",
+        "align-items",
+        "place-items",
+        "syntax",
+    ] {
+        assert!(!kept(name, "unset"), "{name}");
+    }
+}
+
+#[test]
 fn style_attribute_helpers_match_css_style_declaration() {
     use crate::cssom::*;
     assert_eq!(style_attr_serialize(""), "");

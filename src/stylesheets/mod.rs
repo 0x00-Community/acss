@@ -968,8 +968,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 self.emit(Rule::FontFace(Arc::new(FontFaceBody { descriptors })));
             }
             Prelude::PositionTry(name) => {
-                let mut block = DeclarationBlock::default();
-                crate::properties::block::parse_declarations(input, &mut block, self.mode);
+                let block = crate::properties::block::parse_position_try(input, self.mode);
                 self.stats.ignored_at_rules += 1;
                 self.emit(Rule::PositionTry { name, block: Arc::new(block) });
             }

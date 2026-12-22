@@ -258,14 +258,14 @@ impl<'i> RuleBodyItemParser<'i, (Vec<Declaration>, bool), ()> for BlockParser {
     }
 }
 
-fn parse_body(input: &mut Parser, block: &mut DeclarationBlock, rules: bool, mode: ParseMode) -> usize {
+fn parse_body(input: &mut Parser, block: &mut DeclarationBlock, rules: bool, mode: ParseMode, accepts: fn(&Declaration, bool) -> bool) -> usize {
     input.set_nested_block_limit(limits::PARSE_NESTING);
     let mut parser = BlockParser { rules, nested_rules: 0, mode };
     let mut builder = BlockBuilder::from(std::mem::take(block));
     {
         let body = RuleBodyParser::new(input, &mut parser);
         for (decls, important) in body.flatten() {
-            for decl in decls {
+            for decl in decls.into_iter().filter(|decl| accepts(decl, important)) {
                 builder.push_parsed(decl, important);
             }
         }
@@ -362,11 +362,56 @@ impl From<DeclarationBlock> for BlockBuilder {
 }
 
 pub fn parse_declarations(input: &mut Parser, block: &mut DeclarationBlock, mode: ParseMode) {
-    parse_body(input, block, false, mode);
+    parse_body(input, block, false, mode, |_, _| true);
+}
+
+const POSITION_TRY_PROPERTIES: &[&str] = &[
+    "top",
+    "right",
+    "bottom",
+    "left",
+    "inset-block-start",
+    "inset-block-end",
+    "inset-inline-start",
+    "inset-inline-end",
+    "margin-top",
+    "margin-right",
+    "margin-bottom",
+    "margin-left",
+    "margin-block-start",
+    "margin-block-end",
+    "margin-inline-start",
+    "margin-inline-end",
+    "width",
+    "height",
+    "block-size",
+    "inline-size",
+    "min-width",
+    "min-height",
+    "min-block-size",
+    "min-inline-size",
+    "max-width",
+    "max-height",
+    "max-block-size",
+    "max-inline-size",
+    "align-self",
+    "justify-self",
+    "position-anchor",
+    "position-area",
+];
+
+pub(crate) fn position_try_accepts(decl: &Declaration, important: bool) -> bool {
+    !important && decl.longhand().is_some_and(|l| POSITION_TRY_PROPERTIES.contains(&l.name()))
+}
+
+pub(crate) fn parse_position_try(input: &mut Parser, mode: ParseMode) -> DeclarationBlock {
+    let mut block = DeclarationBlock::default();
+    parse_body(input, &mut block, false, mode, position_try_accepts);
+    block
 }
 
 pub fn parse_rule_body(input: &mut Parser, block: &mut DeclarationBlock, mode: ParseMode) -> usize {
-    parse_body(input, block, true, mode)
+    parse_body(input, block, true, mode, |_, _| true)
 }
 
 impl PartialEq for DeclarationBlock {
