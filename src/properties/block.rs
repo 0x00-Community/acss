@@ -7,7 +7,7 @@ use super::custom::{self, CustomDeclaration, Scan, trim_css};
 use super::shorthand;
 use super::{CssWide, Declaration, LonghandId, LonghandSet, ParseMode, PropertyId, ShorthandId, Unparsed, parse_longhand_value, parse_ua_longhand_value};
 use crate::limits;
-use crate::values::{PResult, invalid};
+use crate::values::{Leniency, PResult, invalid};
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Entry {
@@ -126,13 +126,17 @@ fn parse_property_value_in(id: &PropertyId, input: &mut Parser, mode: ParseMode,
 }
 
 fn parse_parsed_value(id: &PropertyId, input: &mut Parser, mode: ParseMode) -> PResult<Vec<Declaration>> {
-    let _numbers = (mode == ParseMode::SvgAttribute).then(crate::values::svg::PresentationAttribute::enter);
+    let _leniency = match mode {
+        ParseMode::SvgAttribute => Some(Leniency::SvgNumbers.enter()),
+        ParseMode::Quirks => Some(super::quirks::leniency(id).enter()),
+        ParseMode::Author | ParseMode::UserAgent | ParseMode::WebkitUnitless => None,
+    };
     match id {
         PropertyId::Longhand(l) => {
             let decl = match (mode, l) {
                 (ParseMode::WebkitUnitless, LonghandId::Perspective) => Declaration::Perspective(crate::values::Perspective::parse_webkit(input)?),
                 (ParseMode::WebkitUnitless, LonghandId::Transform) => Declaration::Transform(crate::values::Transform::parse_webkit(input)?),
-                (ParseMode::Author | ParseMode::WebkitUnitless | ParseMode::SvgAttribute, _) => parse_longhand_value(*l, input)?,
+                (ParseMode::Author | ParseMode::WebkitUnitless | ParseMode::SvgAttribute | ParseMode::Quirks, _) => parse_longhand_value(*l, input)?,
                 (ParseMode::UserAgent, _) => parse_ua_longhand_value(*l, input)?,
             };
             input.expect_exhausted()?;
@@ -546,6 +550,10 @@ impl DeclarationBlock {
     }
 
     pub fn set_property(&mut self, name: &str, value: &str, priority: &str) -> bool {
+        self.set_property_in(name, value, priority, ParseMode::Author)
+    }
+
+    pub(crate) fn set_property_in(&mut self, name: &str, value: &str, priority: &str, mode: ParseMode) -> bool {
         let Some(id) = PropertyId::parse(name) else { return false };
         if trim_css(value).is_empty() {
             return self.remove(&id);
@@ -562,7 +570,7 @@ impl DeclarationBlock {
         if split_important(value).1 {
             return false;
         }
-        let mode = ParseMode::Author.for_name(name);
+        let mode = mode.for_name(name);
         let Ok(decls) = parser.parse_entirely(|p| parse_property_value(&id, p, mode)) else { return false };
         let mut changed = false;
         for decl in decls {

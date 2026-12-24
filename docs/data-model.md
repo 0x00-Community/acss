@@ -502,7 +502,7 @@
 - 原文当这个属性的值解析 (不是声明: 带 `!important` 的不合法; CSS 通用关键字和 `var()` 照常认, `var()` 层叠时替换完也按这个模式再解析).
   文法里的 `<length>` / `<length-percentage>` 也收 `<number>` (当 px), `<angle>` 也收 `<number>` (当 deg): `x="10"`、`stroke-width="2"`、
   `transform-origin="1 1"`、`font-style="oblique 10"`. 写在样式表和 `style` 里不带单位照样不合法. 这个模式靠一个线程局部的开关
-  (`values::svg::PresentationAttribute`, 解析这条值的时候开, 出来就关) 让长度和角度的解析认数, 不用给每个属性的解析函数加参数.
+  (`values::Leniency::SvgNumbers`, 解析这条值的时候开, 出来就关) 让长度和角度的解析认数, 不用给每个属性的解析函数加参数.
   `calc()` 里的类型不跟着放宽 (`x="calc(10)"` 不合法), `filter` 的 `blur()` 和 `hue-rotate()` 里也不 (`blur(3)` 不合法, `drop-shadow(1 2 0 red)` 合法, 同 Chrome 159).
 - 不合法的丢掉 (这个属性当没写, 照 Chrome 和 Firefox; 规范说当写了初始值, 没有 WPT 测).
 - `d`: 原文是路径数据 (不是 `path("…")`). 出错时照 SVG 2 paths.html「Error handling in path data」留出错那条命令之前的部分
@@ -511,6 +511,21 @@
   `matrix` / `translate` / `scale` / `rotate` / `skewX` / `skewY` 区分大小写, 参数只能是数 (逗号可省, `translate(10-5)` 是两个数), 函数之间逗号可省.
   `translate` 的数当 px, `rotate` / `skew*` 的当 deg, `rotate(a cx cy)` 存成 `translate(cx, cy) rotate(a) translate(-cx, -cy)` (§6.3).
   空串是 `none`; 写错一处整条丢掉. 函数个数的上限和 CSS 的一样 (`TRANSFORM_FUNCTIONS`).
+
+#### 怪异模式的值
+
+照 [Quirks Mode](https://quirks.spec.whatwg.org/) 的两条, 在怪异模式的文档 (`ParseMode::Quirks`, 见 [host-interface.md](host-interface.md)「怪异模式」) 里, 只给
+`src/properties/quirks.rs` 里列的属性. 和 SVG 呈现属性用同一个线程局部的开关 (`values::Leniency`), `calc()` 和别的函数里都不放宽 (`clip` 的 `rect()` 除外).
+
+- **不带单位的长度** (`QuirkyLengths`): 数当 px. `width: 20`、`margin: auto 20`、`text-indent: 20 hanging`. 给物理方向的尺寸、外边距、内边距、inset、边框宽度
+  (和 `margin`、`padding`、`border-width`), `font-size`、`letter-spacing`、`word-spacing`、`text-indent`、`vertical-align`、`border-spacing`、`clip`、`background-position`,
+  另有规范没列而 Chrome 认的 `mask-position`. 别的简写 (`border`、`font`、`background`、`inset` …) 和逻辑属性不认.
+- **不带 `#` 的颜色** (`QuirkyColors`): `color`、`background-color`、四条边的颜色和 `border-color`. 标识符照原样, 非负整数和「非负整数 + 单位」前面补 0 到 6 位, 得到的不是 3 或 6 个
+  十六进制数字就不是. 所以 `abc` 是 `#abc`, `123` 是 `#000123`, `1e3a` (指数) 不合法.
+
+样式表 (含 `@supports`、`@import` 的 `supports()`、`@keyframes`)、`style` 属性和 CSSOM 里改它们都认; `var()` 替换后的再解析跟着所在的声明. `CSS.supports` (`Engine::supports`、
+`supports_declaration`)、脚本动画的关键帧、媒体和容器查询、注册属性的值和 `attr()` 的类型不认. 这些都是 Chrome 159 实测的, 有两处没有照它: Chrome 的 `style.color = "123"`
+走快路给 `#112233` (和它自己的样式表不一样), 网格轨道的 `fit-content(20)` 它也认 (规范没有).
 
 #### 替换函数: 自定义属性名、`var()`、`attr()`、`ident()`
 

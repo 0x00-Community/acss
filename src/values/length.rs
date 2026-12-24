@@ -2,7 +2,7 @@ use cssparser::{Parser, Token};
 
 use super::calc::{Accept, Anchors, Calc, ComputedLp, LengthResolver, Unit, is_math_function, parse_math_function_anchored};
 use super::calc_size::{self, CalcSize, Keywords};
-use super::{Context, PResult, Parse, ParseAnchored, ToComputed, ToCss, invalid, resolved_as_computed, write_number};
+use super::{Context, Leniency, PResult, Parse, ParseAnchored, ToComputed, ToCss, invalid, resolved_as_computed, write_number};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Range {
@@ -36,7 +36,9 @@ impl LengthPercentage {
             },
             Token::Percentage { unit_value, .. } if percent && ok(unit_value) => Ok(LengthPercentage::Percentage(unit_value * 100.0)),
             Token::Number { value: 0.0, .. } => Ok(LengthPercentage::Length(0.0, Unit::Px)),
-            Token::Number { value, .. } if ok(value) && super::svg::numbers_are_units() => Ok(LengthPercentage::Length(value, Unit::Px)),
+            Token::Number { value, .. } if ok(value) && matches!(Leniency::current(), Leniency::SvgNumbers | Leniency::QuirkyLengths) => {
+                Ok(LengthPercentage::Length(value, Unit::Px))
+            }
             Token::Function(ref name) if is_math_function(name) || anchors.allows(name) => {
                 let name = name.to_string();
                 let accept = if percent { Accept::LengthPercentage } else { Accept::Length };
@@ -179,6 +181,7 @@ fn parse_size(input: &mut Parser, empty: &str, anchors: Anchors) -> PResult<Size
             _ => return invalid(),
         }),
         Token::Function(ref name) if name.eq_ignore_ascii_case("fit-content") => {
+            let _lengths = (Leniency::current() == Leniency::QuirkyLengths).then(|| Leniency::None.enter());
             input.parse_nested_block(|i| Ok(SizeOf::FitContentFn(LengthPercentage::parse_anchored(i, Range::NonNegative, true, anchors)?)))
         }
         _ => invalid(),

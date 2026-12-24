@@ -539,7 +539,7 @@ fn filter_function(input: &mut Parser) -> PResult<FilterFunction> {
     }
     let name = input.expect_function()?.to_ascii_lowercase();
     input.parse_nested_block(|i| {
-        let _units = matches!(name.as_str(), "blur" | "hue-rotate").then(super::svg::PresentationAttribute::leave);
+        let _units = matches!(name.as_str(), "blur" | "hue-rotate").then(|| super::Leniency::None.enter());
         let function = match name.as_str() {
             "blur" => FilterFunction::Blur(i.try_parse(|i| length(i, Range::NonNegative)).ok()),
             "hue-rotate" => FilterFunction::HueRotate(i.try_parse(|i| super::angle::AnglePercentage::parse_with(i, false, true)).ok()),

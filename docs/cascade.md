@@ -15,6 +15,7 @@
 
 解析在 cssparser 的分词之上, 照 CSS Syntax 的出错恢复: 坏的声明丢那一条, 坏的选择器丢那条规则, 其余照常. 嵌套层数有上限 (`PARSE_NESTING`), 超了的那一块当解析失败.
 解析按来源分两种模式 (`ParseMode`): UA 来源的表多认属性表里的 UA 专用关键字 ([data-model.md](data-model.md)「属性表」), 别的来源不认.
+怪异模式的文档里别的来源换成 `ParseMode::Quirks`, 多认不带单位的长度和不带 `#` 的颜色 ([data-model.md](data-model.md)「怪异模式的值」).
 UA 来源的选择器还多认一个伪类 `:-moz-table-border-nonzero` (blitz 的 UA 表用 Gecko 的写法): HTML 对 `table` 的 `border` 属性「有, 且按非负整数的规则
 解析不是 0 (解析出错也算)」的要求 (`0`、`0px`、`+0`、`-0` 算 0, `abc`、空值、`-1` 算出错), 选择器做不到, 所以解析成对 `border` 属性的一种专用比较
 (`AttrOp::HtmlNonzero`), 特异性、规则索引和属性变了的失效都和 `[border]` 一样, 序列化写回原来的伪类. 作者表、`CSS.supports`、`matches()` 不认.

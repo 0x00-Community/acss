@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::{Engine, SheetRules, parse_mode};
+use super::{Engine, SheetRules};
 use crate::cssom::{CssRuleInfo, CssomError, ImportRequest};
 use crate::properties::block::{parse_position_try, position_try_accepts};
 use crate::properties::{Animation, DeclarationBlock};
@@ -115,7 +115,7 @@ impl Engine {
         let current = self.stylist.sheet(sheet).ok_or(CssomError::NotFound)?;
         let (ctx, kind) = insert_context(current, path).ok_or(CssomError::NotFound)?;
         let len = resolve_list(current, path).ok_or(CssomError::NotFound)?.len();
-        let mode = parse_mode(origin);
+        let mode = self.parse_mode(origin);
         if kind == ListKind::Keyframes {
             let block = parse_keyframe(text, mode, &ctx.namespaces).ok_or(CssomError::Syntax)?;
             let Some(ListRef::Keyframes(rule)) = resolve_list(current, path) else { return Err(CssomError::NotFound) };
@@ -346,7 +346,7 @@ enum Touched {
 fn edit_block(block: &mut Arc<DeclarationBlock>, edit: &StyleEdit, mode: crate::properties::ParseMode) -> bool {
     let mut next = (**block).clone();
     let changed = match edit {
-        StyleEdit::Set(name, value, important) => next.set_property(name, value, if *important { "important" } else { "" }),
+        StyleEdit::Set(name, value, important) => next.set_property_in(name, value, if *important { "important" } else { "" }, mode.for_edit()),
         StyleEdit::Remove(name) => {
             let before = next.len();
             next.remove_property(name);
@@ -369,7 +369,7 @@ fn edit_position_try(block: &mut Arc<DeclarationBlock>, edit: &StyleEdit, mode: 
     match edit {
         StyleEdit::Set(name, value, important) => {
             let mut probe = DeclarationBlock::default();
-            let accepted = probe.set_property(name, value, "") && probe.entries().iter().all(|e| position_try_accepts(&e.decl, *important));
+            let accepted = probe.set_property_in(name, value, "", mode.for_edit()) && probe.entries().iter().all(|e| position_try_accepts(&e.decl, *important));
             accepted && edit_block(block, edit, mode)
         }
         StyleEdit::Remove(_) => edit_block(block, edit, mode),
@@ -436,7 +436,9 @@ fn edit_keyframe(block: &mut KeyframeBlock, edit: &StyleEdit, mode: crate::prope
         }
         StyleEdit::Set(name, value, false) => {
             let mut probe = DeclarationBlock::default();
-            if !probe.set_property(name, value, "") || probe.entries().iter().any(|e| e.decl.longhand().is_some_and(|l| l.animation() == Animation::None)) {
+            if !probe.set_property_in(name, value, "", mode.for_edit())
+                || probe.entries().iter().any(|e| e.decl.longhand().is_some_and(|l| l.animation() == Animation::None))
+            {
                 return false;
             }
             edit_block(&mut block.block, edit, mode)
@@ -474,7 +476,7 @@ impl Engine {
 
     fn edit_style(&mut self, sheet: SheetId, path: &[usize], edit: StyleEdit) -> Result<(), CssomError> {
         let origin = self.stylist.sheet_origin(sheet).ok_or(CssomError::NotFound)?;
-        let mode = parse_mode(origin);
+        let mode = self.parse_mode(origin);
         let (index, parent) = path.split_last().ok_or(CssomError::NotFound)?;
         let current = self.stylist.sheet(sheet).ok_or(CssomError::NotFound)?;
         let node = resolve(current, path).ok_or(CssomError::NotFound)?;
@@ -701,6 +703,7 @@ impl Engine {
             return false;
         }
         let Some(origin) = self.stylist.sheet_origin(sheet) else { return false };
+        let mode = self.parse_mode(origin);
         let state = match text {
             None => ImportState::Failed,
             Some(text) => {
@@ -712,7 +715,7 @@ impl Engine {
                     ImportState::Failed
                 } else if let Some(nesting) = nesting {
                     self.stylist.set_sheet_bytes(sheet, bytes);
-                    let parsed = Stylesheet::parse_within(text, &mut self.atoms, parse_mode(origin), nesting);
+                    let parsed = Stylesheet::parse_within(text, &mut self.atoms, mode, nesting);
                     let url = base_url.and_then(|b| url::Url::parse(b).ok()).or_else(|| url::Url::parse(url).ok()).map(Arc::new);
                     ImportState::Loaded(Box::new(ImportedSheet { sheet: parsed, url, bytes: text.len(), origin_clean }))
                 } else {

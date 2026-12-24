@@ -358,3 +358,181 @@ fn quirks_mode_has_its_own_keyword_sizes() {
     p.engine.set_inline_style(ids[2], None).unwrap();
     assert_eq!((p.value(ids[1], "font-size"), p.value(ids[2], "font-size")), ("13px".to_owned(), "10px".to_owned()));
 }
+
+fn inline_value(p: &mut Page, node: NodeId, property: &str, value: &str) -> String {
+    p.engine.set_inline_style(node, Some(&format!("{property}: {value}"))).unwrap();
+    let parsed = p.engine.inline_style(node).map(|b| b.property_value(property)).unwrap_or_default();
+    p.engine.set_inline_style(node, None).unwrap();
+    p.engine.set_inline_property(node, property, value, "").unwrap();
+    let set = p.engine.inline_style(node).map(|b| b.property_value(property)).unwrap_or_default();
+    p.engine.set_inline_style(node, None).unwrap();
+    if !value.contains('!') {
+        assert_eq!(parsed, set, "{property}: {value}");
+    }
+    let sheet = p.sheet(&format!("p {{ {property}: {value} }}"));
+    let ruled = p.engine.rule_style_get_property(sheet, &[0], property).map(|(v, _)| v).unwrap_or_default();
+    assert_eq!(parsed, ruled, "{property}: {value}");
+    assert!(p.engine.remove_sheet(sheet));
+    parsed
+}
+
+#[test]
+fn quirks_mode_takes_unitless_lengths() {
+    let accepted = [
+        ("width", "20", "20px"),
+        ("width", "+20", "20px"),
+        ("width", "20.5e1", "205px"),
+        ("width", "20 !important", "20px"),
+        ("max-width", "20", "20px"),
+        ("min-height", "20", "20px"),
+        ("margin", "auto 20", "auto 20px"),
+        ("margin-left", "-20", "-20px"),
+        ("padding", "1 2 3 4", "1px 2px 3px 4px"),
+        ("top", "-3", "-3px"),
+        ("clip", "rect(auto,20,-3,4px)", "rect(auto, 20px, -3px, 4px)"),
+        ("text-indent", "20 hanging", "20px hanging"),
+        ("background-position", "right 20 bottom", "right 20px bottom"),
+        ("background-position", "1 2", "1px 2px"),
+        ("mask-position", "1 2", "1px 2px"),
+        ("border-spacing", "2 3", "2px 3px"),
+        ("border-width", "1 2", "1px 2px"),
+        ("border-left-width", "3", "3px"),
+        ("font-size", "20", "20px"),
+        ("letter-spacing", "2", "2px"),
+        ("word-spacing", "-2", "-2px"),
+        ("vertical-align", "3", "3px"),
+    ];
+    let refused = [
+        ("background", "20 20"),
+        ("border", "3 solid"),
+        ("border-top", "3 solid"),
+        ("font", "20 serif"),
+        ("inset", "20"),
+        ("inline-size", "20"),
+        ("padding-inline", "20"),
+        ("margin-inline-start", "20"),
+        ("-webkit-margin-start", "20"),
+        ("background-position-x", "20"),
+        ("mask", "url(a.png) 20 20"),
+        ("border-radius", "20"),
+        ("outline-width", "3"),
+        ("line-height", "-1"),
+        ("gap", "20"),
+        ("transform", "translate(20)"),
+        ("width", "min(20)"),
+        ("width", "calc(20)"),
+        ("width", "calc-size(20, size)"),
+        ("width", "fit-content(20)"),
+        ("width", "-20"),
+        ("font-size", "-20"),
+        ("border-spacing", "-2"),
+    ];
+    for quirks in [false, true] {
+        let mut p = Page::new();
+        assert!(p.engine.set_quirks_mode(quirks));
+        let node = p.tree(&[("p", None, &[])])[0];
+        for (property, value, want) in accepted {
+            assert_eq!(inline_value(&mut p, node, property, value), if quirks { want } else { "" }, "{property}: {value}, quirks {quirks}");
+        }
+        for (property, value) in refused {
+            assert_eq!(inline_value(&mut p, node, property, value), "", "{property}: {value}, quirks {quirks}");
+        }
+    }
+}
+
+#[test]
+fn quirks_mode_takes_colors_without_the_hash() {
+    let accepted = [
+        ("fff", "rgb(255, 255, 255)"),
+        ("FfF", "rgb(255, 255, 255)"),
+        ("abc", "rgb(170, 187, 204)"),
+        ("add", "rgb(170, 221, 221)"),
+        ("aaaaaa", "rgb(170, 170, 170)"),
+        ("\\61 bc", "rgb(170, 187, 204)"),
+        ("abc !important", "rgb(170, 187, 204)"),
+        ("0", "rgb(0, 0, 0)"),
+        ("-0", "rgb(0, 0, 0)"),
+        ("+20", "rgb(0, 0, 32)"),
+        ("123", "rgb(0, 1, 35)"),
+        ("123456", "rgb(18, 52, 86)"),
+        ("0000001", "rgb(0, 0, 1)"),
+        ("0a", "rgb(0, 0, 10)"),
+        ("+0a", "rgb(0, 0, 10)"),
+        ("-0a", "rgb(0, 0, 10)"),
+        ("12E", "rgb(0, 1, 46)"),
+        ("00abc", "rgb(0, 10, 188)"),
+    ];
+    let refused = [
+        "-20",
+        "20.0",
+        "1234567",
+        "12345678",
+        "aabbccdd",
+        "1e3a",
+        "12e3a",
+        "2e4",
+        "1E1",
+        "a",
+        "ffff",
+        "abg",
+        "12g",
+        "light-dark(abc, def)",
+        "color-mix(in srgb, abc, red)",
+        "rgb(from abc r g b)",
+        "abc abc",
+    ];
+    for quirks in [false, true] {
+        let mut p = Page::new();
+        assert!(p.engine.set_quirks_mode(quirks));
+        let node = p.tree(&[("p", None, &[])])[0];
+        for property in ["color", "background-color", "border-top-color"] {
+            for (value, want) in accepted {
+                assert_eq!(inline_value(&mut p, node, property, value), if quirks { want } else { "" }, "{property}: {value}, quirks {quirks}");
+            }
+            for value in refused {
+                assert_eq!(inline_value(&mut p, node, property, value), "", "{property}: {value}, quirks {quirks}");
+            }
+            assert_eq!(inline_value(&mut p, node, property, "RED"), "red");
+            assert_eq!(inline_value(&mut p, node, property, "light-dark(#abc, red)"), "light-dark(rgb(170, 187, 204), red)");
+        }
+        assert_eq!(inline_value(&mut p, node, "border-color", "abc red"), if quirks { "rgb(170, 187, 204) red" } else { "" });
+        for (property, value) in
+            [("background", "abc"), ("border", "solid abc"), ("outline-color", "abc"), ("fill", "abc"), ("caret-color", "abc"), ("border-inline-color", "abc")]
+        {
+            assert_eq!(inline_value(&mut p, node, property, value), "", "{property}: {value}, quirks {quirks}");
+        }
+    }
+}
+
+#[test]
+fn quirky_values_come_from_style_sheets_and_style_attributes_only() {
+    let mut p = quirks_page();
+    p.engine.add_sheet("b { width: 7 } i { width: 8px }", crate::Origin::UserAgent, "", None).unwrap();
+    let sheet = p.sheet(
+        "
+        @property --len { syntax: '<length>'; inherits: false; initial-value: 5px }
+        p { --n: 20; --c: abc; --len: 20; width: var(--n); color: var(--c); height: var(--len); -webkit-perspective: 30; min-height: 5; }
+        q { width: attr(w type(<length>)); }
+        @supports (width: 20) { p { max-width: 1px } }
+        @supports not (color: abc) { p { max-height: 1px } }
+        @media (width > 20) { p { max-height: 2px } }
+        @keyframes k { from { width: 33 } }
+        ",
+    );
+    let ids = p.tree(&[("html", None, &[]), ("p", Some(0), &[]), ("b", Some(0), &[]), ("q", Some(0), &[("w", "20")])]);
+    let values = ["width", "color", "height", "perspective", "min-height", "max-width", "max-height"].map(|name| p.value(ids[1], name));
+    assert_eq!(values, ["20px", "rgb(170, 187, 204)", "5px", "30px", "5px", "1px", "none"]);
+    assert_eq!((p.value(ids[2], "width"), p.value(ids[3], "width")), ("auto".to_owned(), "auto".to_owned()));
+    assert!(p.engine.rule_css_text(sheet, &[6]).unwrap().contains("width: 33px"));
+    assert!(!p.engine.supports_declaration("width", "20") && !p.engine.supports("(width: 20)"));
+
+    p.engine.rule_style_set_property(sheet, &[1], "min-height", "9", false).unwrap();
+    assert_eq!(p.value(ids[1], "min-height"), "9px");
+    p.engine.rule_style_set_css_text(sheet, &[1], "min-height: 8; background-color: 00f").unwrap();
+    assert_eq!((p.value(ids[1], "min-height"), p.value(ids[1], "background-color")), ("8px".to_owned(), "rgb(0, 0, 15)".to_owned()));
+    let index = p.engine.insert_rule(sheet, &[], "P { padding-top: 4 }", 7).unwrap();
+    assert_eq!(p.value(ids[1], "padding-top"), "4px");
+    p.engine.delete_rule(sheet, &[], index).unwrap();
+    assert!(p.engine.set_sheet_text(sheet, "p { padding-top: 6 }"));
+    assert_eq!(p.value(ids[1], "padding-top"), "6px");
+}

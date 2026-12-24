@@ -7,6 +7,7 @@ pub(crate) mod gaps;
 pub(crate) mod grid;
 pub(crate) mod list;
 pub(crate) mod mask;
+mod quirks;
 pub mod registry;
 pub(crate) mod shorthand;
 pub mod substitute;
@@ -142,12 +143,17 @@ pub enum ParseMode {
     UserAgent,
     WebkitUnitless,
     SvgAttribute,
+    Quirks,
 }
 
 impl ParseMode {
+    pub(crate) fn for_edit(self) -> ParseMode {
+        if self == ParseMode::UserAgent { ParseMode::Author } else { self }
+    }
+
     pub(crate) fn for_name(self, name: &str) -> ParseMode {
         let unitless = ["-webkit-perspective", "-webkit-transform"].iter().any(|n| name.eq_ignore_ascii_case(n));
-        if self == ParseMode::Author && unitless { ParseMode::WebkitUnitless } else { self }
+        if matches!(self, ParseMode::Author | ParseMode::Quirks) && unitless { ParseMode::WebkitUnitless } else { self }
     }
 }
 

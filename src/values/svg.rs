@@ -10,32 +10,6 @@ use super::transform::{Function, Transform, TransformOf};
 use super::{Context, PResult, Parse, ResolveContext, ToComputed, ToCss, ToResolved, finite, invalid, resolved_as_computed, write_number, write_string};
 use crate::limits;
 
-thread_local! {
-    static NUMBERS_ARE_UNITS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-pub(crate) struct PresentationAttribute(bool);
-
-impl PresentationAttribute {
-    pub(crate) fn enter() -> PresentationAttribute {
-        PresentationAttribute(NUMBERS_ARE_UNITS.try_with(|n| n.replace(true)).unwrap_or(false))
-    }
-
-    pub(crate) fn leave() -> PresentationAttribute {
-        PresentationAttribute(NUMBERS_ARE_UNITS.try_with(|n| n.replace(false)).unwrap_or(false))
-    }
-}
-
-impl Drop for PresentationAttribute {
-    fn drop(&mut self) {
-        let _ = NUMBERS_ARE_UNITS.try_with(|n| n.set(self.0));
-    }
-}
-
-pub(crate) fn numbers_are_units() -> bool {
-    NUMBERS_ARE_UNITS.try_with(std::cell::Cell::get).unwrap_or(false)
-}
-
 #[derive(Clone, PartialEq, Debug)]
 pub enum Fallback<C> {
     None,

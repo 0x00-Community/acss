@@ -115,7 +115,7 @@ blitz (`device.rs` 的 `acss_device`) 填 `width`、`height`、`dppx`、`dark`�
 
 **怪异模式.** `set_quirks_mode(true) -> bool` 让文档按怪异模式解析和匹配; `quirks_mode()` 读回来. 要在建好引擎之后、第一个元素和第一张作者样式表之前调
 (UA 样式表可以已经在, `Engine::with_shared` 的也行), 晚了不改、记一条警告、返回 `false`, 因为已经取了原子的 class 和解析过的规则都是照原来的模式. 默认是标准模式.
-换了什么见 [cascade.md](cascade.md)「选择器」和 [data-model.md](data-model.md)「用户的字号设置」. 浏览器在怪异模式另加的 UA 规则
+换了什么见 [cascade.md](cascade.md)「选择器」、[data-model.md](data-model.md)「怪异模式的值」和「用户的字号设置」. 不经引擎的函数 (`style_attr_*`、`css_supports_declaration` 这些) 不知道文档, 总照标准模式. 浏览器在怪异模式另加的 UA 规则
 (`table` 不继承字体这些) 是样式表, 由宿主给.
 
 **环境变量.** `env()` 的值先问宿主给的, 没给的再用内置表 (`substitute::env_value`: `safe-area-*`、`keyboard-inset-*` 都是 `0px`,

@@ -24,6 +24,7 @@ pub mod grid;
 pub mod image;
 pub mod inline;
 pub mod length;
+pub(crate) mod leniency;
 pub mod list;
 pub mod mask;
 pub mod misc;
@@ -70,6 +71,7 @@ pub use inline::{
     TextAutospace, TextBoxEdge, TextDecorationSkipSpaces,
 };
 pub use length::{Inset, LengthPercentage, Margin, MaxSize, Padding, Size};
+pub(crate) use leniency::Leniency;
 pub use list::ListStyleType;
 pub use mask::{Composites, MaskClips, MaskModes, MaskOrigins, MaskPositionsX, MaskPositionsY};
 pub use misc::{

@@ -6,7 +6,7 @@ pub mod space;
 use cssparser::{Parser, Token};
 
 use super::calc::{Accept, Calc, Unit, is_math_function, parse_math_function};
-use super::{Context, PResult, Parse, ResolveContext, ToComputed, ToCss, ToResolved, Uses, invalid, write_decimal};
+use super::{Context, Leniency, PResult, Parse, ResolveContext, ToComputed, ToCss, ToResolved, Uses, invalid, write_decimal};
 pub use mix::{HueMethod, Mix, Pct};
 pub use relative::{ComputedRelative, Relative};
 pub use space::Space;
@@ -543,19 +543,31 @@ fn parse_legacy(input: &mut Parser, syntax: Syntax, kinds: [Kind; 3]) -> PResult
     })
 }
 
+fn parse_hashless(input: &mut Parser) -> PResult<Color> {
+    let digits = match input.next()?.clone() {
+        Token::Ident(ident) => ident.to_string(),
+        Token::Number { int_value: Some(value @ 0..), .. } => format!("{value:06}"),
+        Token::Dimension { int_value: Some(value @ 0..), unit, .. } => format!("{:0>6}", format!("{value}{unit}")),
+        _ => return invalid(),
+    };
+    if !matches!(digits.len(), 3 | 6) {
+        return invalid();
+    }
+    Color::from_hex(&digits)
+}
+
 impl Parse for Color {
     fn parse(input: &mut Parser) -> PResult<Self> {
+        if Leniency::current() == Leniency::QuirkyColors {
+            if let Ok(color) = input.try_parse(parse_hashless) {
+                return Ok(color);
+            }
+            let _colors = Leniency::None.enter();
+            return Color::parse(input);
+        }
         let token = input.next()?.clone();
         match token {
-            Token::Hash(ref h) | Token::IDHash(ref h) => match parse_hex(h) {
-                Some(c) => Ok(Color::Function(Box::new(ColorFunction {
-                    syntax: Syntax::Hex,
-                    legacy: true,
-                    c: [Component::Number(c.c0 * 255.0), Component::Number(c.c1 * 255.0), Component::Number(c.c2 * 255.0)],
-                    alpha: Some(Component::Number(c.alpha)),
-                }))),
-                None => invalid(),
-            },
+            Token::Hash(ref h) | Token::IDHash(ref h) => Color::from_hex(h),
             Token::Ident(ref ident) => {
                 let lower = ident.to_ascii_lowercase();
                 if lower == "currentcolor" {
@@ -578,6 +590,18 @@ impl Parse for Color {
             }
             _ => invalid(),
         }
+    }
+}
+
+impl Color {
+    fn from_hex(digits: &str) -> PResult<Color> {
+        let Some(c) = parse_hex(digits) else { return invalid() };
+        Ok(Color::Function(Box::new(ColorFunction {
+            syntax: Syntax::Hex,
+            legacy: true,
+            c: [Component::Number(c.c0 * 255.0), Component::Number(c.c1 * 255.0), Component::Number(c.c2 * 255.0)],
+            alpha: Some(Component::Number(c.alpha)),
+        })))
     }
 }
 

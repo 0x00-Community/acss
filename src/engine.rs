@@ -204,13 +204,6 @@ pub struct SheetStats {
     pub invalid_rules: usize,
 }
 
-fn parse_mode(origin: Origin) -> ParseMode {
-    match origin {
-        Origin::UserAgent => ParseMode::UserAgent,
-        Origin::User | Origin::Author => ParseMode::Author,
-    }
-}
-
 pub struct Shared {
     texts: Vec<Arc<str>>,
     prepared: Option<Prepared>,
@@ -389,6 +382,14 @@ impl Engine {
         true
     }
 
+    fn parse_mode(&self, origin: Origin) -> ParseMode {
+        match origin {
+            Origin::UserAgent => ParseMode::UserAgent,
+            Origin::User | Origin::Author if self.atoms.quirks() => ParseMode::Quirks,
+            Origin::User | Origin::Author => ParseMode::Author,
+        }
+    }
+
     pub fn quirks_mode(&self) -> bool {
         self.atoms.quirks()
     }
@@ -441,7 +442,8 @@ impl Engine {
             log::warn!("acss: a style sheet was refused: the document is at its sheet count or source size limit");
             return None;
         }
-        let sheet = Stylesheet::parse(text, &mut self.atoms, parse_mode(origin));
+        let mode = self.parse_mode(origin);
+        let sheet = Stylesheet::parse(text, &mut self.atoms, mode);
         let base = setup.base_url.and_then(|u| url::Url::parse(u).ok()).map(Arc::new);
         let placed = crate::stylist::Placed { base, owner: setup.scope_root, tree: setup.tree, disabled: setup.disabled };
         let id = self.stylist.add(sheet, origin, MediaList::parse_text(media), text.len(), before, placed)?;
@@ -460,7 +462,8 @@ impl Engine {
             return false;
         }
         let Some(origin) = self.stylist.sheet_origin(id) else { return false };
-        let sheet = Stylesheet::parse(text, &mut self.atoms, parse_mode(origin));
+        let mode = self.parse_mode(origin);
+        let sheet = Stylesheet::parse(text, &mut self.atoms, mode);
         match self.stylist.splice(id, sheet, text.len()) {
             Spliced::Diff { removed, added } => {
                 let old = self.stylist.rules_targets(id, &self.device, RuleSet::These(&removed));
@@ -726,7 +729,8 @@ impl Engine {
     }
 
     pub fn set_inline_style(&mut self, node: NodeId, text: Option<&str>) -> Result<(), Error> {
-        let block = text.map(|t| Arc::new(DeclarationBlock::parse(t)));
+        let mode = self.parse_mode(Origin::Author);
+        let block = text.map(|t| Arc::new(DeclarationBlock::parse_in(t, mode)));
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         element.inline = block.filter(|b| !b.is_empty());
         self.mark(node, RESTYLE_DECLARATIONS);
@@ -738,9 +742,10 @@ impl Engine {
     }
 
     pub fn set_inline_property(&mut self, node: NodeId, name: &str, value: &str, priority: &str) -> Result<bool, Error> {
+        let mode = self.parse_mode(Origin::Author);
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         let mut block = element.inline.as_deref().cloned().unwrap_or_default();
-        let changed = block.set_property(name, value, priority);
+        let changed = block.set_property_in(name, value, priority, mode);
         if changed {
             element.inline = if block.is_empty() { None } else { Some(Arc::new(block)) };
             self.mark(node, RESTYLE_DECLARATIONS);
