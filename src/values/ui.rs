@@ -46,7 +46,7 @@ impl Parse for ColorScheme {
             if only_last || lower == "normal" || lower == "default" || CssWide::from_ident(&lower).is_some() || names.len() == limits::COLOR_SCHEMES {
                 return invalid();
             }
-            names.push(Box::<str>::from(ident.as_str()));
+            names.push(Box::<str>::from(if matches!(lower.as_str(), "light" | "dark") { lower } else { ident }));
         }
         if names.is_empty() {
             return invalid();

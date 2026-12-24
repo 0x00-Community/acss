@@ -116,3 +116,14 @@ fn rare_values_serialize_and_compute() {
         assert_eq!(specified(property, value), written, "{property}: {value}");
     }
 }
+
+#[test]
+fn color_scheme_keywords_ignore_case() {
+    check(
+        "color-scheme",
+        &[("DARK", "dark"), ("Light dark", "light dark"), ("ONLY Dark", "dark only"), ("Foo dark", "Foo dark"), ("Foo", "Foo"), ("NORMAL", "normal")],
+        &["only", "dark only light", "normal dark", "dark, light"],
+    );
+    let (mut p, ids) = page_of("div { color-scheme: DARK; color: light-dark(red, blue) }", &[("div", None, &[])]);
+    assert_eq!(p.value(ids[0], "color"), "rgb(0, 0, 255)");
+}
