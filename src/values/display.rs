@@ -37,6 +37,12 @@ pub enum Internal {
     RubyTextContainer,
 }
 
+impl Internal {
+    pub fn is_ruby(self) -> bool {
+        matches!(self, Internal::RubyBase | Internal::RubyText | Internal::RubyBaseContainer | Internal::RubyTextContainer)
+    }
+}
+
 const INTERNAL: [(Internal, &str); 12] = [
     (Internal::TableRowGroup, "table-row-group"),
     (Internal::TableHeaderGroup, "table-header-group"),
@@ -72,6 +78,7 @@ pub enum Display {
 
 impl Display {
     pub const INLINE: Display = Display::Pair { outside: Outside::Inline, inside: Inside::Flow, list_item: false };
+    pub const INLINE_BLOCK: Display = Display::Pair { outside: Outside::Inline, inside: Inside::FlowRoot, list_item: false };
     pub const BLOCK: Display = Display::Pair { outside: Outside::Block, inside: Inside::Flow, list_item: false };
 
     pub fn is_none(self) -> bool {

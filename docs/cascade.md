@@ -527,6 +527,10 @@ blitz 没有锚点定位的排版, 所以 acss 当「这个元素没有可用的
   `border-image`) 变回初始值, 不管页面设了什么, 连 `!important` 和动画也盖住; 单选钮的四个圆角是 `50%`. 规范没写, 照 Chrome 159 实测 (`corner-shape`、`margin`、背景不动).
   `appearance` 写别的控件名 (`button`、`textfield` 等) 和 `auto` 一样. Chrome 159 不认 `appearance: base`, acss 认, 宿主画的还是原生控件, 所以也重置.
   `type` 是层叠时向宿主问的 (`Host::attr`), 它变了 (`attribute_changed`) 这个 `<input>` 重新层叠.
+- 原生外观的控件 (HTML 的 `button`、`select`、`textarea`、`meter`、`progress`, 和 `type` 不是 `file`、`image`、`hidden` 的 `input`; `appearance` 不是 `none`) 的 `display`:
+  `inline` 和 `inline-table` 变 `inline-block`, 表格的内部值 (`table-row`、`table-cell`、`table-caption` …) 也是, `table` 和 `list-item` 变 `block`, 别的 (flex、grid、ruby、
+  `inline list-item`) 不动. 在 blockify 之前做, 所以弹性子项里的是 `block`. 规范没写, 照 Chrome 159 实测; 只看是不是控件, `<span>` 写了 `appearance: button` 不变, 页面设了背景或边框
+  也照样变. Chrome 把控件 (`button` 除外) 的 `display: contents` 算成 `none`, 没做.
 
 **线宽和线型.** `border-*-style` 是 `none` / `hidden`、`outline-style` 是 `none` 时, 对应的宽度读出来是 `0px` (解析值), 但计算值里留着原来的宽度:
 子元素写 `border-top-width: inherit` 拿到的是父元素声明的宽度 (WPT `css-backgrounds/border-width-computed.html`). 所以不在修正里清零; 用值的地方 (排版) 要自己看线型.
@@ -572,7 +576,7 @@ blitz 没有锚点定位的排版, 所以 acss 当「这个元素没有可用的
 `var()` 的缓存和祖先过滤. 一次重算 (整页或增量的遍历) 的开头和结尾是 `CascadeCache::begin` / `end` 和 `Stylist::begin_pass` / `end_pass`.
 
 **层叠结果缓存** (`Engine::compute` 里). 只在一次重算之内有效, 开始和结束时清空. 键 (`CacheKey`) = (父的计算值 `Arc` 的地址, 根的计算值 `Arc` 的地址,
-命中列表 (每项: 条目编号、是不是 important、`@scope` 的远近), 哪个伪元素, 父盒子 (`ParentBox`), 是不是根, 是不是 HTML 的 `<table>`, 是不是 MathML 元素, 是不是复选框或单选钮).
+命中列表 (每项: 条目编号、是不是 important、`@scope` 的远近), 哪个伪元素, 父盒子 (`ParentBox`), 是不是根, 是不是 HTML 的 `<table>`, 是不是 MathML 元素, 是哪种控件 (复选框、单选钮、别的、不是)).
 键相同则计算值一定相同, 直接共用同一个 `Arc<ComputedStyle>`. 缓存项拿着父和根的 `Arc`, 地址在这次重算里不会被别的样式占用.
 不进缓存的: 有内联样式、呈现提示或动画值的元素、要追踪来源的 (`value_source`)、层叠时读过元素自己的 (`attr()`、按元素的 `random()`、`sibling-index()` /
 `sibling-count()`: 给层叠的回调读的时候记一笔). 项数上限 `CASCADE_CACHE` (4096), 满了整个清空.

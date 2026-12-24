@@ -39,7 +39,7 @@
 | --- | --- |
 | 内联样式 (`set_inline_style`、`set_inline_property`、`remove_inline_property`)、呈现提示 (`set_hints`) | 这个元素 `RESTYLE_DECLARATIONS` |
 | class、id、属性、状态 | 查依赖表 (见「依赖表」): 变了的键在规则里当最右一段用 → 这个元素「重算自己」; 当祖先用 (后面跟后代或子组合符) → 「重算子树」; 当前面的兄弟用 (后面跟 `+` / `~`) → 后面的兄弟「重算子树」. 细节见「DOM 变了」 |
-| HTML `<input>` 的 `type` | 另外这个元素 `RESTYLE_DECLARATIONS`: 层叠的修正看它是不是复选框或单选钮 ([cascade.md](cascade.md)「修正」) |
+| HTML `<input>` 的 `type` | 另外这个元素 `RESTYLE_DECLARATIONS`: 层叠的修正看它是哪种控件 ([cascade.md](cascade.md)「修正」) |
 | 文字孩子数 (`set_text_children`, `:empty`) | 这个元素「重算子树」; 有规则用了 `+` / `~` (含 `:is()` 这类的参数、嵌套的 `&`、`@scope` 的边界) 时, 后面的兄弟也「重算子树」 (个数见「依赖表」) |
 | 插入、删除孩子 | 新插的子树「重算子树」; 别的孩子按父上的结构标记标 (见「DOM 变了」) |
 | 样式表增删、换文字、改 media、禁用, CSSOM 改规则 | 旧规则当时按键标, 新规则重算时确认 (见「规则变了」) |

@@ -587,8 +587,8 @@ impl Engine {
     }
 
     fn writes_directly(&self, host: &impl Host, key: Key, style: &ComputedStyle, set: &LonghandSet) -> bool {
-        let toggle = || if key.pseudo.is_none() { self.toggle(host, key.node) } else { None };
-        LonghandSet::DIRECT.contains_all(set) && !crate::cascade::toggle_resets(toggle(), &style.groups, set)
+        let control = || if key.pseudo.is_none() { self.control(host, key.node) } else { None };
+        LonghandSet::DIRECT.contains_all(set) && !crate::cascade::control_resets(control(), &style.groups, set)
     }
 
     fn inherited_derived(&self, key: Key, around: Around, style: &ComputedStyle) -> LonghandSet {

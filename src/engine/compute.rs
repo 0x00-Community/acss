@@ -4,7 +4,7 @@ use super::restyle::{impact_of, keep_unchanged_custom, keep_unchanged_pseudos};
 use super::running::Key;
 use super::{AnimationLayer, Around, Eagerness, Engine, HTML_NAMESPACE, Host, MATHML_NAMESPACE, StoredStyles, Surroundings, only_reset_values_differ};
 
-use crate::cascade::{Animated, Inputs, ParentBox, Toggle, cascade};
+use crate::cascade::{Animated, Control, Inputs, ParentBox, cascade};
 use crate::limits;
 use crate::properties::{DeclarationBlock, LonghandSet, ParseMode, PropertyId};
 use crate::selectors::Pseudo;
@@ -25,7 +25,7 @@ struct CacheKey {
     is_root: bool,
     html_table: bool,
     mathml: bool,
-    toggle: Option<Toggle>,
+    control: Option<Control>,
 }
 
 struct CacheEntry {
@@ -376,12 +376,9 @@ impl Engine {
         self.initial.clone()
     }
 
-    pub(super) fn toggle(&self, host: &impl Host, node: NodeId) -> Option<Toggle> {
-        let element = self.tree.get(node)?;
-        if !element.html || self.atoms.name(element.local) != Some("input") {
-            return None;
-        }
-        host.attr(node, Some(""), "type").and_then(Toggle::from_input_type)
+    pub(super) fn control(&self, host: &impl Host, node: NodeId) -> Option<Control> {
+        let element = self.tree.get(node).filter(|e| e.html)?;
+        Control::of(self.atoms.name(element.local)?, || host.attr(node, Some(""), "type"))
     }
 
     fn compute_style(
@@ -441,7 +438,7 @@ impl Engine {
         let is_root = pseudo.is_none() && self.tree.document_element == Some(node);
         let html_table = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(HTML_NAMESPACE) && self.atoms.name(e.local) == Some("table"));
         let mathml = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(MATHML_NAMESPACE));
-        let toggle = element.and_then(|_| self.toggle(host, node));
+        let control = element.and_then(|_| self.control(host, node));
         let key = (self.cache.on && trace.is_none() && inline.is_none() && hints.is_none() && animation.is_none() && animated.is_none()).then(|| CacheKey {
             parent: parent.map_or(0, |p| Arc::as_ptr(p) as usize),
             root: if is_root { 0 } else { root.map_or(0, |r| Arc::as_ptr(r) as usize) },
@@ -451,7 +448,7 @@ impl Engine {
             is_root,
             html_table,
             mathml,
-            toggle,
+            control,
         });
         if let Some(found) = key.as_ref().and_then(|k| self.cache.map.get(k)) {
             return Some(found.style.clone());
@@ -512,7 +509,7 @@ impl Engine {
             is_root,
             html_table,
             mathml,
-            toggle,
+            control,
             quirks: self.atoms.quirks(),
             parent_box,
             attr: &attr,
@@ -647,7 +644,7 @@ impl Engine {
             is_root: false,
             html_table: false,
             mathml: false,
-            toggle: None,
+            control: None,
             quirks: self.atoms.quirks(),
             parent_box: None,
             attr: &attr,

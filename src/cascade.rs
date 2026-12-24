@@ -2,8 +2,8 @@ mod custom;
 mod fixups;
 
 use custom::{Customs, compute_typed, customs, font_referenced, scope};
+pub(crate) use fixups::control_resets;
 use fixups::fixup;
-pub(crate) use fixups::toggle_resets;
 
 use crate::hash::FastMap;
 use std::cell::Cell;
@@ -39,7 +39,7 @@ pub(crate) struct Inputs<'a> {
     pub is_root: bool,
     pub html_table: bool,
     pub mathml: bool,
-    pub toggle: Option<Toggle>,
+    pub control: Option<Control>,
     pub quirks: bool,
     pub parent_box: Option<ParentBox>,
     pub attr: &'a dyn Fn(&str, &str) -> Option<String>,
@@ -56,19 +56,23 @@ pub(crate) struct Inputs<'a> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub(crate) enum Toggle {
+pub(crate) enum Control {
     Checkbox,
     Radio,
+    Other,
 }
 
-impl Toggle {
-    pub fn from_input_type(kind: &str) -> Option<Toggle> {
-        if kind.eq_ignore_ascii_case("checkbox") {
-            Some(Toggle::Checkbox)
-        } else if kind.eq_ignore_ascii_case("radio") {
-            Some(Toggle::Radio)
-        } else {
-            None
+impl Control {
+    pub fn of<'t>(local: &str, input_type: impl FnOnce() -> Option<&'t str>) -> Option<Control> {
+        match local {
+            "button" | "meter" | "progress" | "select" | "textarea" => Some(Control::Other),
+            "input" => {
+                const TYPES: [(&str, Option<Control>); 5] =
+                    [("checkbox", Some(Control::Checkbox)), ("radio", Some(Control::Radio)), ("file", None), ("hidden", None), ("image", None)];
+                let kind = input_type().unwrap_or_default();
+                TYPES.iter().find(|(name, _)| kind.eq_ignore_ascii_case(name)).map_or(Some(Control::Other), |(_, control)| *control)
+            }
+            _ => None,
         }
     }
 }

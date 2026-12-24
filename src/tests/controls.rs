@@ -298,3 +298,93 @@ fn accent_color_is_inherited_and_read_resolved() {
     assert!(supports("auto") && supports("currentcolor") && supports("#ff0"));
     assert!(!supports("none") && !supports("auto red"));
 }
+
+#[test]
+fn a_native_control_is_a_block_container_or_what_the_page_lays_out() {
+    let native = [
+        ("inline", "inline-block", "inline"),
+        ("inline-block", "inline-block", "inline-block"),
+        ("block", "block", "block"),
+        ("flow-root", "flow-root", "flow-root"),
+        ("table", "block", "table"),
+        ("inline-table", "inline-block", "inline-table"),
+        ("table-row", "inline-block", "table-row"),
+        ("table-row-group", "inline-block", "table-row-group"),
+        ("table-cell", "inline-block", "table-cell"),
+        ("table-column", "inline-block", "table-column"),
+        ("table-caption", "inline-block", "table-caption"),
+        ("list-item", "block", "list-item"),
+        ("inline list-item", "inline list-item", "inline list-item"),
+        ("inline flow-root list-item", "inline flow-root list-item", "inline flow-root list-item"),
+        ("flex", "flex", "flex"),
+        ("inline-flex", "inline-flex", "inline-flex"),
+        ("grid", "grid", "grid"),
+        ("inline-grid", "inline-grid", "inline-grid"),
+        ("ruby", "ruby", "ruby"),
+        ("ruby-text", "ruby-text", "ruby-text"),
+        ("-webkit-inline-box", "-webkit-inline-box", "-webkit-inline-box"),
+        ("inline math", "inline-block", "inline"),
+        ("none", "none", "none"),
+    ];
+    let spec: &[Spec] = &[
+        ("div", None, &[]),
+        ("button", Some(0), &[]),
+        ("select", Some(0), &[]),
+        ("textarea", Some(0), &[]),
+        ("meter", Some(0), &[]),
+        ("progress", Some(0), &[]),
+        ("input", Some(0), &[]),
+        ("input", Some(0), &[("type", "CheckBox")]),
+        ("input", Some(0), &[("type", "radio")]),
+        ("input", Some(0), &[("type", "range")]),
+        ("input", Some(0), &[("type", "other")]),
+        ("input", Some(0), &[("type", "FILE")]),
+        ("input", Some(0), &[("type", "image")]),
+        ("fieldset", Some(0), &[]),
+        ("output", Some(0), &[]),
+        ("span", Some(0), &[]),
+    ];
+    const CONTROLS: usize = 10;
+    let (mut p, ids) = controls("div > * { appearance: auto }", spec);
+    for (display, on_control, elsewhere) in native {
+        for (i, id) in ids.iter().enumerate().skip(1) {
+            p.engine.set_inline_style(*id, Some(&format!("display: {display}"))).unwrap();
+            assert_eq!(p.value(*id, "display"), if i <= CONTROLS { on_control } else { elsewhere }, "{display} on {:?}", spec[i]);
+            p.engine.set_inline_style(*id, Some(&format!("display: {display}; appearance: none"))).unwrap();
+            assert_eq!(p.value(*id, "display"), elsewhere, "{display} without an appearance on {:?}", spec[i]);
+        }
+    }
+}
+
+#[test]
+fn the_display_of_a_native_control_goes_through_the_other_adjustments() {
+    let css = "
+        div { display: flex }
+        select, input { display: inline; appearance: auto }
+        .table { display: inline-table }
+        .away { position: absolute }
+        .bare { appearance: none }
+    ";
+    let spec: &[Spec] = &[
+        ("html", None, &[]),
+        ("div", Some(0), &[]),
+        ("select", Some(1), &[]),
+        ("select", Some(1), &[("class", "table")]),
+        ("select", Some(0), &[("class", "away")]),
+        ("select", Some(0), &[]),
+        ("select", Some(0), &[("class", "bare")]),
+        ("input", Some(0), &[]),
+    ];
+    let (mut p, ids) = controls(css, spec);
+    let displays = ids[2..].iter().map(|id| p.value(*id, "display")).collect::<Vec<_>>();
+    assert_eq!(displays, ["block", "block", "block", "inline-block", "inline", "inline-block"]);
+    p.set_attr(ids[7], "type", Some("file"));
+    assert_eq!(p.value(ids[7], "display"), "inline");
+    p.set_attr(ids[7], "type", Some("text"));
+    assert_eq!(p.value(ids[7], "display"), "inline-block");
+    p.set_attr(ids[6], "class", None);
+    assert_eq!(p.value(ids[6], "display"), "inline-block");
+    let svg = p.element_ns(super::SVG, "select");
+    p.append(ids[0], svg);
+    assert_eq!(p.value(svg, "display"), "inline");
+}

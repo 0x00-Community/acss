@@ -1,13 +1,13 @@
 use std::sync::Arc;
 
-use super::{Inputs, Toggle};
+use super::{Control, Inputs};
 
 use crate::properties::keywords::{Appearance, Float, Position};
 use crate::properties::{Groups, LonghandId, LonghandSet, copy, same};
 use crate::values::Display;
 use crate::values::calc::ComputedLp;
 use crate::values::decoration::ComputedCorner;
-use crate::values::display::Inside;
+use crate::values::display::{Inside, Outside};
 
 fn fixup_overflow(groups: &mut Groups) {
     use crate::properties::keywords::Overflow;
@@ -84,7 +84,7 @@ fn fixup_outline(groups: &mut Groups) {
     outline.outline_color = AutoOr::Color(crate::values::ComputedColor::CurrentColor);
 }
 
-const TOGGLE_RESETS: [LonghandId; 25] = [
+const CONTROL_RESETS: [LonghandId; 25] = [
     LonghandId::PaddingTop,
     LonghandId::PaddingRight,
     LonghandId::PaddingBottom,
@@ -112,22 +112,40 @@ const TOGGLE_RESETS: [LonghandId; 25] = [
     LonghandId::BorderImageRepeat,
 ];
 
-fn native_toggle(toggle: Option<Toggle>, groups: &Groups) -> Option<Toggle> {
-    toggle.filter(|_| *groups.appearance() != Appearance::None)
+fn native(control: Option<Control>, groups: &Groups) -> Option<Control> {
+    control.filter(|_| *groups.appearance() != Appearance::None)
 }
 
-pub(crate) fn toggle_resets(toggle: Option<Toggle>, groups: &Groups, set: &LonghandSet) -> bool {
-    native_toggle(toggle, groups).is_some() && TOGGLE_RESETS.iter().any(|id| set.contains(*id))
+fn native_toggle(control: Option<Control>, groups: &Groups) -> Option<Control> {
+    native(control, groups).filter(|c| matches!(c, Control::Checkbox | Control::Radio))
+}
+
+pub(crate) fn control_resets(control: Option<Control>, groups: &Groups, set: &LonghandSet) -> bool {
+    native_toggle(control, groups).is_some() && CONTROL_RESETS.iter().any(|id| set.contains(*id))
+}
+
+fn fixup_control_display(groups: &mut Groups, inputs: &Inputs) {
+    if native(inputs.control, groups).is_none() {
+        return;
+    }
+    let display = match *groups.display() {
+        Display::Pair { outside: Outside::Inline, inside: Inside::Flow | Inside::Table, list_item: false } => Display::INLINE_BLOCK,
+        Display::Pair { outside: Outside::Block, inside: Inside::Table, .. }
+        | Display::Pair { outside: Outside::Block, inside: Inside::Flow, list_item: true } => Display::BLOCK,
+        Display::Internal(internal) if !internal.is_ruby() => Display::INLINE_BLOCK,
+        _ => return,
+    };
+    Arc::make_mut(&mut groups.flow).display = display;
 }
 
 fn fixup_toggle(groups: &mut Groups, inputs: &Inputs) {
-    let Some(toggle) = native_toggle(inputs.toggle, groups) else { return };
-    for id in TOGGLE_RESETS {
+    let Some(toggle) = native_toggle(inputs.control, groups) else { return };
+    for id in CONTROL_RESETS {
         if !same(groups, &inputs.initial.groups, id) {
             copy(groups, id, &inputs.initial.groups);
         }
     }
-    if toggle == Toggle::Radio {
+    if toggle == Control::Radio {
         let round = ComputedCorner { horizontal: ComputedLp::Percent(50.0), vertical: ComputedLp::Percent(50.0) };
         let border = Arc::make_mut(&mut groups.border);
         border.border_top_left_radius = round.clone();
@@ -156,6 +174,7 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     {
         Arc::make_mut(&mut groups.flow).display = Display::Pair { outside, inside: Inside::Flow, list_item };
     }
+    fixup_control_display(groups, inputs);
     let display = *groups.display();
     let position = *groups.position();
     let float = *groups.r#float();
@@ -173,8 +192,7 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     }
     let own = *groups.writing_mode();
     if *groups.display() == Display::INLINE && inputs.parent_box.is_some_and(|b| b.writing_mode != own) {
-        Arc::make_mut(&mut groups.flow).display =
-            Display::Pair { outside: crate::values::display::Outside::Inline, inside: Inside::FlowRoot, list_item: false };
+        Arc::make_mut(&mut groups.flow).display = Display::INLINE_BLOCK;
     }
     if inputs.html_table {
         fixup_table_text_align(groups);
