@@ -755,6 +755,10 @@ fn system_color(name: &str, dark: bool, accent: Option<[u8; 3]>) -> AbsoluteColo
         .map_or(AbsoluteColor::BLACK, |(_, light, dark_rgb)| AbsoluteColor::rgb_u32(if dark { *dark_rgb } else { *light }))
 }
 
+pub(crate) fn canvas_text(dark: bool) -> AbsoluteColor {
+    system_color("canvastext", dark, None)
+}
+
 impl ToComputed for Color {
     type Computed = ComputedColor;
     fn to_computed(&self, cx: &Context) -> ComputedColor {

@@ -1,4 +1,4 @@
-use super::{page_of, specified};
+use super::{Spec, page_of, specified};
 
 fn computed(property: &str, value: &str) -> String {
     let (mut p, ids) = page_of(&format!("div {{ {property}: {value} }}"), &[("div", None, &[])]);
@@ -126,4 +126,35 @@ fn color_scheme_keywords_ignore_case() {
     );
     let (mut p, ids) = page_of("div { color-scheme: DARK; color: light-dark(red, blue) }", &[("div", None, &[])]);
     assert_eq!(p.value(ids[0], "color"), "rgb(0, 0, 255)");
+}
+
+#[test]
+fn the_initial_color_is_the_canvastext_of_the_elements_color_scheme() {
+    const WHITE: &str = "rgb(255, 255, 255)";
+    const BLACK: &str = "rgb(0, 0, 0)";
+    let css = "
+        .dark { color-scheme: dark }
+        .light { color-scheme: light }
+        .initial { color: initial }
+        .invalid { color: var(--missing, initial) }
+    ";
+    let spec: &[Spec] = &[
+        ("div", None, &[("class", "dark")]),
+        ("p", Some(0), &[]),
+        ("p", Some(0), &[("class", "light")]),
+        ("p", Some(0), &[("class", "light initial")]),
+        ("p", Some(3), &[("class", "dark")]),
+        ("p", Some(3), &[("class", "dark initial")]),
+        ("p", Some(3), &[("class", "dark invalid")]),
+    ];
+    let (mut p, ids) = page_of(css, spec);
+    for (node, want) in ids.iter().zip([WHITE, WHITE, WHITE, BLACK, BLACK, WHITE, WHITE]) {
+        assert_eq!(p.value(*node, "color"), want, "{node:?}");
+    }
+    p.set_attr(ids[0], "class", None);
+    assert_eq!(p.value(ids[0], "color"), BLACK);
+    for keyword in ["inherit", "unset", "revert"] {
+        p.engine.set_inline_style(ids[0], Some(&format!("color-scheme: dark; color: {keyword}"))).unwrap();
+        assert_eq!(p.value(ids[0], "color"), WHITE, "{keyword}");
+    }
 }

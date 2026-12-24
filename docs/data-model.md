@@ -639,6 +639,8 @@ css-values-5「Generating Random Values」, `values/random.rs` 和 calc 的 `Nod
 
 - **系统色** (`Canvas`、`Mark`、`ButtonBorder`…) 的取值由 UA 定, 表在 `src/values/color/named.rs` (浅色和深色各一个值), 照 macOS 上的 Chrome:
   `Mark` `#ffff00`、`Highlight` `#b5d5ff`、`ButtonBorder` `#767676`. Linux 上的 Chrome 有几个不一样, 所以按平台跑的 WPT 系统色测试会有差.
+- `color` 的初始值 (`canvastext`) 按元素自己的 `color-scheme` 取: 写 `color: initial` 的元素, 和没有声明 `color` 的根元素, 深色方案下是白. 共用的初始样式里那份
+  只是浅色的, 层叠时另算 (`cascade::Applier::initial_color`). 只改 `color-scheme`、不碰 `color` 的后代照常继承父的颜色.
 - 计算值留着颜色空间和 `currentColor` (插值要用); 给使用方的是 `ComputedColor::resolve(当前颜色)` 得到的 `AbsoluteColor`, 要 sRGB 的再 `to_srgb()`.
 - **透明度的精度照 Chrome** (Chrome 158 实测): 逗号写法的 `rgb()` / `rgba()` (和十六进制) 的透明度在计算值里就是 n/255
   (`color-mix(in srgb, rgba(0,0,0,0.5), rgba(0,0,0,0.5))` 是 `/ 0.501961`), 空格写法 (`rgb(0 0 0 / 0.5)`)、逗号写法的 `hsl()` / `hwb()` 和别的颜色空间

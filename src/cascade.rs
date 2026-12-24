@@ -22,6 +22,7 @@ use crate::stylist::{
     Applied, LEVEL_ANIMATION, LEVEL_AUTHOR_IMPORTANT, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, LEVEL_UA_IMPORTANT, LEVEL_USER_IMPORTANT,
     Priority, declared_by_author, origin_of,
 };
+use crate::values::color::canvas_text;
 use crate::values::font::{ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
 use crate::values::{Context, Device, Display, Uses};
 
@@ -416,11 +417,23 @@ impl Applier<'_> {
             CssWide::Initial => false,
             _ => target.inherited(),
         };
+        if target == LonghandId::Color && (!inherit || self.inputs.parent.is_none()) {
+            self.initial_color(groups);
+            return;
+        }
         if inherit && !target.inherited() && self.inputs.parent.is_some() {
             self.uses = self.uses.union(Uses::PARENT_RESET);
         }
         let from = if inherit { self.inputs.parent.unwrap_or(self.inputs.initial) } else { self.inputs.initial };
         copy(groups, target, &from.groups);
+    }
+
+    fn initial_color(&mut self, groups: &mut Groups) {
+        self.uses = self.uses.union(Uses::COLOR_SCHEME);
+        let color = canvas_text(groups.color_scheme().is_dark(self.inputs.device.dark));
+        if *groups.color() != color {
+            Arc::make_mut(&mut groups.inherited_text).color = color;
+        }
     }
 
     fn substitute(&mut self, unparsed: &Arc<Unparsed>, declared: LonghandId, cx: &Context) -> Parsed {
@@ -666,6 +679,9 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             continue;
         }
         if matches!(pick, Pick::Undecided(_)) && id != LonghandId::FontSize {
+            if id == LonghandId::Color && inputs.parent.is_none() {
+                applier.initial_color(&mut groups);
+            }
             continue;
         }
         let source = Metrics::new(&inputs, &groups);
