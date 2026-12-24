@@ -39,6 +39,7 @@
 | --- | --- |
 | 内联样式 (`set_inline_style`、`set_inline_property`、`remove_inline_property`)、呈现提示 (`set_hints`) | 这个元素 `RESTYLE_DECLARATIONS` |
 | class、id、属性、状态 | 查依赖表 (见「依赖表」): 变了的键在规则里当最右一段用 → 这个元素「重算自己」; 当祖先用 (后面跟后代或子组合符) → 「重算子树」; 当前面的兄弟用 (后面跟 `+` / `~`) → 后面的兄弟「重算子树」. 细节见「DOM 变了」 |
+| HTML `<input>` 的 `type` | 另外这个元素 `RESTYLE_DECLARATIONS`: 层叠的修正看它是不是复选框或单选钮 ([cascade.md](cascade.md)「修正」) |
 | 文字孩子数 (`set_text_children`, `:empty`) | 这个元素「重算子树」; 有规则用了 `+` / `~` (含 `:is()` 这类的参数、嵌套的 `&`、`@scope` 的边界) 时, 后面的兄弟也「重算子树」 (个数见「依赖表」) |
 | 插入、删除孩子 | 新插的子树「重算子树」; 别的孩子按父上的结构标记标 (见「DOM 变了」) |
 | 样式表增删、换文字、改 media、禁用, CSSOM 改规则 | 旧规则当时按键标, 新规则重算时确认 (见「规则变了」) |
@@ -491,6 +492,8 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
     「有 `!important` 声明的长写」是上一次带动画值层叠时从命中的规则和内联样式里收的 (换成物理长写, 只多不少), 只在快路上用 (快路上命中的规则没变);
     不知道时 (正常路之后快路的第一帧没层叠过) 照常层叠并记下. 过渡: 过渡和 CSS 动画动的长写都「能直接盖」时也直接写, 正常路上也是 (过渡本来就盖
     `!important`, CSS 动画那部分已经是层叠过的结果, 被 `!important` 挡住的值在里面也是挡住后的值). 不能直接盖时, 动画值作为层叠里的一层参加 (见上「插值」).
+    原生外观的复选框和单选钮上, 动的长写里有层叠后要重置的 (padding、边框颜色、圆角, 见 [cascade.md](cascade.md)「修正」) 时不直接盖: 重置盖住动画值,
+    得走层叠 (`Engine::writes_directly`; 测试 `an_animated_box_of_a_native_control_stays_reset_on_every_frame`).
   - 「能直接盖」是属性表 (`properties/longhands.toml`) 的 `direct = true` (42 个: `opacity`、`transform`、`translate`、`rotate`、`scale`、`transform-origin`、
     `filter`、`backdrop-filter`、`background-color`、`background-position-x` / `-y`、`box-shadow`、`clip-path`、`offset-distance`、`offset-rotate`、
     `stroke-dashoffset` (继承的, 孩子照「孩子」那条重新层叠)、宽高和它们的最小最大值、四个外边距、四个内边距、`top` / `right` / `bottom` / `left`、

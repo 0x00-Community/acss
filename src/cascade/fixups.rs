@@ -1,10 +1,12 @@
 use std::sync::Arc;
 
-use super::Inputs;
+use super::{Inputs, Toggle};
 
-use crate::properties::Groups;
-use crate::properties::keywords::{Float, Position};
+use crate::properties::keywords::{Appearance, Float, Position};
+use crate::properties::{Groups, LonghandId, LonghandSet, copy, same};
 use crate::values::Display;
+use crate::values::calc::ComputedLp;
+use crate::values::decoration::ComputedCorner;
 use crate::values::display::Inside;
 
 fn fixup_overflow(groups: &mut Groups) {
@@ -82,6 +84,59 @@ fn fixup_outline(groups: &mut Groups) {
     outline.outline_color = AutoOr::Color(crate::values::ComputedColor::CurrentColor);
 }
 
+const TOGGLE_RESETS: [LonghandId; 25] = [
+    LonghandId::PaddingTop,
+    LonghandId::PaddingRight,
+    LonghandId::PaddingBottom,
+    LonghandId::PaddingLeft,
+    LonghandId::BorderTopWidth,
+    LonghandId::BorderRightWidth,
+    LonghandId::BorderBottomWidth,
+    LonghandId::BorderLeftWidth,
+    LonghandId::BorderTopStyle,
+    LonghandId::BorderRightStyle,
+    LonghandId::BorderBottomStyle,
+    LonghandId::BorderLeftStyle,
+    LonghandId::BorderTopColor,
+    LonghandId::BorderRightColor,
+    LonghandId::BorderBottomColor,
+    LonghandId::BorderLeftColor,
+    LonghandId::BorderTopLeftRadius,
+    LonghandId::BorderTopRightRadius,
+    LonghandId::BorderBottomRightRadius,
+    LonghandId::BorderBottomLeftRadius,
+    LonghandId::BorderImageSource,
+    LonghandId::BorderImageSlice,
+    LonghandId::BorderImageWidth,
+    LonghandId::BorderImageOutset,
+    LonghandId::BorderImageRepeat,
+];
+
+fn native_toggle(toggle: Option<Toggle>, groups: &Groups) -> Option<Toggle> {
+    toggle.filter(|_| *groups.appearance() != Appearance::None)
+}
+
+pub(crate) fn toggle_resets(toggle: Option<Toggle>, groups: &Groups, set: &LonghandSet) -> bool {
+    native_toggle(toggle, groups).is_some() && TOGGLE_RESETS.iter().any(|id| set.contains(*id))
+}
+
+fn fixup_toggle(groups: &mut Groups, inputs: &Inputs) {
+    let Some(toggle) = native_toggle(inputs.toggle, groups) else { return };
+    for id in TOGGLE_RESETS {
+        if !same(groups, &inputs.initial.groups, id) {
+            copy(groups, id, &inputs.initial.groups);
+        }
+    }
+    if toggle == Toggle::Radio {
+        let round = ComputedCorner { horizontal: ComputedLp::Percent(50.0), vertical: ComputedLp::Percent(50.0) };
+        let border = Arc::make_mut(&mut groups.border);
+        border.border_top_left_radius = round.clone();
+        border.border_top_right_radius = round.clone();
+        border.border_bottom_right_radius = round.clone();
+        border.border_bottom_left_radius = round;
+    }
+}
+
 pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     if inputs.pseudo.is_some_and(|p| p.generated()) && *groups.content() == crate::values::content::ContentOf::Normal {
         Arc::make_mut(&mut groups.content).content = crate::values::content::ContentOf::None;
@@ -93,6 +148,7 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     fixup_outline(groups);
     fixup_text_align(groups, inputs);
     fixup_justify_items(groups, inputs);
+    fixup_toggle(groups, inputs);
     let specified = *groups.display();
     fixup_line_clamp(groups, specified);
     if !inputs.mathml

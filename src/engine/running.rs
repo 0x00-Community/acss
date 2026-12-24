@@ -586,6 +586,11 @@ impl Engine {
         style
     }
 
+    fn writes_directly(&self, host: &impl Host, key: Key, style: &ComputedStyle, set: &LonghandSet) -> bool {
+        let toggle = || if key.pseudo.is_none() { self.toggle(host, key.node) } else { None };
+        LonghandSet::DIRECT.contains_all(set) && !crate::cascade::toggle_resets(toggle(), &style.groups, set)
+    }
+
     fn inherited_derived(&self, key: Key, around: Around, style: &ComputedStyle) -> LonghandSet {
         let parent = match key.pseudo {
             Some(_) => Some(key.node),
@@ -757,7 +762,7 @@ impl Engine {
         }
         let direct = ticking
             && state.customs.is_none()
-            && LonghandSet::DIRECT.contains_all(&set)
+            && self.writes_directly(host, key, &out, &set)
             && state.important.is_some_and(|important| !important.intersects(&set));
         if direct {
             return (with_uses(Arc::new(out), uses), set);
@@ -909,7 +914,7 @@ impl Engine {
             blend(&t.from, &t.to, std::iter::once(t.id), (eased, driver), &cx, (&mut out, &mut set));
         }
         let all = set.union(&animated);
-        if self.stylist.shortcuts && LonghandSet::DIRECT.contains_all(&all) {
+        if self.stylist.shortcuts && self.writes_directly(host, key, &out, &all) {
             let uses = after.uses;
             return (with_uses(Arc::new(out), uses), set);
         }

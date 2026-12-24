@@ -3,6 +3,7 @@ mod fixups;
 
 use custom::{Customs, compute_typed, customs, font_referenced, scope};
 use fixups::fixup;
+pub(crate) use fixups::toggle_resets;
 
 use crate::hash::FastMap;
 use std::cell::Cell;
@@ -37,6 +38,7 @@ pub(crate) struct Inputs<'a> {
     pub is_root: bool,
     pub html_table: bool,
     pub mathml: bool,
+    pub toggle: Option<Toggle>,
     pub parent_box: Option<ParentBox>,
     pub attr: &'a dyn Fn(&str, &str) -> Option<String>,
     pub env: &'a dyn Fn(&str) -> Option<String>,
@@ -49,6 +51,24 @@ pub(crate) struct Inputs<'a> {
     pub trace: Option<&'a Trace>,
     pub parsed: Option<&'a std::cell::RefCell<ParseCache>>,
     pub container: Option<&'a dyn Fn(bool) -> Option<f32>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum Toggle {
+    Checkbox,
+    Radio,
+}
+
+impl Toggle {
+    pub fn from_input_type(kind: &str) -> Option<Toggle> {
+        if kind.eq_ignore_ascii_case("checkbox") {
+            Some(Toggle::Checkbox)
+        } else if kind.eq_ignore_ascii_case("radio") {
+            Some(Toggle::Radio)
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Clone, Copy)]

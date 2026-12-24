@@ -6,7 +6,7 @@ use super::{Engine, Error, HTML_NAMESPACE};
 use crate::atom::{Atom, Atoms};
 use crate::selectors::Change;
 use crate::stylist::KeyCounts;
-use crate::tree::{CHILD_ANCHORS, Element, NodeId, RESTYLE_SELF, RESTYLE_SUBTREE, State};
+use crate::tree::{CHILD_ANCHORS, Element, NodeId, RESTYLE_DECLARATIONS, RESTYLE_SELF, RESTYLE_SUBTREE, State};
 
 pub(super) fn split_classes(class: Option<&str>) -> Vec<&str> {
     let mut out: Vec<&str> = Vec::new();
@@ -229,6 +229,9 @@ impl Engine {
             }
         }
         self.invalidate_change(node, &Change::Attr(name.1));
+        if namespace.is_empty() && local == "type" && self.tree.get(node).is_some_and(|e| e.html && self.atoms.name(e.local) == Some("input")) {
+            self.mark(node, RESTYLE_DECLARATIONS);
+        }
         if namespace.is_empty() && matches!(local, "slot" | "name") && self.tree.has_shadow && !self.dirty {
             self.invalidate_slot_assignment(node, local);
         }

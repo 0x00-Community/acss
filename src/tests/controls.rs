@@ -1,8 +1,11 @@
 use super::{Page, Spec};
 use crate::properties::Affects;
-use crate::{NodeId, Origin};
+use crate::{NodeId, Origin, Pseudo};
 
-const UA: &str = "button { appearance: auto; background-color: #efefef; border: 2px outset #767676 }";
+const UA: &str = "
+    button { appearance: auto; background-color: #efefef; border: 2px outset #767676 }
+    input { appearance: auto; padding: 1px 2px; border: 2px inset #767676 }
+";
 
 fn controls(author: &str, spec: &[Spec]) -> (Page, Vec<NodeId>) {
     let mut p = Page::new();
@@ -131,4 +134,128 @@ fn restating_a_ua_value_repaints_the_control() {
     assert!(*before != *after);
     let changes: Vec<_> = p.engine.take_changes().0.iter().map(|c| (c.node, c.impact)).collect();
     assert_eq!(changes, [(ids[0], Affects::Repaint)]);
+}
+
+const PAGE_BOX: &str =
+    "padding: 6px; border: 4px solid green; border-radius: 3px; border-image: linear-gradient(red, blue) 3; corner-shape: bevel; margin: 7px";
+const BOX: [&str; 10] = [
+    "padding-top",
+    "padding-left",
+    "border-top-width",
+    "border-left-style",
+    "border-bottom-color",
+    "border-image-source",
+    "border-image-slice",
+    "border-top-left-radius",
+    "border-bottom-right-radius",
+    "margin-top",
+];
+const KEPT: &str = "6px 6px 4px solid rgb(0, 128, 0) linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)) 3 3px 3px 7px";
+const CHECKBOX: &str = "0px 0px 0px none rgb(0, 0, 0) none 100% 0px 0px 7px";
+const RADIO: &str = "0px 0px 0px none rgb(0, 0, 0) none 100% 50% 50% 7px";
+
+fn page_box(p: &mut Page, node: NodeId) -> String {
+    BOX.map(|name| p.value(node, name)).join(" ")
+}
+
+#[test]
+fn a_native_checkbox_or_radio_has_no_padding_or_border() {
+    let cases: [(&str, Option<&str>, &str, &str); 17] = [
+        ("input", Some("checkbox"), "", CHECKBOX),
+        ("input", Some("radio"), "", RADIO),
+        ("input", Some("CheckBox"), "", CHECKBOX),
+        ("input", Some("RADIO"), "", RADIO),
+        ("input", Some("checkbox"), "appearance: button", CHECKBOX),
+        ("input", Some("radio"), "appearance: textfield", RADIO),
+        ("input", Some("checkbox"), "padding: 6px !important; border-width: 4px !important", CHECKBOX),
+        ("input", Some("checkbox"), "display: block", CHECKBOX),
+        ("input", Some("checkbox"), "appearance: none", KEPT),
+        ("input", Some("radio"), "-webkit-appearance: none", KEPT),
+        ("input", Some(" checkbox"), "", KEPT),
+        ("input", Some("range"), "", KEPT),
+        ("input", Some("color"), "", KEPT),
+        ("input", None, "", KEPT),
+        ("input", Some("text"), "appearance: checkbox", KEPT),
+        ("button", Some("checkbox"), "appearance: checkbox", KEPT),
+        ("div", Some("radio"), "appearance: auto", KEPT),
+    ];
+    for (local, kind, css, want) in cases {
+        let attributes: Vec<(&str, &str)> = kind.iter().map(|k| ("type", *k)).collect();
+        let spec: &[Spec] = &[("div", None, &[]), (local, Some(0), &attributes), (local, Some(0), &attributes)];
+        let (mut p, ids) = controls(&format!("{local} {{ {PAGE_BOX}; {css} }}"), spec);
+        assert_eq!(page_box(&mut p, ids[1]), want, "<{local} type={kind:?}> {css}");
+        p.engine.set_inline_style(ids[2], Some(&format!("{PAGE_BOX}; {css}"))).unwrap();
+        assert_eq!(page_box(&mut p, ids[2]), want, "<{local} type={kind:?} style> {css}");
+    }
+    let mut p = Page::new();
+    p.sheet(&format!("* {{ {PAGE_BOX}; appearance: auto }}"));
+    let root = p.element("div");
+    p.set_root(Some(root));
+    let svg = p.element_ns(super::SVG, "input");
+    p.set_attr(svg, "type", Some("checkbox"));
+    p.append(root, svg);
+    assert_eq!(page_box(&mut p, svg), KEPT);
+}
+
+#[test]
+fn the_reset_follows_the_type_and_the_appearance() {
+    let css = format!("input {{ {PAGE_BOX} }} .plain {{ appearance: none }}");
+    let (mut p, ids) = controls(&css, &[("div", None, &[]), ("input", Some(0), &[("type", "checkbox")])]);
+    assert_eq!(page_box(&mut p, ids[1]), CHECKBOX);
+    p.set_attr(ids[1], "class", Some("plain"));
+    assert_eq!(page_box(&mut p, ids[1]), KEPT);
+    p.set_attr(ids[1], "class", None);
+    assert_eq!(page_box(&mut p, ids[1]), CHECKBOX);
+    p.engine.take_changes();
+    for (kind, want) in [(Some("text"), KEPT), (Some("radio"), RADIO), (Some("checkbox"), CHECKBOX), (None, KEPT)] {
+        p.set_attr(ids[1], "type", kind);
+        assert_eq!(page_box(&mut p, ids[1]), want, "{kind:?}");
+        let changes: Vec<_> = p.engine.take_changes().0.iter().map(|c| c.node).collect();
+        assert_eq!(changes, [ids[1]], "{kind:?}");
+    }
+}
+
+#[test]
+fn what_reads_the_style_of_a_native_checkbox_sees_the_reset() {
+    let css = format!(
+        "@keyframes grow {{ from, to {{ padding: 20px; border-width: 9px }} }}
+         input {{ {PAGE_BOX}; transition: padding 1000s }}
+         input::before {{ content: 'x'; padding: inherit; border: inherit }}
+         .grow {{ animation: grow 1000s }}"
+    );
+    let spec: &[Spec] = &[("div", None, &[]), ("input", Some(0), &[("type", "checkbox")]), ("input", Some(0), &[("type", "checkbox"), ("class", "grow")])];
+    let (mut p, ids) = controls(&css, spec);
+    let before = |p: &mut Page, name: &str| p.engine.pseudo_computed_value(&p.dom, ids[1], Pseudo::Before, name).unwrap();
+    assert_eq!((before(&mut p, "padding-top"), before(&mut p, "border-top-style")), ("0px".to_owned(), "none".to_owned()));
+    p.engine.set_inline_style(ids[1], Some("padding: 90px")).unwrap();
+    assert_eq!(p.value(ids[1], "padding-top"), "0px");
+    p.engine.set_time(500_000.0);
+    assert_eq!(p.value(ids[1], "padding-top"), "0px");
+    assert_eq!((p.value(ids[2], "padding-top"), p.value(ids[2], "border-top-width")), ("0px".to_owned(), "0px".to_owned()));
+    p.engine.set_inline_style(ids[2], Some("appearance: none")).unwrap();
+    assert_eq!((p.value(ids[2], "padding-top"), p.value(ids[2], "border-top-width")), ("20px".to_owned(), "9px".to_owned()));
+}
+
+#[test]
+fn an_animated_box_of_a_native_control_stays_reset_on_every_frame() {
+    let css = "
+        @keyframes pad { from { padding-top: 10px } to { padding-top: 20px } }
+        input { appearance: none; padding: 6px; border-radius: 20px; transition: border-radius 1000ms linear }
+        .native { appearance: auto }
+        .pad { appearance: auto; animation: pad 1000ms linear }
+        .plain { appearance: none }
+    ";
+    let spec: &[Spec] = &[("div", None, &[]), ("input", Some(0), &[("type", "radio")]), ("input", Some(0), &[("type", "checkbox"), ("class", "pad")])];
+    let (mut p, ids) = controls(css, spec);
+    p.set_attr(ids[1], "class", Some("native"));
+    for now in [0.0, 100.0, 200.0, 300.0] {
+        p.engine.set_time(now);
+        assert_eq!(p.value(ids[1], "border-top-left-radius"), "50%", "{now}");
+        assert_eq!(p.value(ids[2], "padding-top"), "0px", "{now}");
+    }
+    p.set_attr(ids[2], "class", Some("pad plain"));
+    for (now, want) in [(400.0, "14px"), (500.0, "15px"), (600.0, "16px")] {
+        p.engine.set_time(now);
+        assert_eq!(p.value(ids[2], "padding-top"), want, "{now}");
+    }
 }
