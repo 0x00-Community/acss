@@ -314,6 +314,7 @@ impl Page {
     }
 }
 
+mod controls;
 mod cssom;
 pub(crate) mod growth;
 mod keyframes;

@@ -82,6 +82,10 @@ pub(crate) fn origin_of(level: u8) -> Origin {
     }
 }
 
+pub(crate) fn declared_by_author(level: u8) -> bool {
+    origin_of(level) == Origin::Author && !matches!(level, LEVEL_HINTS | LEVEL_ANIMATION)
+}
+
 fn levels(origin: Origin) -> (u8, u8) {
     match origin {
         Origin::UserAgent => (LEVEL_UA_NORMAL, LEVEL_UA_IMPORTANT),

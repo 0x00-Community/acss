@@ -518,6 +518,18 @@ blitz 没有锚点定位的排版, 所以 acss 当「这个元素没有可用的
 **线宽和线型.** `border-*-style` 是 `none` / `hidden`、`outline-style` 是 `none` 时, 对应的宽度读出来是 `0px` (解析值), 但计算值里留着原来的宽度:
 子元素写 `border-top-width: inherit` 拿到的是父元素声明的宽度 (WPT `css-backgrounds/border-width-computed.html`). 所以不在修正里清零; 用值的地方 (排版) 要自己看线型.
 
+### 作者的背景和边框
+
+表单控件用原生外观 (`appearance` 不是 `none`) 时, 页面设了背景或边框就不画原生的框, 设的值和 UA 的一样也算, 所以只比计算值看不出来. 层叠把「赢的声明是作者的」
+记在样式上: `ComputedStyle::has_author_background()` 和 `has_author_border()` (`style::AuthorBox`). 只要其中一个长写由作者的声明 (样式表或内联, 带不带
+`!important`, 值是 `inherit` / `initial` / `unset` 或计算值时无效的也算) 赢了就是 `true`; `revert` 这类退到 UA 的、用户的、呈现提示的不算.
+
+- 背景: `background-color`、`-image`、`-position-x` / `-y`、`-size`、`-attachment`、`-origin`、`-clip`. `background-repeat` 和 `background-blend-mode` 不算.
+- 边框: 四边的颜色、宽度、线型, 四个圆角, `border-image` 的五个长写. `corner-shape` 不算.
+- 动画和过渡的值不影响它: 照没有动画时赢的那条声明记, 所以动画值盖住的这些长写仍要挑一次声明.
+
+清单和动画的规矩是 Chrome 159 上逐个长写截图量的 (`<button>` 画原生的框还是 CSS 的斜面).
+
 ## 伪元素
 
 选择器最右边的复合选择器以伪元素结尾时, 规则归这个伪元素 (后面再跟伪类的, 比如 `::before:hover`, 不支持, 当不匹配并计数). 认的 9 种 (`Pseudo`):

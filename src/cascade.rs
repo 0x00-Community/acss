@@ -15,11 +15,11 @@ use crate::properties::registry::Registry;
 use crate::properties::substitute::Substitution;
 use crate::properties::{CssWide, Declaration, DeclarationBlock, Groups, LonghandId, LonghandSet, PropertyId, Unparsed, WritingAxes, apply, copy};
 use crate::source::{AppliedSource, Trace, Won};
-use crate::style::ComputedStyle;
+use crate::style::{AuthorBox, ComputedStyle};
 use crate::stylesheets::Origin;
 use crate::stylist::{
     Applied, LEVEL_ANIMATION, LEVEL_AUTHOR_IMPORTANT, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, LEVEL_UA_IMPORTANT, LEVEL_USER_IMPORTANT,
-    Priority, origin_of,
+    Priority, declared_by_author, origin_of,
 };
 use crate::values::font::{ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
 use crate::values::{Context, Device, Display, Uses};
@@ -386,6 +386,7 @@ struct Applier<'a> {
     uses: Uses,
     substituted: Option<(*const Unparsed, Parsed)>,
     element_owned: bool,
+    author: AuthorBox,
 }
 
 impl Applier<'_> {
@@ -515,6 +516,9 @@ impl Applier<'_> {
                     cx.base.set(item.base);
                     self.element_owned = seq.applied.get(item.from as usize).is_none_or(|a| a.source == AppliedSource::INLINE);
                     let Some(wide) = self.apply(groups, target, item.decl, cx) else {
+                        if declared_by_author(item.priority.level) {
+                            self.author.note(target);
+                        }
                         if let Some(trace) = self.inputs.trace
                             && let Some(applied) = seq.applied.get(item.from as usize)
                         {
@@ -619,8 +623,16 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         }
     }
     let mut state = (budget, limits::VAR_REVERT_STEPS, font_uses);
-    let mut applier =
-        Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2, substituted: None, element_owned: true };
+    let mut applier = Applier {
+        inputs: &inputs,
+        customs: &custom,
+        budget: state.0,
+        revert_steps: state.1,
+        uses: state.2,
+        substituted: None,
+        element_owned: true,
+        author: AuthorBox::default(),
+    };
     for id in LonghandSet::EARLY.iter() {
         let pick = early.get(id.index()).copied().unwrap_or(Pick::Unset);
         if let Some(animated) = inputs.animated
@@ -668,8 +680,16 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         compute_typed(&mut custom, &inputs, &cx, &color, &mut state.0);
         state.2 = state.2.union(cx.uses.get());
     }
-    let mut applier =
-        Applier { inputs: &inputs, customs: &custom, budget: state.0, revert_steps: state.1, uses: state.2, substituted: None, element_owned: true };
+    let mut applier = Applier {
+        inputs: &inputs,
+        customs: &custom,
+        budget: state.0,
+        revert_steps: state.1,
+        uses: state.2,
+        substituted: None,
+        element_owned: true,
+        author: AuthorBox::default(),
+    };
 
     let mut rest: [Pick; LonghandId::COUNT] = [Pick::Undecided(Floor::Open); LonghandId::COUNT];
     let mut touched = LonghandSet::default();
@@ -697,18 +717,18 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             continue;
         }
         let pick = rest.get(id.index()).copied().unwrap_or(Pick::Unset);
-        if let Some(animated) = inputs.animated
-            && animated.wins(id, &pick)
-        {
-            copy(&mut groups, id, animated.groups);
-            continue;
+        let animated = inputs.animated.filter(|a| a.wins(id, &pick));
+        if animated.is_none() || AuthorBox::tracks(id) {
+            let cx = if id.name().starts_with("font-") { &font_cx } else { &cx };
+            cx.uses.set(Uses::default());
+            let aims = |d: &Declaration| d.longhand().is_some_and(|l| !LonghandSet::EARLY.contains(l) && axes.to_physical(l) == id);
+            applier.settle(&mut groups, id, pick, &seq, &aims, cx);
         }
-        let cx = if id.name().starts_with("font-") { &font_cx } else { &cx };
-        cx.uses.set(Uses::default());
-        let aims = |d: &Declaration| d.longhand().is_some_and(|l| !LonghandSet::EARLY.contains(l) && axes.to_physical(l) == id);
-        applier.settle(&mut groups, id, pick, &seq, &aims, cx);
+        if let Some(animated) = animated {
+            copy(&mut groups, id, animated.groups);
+        }
     }
-    let uses = applier.uses;
+    let (uses, author) = (applier.uses, applier.author);
 
     let original_display = fixup(&mut groups, &inputs);
     let parent_zoom = inputs.parent.map_or(1.0, ComputedStyle::effective_zoom);
@@ -722,6 +742,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         uses,
         parent_zoom,
         original_display,
+        author,
     }
 }
 

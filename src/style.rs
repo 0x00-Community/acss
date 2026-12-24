@@ -163,6 +163,69 @@ pub struct ComputedStyle {
     pub uses: Uses,
     pub parent_zoom: f32,
     pub original_display: crate::values::display::Display,
+    pub(crate) author: AuthorBox,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) struct AuthorBox {
+    background: bool,
+    border: bool,
+}
+
+#[derive(Clone, Copy)]
+enum BoxPart {
+    Background,
+    Border,
+}
+
+impl AuthorBox {
+    fn part(id: LonghandId) -> Option<BoxPart> {
+        use LonghandId as L;
+        match id {
+            L::BackgroundColor
+            | L::BackgroundImage
+            | L::BackgroundPositionX
+            | L::BackgroundPositionY
+            | L::BackgroundSize
+            | L::BackgroundAttachment
+            | L::BackgroundOrigin
+            | L::BackgroundClip => Some(BoxPart::Background),
+            L::BorderTopWidth
+            | L::BorderRightWidth
+            | L::BorderBottomWidth
+            | L::BorderLeftWidth
+            | L::BorderTopStyle
+            | L::BorderRightStyle
+            | L::BorderBottomStyle
+            | L::BorderLeftStyle
+            | L::BorderTopColor
+            | L::BorderRightColor
+            | L::BorderBottomColor
+            | L::BorderLeftColor
+            | L::BorderTopLeftRadius
+            | L::BorderTopRightRadius
+            | L::BorderBottomRightRadius
+            | L::BorderBottomLeftRadius
+            | L::BorderImageSource
+            | L::BorderImageSlice
+            | L::BorderImageWidth
+            | L::BorderImageOutset
+            | L::BorderImageRepeat => Some(BoxPart::Border),
+            _ => None,
+        }
+    }
+
+    pub fn tracks(id: LonghandId) -> bool {
+        AuthorBox::part(id).is_some()
+    }
+
+    pub fn note(&mut self, id: LonghandId) {
+        match AuthorBox::part(id) {
+            Some(BoxPart::Background) => self.background = true,
+            Some(BoxPart::Border) => self.border = true,
+            None => {}
+        }
+    }
 }
 
 pub(crate) fn same_shared<T: PartialEq + ?Sized>(a: &Option<Arc<T>>, b: &Option<Arc<T>>) -> bool {
@@ -179,7 +242,7 @@ impl ComputedStyle {
     }
 
     pub(crate) fn same_metadata_with(&self, other: &ComputedStyle, custom_eq: &mut impl FnMut(&Arc<CustomMap>, &Arc<CustomMap>) -> bool) -> bool {
-        let ComputedStyle { custom, custom_own, custom_taint, registry, axes, uses, parent_zoom, original_display, .. } = self;
+        let ComputedStyle { custom, custom_own, custom_taint, registry, axes, uses, parent_zoom, original_display, author, groups: _ } = self;
         let own = match (custom_own, &other.custom_own) {
             (Some(a), Some(b)) => custom_eq(a, b),
             (None, None) => true,
@@ -189,6 +252,7 @@ impl ComputedStyle {
             && *uses == other.uses
             && *parent_zoom == other.parent_zoom
             && *original_display == other.original_display
+            && *author == other.author
             && same_shared(registry, &other.registry)
             && custom_eq(custom, &other.custom)
             && own
@@ -244,6 +308,7 @@ impl ComputedStyle {
             uses: Uses::default(),
             parent_zoom: 1.0,
             original_display,
+            author: AuthorBox::default(),
         })
     }
 
@@ -257,6 +322,14 @@ impl ComputedStyle {
 
     pub fn color(&self) -> &AbsoluteColor {
         self.groups.color()
+    }
+
+    pub fn has_author_background(&self) -> bool {
+        self.author.background
+    }
+
+    pub fn has_author_border(&self) -> bool {
+        self.author.border
     }
 
     pub fn writing_axes(&self) -> WritingAxes {

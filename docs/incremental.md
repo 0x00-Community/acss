@@ -562,6 +562,7 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
 - 块化之前的 `display` (`ComputedStyle::original_display`, 绝对定位、浮动、弹性和网格的项、根元素的 `display` 在计算值里都块化了) 变了是「重建盒」:
   绝对定位的元素的静态位置看它原来是行内的还是块的 (WPT `position-absolute-dynamic-static-position-inline.html`).
 - `overflow-x` / `-y` / `-block` / `-inline`、`overflow-wrap`、`will-change` 是「排版」: 滚动容器、断行、包含块都改排版 (Gecko 的属性表和 stylo 也都当排版).
+- 作者有没有设背景或边框变了 (`has_author_background` / `has_author_border`, 值可以都没变) 至少是「重画」: 控件在原生的框和 CSS 的边框之间换.
 - 自定义属性自己变了不算影响, 用到它的属性变了自然会算进去.
 
 清单 (`take_changes`, [host-interface.md](host-interface.md)「重算和读样式」) 每个变了的元素一项, `::before` / `::after` 各另一项. 裁判是模糊测试 `incremental`:
