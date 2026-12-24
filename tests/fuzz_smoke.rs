@@ -349,7 +349,13 @@ fn incremental_with_animations_equals_the_full_restyle_reference() {
 #[test]
 fn incremental_with_form_controls_equals_the_references() {
     let mut rng = seed(0x3c6e_f372_fe94_f82b);
-    incremental_inputs(&mut rng, iterations(60), |first| first | 0xfc);
+    incremental_inputs(&mut rng, iterations(60), |first| (first | 0xfc) & !1);
+}
+
+#[test]
+fn incremental_with_document_settings_equals_the_references() {
+    let mut rng = seed(0xa54f_f53a_5f1d_36f1);
+    incremental_inputs(&mut rng, iterations(60), |first| first | 0xfd);
 }
 
 fn replays_in_time(input: &str, replay: impl Fn()) {

@@ -9,16 +9,22 @@
 // the same times but recomputes the whole document without shortcuts at every restyle (set_shortcuts(false) forces a
 // full recompute that does not count as a style change); every element must match it after each restyle.
 // A first byte of 0xfc or more makes the input one about form controls: input and button elements, the type attribute,
-// appearance, box, color-scheme and accent-color declarations, and the page's color schemes on the device.
+// appearance, box, color-scheme and accent-color declarations, and the page's color schemes on the device. With bit 0 set
+// too it is also about document settings: the default font sizes, the standard font family, relative font sizes, display
+// values, select and textarea elements, and two of three documents are in quirks mode, where classes, ids and selectors
+// that differ in case match and values need no unit or hash.
 // Animated inputs also declare scroll and view timelines and change the host's scroll geometry; both engines are asked
 // Engine::timelines_changed at the same points and must answer the same.
 
 use acss::properties::LonghandId;
-use acss::{Device, ElementFacts, Engine, HTML_NAMESPACE, Host, NodeId, Origin, PageColorSchemes, Pseudo, SheetId, State, ValueSource};
+use acss::{Device, ElementFacts, Engine, FontSettings, HTML_NAMESPACE, Host, NodeId, Origin, PageColorSchemes, Pseudo, SheetId, State, ValueSource};
 
 const TAGS: &[&str] = &["div", "span", "p", "li", "section", "a"];
 const CONTROL_TAGS: &[&str] = &["input", "input", "button", "div"];
+const SETTINGS_TAGS: &[&str] = &["input", "button", "select", "textarea", "div", "div"];
 const CONTROL_ATTRS: &[(&str, &[&str])] = &[("type", &["checkbox", "radio", "CheckBox", "text", ""]), ("class", &["a", "b", "c d"])];
+const SETTINGS_ATTRS: &[(&str, &[&str])] =
+    &[("type", &["checkbox", "radio", "file", "text", ""]), ("class", &["a", "B", "c D", "A b"]), ("id", &["x", "X", "Y"])];
 const CONTROL_DECLARATIONS: &[&str] = &[
     "appearance: auto",
     "appearance: auto",
@@ -45,6 +51,61 @@ const CONTROL_DECLARATIONS: &[&str] = &[
     "accent-color: currentcolor",
     "accent-color: light-dark(red, blue)",
 ];
+const SETTINGS_DECLARATIONS: &[&str] = &[
+    "display: inline",
+    "display: inline-table",
+    "display: table-cell",
+    "display: list-item",
+    "display: table",
+    "position: static",
+    "font-size: small",
+    "font-size: medium",
+    "font-size: larger",
+    "font-size: 50%",
+    "font-size: 10%",
+    "font-size: 200%",
+    "font-size: 0.6rem",
+    "font-size: calc(1em + 1px)",
+    "line-height: 150%",
+    "width: 10em",
+    "height: 1lh",
+    "font-family: serif",
+    "font-family: monospace",
+    "font-family: initial",
+    "font: initial",
+    "width: 20",
+    "margin: 3 auto",
+    "font-size: 7",
+    "color: abc",
+    "border-color: 123 red",
+    "--a: 20",
+    "width: var(--a)",
+    "color: var(--c)",
+    "--c: fed",
+];
+const SETTINGS_SELECTORS: &[&str] = &[
+    ".A",
+    ".B",
+    ".C",
+    ".d",
+    "#X",
+    "#y",
+    ":hover",
+    ":hover",
+    ":hover",
+    "*:active",
+    ":hover:active",
+    ":not(.B)",
+    ":is(.A, #X)",
+    ":has(:hover)",
+    ":has(.B)",
+    "[class=a]",
+    "select",
+];
+const SETTINGS_STATES: &[State] = &[State::HOVER, State::ACTIVE, State::LINK, State::LINK];
+const FONT_SIZES: &[f32] = &[16.0, 13.0, 0.0, 1.0, 9.0, 20.0];
+const MINIMUMS: &[f32] = &[0.0, 0.0, 1.0, 12.0];
+const STANDARD_FAMILIES: &[Option<&str>] = &[None, Some(""), Some("Times"), Some("monospace")];
 const PAGE_SCHEMES: &[&str] = &["normal", "dark", "light dark", "only light"];
 const CLASSES: &[&str] = &["a", "b", "c", "d"];
 const IDS: &[&str] = &["x", "y"];
@@ -324,6 +385,8 @@ pub struct Doc {
     root: Option<usize>,
     sheets: Vec<(SheetId, String, String, bool)>,
     device: Device,
+    standard_family: Option<&'static str>,
+    quirks: bool,
     now: f64,
 }
 
@@ -411,6 +474,7 @@ struct Bytes<'a> {
     animated: bool,
     plain_rules: bool,
     controls: bool,
+    settings: bool,
 }
 
 impl Bytes<'_> {
@@ -461,6 +525,7 @@ impl Doc {
     }
 
     fn feed(&self, e: &mut Engine) {
+        assert!(e.set_quirks_mode(self.quirks));
         for (i, n) in self.nodes.iter().enumerate() {
             assert!(e.create(id(i), HTML_NAMESPACE, n.local).is_ok());
             for (k, v) in &n.attrs {
@@ -485,6 +550,7 @@ impl Doc {
         }
         assert!(e.set_document_element(self.root.map(id)).is_ok());
         e.set_device(self.device);
+        e.set_standard_family(self.standard_family);
         for (_, text, media, disabled) in &self.sheets {
             if let Some(s) = e.add_sheet(text, Origin::Author, media, None) {
                 e.set_sheet_disabled(s, *disabled);
@@ -500,7 +566,7 @@ impl Doc {
                 s.push_str(b.pick(COMBINATORS));
             }
             for _ in 0..b.below(2) + 1 {
-                let mut simple = b.pick(SELECTORS);
+                let mut simple = if b.settings && b.below(2) == 0 { b.pick(SETTINGS_SELECTORS) } else { b.pick(SELECTORS) };
                 if simple == NTH_OF {
                     simple = b.pick(NTH_OF_VARIANTS);
                 }
@@ -518,6 +584,7 @@ impl Doc {
     fn block(b: &mut Bytes, max: usize) -> String {
         (0..b.below(max) + 1)
             .map(|_| match () {
+                _ if b.settings && b.below(2) == 0 => b.pick(SETTINGS_DECLARATIONS),
                 _ if b.controls && b.below(3) > 0 => b.pick(CONTROL_DECLARATIONS),
                 _ if b.animated && b.below(2) == 0 => b.pick(ANIMATION_DECLARATIONS),
                 _ => b.pick(DECLARATIONS),
@@ -596,7 +663,13 @@ impl Doc {
     }
 
     fn new_element(&mut self, e: &mut Engines, b: &mut Bytes) -> usize {
-        let local = b.pick(if b.controls { CONTROL_TAGS } else { TAGS });
+        let local = b.pick(if b.settings {
+            SETTINGS_TAGS
+        } else if b.controls {
+            CONTROL_TAGS
+        } else {
+            TAGS
+        });
         let i = self.nodes.len();
         self.nodes.push(Node {
             local,
@@ -690,7 +763,13 @@ impl Doc {
             }
             6 => {
                 let node = any(self, b);
-                let attrs = if b.controls { CONTROL_ATTRS } else { ATTRS };
+                let attrs = if b.settings {
+                    SETTINGS_ATTRS
+                } else if b.controls {
+                    CONTROL_ATTRS
+                } else {
+                    ATTRS
+                };
                 let (name, values) = attrs[b.below(attrs.len())];
                 let value = if b.below(3) == 0 { None } else { Some(b.pick(values).to_owned()) };
                 self.set_attr(e, node, name, value.clone());
@@ -698,7 +777,8 @@ impl Doc {
             }
             7 => {
                 let node = any(self, b);
-                let state = STATES[b.below(STATES.len())];
+                let states = if b.settings { SETTINGS_STATES } else { STATES };
+                let state = states[b.below(states.len())];
                 let on = !self.nodes[node].state.contains(state);
                 self.nodes[node].state.set(state, on);
                 assert!(e.all(|e| e.set_state(id(node), state, on).is_ok()));
@@ -777,10 +857,22 @@ impl Doc {
                 if b.controls {
                     self.device.page_color_schemes = PageColorSchemes::from_meta(b.pick(PAGE_SCHEMES)).unwrap_or_default();
                 }
+                if b.settings {
+                    self.device.fonts = FontSettings {
+                        medium: FONT_SIZES[b.below(FONT_SIZES.len())],
+                        monospace_medium: FONT_SIZES[b.below(FONT_SIZES.len())],
+                        minimum_logical: MINIMUMS[b.below(MINIMUMS.len())],
+                    };
+                    self.standard_family = STANDARD_FAMILIES[b.below(STANDARD_FAMILIES.len())];
+                }
                 e.each(|e| {
                     e.set_device(self.device);
+                    e.set_standard_family(self.standard_family);
                 });
-                format!("device width {} dark {} page {:?}", self.device.width, self.device.dark, self.device.page_color_schemes)
+                format!(
+                    "device width {} dark {} page {:?} {:?} standard family {:?}",
+                    self.device.width, self.device.dark, self.device.page_color_schemes, self.device.fonts, self.standard_family
+                )
             }
             16..=18 => {
                 let step = CLOCK_STEPS[b.below(CLOCK_STEPS.len())];
@@ -977,12 +1069,18 @@ fn compare(doc: &Doc, incremental: &mut Engine, other: &mut Engine, label: &str,
 pub fn incremental(data: &[u8]) {
     let animated = data.first().is_some_and(|x| x & 2 != 0);
     let controls = data.first().is_some_and(|x| *x >= 0xfc);
-    let profile = data.first().map_or(0, |x| x % 3);
-    let mut b = Bytes { data, at: 0, has_on_subjects: profile == 0, plain_rules: profile != 1, animated, controls };
-    let mut doc = Doc { nodes: vec![], root: None, sheets: vec![], device: Device::default(), now: 0.0 };
+    let settings = controls && data.first().is_some_and(|x| x & 1 != 0);
+    let profile = data.get(usize::from(settings)).map_or(0, |x| x % 3);
+    let mut b = Bytes { data, at: 0, has_on_subjects: profile == 0, plain_rules: profile != 1, animated, controls, settings };
+    let quirks = settings && data.get(2).is_some_and(|x| x % 3 != 0);
+    let mut doc = Doc { nodes: vec![], root: None, sheets: vec![], device: Device::default(), standard_family: None, quirks, now: 0.0 };
     let mut engines = Engines { main: Engine::new(), reference: animated.then(Engine::new), pseudo_events: 0 };
     engines.each(|e| e.set_random_seed(RANDOM_SEED));
-    let html = doc.new_element(&mut engines, &mut Bytes { data: &[0], at: 0, has_on_subjects: false, plain_rules: false, animated: false, controls: false });
+    assert!(engines.all(|e| e.set_quirks_mode(quirks)));
+    let html = doc.new_element(
+        &mut engines,
+        &mut Bytes { data: &[0], at: 0, has_on_subjects: false, plain_rules: false, animated: false, controls: false, settings: false },
+    );
     doc.nodes[html].local = "div";
     doc.nodes[html].scroll = animated.then_some(acss::ScrollGeometry { offset: [0.0, 40.0], max: [0.0, 200.0], port: [100.0, 100.0] });
     doc.root = Some(html);
@@ -999,6 +1097,10 @@ pub fn incremental(data: &[u8]) {
         if b.controls && b.below(4) > 0 {
             let value = b.pick(&["checkbox", "radio", "text"]).to_owned();
             doc.set_attr(&mut engines, child, "type", Some(value));
+        }
+        if b.settings && b.below(2) == 0 {
+            doc.nodes[child].state = State::HOVER;
+            assert!(engines.all(|e| e.set_state(id(child), State::HOVER, true).is_ok()));
         }
         if b.below(3) == 0 {
             let value = b.pick(&["1", "2"]).to_owned();

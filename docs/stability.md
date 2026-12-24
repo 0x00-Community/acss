@@ -302,6 +302,8 @@ blitz-dom 的测试 `a_container_its_contents_size_stops_looping` 钉住这个�
   量过一次: 种子 1 的 400 串里问了 2059 次, 204 次进度变了.
 - **表单控件的输入** (第一个字节是 0xfc 或更大): 元素是 `input` / `button` / `div`, 改的属性是 `type` 和 `class`, 声明多半是 `appearance`、padding、边框、背景
   (含 `revert` / `revert-layer`)、`color-scheme`、`accent-color`, 设备那一步还改 `Device::page_color_schemes`. 参照照第二位的规矩 (从头算或整页重算).
+  第一个字节又是奇数时另加文档设置 (上面三种文档里是哪种看第二个字节): 设备那一步改 `Device::fonts` 和标准字体族, 声明一半是相对的字号、`display`、不带单位的长度和不带 `#` 的颜色, 元素有 `select` / `textarea`,
+  状态有链接, class、id 和选择器的大小写不同; 三份里两份是怪异模式 (另一份里那些值不合法、大小写不同的不匹配).
   所有输入都另比 `has_author_background()`、`has_author_border()`、`uses_dark_scheme()`, 它们变了改动清单至少报重画.
 - **统计和复现**: `INC_STATS=1` 打出增量引擎走整页和走标记的次数、在动画的元素和伪元素、时间线采样变了几次 (`ANIM`、`PSEUDO`、`TIMELINES`、`STATS` 行). 冒烟版报错时把输入写到
   `target/incremental-failure.bin`, `INC_REPLAY=<路径>` 跑 `incremental_replay` 重放.
@@ -319,6 +321,8 @@ blitz-dom 的测试 `a_container_its_contents_size_stops_looping` 钉住这个�
   下标类的角色一律当「自己」和「有下标标记就不看首末标记」 (要词汇里有 `:is(:nth-child(2n) *)`、`:is(:first-child *)`).
 - 伪元素的动画: 每帧的快路上有状态的伪元素不重新盖动画值、直接留上次的样式 (种子 1–5 全报); 伪元素不看 `Uses::PARENT_RESET` (种子 3、5).
 - 时间线: `timelines_changed` 进度变了不标元素 (种子 1–6 全报). 加了时间线的词汇以后重跑过 `set_time` 不标、整页重算前不存改之前的样式 (种子 1–3 全报).
+- 文档设置 (`incremental_with_document_settings_equals_the_references`): 怪异模式 `:hover` 隐含的链接不进依赖表、控件的种类不进层叠缓存的键、字号设置变了当成只改视口 (种子 1)、
+  标准字体族变了不重算 (种子 2).
 - `var()` 替换缓存 (`substitution` 的冒烟版 `cached_substitution_equals_uncached`, 种子 1–8 各 400 串): 验证一律通过 (种子 1)、不比 taint (种子 8)、
   `attr()` / `inherit()` / `ident()` 当不读元素 (各在种子 1). 键里去掉长写抓不到 (长写声明各有自己的 `Arc`, 这一位只是防守); 预算抓不到 (要 16 MiB 的值),
   由单元测试 `substitution_cache::an_entry_needs_the_budget_it_cost` 抓; `tests.rs` 的 `substitution_cache` 一组对上面每种变异 (还有超过名字上限也缓存、内联样式也缓存)
@@ -330,7 +334,7 @@ blitz-dom 的测试 `a_container_its_contents_size_stops_looping` 钉住这个�
 
 - **冒烟版**: `tests/fuzz_smoke.rs` 用固定种子从一堆 CSS 记号里随机拼输入, 每次 `cargo test` 都跑 (`FUZZ_SEED`、`FUZZ_ITERATIONS` 可调). 默认: `declarations` 4000 次、
   `stylesheets` 1500、`selectors` 6000、`custom_maps_match_a_flat_model` 2000、`cached_substitution_equals_uncached` 300、增量的不带动画的
-  (`incremental_equals_from_scratch`) 和带动画的 (`incremental_with_animations_equals_the_full_restyle_reference`)、表单控件的 (`incremental_with_form_controls_equals_the_references`)
+  (`incremental_equals_from_scratch`) 和带动画的 (`incremental_with_animations_equals_the_full_restyle_reference`)、表单控件的 (`incremental_with_form_controls_equals_the_references`)、文档设置的 (`incremental_with_document_settings_equals_the_references`)
   各 60 串 (调试构建约 12 秒, 并行跑).
 - **找到过的输入**: cargo-fuzz 报出的输入修好后放进 `tests/data/fuzz/` 或写进 `cases_found_by_cargo_fuzz`, 冒烟版每次重放 (超时的输入要在 5 秒内跑完, 最多试三次).
 - **每晚**: `.github/workflows/fuzz.yml` 在 GitHub 的机器上对 `new` 跑每个目标两小时, 语料留到下一晚接着用; 改了目标或性质的推送各跑五分钟.
