@@ -316,6 +316,7 @@ impl Page {
 
 mod controls;
 mod cssom;
+mod document_settings;
 pub(crate) mod growth;
 mod keyframes;
 mod math;

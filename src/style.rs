@@ -4,7 +4,6 @@ use std::sync::Arc;
 use crate::properties::custom::Name;
 use crate::properties::registry::Registry;
 use crate::properties::{Groups, LonghandId, PropertyId, ShorthandId, WritingAxes, build_initial, keywords, parse_longhand_value, write_computed};
-use crate::values::font::MEDIUM;
 use crate::values::{AbsoluteColor, Context, Device, ResolveContext, Uses};
 
 #[derive(Clone, Default)]
@@ -269,11 +268,16 @@ impl PartialEq for ComputedStyle {
 }
 
 pub(crate) fn root_context(device: &Device) -> Context<'_> {
+    let font = crate::values::font::FontContext::initial(&device.fonts);
+    let medium = font.parent_size.px;
     Context {
         device,
-        font_size: MEDIUM,
-        parent_font_size: MEDIUM,
-        root_font_size: MEDIUM,
+        font_size: medium,
+        parent_font_size: medium,
+        root_font_size: medium,
+        em: medium,
+        parent_em: medium,
+        rem: medium,
         line_height: crate::values::font::ComputedLineHeight::Normal,
         parent_line_height: crate::values::font::ComputedLineHeight::Normal,
         root_line_height: crate::values::font::ComputedLineHeight::Normal,
@@ -281,7 +285,7 @@ pub(crate) fn root_context(device: &Device) -> Context<'_> {
         for_line_height: false,
         dark: device.is_dark(&crate::values::ColorScheme::Normal),
         parent_color: AbsoluteColor::BLACK,
-        font: Default::default(),
+        font,
         uses: Default::default(),
         base: std::cell::Cell::new(None),
         metrics: None,

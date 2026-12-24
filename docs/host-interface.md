@@ -89,6 +89,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `dppx` | 1 | 设备像素比 |
 | `dark` | `false` | 用户偏好深色 (`prefers-color-scheme`); 元素用不用深色看它的 `color-scheme` 和下一行 |
 | `page_color_schemes` | `PageColorSchemes::default()` (页面没说) | 页面支持的配色方案, 即 `<meta name=color-scheme>`: `color-scheme: normal` 的元素照它, 见「配色方案」 |
+| `fonts` | `FontSettings { medium: 16, monospace_medium: 13, minimum_logical: 0 }` | 用户设置里的默认字号、等宽默认字号和最小字号, 见 [data-model.md](data-model.md)「用户的字号设置」. 不显示的文档 (Chrome 清理粘贴内容用的那种) 是 0、0、1, 每个关键字都是 1px |
 | `reduced_motion`、`more_contrast`、`reduced_transparency` | `false` | `prefers-reduced-motion`、`prefers-contrast`、`prefers-reduced-transparency` 照它们成立 |
 | `print` | `false` | 媒体类型 `print` |
 | `hover`、`fine_pointer` | `true` | 指针能力 (`hover`、`pointer`) |

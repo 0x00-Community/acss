@@ -21,6 +21,12 @@ pub struct FontContext {
     pub math_depth: i32,
 }
 
+impl FontContext {
+    pub fn initial(fonts: &FontSettings) -> FontContext {
+        FontContext { parent_size: ComputedFontSize::initial(fonts), ..FontContext::default() }
+    }
+}
+
 impl Default for FontContext {
     fn default() -> Self {
         FontContext {
@@ -34,6 +40,35 @@ impl Default for FontContext {
         }
     }
 }
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct FontSettings {
+    pub medium: f32,
+    pub monospace_medium: f32,
+    pub minimum_logical: f32,
+}
+
+impl Default for FontSettings {
+    fn default() -> Self {
+        FontSettings { medium: MEDIUM, monospace_medium: MONOSPACE_MEDIUM, minimum_logical: 0.0 }
+    }
+}
+
+impl FontSettings {
+    fn medium(&self, monospace: bool) -> f32 {
+        super::finite(if monospace { self.monospace_medium } else { self.medium }).max(0.0)
+    }
+
+    fn minimum(&self) -> f32 {
+        super::finite(self.minimum_logical).max(0.0)
+    }
+
+    fn monospace_scale(&self) -> f32 {
+        let (medium, monospace) = (self.medium(false), self.medium(true));
+        if medium > 0.0 && monospace > 0.0 { monospace / medium } else { 1.0 }
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct FontFace {
     pub family: FontFamily,
@@ -76,28 +111,51 @@ pub enum AbsoluteSize {
 }
 
 impl AbsoluteSize {
-    const ALL: [(AbsoluteSize, &'static str, [f32; 2]); 8] = [
-        (AbsoluteSize::XxSmall, "xx-small", [9.0, 9.0]),
-        (AbsoluteSize::XSmall, "x-small", [10.0, 10.0]),
-        (AbsoluteSize::Small, "small", [13.0, 12.0]),
-        (AbsoluteSize::Medium, "medium", [MEDIUM, MONOSPACE_MEDIUM]),
-        (AbsoluteSize::Large, "large", [18.0, 16.0]),
-        (AbsoluteSize::XLarge, "x-large", [24.0, 20.0]),
-        (AbsoluteSize::XxLarge, "xx-large", [32.0, 26.0]),
-        (AbsoluteSize::XxxLarge, "xxx-large", [48.0, 39.0]),
+    const ALL: [(AbsoluteSize, &'static str); 8] = [
+        (AbsoluteSize::XxSmall, "xx-small"),
+        (AbsoluteSize::XSmall, "x-small"),
+        (AbsoluteSize::Small, "small"),
+        (AbsoluteSize::Medium, "medium"),
+        (AbsoluteSize::Large, "large"),
+        (AbsoluteSize::XLarge, "x-large"),
+        (AbsoluteSize::XxLarge, "xx-large"),
+        (AbsoluteSize::XxxLarge, "xxx-large"),
     ];
 
+    const STANDARD: [[f32; 8]; 8] = [
+        [9.0, 9.0, 9.0, 9.0, 11.0, 14.0, 18.0, 27.0],
+        [9.0, 9.0, 9.0, 10.0, 12.0, 15.0, 20.0, 30.0],
+        [9.0, 9.0, 10.0, 11.0, 13.0, 17.0, 22.0, 33.0],
+        [9.0, 9.0, 10.0, 12.0, 14.0, 18.0, 24.0, 36.0],
+        [9.0, 10.0, 12.0, 13.0, 16.0, 20.0, 26.0, 39.0],
+        [9.0, 10.0, 12.0, 14.0, 17.0, 21.0, 28.0, 42.0],
+        [9.0, 10.0, 13.0, 15.0, 18.0, 23.0, 30.0, 45.0],
+        [9.0, 10.0, 13.0, 16.0, 18.0, 24.0, 32.0, 48.0],
+    ];
+
+    const FACTORS: [f32; 8] = [0.6, 0.75, 0.89, 1.0, 1.2, 1.5, 2.0, 3.0];
+
     fn from_ident(ident: &str) -> Option<AbsoluteSize> {
-        AbsoluteSize::ALL.iter().find(|(_, n, _)| ident.eq_ignore_ascii_case(n)).map(|(s, _, _)| *s)
+        AbsoluteSize::ALL.iter().find(|(_, n)| ident.eq_ignore_ascii_case(n)).map(|(s, _)| *s)
     }
 
     pub fn px(self, monospace: bool) -> f32 {
-        let [default, mono] = self.entry().1;
-        if monospace { mono } else { default }
+        self.px_with(&FontSettings::default(), monospace)
     }
 
-    fn entry(self) -> (&'static str, [f32; 2]) {
-        AbsoluteSize::ALL.iter().find(|(s, _, _)| *s == self).map_or(("medium", [MEDIUM, MONOSPACE_MEDIUM]), |(_, n, f)| (*n, *f))
+    pub fn px_with(self, fonts: &FontSettings, monospace: bool) -> f32 {
+        let medium = fonts.medium(monospace);
+        let column = AbsoluteSize::ALL.iter().position(|(s, _)| *s == self).unwrap_or(3);
+        let table = &AbsoluteSize::STANDARD;
+        let row = (9u8..=16).position(|m| f32::from(m) == medium).and_then(|row| table.get(row));
+        match row.and_then(|row| row.get(column)) {
+            Some(px) => *px,
+            None => (AbsoluteSize::FACTORS.get(column).unwrap_or(&1.0) * medium).max(fonts.minimum().max(1.0)),
+        }
+    }
+
+    fn name(self) -> &'static str {
+        AbsoluteSize::ALL.iter().find(|(s, _)| *s == self).map_or("medium", |(_, n)| n)
     }
 }
 
@@ -131,7 +189,7 @@ impl Parse for FontSize {
 impl ToCss for FontSize {
     fn to_css(&self, dest: &mut String) {
         match self {
-            FontSize::Absolute(a) => dest.push_str(a.entry().0),
+            FontSize::Absolute(a) => dest.push_str(a.name()),
             FontSize::Larger => dest.push_str("larger"),
             FontSize::Smaller => dest.push_str("smaller"),
             FontSize::Math => dest.push_str("math"),
@@ -143,33 +201,46 @@ impl ToCss for FontSize {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct ComputedFontSize {
     pub px: f32,
+    pub specified: f32,
     pub keyword: Option<AbsoluteSize>,
     pub relative: bool,
 }
 
 impl ComputedFontSize {
-    pub const INITIAL: ComputedFontSize = ComputedFontSize { px: MEDIUM, keyword: Some(AbsoluteSize::Medium), relative: true };
+    pub const INITIAL: ComputedFontSize = ComputedFontSize { px: MEDIUM, specified: MEDIUM, keyword: Some(AbsoluteSize::Medium), relative: true };
 
-    pub fn rebased(self, from_monospace: bool, to_monospace: bool) -> ComputedFontSize {
-        if from_monospace == to_monospace || !self.relative {
+    pub fn initial(fonts: &FontSettings) -> ComputedFontSize {
+        let medium = AbsoluteSize::Medium;
+        ComputedFontSize::of(medium.px_with(fonts, false), Some(medium), true, fonts)
+    }
+
+    fn of(specified: f32, keyword: Option<AbsoluteSize>, relative: bool, fonts: &FontSettings) -> ComputedFontSize {
+        let specified = super::finite(specified).max(0.0);
+        let px = if relative && specified > 0.0 { specified.max(fonts.minimum()) } else { specified };
+        ComputedFontSize { px, specified, keyword, relative }
+    }
+
+    pub(crate) fn rebased(self, cx: &FontContext, fonts: &FontSettings) -> ComputedFontSize {
+        if cx.parent_monospace == cx.monospace || !self.relative {
             return self;
         }
-        let px = match self.keyword {
-            Some(k) => k.px(to_monospace),
-            None if to_monospace => self.px * MONOSPACE_MEDIUM / MEDIUM,
-            None => self.px * MEDIUM / MONOSPACE_MEDIUM,
+        let specified = match self.keyword {
+            Some(k) => k.px_with(fonts, cx.monospace),
+            None if cx.monospace => self.specified * fonts.monospace_scale(),
+            None => self.specified / fonts.monospace_scale(),
         };
-        ComputedFontSize { px, ..self }
+        ComputedFontSize::of(specified, self.keyword, self.relative, fonts)
     }
 }
 
 impl ToComputed for FontSize {
     type Computed = ComputedFontSize;
     fn to_computed(&self, cx: &Context) -> ComputedFontSize {
-        let parent = cx.parent_font_size;
+        let fonts = &cx.device.fonts;
+        let parent = cx.parent_em;
         let inherited = cx.font.parent_size.relative;
         let (px, keyword, relative) = match self {
-            FontSize::Absolute(a) => (a.px(cx.font.monospace), Some(*a), true),
+            FontSize::Absolute(a) => (a.px_with(fonts, cx.font.monospace), Some(*a), true),
             FontSize::Larger => (parent * LARGER, None, inherited),
             FontSize::Smaller => (parent / LARGER, None, inherited),
             FontSize::Math => (parent * math_scale(cx.font.parent_math_depth, cx.font.math_depth), None, inherited),
@@ -179,9 +250,8 @@ impl ToComputed for FontSize {
                 (lp.compute(cx, Range::NonNegative).resolve(parent), None, relative)
             }
         };
-        let size = ComputedFontSize { px: super::finite(px).max(0.0), keyword, relative };
-        let size = if keyword.is_some() { size } else { size.rebased(cx.font.parent_monospace, cx.font.monospace) };
-        ComputedFontSize { px: super::finite(size.px).max(0.0), ..size }
+        let size = ComputedFontSize::of(px, keyword, relative, fonts);
+        if keyword.is_some() { size } else { size.rebased(&cx.font, fonts) }
     }
 }
 

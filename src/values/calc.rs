@@ -1697,7 +1697,7 @@ impl LengthResolver<'_, '_> {
         };
         let root = || {
             cx.note(Uses::ROOT_FONT);
-            cx.root_font_size
+            cx.rem
         };
         if let Some(f) = unit.canonical_factor() {
             return (unit.base() == Some(Base::Length)).then_some(value * f);

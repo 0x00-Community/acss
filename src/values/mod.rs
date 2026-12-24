@@ -57,7 +57,7 @@ pub use decoration::{Corner, CornerShape, DecorationLine, Thickness};
 pub use display::Display;
 pub use effects::{BoxShadow, ClipRect, Contain, Filter, ScrollbarColor, ScrollbarGutter, TextShadow};
 pub use flex::{AspectRatio, FlexBasis, FlexWrap, Gap, Integer, NonNegativeNumber};
-pub use font::{FontFamily, FontSize, FontStyle, FontWeight, FontWidth, LineHeight, MathDepth};
+pub use font::{FontFamily, FontSettings, FontSize, FontStyle, FontWeight, FontWidth, LineHeight, MathDepth};
 pub use font_features::{
     FontFeatureSettings, FontLanguageOverride, FontPalette, FontSizeAdjust, FontVariantAlternates, FontVariantEastAsian, FontVariantLigatures,
     FontVariationSettings,
@@ -143,6 +143,7 @@ pub struct Device {
     pub color_gamut: ColorGamut,
     pub high_dynamic_range: bool,
     pub page_color_schemes: PageColorSchemes,
+    pub fonts: FontSettings,
 }
 
 impl Device {
@@ -193,6 +194,7 @@ impl Default for Device {
             color_gamut: ColorGamut::Srgb,
             high_dynamic_range: false,
             page_color_schemes: PageColorSchemes::default(),
+            fonts: FontSettings::default(),
         }
     }
 }
@@ -230,6 +232,9 @@ pub struct Context<'a> {
     pub font_size: f32,
     pub parent_font_size: f32,
     pub root_font_size: f32,
+    pub em: f32,
+    pub parent_em: f32,
+    pub rem: f32,
     pub line_height: font::ComputedLineHeight,
     pub parent_line_height: font::ComputedLineHeight,
     pub root_line_height: font::ComputedLineHeight,
@@ -254,7 +259,7 @@ impl Context<'_> {
 
     pub fn em(&self) -> f32 {
         self.note(Uses::FONT);
-        if self.for_font_size { self.parent_font_size } else { self.font_size }
+        if self.for_font_size { self.parent_em } else { self.em }
     }
 
     pub fn lh(&self) -> f32 {

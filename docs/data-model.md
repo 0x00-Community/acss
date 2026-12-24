@@ -148,6 +148,11 @@
   `large` 里的等宽孩子 16px (查表)、`large` 里写等宽 `1.5em` 21.9375px (18 × 13/16 × 1.5)、等宽 `large` 里写衬线 `1em` 19.6923px (16 × 16/13)、
   `large` 里 `1.5em` 再里面的等宽孩子 21.9375px (27 × 13/16)、`20px` 里的等宽 `1.5em` 30px (绝对的不换算)、`small` 里的等宽 `calc(1em + 1px)` 14px、
   等宽 `small` 里的 `2em` 24px (族没换).
+- **用户的字号设置** (`Device::fonts`, 默认 16 / 13 / 0): `medium` 和 `monospace_medium` 是 `medium` 在两种字体族下的像素, 也是初始字号, 没有父元素时的父字号和媒体查询里的
+  `em`. 别的关键字从它推: 整数 9 到 16 查表 (`AbsoluteSize::STANDARD`, 每行一个 `medium`), 别的乘固定的比例 (`FACTORS`), 不小于 1px 和 `minimum_logical`. 等宽换算的比例是
+  `monospace_medium / medium`, 有一个是 0 时不换算. `minimum_logical` 是「相对」字号的下限 (不是 0 的才夹, 页面写死的 px、`rem`、`calc()` 不夹), 夹的是字号本身
+  (`px`: 读出的值、`line-height` 的倍数和百分比、`lh`、字体度量); `em`、`rem` 和孩子的百分比照夹之前的 `specified` 算, 所以 `50%` 里的 `200%` 回到原来的字号.
+  表、比例和下限都是 Chrome 159 改 `webkit.webprefs` 实测的 (测试 `src/tests/document_settings.rs`).
 - **MathML** 的 `math-style`、`math-depth` 排在 `font-size` 前: `math-depth` 的 `auto-add` 在继承来的 `math-style` 是 `compact` 时加 1, `add(n)` 加 n,
   整数直接用; `font-size: math` 是父字号 × 0.71^(自己的 math-depth − 父的 math-depth) (MathML Core 在字体没有 MATH 表时的默认比例; 有 MATH 表的字体要
   `scriptPercentScaleDown` 这些量, 宿主不给, 没做).

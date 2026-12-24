@@ -23,7 +23,7 @@ use crate::stylist::{
     Priority, declared_by_author, origin_of,
 };
 use crate::values::color::canvas_text;
-use crate::values::font::{ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
+use crate::values::font::{ComputedFontSize, ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
 use crate::values::{Context, Device, Display, Uses};
 
 pub(crate) struct Inputs<'a> {
@@ -360,19 +360,22 @@ impl<'a> Metrics<'a> {
 
 fn context<'a>(inputs: &Inputs<'a>, groups: &Groups, metrics: &'a dyn Fn(MetricsOf) -> FontMetrics) -> Context<'a> {
     let (device, parent, root, is_root) = (inputs.device, inputs.parent, inputs.root, inputs.is_root);
-    let parent_font = parent.map_or(crate::values::font::MEDIUM, ComputedStyle::font_size);
+    let parent_size = parent.map_or_else(|| ComputedFontSize::initial(&device.fonts), |p| *p.groups.font_size());
     let parent_lh = parent.map_or(ComputedLineHeight::Normal, |p| *p.groups.line_height());
-    let font = groups.font_size().px;
+    let font = *groups.font_size();
     let lh = *groups.line_height();
     let (root_font, root_lh) = match (is_root, root) {
         (true, _) | (false, None) => (font, lh),
-        (false, Some(r)) => (r.font_size(), *r.groups.line_height()),
+        (false, Some(r)) => (*r.groups.font_size(), *r.groups.line_height()),
     };
     Context {
         device,
-        font_size: font,
-        parent_font_size: parent_font,
-        root_font_size: root_font,
+        font_size: font.px,
+        parent_font_size: parent_size.px,
+        root_font_size: root_font.px,
+        em: font.specified,
+        parent_em: parent_size.specified,
+        rem: root_font.specified,
         line_height: lh,
         parent_line_height: parent_lh,
         root_line_height: root_lh,
@@ -382,7 +385,7 @@ fn context<'a>(inputs: &Inputs<'a>, groups: &Groups, metrics: &'a dyn Fn(Metrics
         parent_color: parent.map_or(crate::values::AbsoluteColor::BLACK, |p| *p.color()),
         font: crate::values::font::FontContext {
             parent_weight: parent.map_or(400.0, |p| p.groups.font_weight().0),
-            parent_size: parent.map_or(crate::values::font::ComputedFontSize::INITIAL, |p| *p.groups.font_size()),
+            parent_size,
             parent_monospace: parent.is_some_and(|p| p.groups.font_family().is_monospace()),
             monospace: groups.font_family().is_monospace(),
             parent_math_depth: parent.map_or(0, |p| p.groups.math_depth().0),
@@ -692,15 +695,14 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         }
         if id == LonghandId::FontSize {
             cx.font_size = cx.parent_font_size;
+            cx.em = cx.parent_em;
         }
         if id == LonghandId::LineHeight {
             cx.for_line_height = true;
         }
         let applied = applier.settle(&mut groups, id, pick, &seq, &|d| d.longhand() == Some(id), &cx);
         if !applied && id == LonghandId::FontSize {
-            let monospace = groups.font_family().is_monospace();
-            let parent_monospace = inputs.parent.is_some_and(|p| p.groups.font_family().is_monospace());
-            let rebased = groups.font_size().rebased(parent_monospace, monospace);
+            let rebased = groups.font_size().rebased(&cx.font, &inputs.device.fonts);
             if rebased != *groups.font_size() {
                 Arc::make_mut(&mut groups.font).font_size = rebased;
             }

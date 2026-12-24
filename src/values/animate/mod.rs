@@ -52,7 +52,7 @@ pub struct AnimateContext<'a> {
 
 impl<'a> AnimateContext<'a> {
     pub fn new(device: &'a Device) -> AnimateContext<'a> {
-        AnimateContext { device, bound: Bound::All, keywords: false, font_size: crate::values::font::MEDIUM }
+        AnimateContext { device, bound: Bound::All, keywords: false, font_size: ComputedFontSize::initial(&device.fonts).px }
     }
 
     pub fn with_font_size(self, font_size: f32) -> AnimateContext<'a> {
@@ -409,7 +409,8 @@ impl Animated for super::LineWidth {
 
 impl Animated for super::FontSize {
     fn animate(a: &ComputedFontSize, b: &ComputedFontSize, procedure: Procedure, cx: &AnimateContext) -> Animation<ComputedFontSize> {
-        Ok(ComputedFontSize { px: number(a.px, b.px, procedure, &cx.with(Bound::NonNegative))?, keyword: None, relative: false })
+        let px = number(a.px, b.px, procedure, &cx.with(Bound::NonNegative))?;
+        Ok(ComputedFontSize { px, specified: px, keyword: None, relative: false })
     }
 }
 

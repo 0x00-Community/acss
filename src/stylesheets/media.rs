@@ -586,11 +586,16 @@ fn calc_value(c: &Calc, cx: &Context) -> Option<f64> {
 }
 
 pub(crate) fn media_context(device: &Device) -> Context<'_> {
+    let font = crate::values::font::FontContext::initial(&device.fonts);
+    let medium = font.parent_size.px;
     Context {
         device,
-        font_size: crate::values::font::MEDIUM,
-        parent_font_size: crate::values::font::MEDIUM,
-        root_font_size: crate::values::font::MEDIUM,
+        font_size: medium,
+        parent_font_size: medium,
+        root_font_size: medium,
+        em: medium,
+        parent_em: medium,
+        rem: medium,
         line_height: crate::values::font::ComputedLineHeight::Normal,
         parent_line_height: crate::values::font::ComputedLineHeight::Normal,
         root_line_height: crate::values::font::ComputedLineHeight::Normal,
@@ -598,7 +603,7 @@ pub(crate) fn media_context(device: &Device) -> Context<'_> {
         for_line_height: false,
         dark: device.dark,
         parent_color: crate::values::AbsoluteColor::BLACK,
-        font: Default::default(),
+        font,
         uses: Default::default(),
         base: std::cell::Cell::new(None),
         metrics: None,

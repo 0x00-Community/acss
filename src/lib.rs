@@ -34,7 +34,7 @@ pub use stylesheets::keyframes::{Frame, KeyframeBlock, KeyframesRule};
 pub use stylist::SheetId;
 pub use tree::{NodeId, State};
 pub use values::font::{ComputedFontStyle, Family, FontFace, FontFamily, FontMetrics};
-pub use values::{ColorGamut, Device, PageColorSchemes};
+pub use values::{ColorGamut, Device, FontSettings, PageColorSchemes};
 
 #[cfg(test)]
 mod tests;

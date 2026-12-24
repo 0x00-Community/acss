@@ -105,7 +105,7 @@ CSSOM 看得见的规则都在 `Rule` 里, 层叠的遍历跳过不管的那些;
 `src/stylesheets/media.rs`: Media Queries 4 的语法 (含范围写法、`not` / `only`、`and` / `or`), 三值逻辑 (认不得的特征是「不知道」, 整条不命中).
 `@media` 后面什么都不写是空列表, 和 `all` 一样命中 (WPT `mq-invalid-media-type-006.html`); 逗号之间空着的那一项才是 `not all`.
 特征见代码里的 `FEATURES`; `scripting` 是 `enabled` (acde 跑脚本; `@media (scripting: none)` 不命中, 和 Chrome 一样);
-长度里的 `em` 按初始字号 16px 算. 数、比和分辨率也收数学函数 (`(resolution >= calc(2x - 96dpi))`、
+长度里的 `em` 按初始字号算 (默认 16px, 见 [data-model.md](data-model.md)「用户的字号设置」). 数、比和分辨率也收数学函数 (`(resolution >= calc(2x - 96dpi))`、
 `(aspect-ratio > calc(sign(17px - 1rem) * 59) / 79)`): 解析时只查类型, 匹配时和长度一样按初始字号求值, 负数夹到 0
 (WPT `mq-calc-resolution.html`、`mq-calc-sign-function-003/004.html`).
 

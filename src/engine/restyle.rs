@@ -24,7 +24,7 @@ fn container_changed(old: &ComputedStyle, new: &ComputedStyle) -> bool {
         || old.groups.container_name() != new.groups.container_name()
         || ((container(old) || container(new))
             && (old.axes != new.axes
-                || old.font_size() != new.font_size()
+                || old.groups.font_size() != new.groups.font_size()
                 || old.groups.line_height() != new.groups.line_height()
                 || old.groups.display() != new.groups.display()
                 || old.effective_zoom() != new.effective_zoom()))

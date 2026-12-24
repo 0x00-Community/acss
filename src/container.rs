@@ -137,6 +137,7 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
             let siblings = move || position;
             let mut cx = media_context(device);
             cx.font_size = style.font_size();
+            cx.em = style.groups.font_size().specified;
             cx.line_height = *style.groups.line_height();
             cx.siblings = Some(&siblings);
             return query.evaluate_with(&actual, &cx);
