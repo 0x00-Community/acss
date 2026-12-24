@@ -175,7 +175,7 @@ impl Engine {
             let xml = host.in_xml_document(node);
             let namespace = self.atoms.intern(facts.namespace);
             let local = self.atoms.intern(facts.local);
-            let dom_id = facts.id.filter(|s| !s.is_empty()).map(|s| self.atoms.intern(s));
+            let dom_id = facts.id.filter(|s| !s.is_empty()).map(|s| self.atoms.intern_folded(s));
             let classes = class_atoms(&mut self.atoms, facts.class);
             let attributes = self.attribute_atoms(&facts.attributes);
             self.tree.put(Element {
@@ -236,12 +236,13 @@ impl Engine {
         {
             fields.push(Field::Name);
         }
-        let id = facts.id.filter(|s| !s.is_empty());
-        if element.dom_id.and_then(|a| self.atoms.name(a)) != id {
+        let id = facts.id.filter(|s| !s.is_empty()).map(|id| self.atoms.fold(id));
+        if element.dom_id.and_then(|a| self.atoms.name(a)) != id.as_deref() {
             fields.push(Field::Id);
         }
         let classes: Vec<&str> = element.classes.iter().filter_map(|a| self.atoms.name(*a)).collect();
-        if classes != split_classes(facts.class) {
+        let class = facts.class.map(|class| self.atoms.fold(class));
+        if classes != split_classes(class.as_deref()) {
             fields.push(Field::Classes);
         }
         let mut host_attributes: Vec<(Option<Atom>, Option<Atom>)> =

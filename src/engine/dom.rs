@@ -20,7 +20,8 @@ pub(super) fn split_classes(class: Option<&str>) -> Vec<&str> {
 }
 
 pub(super) fn class_atoms(atoms: &mut Atoms, class: Option<&str>) -> Vec<Atom> {
-    split_classes(class).into_iter().map(|name| atoms.intern(name)).collect()
+    let folded = class.map(|class| atoms.fold(class));
+    split_classes(folded.as_deref()).into_iter().map(|name| atoms.intern(name)).collect()
 }
 impl Engine {
     pub fn len(&self) -> usize {
@@ -188,7 +189,7 @@ impl Engine {
     pub fn set_id(&mut self, node: NodeId, id: Option<&str>) -> Result<(), Error> {
         let old = self.tree.get(node).ok_or(Error::UnknownNode)?.dom_id;
         self.key_counts = None;
-        let atom = id.filter(|s| !s.is_empty()).map(|s| self.atoms.intern(s));
+        let atom = id.filter(|s| !s.is_empty()).map(|s| self.atoms.intern_folded(s));
         if let Some(element) = self.tree.get_mut(node) {
             element.dom_id = atom;
         }

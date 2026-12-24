@@ -252,6 +252,10 @@ impl Tree {
         }
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
     pub fn slot_taken(&self, node: NodeId) -> bool {
         self.slots.get(node.slot()).is_some_and(|s| s.is_some())
     }

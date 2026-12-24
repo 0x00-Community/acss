@@ -1,5 +1,5 @@
 use super::{Page, Spec, page_of};
-use crate::{Device, FontSettings, NodeId};
+use crate::{Device, FontSettings, NodeId, State};
 
 const KEYWORDS: [&str; 8] = ["xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "xxx-large"];
 
@@ -195,4 +195,166 @@ fn the_initial_font_family_is_the_standard_family() {
     assert_eq!(other.value(root, "font-family"), "serif");
     assert!(p.engine.set_standard_family(None));
     assert_eq!(families(&mut p), expected("serif"));
+}
+
+fn quirks_page() -> Page {
+    let mut p = Page::new();
+    assert!(p.engine.set_quirks_mode(true));
+    p
+}
+
+#[test]
+fn quirks_mode_is_chosen_before_the_document() {
+    let mut p = Page::new();
+    p.engine.add_sheet("p { display: block }", crate::Origin::UserAgent, "", None).unwrap();
+    assert!(!p.engine.quirks_mode());
+    assert!(p.engine.set_quirks_mode(true) && p.engine.quirks_mode());
+    assert!(p.engine.set_quirks_mode(false) && !p.engine.quirks_mode());
+    let root = p.tree(&[("html", None, &[])])[0];
+    assert!(p.engine.set_quirks_mode(false));
+    assert!(!p.engine.set_quirks_mode(true) && !p.engine.quirks_mode());
+    p.set_root(None);
+    p.drop_subtree(root);
+    let sheet = p.sheet(".a { color: red }");
+    assert!(!p.engine.set_quirks_mode(true));
+    assert!(p.engine.remove_sheet(sheet));
+    assert!(p.engine.set_quirks_mode(true) && p.engine.quirks_mode());
+}
+
+#[test]
+fn quirks_mode_ignores_the_case_of_classes_and_ids() {
+    let css = "
+        .A { width: 1px }
+        #TOP { width: 2px }
+        div:not(.OUT) .IN { width: 3px }
+        .É { width: 4px }
+        [class='UP'] { width: 5px }
+        [id='Dot'] { width: 6px }
+        :is(.CASE) + p { width: 7px }
+    ";
+    let spec: &[Spec] = &[
+        ("html", None, &[]),
+        ("p", Some(0), &[("class", "a")]),
+        ("p", Some(0), &[("id", "Top")]),
+        ("div", Some(0), &[("class", "in")]),
+        ("p", Some(3), &[("class", "x In X")]),
+        ("p", Some(0), &[("class", "é")]),
+        ("p", Some(0), &[("class", "up")]),
+        ("p", Some(0), &[("id", "dot")]),
+        ("p", Some(0), &[("class", "Case")]),
+        ("p", Some(0), &[]),
+    ];
+    let widths = |p: &mut Page, ids: &[NodeId]| ids[1..].iter().map(|id| p.value(*id, "width")).collect::<Vec<_>>();
+    let (mut standard, ids) = page_of(css, spec);
+    assert_eq!(widths(&mut standard, &ids), ["auto"; 9]);
+    let mut p = quirks_page();
+    let sheet = p.sheet(css);
+    let ids = p.tree(spec);
+    assert_eq!(widths(&mut p, &ids), ["1px", "2px", "auto", "3px", "auto", "auto", "auto", "auto", "7px"]);
+    p.assert_clean();
+    assert_eq!(p.engine.rule_info(sheet, &[0]).unwrap().attribute("selectorText"), Some(".A"));
+    assert_eq!(p.engine.query_all(&p.dom, &[ids[0]], None, ".IN, #dOT").unwrap(), [ids[3], ids[4], ids[7]]);
+    assert!(p.engine.matches(&p.dom, ids[1], ".a.A").unwrap());
+    assert_eq!(p.engine.closest(&p.dom, ids[4], "div.iN").unwrap(), Some(ids[3]));
+
+    p.set_attr(ids[3], "class", Some("in Out"));
+    assert_eq!(p.value(ids[4], "width"), "auto");
+    p.set_attr(ids[8], "class", None);
+    assert_eq!(p.value(ids[9], "width"), "auto");
+    p.set_attr(ids[9], "id", Some("tOP"));
+    assert_eq!(p.value(ids[9], "width"), "2px");
+    p.set_attr(ids[1], "class", Some("UP"));
+    assert_eq!(p.value(ids[1], "width"), "5px");
+    p.assert_clean();
+    p.engine.rebuild(&p.dom);
+    p.assert_clean();
+    assert_eq!(p.value(ids[9], "width"), "2px");
+    p.set_attr(ids[1], "class", Some("b"));
+    p.engine.sweep_atoms();
+    p.set_attr(ids[1], "class", Some("a"));
+    assert_eq!(p.value(ids[1], "width"), "1px");
+}
+
+#[test]
+fn quirks_mode_keeps_bare_hover_and_active_to_links() {
+    let links = [":hover", "*:hover", "*|*:hover", ":active:hover", ":hover:hover", "html > :hover", "b, :hover", "x-y ~ :hover, :hover"];
+    let all = [
+        "p:hover, a:hover",
+        ".c:hover",
+        ":hover:not(b)",
+        ":is(:hover)",
+        ":where(:hover)",
+        ":nth-child(n of :hover)",
+        ":hover:focus-within",
+        ":hover:first-child, :hover:not(:first-child)",
+        "[class]:hover",
+        "&:hover, .c:hover",
+    ];
+    for (selectors, plain) in links.map(|s| (s, false)).into_iter().chain(all.map(|s| (s, true))) {
+        let text = Page::new().engine.selector_text(selectors).unwrap();
+        for quirks in [false, true] {
+            let mut p = Page::new();
+            assert!(p.engine.set_quirks_mode(quirks));
+            let sheet = p.sheet(&format!("{selectors} {{ width: 1px }}"));
+            assert_eq!(p.engine.rule_info(sheet, &[0]).unwrap().attribute("selectorText"), Some(text.as_str()));
+            let ids = p.tree(&[("html", None, &[]), ("p", Some(0), &[("class", "c")]), ("a", Some(0), &[("class", "c")])]);
+            assert_eq!(p.value(ids[1], "width"), "auto");
+            let on = State::HOVER.union(State::ACTIVE).union(State::FOCUS_WITHIN);
+            p.engine.set_state(ids[1], on, true).unwrap();
+            p.engine.set_state(ids[2], on.union(State::LINK), true).unwrap();
+            p.dom.node_mut(ids[1]).state = on;
+            p.dom.node_mut(ids[2]).state = on.union(State::LINK);
+            let want = if plain || !quirks { "1px" } else { "auto" };
+            assert_eq!((p.value(ids[1], "width").as_str(), p.value(ids[2], "width").as_str()), (want, "1px"), "{selectors} quirks {quirks}");
+            p.engine.set_state(ids[2], State::LINK, false).unwrap();
+            p.dom.node_mut(ids[2]).state = on;
+            assert_eq!(p.value(ids[2], "width"), want, "{selectors} quirks {quirks}, no longer a link");
+        }
+    }
+    let mut p = quirks_page();
+    p.sheet(":hover p { height: 1px } div:has(:hover) { height: 2px } :hover { width: 1px } * { width: 2px } :hover { --x: 1 } a { width: 3px }");
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[]), ("p", Some(1), &[]), ("a", Some(0), &[])]);
+    p.engine.set_state(ids[1], State::HOVER, true).unwrap();
+    p.engine.set_state(ids[2], State::HOVER, true).unwrap();
+    p.engine.set_state(ids[3], State::HOVER.union(State::LINK), true).unwrap();
+    assert_eq!((p.value(ids[2], "height"), p.value(ids[1], "height")), ("auto".to_owned(), "auto".to_owned()));
+    assert_eq!(p.value(ids[3], "width"), "1px");
+    p.engine.set_state(ids[2], State::HOVER.union(State::LINK), true).unwrap();
+    assert_eq!(p.value(ids[1], "height"), "2px");
+    p.engine.set_state(ids[1], State::HOVER.union(State::LINK), true).unwrap();
+    assert_eq!(p.value(ids[2], "height"), "1px");
+}
+
+#[test]
+fn quirks_mode_has_its_own_keyword_sizes() {
+    let rows: [(f32, [&str; 8]); 11] = [
+        (0.0, ["1", "1", "1", "1", "1", "1", "1", "1"]),
+        (9.0, ["9", "9", "9", "9", "11", "14", "18", "28"]),
+        (10.0, ["9", "9", "9", "10", "12", "15", "20", "31"]),
+        (11.0, ["9", "9", "9", "11", "13", "17", "22", "34"]),
+        (12.0, ["9", "9", "10", "12", "14", "18", "24", "37"]),
+        (13.0, ["9", "9", "10", "13", "16", "20", "26", "40"]),
+        (14.0, ["9", "9", "11", "14", "17", "21", "28", "42"]),
+        (15.0, ["9", "10", "12", "15", "17", "23", "30", "45"]),
+        (16.0, ["9", "10", "13", "16", "18", "24", "32", "48"]),
+        (17.0, ["10.2", "12.75", "15.13", "17", "20.4", "25.5", "34", "51"]),
+        (20.0, ["12", "15", "17.8", "20", "24", "30", "40", "60"]),
+    ];
+    let mut p = quirks_page();
+    p.sheet("code { font-family: monospace }");
+    let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[]), ("code", Some(0), &[])]);
+    for (medium, sizes) in rows {
+        for (node, device) in [(ids[1], fonts(medium, 33.0, 0.0)), (ids[2], fonts(33.0, medium, 0.0))] {
+            p.engine.set_device(device);
+            for (keyword, want) in KEYWORDS.iter().zip(sizes) {
+                p.engine.set_inline_style(node, Some(&format!("font-size: {keyword}"))).unwrap();
+                assert_eq!(p.value(node, "font-size"), format!("{want}px"), "{keyword} at {medium}");
+            }
+        }
+    }
+    p.engine.set_device(Device::default());
+    p.engine.set_inline_style(ids[0], Some("font-size: small")).unwrap();
+    p.engine.set_inline_style(ids[1], None).unwrap();
+    p.engine.set_inline_style(ids[2], None).unwrap();
+    assert_eq!((p.value(ids[1], "font-size"), p.value(ids[2], "font-size")), ("13px".to_owned(), "10px".to_owned()));
 }

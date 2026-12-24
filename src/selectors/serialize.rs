@@ -1,6 +1,6 @@
 use cssparser::{serialize_identifier, serialize_string};
 
-use super::{AttrOp, CaseFlag, Combinator, Complex, Compound, NsMatch, Nth, NthKind, SelectorList, Simple, Structural};
+use super::{AttrOp, CaseFlag, Combinator, Complex, Compound, IMPLIED_STATE, NsMatch, Nth, NthKind, SelectorList, Simple, Structural};
 use crate::properties::keywords::Direction;
 
 pub(super) fn list(list: &SelectorList, out: &mut String) {
@@ -119,6 +119,7 @@ fn compound(c: &Compound, out: &mut String) {
                 }
                 out.push(']');
             }
+            Simple::State(IMPLIED_STATE, _) => {}
             Simple::State(name, _) => {
                 out.push(':');
                 out.push_str(name);

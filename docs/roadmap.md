@@ -23,6 +23,6 @@
   - 增量: [incremental.md](incremental.md)「还没做」.
   - 层叠、缓存、伪元素: [cascade.md](cascade.md).
   - 属性和值: [data-model.md](data-model.md).
-  - 不在范围内的 (Shadow DOM、怪异模式、`:visited` 等): [architecture.md](architecture.md)「功能范围」.
+  - 不在范围内的 (Shadow DOM、`:visited` 等): [architecture.md](architecture.md)「功能范围」.
 - **基准**: 插规则、改 class、整页重算对 stylo 版的倍数见 [incremental.md](incremental.md)「数字」. stylo 已经删了, 以后对照用
   测试机上留着的纯 stylo 版运行时 (做法见 [verification.md](verification.md)).

@@ -113,6 +113,11 @@ blitz (`device.rs` 的 `acss_device`) 填 `width`、`height`、`dppx`、`dark`�
 **标准字体族.** `set_standard_family(Some(名字)) -> bool` 给 `font-family` 的初始值 (返回值说变没变, 变了整页重算). 默认 (`None`) 是 `serif`. `Some("")` 是「没有标准字体」:
 计算值是空的字体族列表, 宿主拿它就能认出「谁也没写过字体族」, 和页面写的 `serif` 分开 (见 [data-model.md](data-model.md)「标准字体族」).
 
+**怪异模式.** `set_quirks_mode(true) -> bool` 让文档按怪异模式解析和匹配; `quirks_mode()` 读回来. 要在建好引擎之后、第一个元素和第一张作者样式表之前调
+(UA 样式表可以已经在, `Engine::with_shared` 的也行), 晚了不改、记一条警告、返回 `false`, 因为已经取了原子的 class 和解析过的规则都是照原来的模式. 默认是标准模式.
+换了什么见 [cascade.md](cascade.md)「选择器」和 [data-model.md](data-model.md)「用户的字号设置」. 浏览器在怪异模式另加的 UA 规则
+(`table` 不继承字体这些) 是样式表, 由宿主给.
+
 **环境变量.** `env()` 的值先问宿主给的, 没给的再用内置表 (`substitute::env_value`: `safe-area-*`、`keyboard-inset-*` 都是 `0px`,
 `preferred-text-scale` 是 `1`). `titlebar-area-*` 不在内置表里: 宿主没给或收回时 (窗口控件浮层不可见) 用页面写的后备值, 和浏览器一样. 宿主用 `set_environment(名字, Some(值))` 给、`set_environment(名字, None)` 收回 (表和检查在 `properties/substitute/environment.rs`), 返回值说表是不是变了.
 名字是一个不带 `--` 的标识符; 值是一段不含替换函数 (`var()`、`env()`、`attr()` …) 和 `random()` 的记号 (如 `32px`), 不合的、超了上限

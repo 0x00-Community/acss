@@ -152,6 +152,7 @@
   `em`. 别的关键字从它推: 整数 9 到 16 查表 (`AbsoluteSize::STANDARD`, 每行一个 `medium`), 别的乘固定的比例 (`FACTORS`), 不小于 1px 和 `minimum_logical`. 等宽换算的比例是
   `monospace_medium / medium`, 有一个是 0 时不换算. `minimum_logical` 是「相对」字号的下限 (不是 0 的才夹, 页面写死的 px、`rem`、`calc()` 不夹), 夹的是字号本身
   (`px`: 读出的值、`line-height` 的倍数和百分比、`lh`、字体度量); `em`、`rem` 和孩子的百分比照夹之前的 `specified` 算, 所以 `50%` 里的 `200%` 回到原来的字号.
+  怪异模式的文档在 9 到 16 之间用另一张表 (`AbsoluteSize::QUIRKS`; medium 是 16 时两张表一样, 等宽的 13 是 9、9、10、13、16、20、26、40px).
   表、比例和下限都是 Chrome 159 改 `webkit.webprefs` 实测的 (测试 `src/tests/document_settings.rs`).
 - **标准字体族**: `font-family` 的初始值是用户设置里的标准字体, 和 `serif` 是两回事. 默认算成 `serif`; 宿主用 `Engine::set_standard_family` 给了名字时初始值就是它
   (Chrome 159 读出 `Times` 这样的名字), 给空串时是空的列表 (`FontFamily` 里一个也没有, 序列化成空串, `font` 也是空串). 它在初始样式里, 所以 `initial`、没有声明的根、继承它的后代都是它.

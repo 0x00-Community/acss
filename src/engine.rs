@@ -376,6 +376,23 @@ impl Engine {
         rules_changed
     }
 
+    pub fn set_quirks_mode(&mut self, on: bool) -> bool {
+        if on == self.atoms.quirks() {
+            return true;
+        }
+        if !self.tree.is_empty() || self.stylist.has_document_sheets() {
+            log::warn!("acss: the document mode was not changed: it has to be set before the first element and style sheet");
+            return false;
+        }
+        self.atoms.set_quirks(on);
+        self.selectors = SelectorCache::default();
+        true
+    }
+
+    pub fn quirks_mode(&self) -> bool {
+        self.atoms.quirks()
+    }
+
     pub fn set_standard_family(&mut self, name: Option<&str>) -> bool {
         let family = name.map(|name| {
             let families: Vec<Family> = if name.is_empty() { Vec::new() } else { vec![Family::Named(Arc::from(name))] };

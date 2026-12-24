@@ -1,12 +1,13 @@
 use cssparser::{Delimiter, ParseError, Parser, Token, parse_nth, serialize_identifier};
 
 use super::{
-    Attr, AttrOp, CaseFlag, Combinator, Complex, Compound, LEGACY_PSEUDO_ELEMENTS, NEVER_PSEUDO_CLASSES, Name, Namespaces, NsMatch, Nth, NthKind,
-    PSEUDO_ELEMENTS, Pseudo, STATE_PSEUDO_CLASSES, SelectorList, Simple, Specificity, Structural,
+    Attr, AttrOp, CaseFlag, Combinator, Complex, Compound, IMPLIED_STATE, LEGACY_PSEUDO_ELEMENTS, NEVER_PSEUDO_CLASSES, Name, Namespaces, NsMatch, Nth,
+    NthKind, PSEUDO_ELEMENTS, Pseudo, STATE_PSEUDO_CLASSES, SelectorList, Simple, Specificity, Structural,
 };
 use crate::atom::{Atom, Atoms};
 use crate::limits;
 use crate::properties::keywords::Direction;
+use crate::tree::State;
 
 pub(crate) struct ParseContext<'a> {
     pub atoms: &'a mut Atoms,
@@ -45,6 +46,14 @@ impl<'a> ParseContext<'a> {
             Some((atom, url)) => NsMatch::Url { prefix: None, atom: *atom, url: url.clone() },
             None => NsMatch::Unspecified,
         }
+    }
+
+    fn quirks(&self) -> bool {
+        self.atoms.quirks() && !self.user_agent
+    }
+
+    fn class_or_id(&mut self, text: &str) -> Atom {
+        if self.user_agent { self.atoms.intern(text) } else { self.atoms.intern_folded(text) }
     }
 
     fn name(&mut self, text: &str) -> Name {
@@ -334,9 +343,9 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                 ctx.nesting_seen = ctx.nesting_seen.saturating_add(1);
                 Simple::Structural(Structural::Nesting)
             }
-            Token::IDHash(id) if plain => Simple::Id(ctx.atoms.intern(&id), id.as_ref().into()),
+            Token::IDHash(id) if plain => Simple::Id(ctx.class_or_id(&id), id.as_ref().into()),
             Token::Delim('.') if plain => match p.next_including_whitespace()?.clone() {
-                Token::Ident(class) => Simple::Class(ctx.atoms.intern(&class), class.as_ref().into()),
+                Token::Ident(class) => Simple::Class(ctx.class_or_id(&class), class.as_ref().into()),
                 _ => return Err(invalid(p)),
             },
             Token::SquareBracketBlock if plain => p.parse_nested_block(|p| attribute(ctx, p))?,
@@ -374,6 +383,9 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
     if simples.is_empty() {
         return Err(invalid(p));
     }
+    if ctx.quirks() && (flags.depth == 0 || flags.relative) && !flags.compound_only && only_hover_or_active(&simples) {
+        simples.push(Simple::State(IMPLIED_STATE, State::LINK));
+    }
     let typed = matches!(simples.first(), Some(Simple::Type(..) | Simple::Universal(_)));
     let nesting = simples.iter().any(|s| matches!(s, Simple::Structural(Structural::Nesting)));
     if flags.depth == 0
@@ -393,6 +405,12 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
         simples.push(Simple::Unmatchable);
     }
     Ok((Compound(simples), last_pseudo.is_some()))
+}
+
+fn only_hover_or_active(simples: &[Simple]) -> bool {
+    let pointer = State::HOVER.union(State::ACTIVE);
+    simples.iter().all(|s| matches!(s, Simple::Universal(_)) || matches!(s, Simple::State(_, state) if pointer.contains(*state)))
+        && simples.iter().any(|s| matches!(s, Simple::State(..)))
 }
 
 fn type_selector<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>) -> Result<Option<Simple>, Error> {
@@ -706,7 +724,7 @@ fn specificity(simple: &Simple) -> Specificity {
     const TYPE: Specificity = Specificity { ids: 0, classes: 0, types: 1 };
     let max = |list: &SelectorList| list.0.iter().map(|c| c.specificity).max().unwrap_or_default();
     match simple {
-        Simple::Universal(_) | Simple::Where(_) => Specificity::default(),
+        Simple::Universal(_) | Simple::Where(_) | Simple::State(IMPLIED_STATE, _) => Specificity::default(),
         Simple::Type(..) | Simple::PseudoElement(_) => TYPE,
         Simple::Id(..) => ID,
         Simple::Class(..) | Simple::Attr(_) | Simple::State(..) | Simple::Structural(_) | Simple::Lang(_) | Simple::Dir(_) => CLASS,

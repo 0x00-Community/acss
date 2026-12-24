@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -45,6 +46,7 @@ pub struct Atoms {
     free: Vec<Atom>,
     swept_at: usize,
     overflow_logged: bool,
+    quirks: bool,
 }
 
 impl Atoms {
@@ -57,6 +59,23 @@ impl Atoms {
             return None;
         }
         Some(Arc::new(AtomBase { map: self.map, names: self.names }))
+    }
+
+    pub fn quirks(&self) -> bool {
+        self.quirks
+    }
+
+    pub fn set_quirks(&mut self, on: bool) {
+        self.quirks = on;
+    }
+
+    pub fn fold<'t>(&self, name: &'t str) -> Cow<'t, str> {
+        if self.quirks && name.bytes().any(|b| b.is_ascii_uppercase()) { Cow::Owned(name.to_ascii_lowercase()) } else { Cow::Borrowed(name) }
+    }
+
+    pub fn intern_folded(&mut self, name: &str) -> Atom {
+        let name = self.fold(name);
+        self.intern(&name)
     }
 
     pub fn intern(&mut self, text: &str) -> Atom {

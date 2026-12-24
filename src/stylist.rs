@@ -1113,6 +1113,10 @@ impl Stylist {
         self.sheets.iter().find(|s| s.id == id).map(|s| s.tree)
     }
 
+    pub fn has_document_sheets(&self) -> bool {
+        self.sheets.iter().any(|s| s.origin != Origin::UserAgent)
+    }
+
     pub fn sheet_origin(&self, id: SheetId) -> Option<Origin> {
         self.sheets.iter().find(|s| s.id == id).map(|s| s.origin)
     }

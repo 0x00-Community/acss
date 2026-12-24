@@ -527,6 +527,8 @@ impl Complex {
     }
 }
 
+pub(crate) const IMPLIED_STATE: &str = "";
+
 pub(crate) const STATE_PSEUDO_CLASSES: &[(&str, State)] = &[
     ("hover", State::HOVER),
     ("active", State::ACTIVE),

@@ -19,6 +19,7 @@ pub struct FontContext {
     pub parent_math_depth: i32,
     pub parent_math_compact: bool,
     pub math_depth: i32,
+    pub quirks: bool,
 }
 
 impl FontContext {
@@ -37,6 +38,7 @@ impl Default for FontContext {
             parent_math_depth: 0,
             parent_math_compact: false,
             math_depth: 0,
+            quirks: false,
         }
     }
 }
@@ -133,6 +135,17 @@ impl AbsoluteSize {
         [9.0, 10.0, 13.0, 16.0, 18.0, 24.0, 32.0, 48.0],
     ];
 
+    const QUIRKS: [[f32; 8]; 8] = [
+        [9.0, 9.0, 9.0, 9.0, 11.0, 14.0, 18.0, 28.0],
+        [9.0, 9.0, 9.0, 10.0, 12.0, 15.0, 20.0, 31.0],
+        [9.0, 9.0, 9.0, 11.0, 13.0, 17.0, 22.0, 34.0],
+        [9.0, 9.0, 10.0, 12.0, 14.0, 18.0, 24.0, 37.0],
+        [9.0, 9.0, 10.0, 13.0, 16.0, 20.0, 26.0, 40.0],
+        [9.0, 9.0, 11.0, 14.0, 17.0, 21.0, 28.0, 42.0],
+        [9.0, 10.0, 12.0, 15.0, 17.0, 23.0, 30.0, 45.0],
+        [9.0, 10.0, 13.0, 16.0, 18.0, 24.0, 32.0, 48.0],
+    ];
+
     const FACTORS: [f32; 8] = [0.6, 0.75, 0.89, 1.0, 1.2, 1.5, 2.0, 3.0];
 
     fn from_ident(ident: &str) -> Option<AbsoluteSize> {
@@ -140,13 +153,13 @@ impl AbsoluteSize {
     }
 
     pub fn px(self, monospace: bool) -> f32 {
-        self.px_with(&FontSettings::default(), monospace)
+        self.px_with(&FontSettings::default(), monospace, false)
     }
 
-    pub fn px_with(self, fonts: &FontSettings, monospace: bool) -> f32 {
+    pub fn px_with(self, fonts: &FontSettings, monospace: bool, quirks: bool) -> f32 {
         let medium = fonts.medium(monospace);
         let column = AbsoluteSize::ALL.iter().position(|(s, _)| *s == self).unwrap_or(3);
-        let table = &AbsoluteSize::STANDARD;
+        let table = if quirks { &AbsoluteSize::QUIRKS } else { &AbsoluteSize::STANDARD };
         let row = (9u8..=16).position(|m| f32::from(m) == medium).and_then(|row| table.get(row));
         match row.and_then(|row| row.get(column)) {
             Some(px) => *px,
@@ -211,7 +224,7 @@ impl ComputedFontSize {
 
     pub fn initial(fonts: &FontSettings) -> ComputedFontSize {
         let medium = AbsoluteSize::Medium;
-        ComputedFontSize::of(medium.px_with(fonts, false), Some(medium), true, fonts)
+        ComputedFontSize::of(medium.px_with(fonts, false, false), Some(medium), true, fonts)
     }
 
     fn of(specified: f32, keyword: Option<AbsoluteSize>, relative: bool, fonts: &FontSettings) -> ComputedFontSize {
@@ -225,7 +238,7 @@ impl ComputedFontSize {
             return self;
         }
         let specified = match self.keyword {
-            Some(k) => k.px_with(fonts, cx.monospace),
+            Some(k) => k.px_with(fonts, cx.monospace, cx.quirks),
             None if cx.monospace => self.specified * fonts.monospace_scale(),
             None => self.specified / fonts.monospace_scale(),
         };
@@ -240,7 +253,7 @@ impl ToComputed for FontSize {
         let parent = cx.parent_em;
         let inherited = cx.font.parent_size.relative;
         let (px, keyword, relative) = match self {
-            FontSize::Absolute(a) => (a.px_with(fonts, cx.font.monospace), Some(*a), true),
+            FontSize::Absolute(a) => (a.px_with(fonts, cx.font.monospace, cx.font.quirks), Some(*a), true),
             FontSize::Larger => (parent * LARGER, None, inherited),
             FontSize::Smaller => (parent / LARGER, None, inherited),
             FontSize::Math => (parent * math_scale(cx.font.parent_math_depth, cx.font.math_depth), None, inherited),
