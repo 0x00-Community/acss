@@ -318,12 +318,12 @@ fn cached_substitution_equals_uncached() {
     }
 }
 
-fn incremental_inputs(rng: &mut Rng, count: usize, animated: Option<bool>) {
+fn incremental_inputs(rng: &mut Rng, count: usize, kind: impl Fn(u8) -> u8) {
     for _ in 0..count {
         let len = rng.below(1200) + 300;
         let mut bytes: Vec<u8> = (0..len).map(|_| rng.next() as u8).collect();
-        if let (Some(animated), Some(first)) = (animated, bytes.first_mut()) {
-            *first = if animated { *first | 2 } else { *first & !2 };
+        if let Some(first) = bytes.first_mut() {
+            *first = kind(*first);
         }
         if let Err(panic) = std::panic::catch_unwind(|| fuzz_props::incremental(&bytes)) {
             let path = concat!(env!("CARGO_MANIFEST_DIR"), "/target/incremental-failure.bin");
@@ -337,13 +337,19 @@ fn incremental_inputs(rng: &mut Rng, count: usize, animated: Option<bool>) {
 #[test]
 fn incremental_equals_from_scratch() {
     let mut rng = seed(0x6a09_e667_f3bc_c908);
-    incremental_inputs(&mut rng, iterations(60), Some(false));
+    incremental_inputs(&mut rng, iterations(60), |first| first & !2);
 }
 
 #[test]
 fn incremental_with_animations_equals_the_full_restyle_reference() {
     let mut rng = seed(0xbb67_ae85_84ca_a73b);
-    incremental_inputs(&mut rng, iterations(60), Some(true));
+    incremental_inputs(&mut rng, iterations(60), |first| first | 2);
+}
+
+#[test]
+fn incremental_with_form_controls_equals_the_references() {
+    let mut rng = seed(0x3c6e_f372_fe94_f82b);
+    incremental_inputs(&mut rng, iterations(60), |first| first | 0xfc);
 }
 
 fn replays_in_time(input: &str, replay: impl Fn()) {

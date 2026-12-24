@@ -8,13 +8,44 @@
 // (start times, before-change styles), so the reference is then a second engine that gets exactly the same calls and
 // the same times but recomputes the whole document without shortcuts at every restyle (set_shortcuts(false) forces a
 // full recompute that does not count as a style change); every element must match it after each restyle.
+// A first byte of 0xfc or more makes the input one about form controls: input and button elements, the type attribute,
+// appearance, box, color-scheme and accent-color declarations, and the page's color schemes on the device.
 // Animated inputs also declare scroll and view timelines and change the host's scroll geometry; both engines are asked
 // Engine::timelines_changed at the same points and must answer the same.
 
 use acss::properties::LonghandId;
-use acss::{Device, ElementFacts, Engine, HTML_NAMESPACE, Host, NodeId, Origin, Pseudo, SheetId, State, ValueSource};
+use acss::{Device, ElementFacts, Engine, HTML_NAMESPACE, Host, NodeId, Origin, PageColorSchemes, Pseudo, SheetId, State, ValueSource};
 
 const TAGS: &[&str] = &["div", "span", "p", "li", "section", "a"];
+const CONTROL_TAGS: &[&str] = &["input", "input", "button", "div"];
+const CONTROL_ATTRS: &[(&str, &[&str])] = &[("type", &["checkbox", "radio", "CheckBox", "text", ""]), ("class", &["a", "b", "c d"])];
+const CONTROL_DECLARATIONS: &[&str] = &[
+    "appearance: auto",
+    "appearance: auto",
+    "appearance: none",
+    "appearance: button",
+    "padding: 3px",
+    "border: 2px solid red",
+    "border-radius: 4px",
+    "border-image: linear-gradient(red, blue) 1",
+    "border-top-color: inherit",
+    "border: revert",
+    "background: green",
+    "background: revert",
+    "background-image: revert-layer",
+    "background-size: 5px",
+    "all: revert",
+    "color-scheme: normal",
+    "color-scheme: dark",
+    "color-scheme: light dark",
+    "color-scheme: only light",
+    "color: initial",
+    "color: light-dark(red, blue)",
+    "background-color: canvas",
+    "accent-color: currentcolor",
+    "accent-color: light-dark(red, blue)",
+];
+const PAGE_SCHEMES: &[&str] = &["normal", "dark", "light dark", "only light"];
 const CLASSES: &[&str] = &["a", "b", "c", "d"];
 const IDS: &[&str] = &["x", "y"];
 const ATTRS: &[(&str, &[&str])] = &[("data-k", &["1", "2", ""]), ("lang", &["en", "fr", "en-GB"]), ("dir", &["rtl", "ltr"])];
@@ -379,6 +410,7 @@ struct Bytes<'a> {
     has_on_subjects: bool,
     animated: bool,
     plain_rules: bool,
+    controls: bool,
 }
 
 impl Bytes<'_> {
@@ -485,7 +517,11 @@ impl Doc {
 
     fn block(b: &mut Bytes, max: usize) -> String {
         (0..b.below(max) + 1)
-            .map(|_| if b.animated && b.below(2) == 0 { b.pick(ANIMATION_DECLARATIONS) } else { b.pick(DECLARATIONS) })
+            .map(|_| match () {
+                _ if b.controls && b.below(3) > 0 => b.pick(CONTROL_DECLARATIONS),
+                _ if b.animated && b.below(2) == 0 => b.pick(ANIMATION_DECLARATIONS),
+                _ => b.pick(DECLARATIONS),
+            })
             .collect::<Vec<_>>()
             .join("; ")
     }
@@ -560,7 +596,7 @@ impl Doc {
     }
 
     fn new_element(&mut self, e: &mut Engines, b: &mut Bytes) -> usize {
-        let local = b.pick(TAGS);
+        let local = b.pick(if b.controls { CONTROL_TAGS } else { TAGS });
         let i = self.nodes.len();
         self.nodes.push(Node {
             local,
@@ -654,7 +690,8 @@ impl Doc {
             }
             6 => {
                 let node = any(self, b);
-                let (name, values) = ATTRS[b.below(ATTRS.len())];
+                let attrs = if b.controls { CONTROL_ATTRS } else { ATTRS };
+                let (name, values) = attrs[b.below(attrs.len())];
                 let value = if b.below(3) == 0 { None } else { Some(b.pick(values).to_owned()) };
                 self.set_attr(e, node, name, value.clone());
                 format!("{name} of {node} = {value:?}")
@@ -737,10 +774,13 @@ impl Doc {
             14 => {
                 self.device.width = (b.below(3) * 400 + 200) as f32;
                 self.device.dark = b.below(2) == 0;
+                if b.controls {
+                    self.device.page_color_schemes = PageColorSchemes::from_meta(b.pick(PAGE_SCHEMES)).unwrap_or_default();
+                }
                 e.each(|e| {
                     e.set_device(self.device);
                 });
-                format!("device width {} dark {}", self.device.width, self.device.dark)
+                format!("device width {} dark {} page {:?}", self.device.width, self.device.dark, self.device.page_color_schemes)
             }
             16..=18 => {
                 let step = CLOCK_STEPS[b.below(CLOCK_STEPS.len())];
@@ -798,7 +838,12 @@ fn style_text(engine: &Engine, node: NodeId, pseudo: Option<Pseudo>) -> Option<S
         out.push(';');
     }
     out.push_str(&format!("effective-zoom:{};", style.effective_zoom()));
+    out.push_str(&format!("host-reads:{:?};", host_reads(&style)));
     Some(out)
+}
+
+fn host_reads(style: &acss::ComputedStyle) -> (bool, bool, bool) {
+    (style.has_author_background(), style.has_author_border(), style.uses_dark_scheme())
 }
 
 fn first_difference(a: &str, b: &str, label: &str) -> String {
@@ -825,6 +870,9 @@ fn check_changes(doc: &Doc, engine: &mut Engine, before: &[Option<std::sync::Arc
                     if o.longhand_css(long) != new.longhand_css(long) {
                         floor = floor.max(long.affects());
                     }
+                }
+                if host_reads(o) != host_reads(&new) {
+                    floor = floor.max(Affects::Repaint);
                 }
                 if o.effective_zoom() != new.effective_zoom()
                     || o.establishes_fixed_containing_block() != new.establishes_fixed_containing_block()
@@ -928,12 +976,13 @@ fn compare(doc: &Doc, incremental: &mut Engine, other: &mut Engine, label: &str,
 
 pub fn incremental(data: &[u8]) {
     let animated = data.first().is_some_and(|x| x & 2 != 0);
+    let controls = data.first().is_some_and(|x| *x >= 0xfc);
     let profile = data.first().map_or(0, |x| x % 3);
-    let mut b = Bytes { data, at: 0, has_on_subjects: profile == 0, plain_rules: profile != 1, animated };
+    let mut b = Bytes { data, at: 0, has_on_subjects: profile == 0, plain_rules: profile != 1, animated, controls };
     let mut doc = Doc { nodes: vec![], root: None, sheets: vec![], device: Device::default(), now: 0.0 };
     let mut engines = Engines { main: Engine::new(), reference: animated.then(Engine::new), pseudo_events: 0 };
     engines.each(|e| e.set_random_seed(RANDOM_SEED));
-    let html = doc.new_element(&mut engines, &mut Bytes { data: &[0], at: 0, has_on_subjects: false, plain_rules: false, animated: false });
+    let html = doc.new_element(&mut engines, &mut Bytes { data: &[0], at: 0, has_on_subjects: false, plain_rules: false, animated: false, controls: false });
     doc.nodes[html].local = "div";
     doc.nodes[html].scroll = animated.then_some(acss::ScrollGeometry { offset: [0.0, 40.0], max: [0.0, 200.0], port: [100.0, 100.0] });
     doc.root = Some(html);
@@ -947,6 +996,10 @@ pub fn incremental(data: &[u8]) {
         doc.attach(&mut engines, child, parent, &mut b);
         let classes: Vec<&str> = CLASSES.iter().copied().filter(|_| b.below(3) == 0).collect();
         doc.set_attr(&mut engines, child, "class", Some(classes.join(" ")));
+        if b.controls && b.below(4) > 0 {
+            let value = b.pick(&["checkbox", "radio", "text"]).to_owned();
+            doc.set_attr(&mut engines, child, "type", Some(value));
+        }
         if b.below(3) == 0 {
             let value = b.pick(&["1", "2"]).to_owned();
             doc.set_attr(&mut engines, child, "data-k", Some(value));

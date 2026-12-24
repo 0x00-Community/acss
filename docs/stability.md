@@ -300,6 +300,9 @@ blitz-dom 的测试 `a_container_its_contents_size_stops_looping` 钉住这个�
   `timeline-scope`、`animation-timeline` 的 `scroll()` / `view()` / 名字、`animation-range`), 宿主答滚动几何 (根元素一开始就能滚, 每个元素有一个盒子),
   另有两步: 改某个元素 (一半是根) 的滚动几何和盒子再问 `timelines_changed`, 和只问 `timelines_changed` (一帧); 两个引擎答的必须一样.
   量过一次: 种子 1 的 400 串里问了 2059 次, 204 次进度变了.
+- **表单控件的输入** (第一个字节是 0xfc 或更大): 元素是 `input` / `button` / `div`, 改的属性是 `type` 和 `class`, 声明多半是 `appearance`、padding、边框、背景
+  (含 `revert` / `revert-layer`)、`color-scheme`、`accent-color`, 设备那一步还改 `Device::page_color_schemes`. 参照照第二位的规矩 (从头算或整页重算).
+  所有输入都另比 `has_author_background()`、`has_author_border()`、`uses_dark_scheme()`, 它们变了改动清单至少报重画.
 - **统计和复现**: `INC_STATS=1` 打出增量引擎走整页和走标记的次数、在动画的元素和伪元素、时间线采样变了几次 (`ANIM`、`PSEUDO`、`TIMELINES`、`STATS` 行). 冒烟版报错时把输入写到
   `target/incremental-failure.bin`, `INC_REPLAY=<路径>` 跑 `incremental_replay` 重放.
 
@@ -327,7 +330,8 @@ blitz-dom 的测试 `a_container_its_contents_size_stops_looping` 钉住这个�
 
 - **冒烟版**: `tests/fuzz_smoke.rs` 用固定种子从一堆 CSS 记号里随机拼输入, 每次 `cargo test` 都跑 (`FUZZ_SEED`、`FUZZ_ITERATIONS` 可调). 默认: `declarations` 4000 次、
   `stylesheets` 1500、`selectors` 6000、`custom_maps_match_a_flat_model` 2000、`cached_substitution_equals_uncached` 300、增量的不带动画的
-  (`incremental_equals_from_scratch`) 和带动画的 (`incremental_with_animations_equals_the_full_restyle_reference`) 各 60 串 (这两个调试构建约 12 秒, 并行跑).
+  (`incremental_equals_from_scratch`) 和带动画的 (`incremental_with_animations_equals_the_full_restyle_reference`)、表单控件的 (`incremental_with_form_controls_equals_the_references`)
+  各 60 串 (调试构建约 12 秒, 并行跑).
 - **找到过的输入**: cargo-fuzz 报出的输入修好后放进 `tests/data/fuzz/` 或写进 `cases_found_by_cargo_fuzz`, 冒烟版每次重放 (超时的输入要在 5 秒内跑完, 最多试三次).
 - **每晚**: `.github/workflows/fuzz.yml` 在 GitHub 的机器上对 `new` 跑每个目标两小时, 语料留到下一晚接着用; 改了目标或性质的推送各跑五分钟.
   失败的输入在那次运行的附件 `fuzz-<目标>` 里, 日志第一行有提交号和 `ACSS_HASH_SEED`. GitHub 只按默认分支上的那份文件排定时.
