@@ -175,7 +175,7 @@ stylo 的做法是另建一张「相对选择器的失效表」, 改动时拿改
 
 ### 环境变了
 
-设备 (`set_device`: 视口、`dppx`、配色、偏好、打印、指针、强调色) 除视口大小以外有一处不同就整页重算, 规则索引也重建 (媒体查询要重新求值).
+设备 (`set_device`: 视口、`dppx`、配色、偏好、打印、指针、强调色、页面支持的配色方案) 除视口大小以外有一处不同就整页重算, 规则索引也重建 (媒体查询要重新求值).
 
 只有视口大小变了时 (拖窗口边改大小时每帧都是这样):
 
@@ -566,6 +566,7 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
   绝对定位的元素的静态位置看它原来是行内的还是块的 (WPT `position-absolute-dynamic-static-position-inline.html`).
 - `overflow-x` / `-y` / `-block` / `-inline`、`overflow-wrap`、`will-change` 是「排版」: 滚动容器、断行、包含块都改排版 (Gecko 的属性表和 stylo 也都当排版).
 - 作者有没有设背景或边框变了 (`has_author_background` / `has_author_border`, 值可以都没变) 至少是「重画」: 控件在原生的框和 CSS 的边框之间换.
+- 用的配色方案 (`uses_dark_scheme`) 变了至少是「重画」: 控件按它画, 值可以都没变.
 - 自定义属性自己变了不算影响, 用到它的属性变了自然会算进去.
 
 清单 (`take_changes`, [host-interface.md](host-interface.md)「重算和读样式」) 每个变了的元素一项, `::before` / `::after` 各另一项. 裁判是模糊测试 `incremental`:

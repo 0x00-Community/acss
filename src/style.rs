@@ -164,6 +164,7 @@ pub struct ComputedStyle {
     pub parent_zoom: f32,
     pub original_display: crate::values::display::Display,
     pub(crate) author: AuthorBox,
+    pub(crate) dark: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -242,7 +243,7 @@ impl ComputedStyle {
     }
 
     pub(crate) fn same_metadata_with(&self, other: &ComputedStyle, custom_eq: &mut impl FnMut(&Arc<CustomMap>, &Arc<CustomMap>) -> bool) -> bool {
-        let ComputedStyle { custom, custom_own, custom_taint, registry, axes, uses, parent_zoom, original_display, author, groups: _ } = self;
+        let ComputedStyle { custom, custom_own, custom_taint, registry, axes, uses, parent_zoom, original_display, author, dark, groups: _ } = self;
         let own = match (custom_own, &other.custom_own) {
             (Some(a), Some(b)) => custom_eq(a, b),
             (None, None) => true,
@@ -253,6 +254,7 @@ impl ComputedStyle {
             && *parent_zoom == other.parent_zoom
             && *original_display == other.original_display
             && *author == other.author
+            && *dark == other.dark
             && same_shared(registry, &other.registry)
             && custom_eq(custom, &other.custom)
             && own
@@ -277,7 +279,7 @@ pub(crate) fn root_context(device: &Device) -> Context<'_> {
         root_line_height: crate::values::font::ComputedLineHeight::Normal,
         for_font_size: false,
         for_line_height: false,
-        dark: crate::values::ColorScheme::Normal.is_dark(device.dark),
+        dark: device.is_dark(&crate::values::ColorScheme::Normal),
         parent_color: AbsoluteColor::BLACK,
         font: Default::default(),
         uses: Default::default(),
@@ -309,6 +311,7 @@ impl ComputedStyle {
             parent_zoom: 1.0,
             original_display,
             author: AuthorBox::default(),
+            dark: cx.dark,
         })
     }
 
@@ -322,6 +325,10 @@ impl ComputedStyle {
 
     pub fn color(&self) -> &AbsoluteColor {
         self.groups.color()
+    }
+
+    pub fn uses_dark_scheme(&self) -> bool {
+        self.dark
     }
 
     pub fn has_author_background(&self) -> bool {

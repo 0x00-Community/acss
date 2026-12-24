@@ -88,8 +88,8 @@ pub use text::{
 pub use text::{TextDecorationInset, TextJustify, WhiteSpaceTrim};
 pub use transform::{Perspective, PositionPair, Rotate, Scale, Transform, TransformOrigin, Translate};
 pub use ui::{
-    BorderSpacing, ColorScheme, ContainIntrinsic, ContainerName, ContainerType, Cursor, FontVariantNumeric, OverflowClipMargin, TabSize, TouchAction,
-    WillChange, Zoom,
+    BorderSpacing, ColorScheme, ContainIntrinsic, ContainerName, ContainerType, Cursor, FontVariantNumeric, OverflowClipMargin, PageColorSchemes, TabSize,
+    TouchAction, WillChange, Zoom,
 };
 pub use ui::{ObjectFit, ViewTransitionClass, ViewTransitionName};
 
@@ -142,6 +142,16 @@ pub struct Device {
     pub accent: Option<[u8; 3]>,
     pub color_gamut: ColorGamut,
     pub high_dynamic_range: bool,
+    pub page_color_schemes: PageColorSchemes,
+}
+
+impl Device {
+    pub fn is_dark(&self, scheme: &ColorScheme) -> bool {
+        match scheme {
+            ColorScheme::Normal => self.page_color_schemes.is_dark(self.dark),
+            named => named.is_dark(self.dark),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
@@ -182,6 +192,7 @@ impl Default for Device {
             accent: None,
             color_gamut: ColorGamut::Srgb,
             high_dynamic_range: false,
+            page_color_schemes: PageColorSchemes::default(),
         }
     }
 }

@@ -16,13 +16,33 @@ pub enum ColorScheme {
 
 impl ColorScheme {
     pub fn is_dark(&self, prefers_dark: bool) -> bool {
-        let ColorScheme::List { names, .. } = self else { return false };
-        let has = |w: &str| names.iter().any(|n| &**n == w);
-        match (has("light"), has("dark")) {
-            (_, true) if prefers_dark => true,
-            (true, _) => false,
-            (false, dark) => dark,
+        PageColorSchemes::of(self).is_dark(prefers_dark)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct PageColorSchemes {
+    pub light: bool,
+    pub dark: bool,
+    pub only: bool,
+}
+
+impl PageColorSchemes {
+    pub fn from_meta(content: &str) -> Option<PageColorSchemes> {
+        if CssWide::from_ident(content.trim_ascii()).is_some() {
+            return Some(PageColorSchemes::default());
         }
+        Parser::new(content).parse_entirely(ColorScheme::parse).ok().map(|scheme| PageColorSchemes::of(&scheme))
+    }
+
+    fn of(scheme: &ColorScheme) -> PageColorSchemes {
+        let ColorScheme::List { names, only } = scheme else { return PageColorSchemes::default() };
+        let has = |name: &str| names.iter().any(|n| &**n == name);
+        PageColorSchemes { light: has("light"), dark: has("dark"), only: *only }
+    }
+
+    pub(super) fn is_dark(self, prefers_dark: bool) -> bool {
+        self.dark && (prefers_dark || !self.light)
     }
 }
 

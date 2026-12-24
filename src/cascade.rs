@@ -378,7 +378,7 @@ fn context<'a>(inputs: &Inputs<'a>, groups: &Groups, metrics: &'a dyn Fn(Metrics
         root_line_height: root_lh,
         for_font_size: false,
         for_line_height: false,
-        dark: groups.color_scheme().is_dark(device.dark),
+        dark: device.is_dark(groups.color_scheme()),
         parent_color: parent.map_or(crate::values::AbsoluteColor::BLACK, |p| *p.color()),
         font: crate::values::font::FontContext {
             parent_weight: parent.map_or(400.0, |p| p.groups.font_weight().0),
@@ -430,7 +430,7 @@ impl Applier<'_> {
 
     fn initial_color(&mut self, groups: &mut Groups) {
         self.uses = self.uses.union(Uses::COLOR_SCHEME);
-        let color = canvas_text(groups.color_scheme().is_dark(self.inputs.device.dark));
+        let color = canvas_text(self.inputs.device.is_dark(groups.color_scheme()));
         if *groups.color() != color {
             Arc::make_mut(&mut groups.inherited_text).color = color;
         }
@@ -767,6 +767,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let (uses, author) = (applier.uses, applier.author);
 
     let original_display = fixup(&mut groups, &inputs);
+    let dark = inputs.device.is_dark(groups.color_scheme());
     let parent_zoom = inputs.parent.map_or(1.0, ComputedStyle::effective_zoom);
     ComputedStyle {
         groups,
@@ -779,6 +780,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         parent_zoom,
         original_display,
         author,
+        dark,
     }
 }
 

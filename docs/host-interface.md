@@ -87,7 +87,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | --- | --- | --- |
 | `width`、`height` | 800、600 | 视口, CSS 像素 |
 | `dppx` | 1 | 设备像素比 |
-| `dark` | `false` | 配色方案 (`prefers-color-scheme`、`light-dark()`、系统颜色) |
+| `dark` | `false` | 用户偏好深色 (`prefers-color-scheme`); 元素用不用深色看它的 `color-scheme` 和下一行 |
+| `page_color_schemes` | `PageColorSchemes::default()` (页面没说) | 页面支持的配色方案, 即 `<meta name=color-scheme>`: `color-scheme: normal` 的元素照它, 见「配色方案」 |
 | `reduced_motion`、`more_contrast`、`reduced_transparency` | `false` | `prefers-reduced-motion`、`prefers-contrast`、`prefers-reduced-transparency` 照它们成立 |
 | `print` | `false` | 媒体类型 `print` |
 | `hover`、`fine_pointer` | `true` | 指针能力 (`hover`、`pointer`) |
@@ -97,6 +98,16 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 
 blitz (`device.rs` 的 `acss_device`) 填 `width`、`height`、`dppx`、`dark`、`print`、`reduced_transparency`、`accent`, 别的留默认值; 视口、缩放、
 配色、媒体类型、减少透明度、强调色变了时攒着, 下一次 `resolve` 开头 `set_device` 一次.
+
+**配色方案.** `color-scheme` 的计算值保持原样 (`normal` 还是 `normal`), 用的是深色还是浅色按 css-color-adjust-1 定: 支持深色, 并且用户偏好深色或不支持浅色时是深色.
+`normal` 支持的是页面支持的那些 (`Device::page_color_schemes`), 页面没说就是浅色.
+
+- 宿主按树序找文档里 `name` 是 `color-scheme` (不分大小写) 且有 `content` 的 `<meta>`, 第一个 `PageColorSchemes::from_meta(content)` 是 `Some` 的就是它
+  (HTML 规范的「page's supported color schemes」); 一个都没有时用默认值. `normal`、不认识的名字、全局关键字都是合法的值, 找到就停 (Chrome 159 同). `<meta>` 或它的
+  `name` / `content` 变了就重找, 变了的话 `set_device`.
+- 元素用的方案读 `ComputedStyle::uses_dark_scheme()`: 系统颜色、`light-dark()` 和 `color` 的初始值就是照它算的, 画控件和画布也读它. 别拿
+  `color_scheme().is_dark(偏好)` 自己算, 那样不知道页面的 `<meta>`. 只有它变了的元素影响是「重画」.
+- 手上没有元素样式时 (画布的底色而根元素没有样式) 问 `Device::is_dark(&ColorScheme::Normal)`.
 
 **环境变量.** `env()` 的值先问宿主给的, 没给的再用内置表 (`substitute::env_value`: `safe-area-*`、`keyboard-inset-*` 都是 `0px`,
 `preferred-text-scale` 是 `1`). `titlebar-area-*` 不在内置表里: 宿主没给或收回时 (窗口控件浮层不可见) 用页面写的后备值, 和浏览器一样. 宿主用 `set_environment(名字, Some(值))` 给、`set_environment(名字, None)` 收回 (表和检查在 `properties/substitute/environment.rs`), 返回值说表是不是变了.
@@ -292,7 +303,7 @@ blitz 的做法 (`acss_sync/relayout.rs` 的 `acss_settle_containers`, 规则见
 | `sample_animation(&host, node, &Sample, 读哪个属性) -> Option<String>`、`sample_animation_style(&host, node, &Sample)` | 插值的裁判 (`tests/wpt_interpolation.rs`) 用它, 跑着的动画走同一套插值: 在元素现在的样式上采样一个效果 (`Sample`: 属性 (长写、简写或自定义属性)、起止关键帧 `Keyframe::Value(文字)` / `Neutral`、各自的 `Composite`、`Driver` 是 CSS 动画 / Web Animations / CSS 过渡 (带 `all`、`allow_discrete`)、进度) 在进度处的值, 返回 `读哪个属性` 的计算值 (或整个样式), 不留状态. 做法见 [incremental.md](incremental.md)「动画和过渡」 |
 | `supports(条件)`、`supports_declaration(名字, 值)` | `CSS.supports`、`@supports`. 两个参数的那种照 `css_supports_declaration` (见上「`el.style` 也是 acss 的」) |
 | `media_matches(文字)`、`media_text(文字)` | `matchMedia`; 媒体查询列表的规范化写法 |
-| `parse_color(文字) -> Option<[f64; 4]>` (自由函数) | canvas 的 `fillStyle` / `strokeStyle`. 颜色是 sRGB 的 r、g、b、a, 各夹到 0 到 1. `currentcolor` 当不透明的黑; 系统颜色和 `light-dark()` 取浅色那一支, 等于 `color-scheme: normal` 的元素 |
+| `parse_color(文字) -> Option<[f64; 4]>` (自由函数) | canvas 的 `fillStyle` / `strokeStyle`. 颜色是 sRGB 的 r、g、b、a, 各夹到 0 到 1. `currentcolor` 当不透明的黑; 系统颜色和 `light-dark()` 取浅色那一支, 等于页面没说配色方案时 `color-scheme: normal` 的元素 |
 | `matches(&host, node, 选择器)`、`closest`、`query_first(&host, 根们, scope, 选择器)`、`query_all` | 选择器 API. 解析结果按文字缓存 (有界, `SELECTOR_CACHE` 条); 选择器不合法返回 `InvalidSelector`. blitz 的 `querySelector[All]` 给的根是 `scope` 的元素孩子, `:scope` 是 `scope` 本身 (在文档上调时没有) |
 
 没有的: 一次读出全部计算值、DevTools 的 `getMatchedStylesForNode` 要的命中规则列表 (命中列表里本来就有, 没开接口)、DOMMatrix 要的变换解析.
