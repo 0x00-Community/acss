@@ -157,3 +157,42 @@ fn unusable_default_font_sizes_are_harmless() {
         }
     }
 }
+
+#[test]
+fn the_initial_font_family_is_the_standard_family() {
+    let css = "
+        .serif { font-family: serif }
+        .initial { font-family: initial }
+        .gone { font-family: var(--missing) }
+        .font { font: initial }
+        .mono { font-family: monospace }
+    ";
+    let spec: &[Spec] = &[
+        ("html", None, &[]),
+        ("p", Some(0), &[]),
+        ("div", Some(0), &[("class", "serif")]),
+        ("p", Some(2), &[]),
+        ("p", Some(2), &[("class", "initial")]),
+        ("p", Some(2), &[("class", "font")]),
+        ("p", Some(2), &[("class", "gone")]),
+        ("p", Some(0), &[("class", "mono")]),
+    ];
+    let (mut p, ids) = page_of(css, spec);
+    let families = |p: &mut Page| ids.iter().map(|id| p.value(*id, "font-family")).collect::<Vec<_>>();
+    let expected = |standard: &str| [standard, standard, "serif", "serif", standard, standard, "serif", "monospace"].map(str::to_owned);
+    assert_eq!(families(&mut p), expected("serif"));
+    assert!(!p.engine.set_standard_family(None));
+    for (name, want) in [("Times", "Times"), ("PT Serif", "PT Serif"), ("serif", "\"serif\""), ("", "")] {
+        assert!(p.engine.set_standard_family(Some(name)));
+        assert!(!p.engine.set_standard_family(Some(name)));
+        assert_eq!(families(&mut p), expected(want), "{name:?}");
+    }
+    assert!(p.engine.style(ids[1]).unwrap().groups.font_family().0.is_empty());
+    assert_eq!((p.value(ids[1], "font"), p.value(ids[3], "font")), (String::new(), "16px serif".to_owned()));
+    assert_eq!((p.value(ids[1], "font-size"), p.value(ids[7], "font-size")), ("16px".to_owned(), "13px".to_owned()));
+    let mut other = Page::new();
+    let root = other.tree(&[("html", None, &[])])[0];
+    assert_eq!(other.value(root, "font-family"), "serif");
+    assert!(p.engine.set_standard_family(None));
+    assert_eq!(families(&mut p), expected("serif"));
+}

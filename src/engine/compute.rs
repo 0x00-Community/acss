@@ -12,7 +12,7 @@ use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylist::Subject;
 use crate::tree::{CHILD_ANCHORS, CHILD_SIBLING_USES, HasAnchors, NodeId, PseudoStyles};
-use crate::values::font::FontFace;
+use crate::values::font::{FontFace, FontFamily};
 use crate::values::{Device, Display, Uses};
 
 #[derive(PartialEq, Eq, Hash)]
@@ -67,26 +67,33 @@ impl CascadeCache {
     }
 }
 
-fn initial_style(device: &Device) -> Option<Arc<ComputedStyle>> {
-    static CACHE: Mutex<Vec<(Device, Arc<ComputedStyle>)>> = Mutex::new(Vec::new());
+type InitialKey = (Device, Option<FontFamily>);
+
+fn initial_style(key: InitialKey) -> Option<Arc<ComputedStyle>> {
+    static CACHE: Mutex<Vec<(InitialKey, Arc<ComputedStyle>)>> = Mutex::new(Vec::new());
     {
         let cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((_, style)) = cache.iter().find(|(d, _)| d == device) {
+        if let Some((_, style)) = cache.iter().find(|(k, _)| *k == key) {
             return Some(style.clone());
         }
     }
-    let Some(style) = ComputedStyle::initial(device).map(Arc::new) else {
+    let (device, family) = &key;
+    let Some(mut style) = ComputedStyle::initial(device) else {
         log::error!("acss: an initial value in the property table does not parse; no styles will be computed");
         return None;
     };
+    if let Some(family) = family {
+        Arc::make_mut(&mut style.groups.font).font_family = family.clone();
+    }
+    let style = Arc::new(style);
     let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((_, existing)) = cache.iter().find(|(d, _)| d == device) {
+    if let Some((_, existing)) = cache.iter().find(|(k, _)| *k == key) {
         return Some(existing.clone());
     }
     if cache.len() >= limits::INITIAL_STYLES {
         cache.remove(0);
     }
-    cache.push((*device, style.clone()));
+    cache.push((key, style.clone()));
     Some(style)
 }
 
@@ -362,6 +369,13 @@ impl Engine {
         Some(style)
     }
 
+    fn initial(&mut self) -> Option<Arc<ComputedStyle>> {
+        if self.initial.is_none() {
+            self.initial = initial_style((self.device, self.standard_family.clone()));
+        }
+        self.initial.clone()
+    }
+
     pub(super) fn toggle(&self, host: &impl Host, node: NodeId) -> Option<Toggle> {
         let element = self.tree.get(node)?;
         if !element.html || self.atoms.name(element.local) != Some("input") {
@@ -388,10 +402,7 @@ impl Engine {
         let Around { parent, root, parent_box, device } = around;
         let eager = matches!(pseudo, Some((_, Eagerness::Stored)));
         let pseudo = pseudo.map(|(p, _)| p);
-        if self.initial.is_none() {
-            self.initial = initial_style(&self.device);
-        }
-        let initial = self.initial.clone()?;
+        let initial = self.initial()?;
         let subject = match pseudo {
             None => Subject::Element(node),
             Some(p) => Subject::Pseudo(node, p),
@@ -615,10 +626,7 @@ impl Engine {
     }
 
     pub fn anonymous_style(&mut self, parent: &ComputedStyle, display: Display) -> Option<Arc<ComputedStyle>> {
-        if self.initial.is_none() {
-            self.initial = initial_style(&self.device);
-        }
-        let initial = self.initial.clone()?;
+        let initial = self.initial()?;
         use crate::values::ToCss;
         let hints = Arc::new(DeclarationBlock::parse_in(&format!("display: {}", display.css()), ParseMode::UserAgent));
         let attr = |_: &str, _: &str| None;

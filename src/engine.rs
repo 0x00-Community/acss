@@ -30,7 +30,7 @@ use crate::stylesheets::{MediaList, Origin, Stylesheet};
 use crate::stylist::{KeyCounts, RuleSet, SharedRules, SheetId, Spliced, Stylist, Targets};
 use crate::tree::{MatchTable, NodeId, PseudoStyles, RESTYLE_APPENDED, RESTYLE_DECLARATIONS, RESTYLE_SELF, RESTYLE_SUBTREE, State, Tree};
 use crate::values::animation::AnimationName;
-use crate::values::font::{FontFace, FontMetrics};
+use crate::values::font::{Family, FontFace, FontFamily, FontMetrics};
 use crate::values::{Device, Uses};
 
 pub const HTML_NAMESPACE: &str = "http://www.w3.org/1999/xhtml";
@@ -117,6 +117,7 @@ pub struct Engine {
     stats: RestyleStats,
     device: Device,
     initial: Option<Arc<ComputedStyle>>,
+    standard_family: Option<FontFamily>,
     stylist: Stylist,
     nth_cache: NthCache,
     custom_memo: restyle::CustomMemo,
@@ -176,6 +177,7 @@ impl Engine {
             cache: CascadeCache::default(),
             stats: RestyleStats::default(),
             initial: None,
+            standard_family: None,
             device,
             stylist: Stylist::default(),
             nth_cache: NthCache::default(),
@@ -372,6 +374,20 @@ impl Engine {
         }
         self.mark_users(Uses::VIEWPORT.union(Uses::CONTAINER));
         rules_changed
+    }
+
+    pub fn set_standard_family(&mut self, name: Option<&str>) -> bool {
+        let family = name.map(|name| {
+            let families: Vec<Family> = if name.is_empty() { Vec::new() } else { vec![Family::Named(Arc::from(name))] };
+            FontFamily(Arc::from(families))
+        });
+        if family == self.standard_family {
+            return false;
+        }
+        self.standard_family = family;
+        self.initial = None;
+        self.dirty = true;
+        true
     }
 
     pub fn set_environment(&mut self, name: &str, value: Option<&str>) -> bool {

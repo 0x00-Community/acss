@@ -66,7 +66,7 @@
 | 共用的关键字类型 (`keyword_type`) | 几个属性共用一组关键字时写同一个名字, 生成一个共用的枚举; 同名而关键字不同 build.rs 报错. 逻辑组里的属性值类型必须一样, 所以逻辑组靠它 |
 | 关键字的旧写法 (`keyword_aliases`) | 关键字属性才有. 哪里都认的别名, 解析时就换成 `keywords` 里的一个, 指定值和计算值都写新的 (照 Firefox; Chrome 指定值留原样, WPT 不查). 现在有 `writing-mode` 的 SVG 1.1 写法 (`lr`、`lr-tb`、`rl`、`rl-tb` → `horizontal-tb`, `tb`、`tb-rl` → `vertical-rl`, 见 css-writing-modes-3「SVG1.1 writing-mode values」), 以及 `dominant-baseline` 和 `alignment-baseline` 的 SVG 1.1 写法 (`text-before-edge`、`before-edge` → `text-top`, `text-after-edge`、`after-edge` → `text-bottom`, 见 SVG 2 §11.10.2) |
 | 只在 UA 样式表里认的关键字 (`ua_keywords`、`ua_aliases`) | 关键字属性才有. `ua_keywords` 是多出来的枚举值, `ua_aliases` 把别的写法映射到 `keywords` 里的一个. 只在 UA 来源的样式表 (含里面的 `@supports` 和 `var()` 替换后的再解析) 里解析得了; 作者样式表、内联样式、`CSS.supports` 都不认, 和 Chrome 的 `-internal-*` 值一样 (WPT 查作者不能用). 现在只有 `text-align`: blitz 的 UA 表用 Gecko 的写法, `-moz-center` / `-moz-left` / `-moz-right` 当 `-webkit-*` (作者也能用, 计算值照 Chrome 写 `-webkit-center`), `-moz-center-or-inherit` 是 HTML 对 `th` 的要求「父的 `text-align` 是初始值时居中」, 修正时变成 `center` 或父的值 |
-| 初始值 (`initial`) | CSS 文字, 进程里解析一次 (`style::initial_declarations`, 有测试保证每个都解析得了、和现解析的算出来一样); 算好的初始样式按 `Device` 在进程里缓存 (`limits::INITIAL_STYLES` 个), 文档之间共用一个 `Arc`. 不这样的话每个文档第一次重算都要各解析、各算一遍, 小页面第一次样式的一半时间花在这 |
+| 初始值 (`initial`) | CSS 文字, 进程里解析一次 (`style::initial_declarations`, 有测试保证每个都解析得了、和现解析的算出来一样); 算好的初始样式按 `Device` 和标准字体族在进程里缓存 (`limits::INITIAL_STYLES` 个), 文档之间共用一个 `Arc`. 不这样的话每个文档第一次重算都要各解析、各算一遍, 小页面第一次样式的一半时间花在这 |
 | 是否继承 (`inherited`) | |
 | 组 (`group`) | 计算值放在哪个组 (见下「计算值」). 逻辑属性不存, 没有组; 别的属性都有 (build.rs 查). 一个组里继承的和不继承的不能混 (build.rs 查) |
 | 动画类型 (`animation`) | `none` 不可动画 / `discrete` 离散 / `interpolate` 按计算值插值 / `special` 特殊 (生成的 `Animation::Special`; 现在没有属性用, 也没有代码按它分路) |
@@ -153,6 +153,8 @@
   `monospace_medium / medium`, 有一个是 0 时不换算. `minimum_logical` 是「相对」字号的下限 (不是 0 的才夹, 页面写死的 px、`rem`、`calc()` 不夹), 夹的是字号本身
   (`px`: 读出的值、`line-height` 的倍数和百分比、`lh`、字体度量); `em`、`rem` 和孩子的百分比照夹之前的 `specified` 算, 所以 `50%` 里的 `200%` 回到原来的字号.
   表、比例和下限都是 Chrome 159 改 `webkit.webprefs` 实测的 (测试 `src/tests/document_settings.rs`).
+- **标准字体族**: `font-family` 的初始值是用户设置里的标准字体, 和 `serif` 是两回事. 默认算成 `serif`; 宿主用 `Engine::set_standard_family` 给了名字时初始值就是它
+  (Chrome 159 读出 `Times` 这样的名字), 给空串时是空的列表 (`FontFamily` 里一个也没有, 序列化成空串, `font` 也是空串). 它在初始样式里, 所以 `initial`、没有声明的根、继承它的后代都是它.
 - **MathML** 的 `math-style`、`math-depth` 排在 `font-size` 前: `math-depth` 的 `auto-add` 在继承来的 `math-style` 是 `compact` 时加 1, `add(n)` 加 n,
   整数直接用; `font-size: math` 是父字号 × 0.71^(自己的 math-depth − 父的 math-depth) (MathML Core 在字体没有 MATH 表时的默认比例; 有 MATH 表的字体要
   `scriptPercentScaleDown` 这些量, 宿主不给, 没做).

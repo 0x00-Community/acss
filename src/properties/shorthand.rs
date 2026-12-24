@@ -1061,7 +1061,7 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
             (t, a) => format!("{t} {a}"),
         },
         (Form::Font, [style, caps, weight, width, size, line_height, family]) => {
-            if !matches!(caps.as_str(), "normal" | "small-caps") {
+            if !matches!(caps.as_str(), "normal" | "small-caps") || family.is_empty() {
                 return String::new();
             }
             let width = match width.strip_suffix('%').and_then(|v| v.parse::<f32>().ok()) {
