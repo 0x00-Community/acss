@@ -390,7 +390,9 @@
   (`inset()` / `rect()` / `xywh()`)、`image-orientation`、`image-resolution` (`snap` 只能在头或尾).
 - `dynamic-range-limit` (计算值把嵌套的 `dynamic-range-limit-mix()` 展平成 `standard` / `constrained` / `no-limit` 三个归一化的权重, 只剩一个时写关键字)、
   `text-fit` (百分比不设上限, 计算值省掉默认的 `consistent`)、`fit-tolerance`.
-- `zoom`、`orphans`、`widows`、`will-change`、`accent-color`、`overflow-clip-margin`、`view-transition-name`、`view-transition-class`、
+- `accent-color` (`auto | <color>`, 继承): `currentcolor` 的计算值就是 `currentcolor`, 继承它的后代照自己的 `color` 解 (Chrome 159 实测). 画控件的宿主读
+  `ComputedStyle::accent_color()`: 解好的颜色, `auto` 是 `None` (用宿主默认的强调色). 控件上的勾用白还是黑由宿主按对比度定.
+- `zoom`、`orphans`、`widows`、`will-change`、`overflow-clip-margin`、`view-transition-name`、`view-transition-class`、
   `view-transition-group`、`scroll-initial-target`、`scroll-target-group`、`frame-sizing`. `zoom` 不乘进别的长度的计算值, 见
   [host-interface.md](host-interface.md)「计算值的类型归谁」.
 - 没做:

@@ -327,6 +327,13 @@ impl ComputedStyle {
         self.groups.color()
     }
 
+    pub fn accent_color(&self) -> Option<AbsoluteColor> {
+        match self.groups.accent_color() {
+            crate::values::outline::AutoOr::Auto => None,
+            crate::values::outline::AutoOr::Color(color) => Some(color.resolve(self.color())),
+        }
+    }
+
     pub fn uses_dark_scheme(&self) -> bool {
         self.dark
     }

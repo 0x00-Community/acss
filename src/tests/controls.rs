@@ -259,3 +259,42 @@ fn an_animated_box_of_a_native_control_stays_reset_on_every_frame() {
         assert_eq!(p.value(ids[2], "padding-top"), want, "{now}");
     }
 }
+
+#[test]
+fn accent_color_is_inherited_and_read_resolved() {
+    let css = "
+        .red { accent-color: red }
+        .auto { accent-color: auto }
+        .current { color: green; accent-color: currentcolor }
+        .blue { color: blue }
+        .scheme { color-scheme: dark; accent-color: light-dark(red, blue) }
+        .alpha { accent-color: rgb(1 2 3 / 0.5) }
+        .system { accent-color: AccentColor }
+        .invalid { accent-color: red; accent-color: none; accent-color: red blue }
+    ";
+    let cases: [(&str, Option<&str>, &str); 11] = [
+        ("", None, "auto"),
+        ("red", None, "rgb(255, 0, 0)"),
+        ("red", Some(""), "rgb(255, 0, 0)"),
+        ("red", Some("auto"), "auto"),
+        ("current", None, "rgb(0, 128, 0)"),
+        ("current", Some(""), "rgb(0, 128, 0)"),
+        ("current", Some("blue"), "rgb(0, 0, 255)"),
+        ("scheme", Some(""), "rgb(0, 0, 255)"),
+        ("alpha", None, "rgba(1, 2, 3, 0.5)"),
+        ("system", None, "rgb(255, 214, 10)"),
+        ("invalid", None, "rgb(255, 0, 0)"),
+    ];
+    for (outer, inner, want) in cases {
+        let spec: &[Spec] = &[("div", None, &[("class", outer)]), ("p", Some(0), &[("class", inner.unwrap_or(""))])];
+        let (mut p, ids) = controls(css, spec);
+        p.engine.set_device(crate::Device { accent: Some([255, 214, 10]), ..Default::default() });
+        let node = if inner.is_some() { ids[1] } else { ids[0] };
+        assert_eq!(p.value(node, "accent-color"), want, "{outer:?} > {inner:?}");
+        let used = p.engine.style(node).unwrap().accent_color().map_or("auto".to_owned(), |c| crate::values::ToCss::css(&c));
+        assert_eq!(used, want, "{outer:?} > {inner:?}");
+    }
+    let supports = |value| crate::css_supports_declaration("accent-color", value);
+    assert!(supports("auto") && supports("currentcolor") && supports("#ff0"));
+    assert!(!supports("none") && !supports("auto red"));
+}
