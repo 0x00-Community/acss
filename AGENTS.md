@@ -14,7 +14,7 @@ blitz-dom, 宿主的样式全由 acss 算. 运行时库是 `0x00-Community/libac
 
 - 独立仓库 `0x00-Community/acss` (公开). blitz 以钉住提交号的 git 依赖用它, 别的仓库里不放它的拷贝.
 - **架构参考 stylo, 按我们的场景设计, 实现全部自己写** (包括选择器的解析和匹配). 和 stylo 不一样的几处和理由见
-  [docs/architecture.md](docs/architecture.md)「和 stylo 的对应」, 不做的 (Shadow DOM、`:visited`) 见同一篇「功能范围」.
+  [docs/architecture.md](docs/architecture.md)「和 stylo 的对应」, 不做的 (`:visited` 等) 见同一篇「功能范围」.
 - **目标两个: 高性能、高稳定性.** 两者冲突时先保稳定 (我们的提议, 没问过用户).
 - 用户不读代码, 靠结果验收: 裁判是我们改不了的东西 (WPT、Chrome、用户挑的页面), 见 [docs/verification.md](docs/verification.md).
   替换 stylo 算不算完成看那里的「毕业标准」.
