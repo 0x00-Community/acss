@@ -3434,6 +3434,25 @@ mod cascade {
     }
 
     #[test]
+    fn a_box_of_the_top_layer_is_out_of_flow() {
+        let (mut p, ids) = page(
+            "div { position: relative; display: contents } p { position: fixed } p::backdrop { color: red; position: sticky }",
+            &[("section", None, &[]), ("div", Some(0), &[]), ("p", Some(0), &[])],
+        );
+        assert_eq!((p.value(ids[1], "position"), p.value(ids[1], "display")), ("relative".into(), "contents".into()));
+        p.engine.replace_state(ids[1], State::POPOVER_OPEN).unwrap();
+        p.engine.replace_state(ids[2], State::MODAL).unwrap();
+        assert_eq!((p.value(ids[1], "position"), p.value(ids[1], "display")), ("absolute".into(), "block".into()));
+        assert_eq!(p.value(ids[2], "position"), "fixed");
+        let backdrop = p.engine.pseudo_style_of(&p.dom, ids[2], crate::Pseudo::Backdrop).unwrap();
+        assert_eq!(backdrop.value("position").as_deref(), Some("absolute"));
+        p.engine.replace_state(ids[1], State::empty()).unwrap();
+        p.engine.replace_state(ids[0], State::FULLSCREEN).unwrap();
+        assert_eq!(p.value(ids[1], "position"), "relative");
+        assert_eq!(p.value(ids[0], "position"), "static", "the root element stays where it is");
+    }
+
+    #[test]
     fn undisplayed_subtrees_compute_on_demand() {
         let (mut p, ids) = page(
             "div { color: red } .none { display: none } span { margin-top: 2em; font-size: 10px }",

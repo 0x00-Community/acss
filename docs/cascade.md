@@ -511,6 +511,8 @@ blitz 没有锚点定位的排版, 所以 acss 当「这个元素没有可用的
 
 - 根元素、绝对 / 固定定位、浮动、弹性和网格的子项 blockify (`inline-block` 变 `block`; `-webkit-box` 的孩子不, 照 Chrome); 绝对定位时 `float` 变 `none`.
   所以引擎往下传的是「父盒子」(`ParentBox`: display 和 `writing-mode`), 不只是 display; 层叠结果缓存的键里也有它.
+- 顶层里的元素 (宿主给了 `State::MODAL`、`POPOVER_OPEN` 或 `FULLSCREEN`, 根元素除外) 和 `::backdrop`: `position` 不是 `absolute` / `fixed` 的变 `absolute`,
+  `display: contents` 变 `block` (css-position-4「The Top Layer」, Chrome 的 `StyleAdjuster` 也这样). 只看状态, 不看选择器, 所以这三个状态一变就重算这个元素.
 - `writing-mode` 的值和父盒子 (最近的不是 `display: contents` 的祖先) 不同的 `display: inline` 变 `inline-block` (css-writing-modes-4「正交流」那一节;
   Chrome 158 实测: `vertical-rl` 里的 `sideways-rl` 也算不同, 父元素是 `contents` 时看再上面的盒子, 表格单元格保持 `table-cell`).
 - `overflow` 的一个轴是 `hidden` / `scroll` / `auto` 时另一个轴的 `visible` 变 `auto` (`clip` 不变, 照 WPT 现在的期望).

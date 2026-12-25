@@ -175,6 +175,9 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
         Arc::make_mut(&mut groups.flow).display = Display::Pair { outside, inside: Inside::Flow, list_item };
     }
     fixup_control_display(groups, inputs);
+    if inputs.top_layer {
+        fixup_top_layer(groups);
+    }
     let display = *groups.display();
     let position = *groups.position();
     let float = *groups.r#float();
@@ -198,6 +201,15 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
         fixup_table_text_align(groups);
     }
     display
+}
+
+fn fixup_top_layer(groups: &mut Groups) {
+    if !matches!(groups.position(), Position::Absolute | Position::Fixed) {
+        Arc::make_mut(&mut groups.flow).position = Position::Absolute;
+    }
+    if *groups.display() == Display::Contents {
+        Arc::make_mut(&mut groups.flow).display = Display::BLOCK;
+    }
 }
 
 fn fixup_line_clamp(groups: &mut Groups, display: Display) {

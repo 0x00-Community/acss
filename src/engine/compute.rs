@@ -25,6 +25,7 @@ struct CacheKey {
     is_root: bool,
     html_table: bool,
     mathml: bool,
+    top_layer: bool,
     control: Option<Control>,
 }
 
@@ -438,6 +439,10 @@ impl Engine {
         let is_root = pseudo.is_none() && self.tree.document_element == Some(node);
         let html_table = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(HTML_NAMESPACE) && self.atoms.name(e.local) == Some("table"));
         let mathml = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(MATHML_NAMESPACE));
+        let top_layer = match pseudo {
+            Some(pseudo) => pseudo == Pseudo::Backdrop,
+            None => !is_root && element.is_some_and(|e| e.state.intersects(crate::tree::State::TOP_LAYER)),
+        };
         let control = element.and_then(|_| self.control(host, node));
         let key = (self.cache.on && trace.is_none() && inline.is_none() && hints.is_none() && animation.is_none() && animated.is_none()).then(|| CacheKey {
             parent: parent.map_or(0, |p| Arc::as_ptr(p) as usize),
@@ -448,6 +453,7 @@ impl Engine {
             is_root,
             html_table,
             mathml,
+            top_layer,
             control,
         });
         if let Some(found) = key.as_ref().and_then(|k| self.cache.map.get(k)) {
@@ -509,6 +515,7 @@ impl Engine {
             is_root,
             html_table,
             mathml,
+            top_layer,
             control,
             quirks: self.atoms.quirks(),
             parent_box,
@@ -644,6 +651,7 @@ impl Engine {
             is_root: false,
             html_table: false,
             mathml: false,
+            top_layer: false,
             control: None,
             quirks: self.atoms.quirks(),
             parent_box: None,

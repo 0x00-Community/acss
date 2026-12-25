@@ -285,9 +285,16 @@ impl Engine {
         element.state.set(state, on);
         let changed = old.bits() ^ element.state.bits();
         if changed != 0 {
-            self.invalidate_change(node, &Change::State(changed));
+            self.invalidate_state(node, changed);
         }
         Ok(())
+    }
+
+    fn invalidate_state(&mut self, node: NodeId, changed: u64) {
+        if State::from_bits(changed).intersects(State::TOP_LAYER) {
+            self.mark(node, RESTYLE_SELF);
+        }
+        self.invalidate_change(node, &Change::State(changed));
     }
 
     pub fn replace_state(&mut self, node: NodeId, state: State) -> Result<(), Error> {
@@ -295,7 +302,7 @@ impl Engine {
         let changed = element.state.bits() ^ state.bits();
         element.state = state;
         if changed != 0 {
-            self.invalidate_change(node, &Change::State(changed));
+            self.invalidate_state(node, changed);
         }
         Ok(())
     }

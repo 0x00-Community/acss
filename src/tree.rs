@@ -69,6 +69,12 @@ impl State {
         State(bits)
     }
 
+    pub(crate) const TOP_LAYER: State = State::MODAL.union(State::POPOVER_OPEN).union(State::FULLSCREEN);
+
+    pub(crate) const fn intersects(self, other: State) -> bool {
+        self.0 & other.0 != 0
+    }
+
     pub const fn contains(self, other: State) -> bool {
         self.0 & other.0 == other.0
     }

@@ -39,6 +39,7 @@ pub(crate) struct Inputs<'a> {
     pub is_root: bool,
     pub html_table: bool,
     pub mathml: bool,
+    pub top_layer: bool,
     pub control: Option<Control>,
     pub quirks: bool,
     pub parent_box: Option<ParentBox>,
