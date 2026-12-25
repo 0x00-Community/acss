@@ -371,6 +371,15 @@ impl Tree {
         self.assigned.insert(slot, nodes);
     }
 
+    pub fn slottables(&self, slot: NodeId, nodes: &[NodeId]) -> Vec<NodeId> {
+        let Some(host) = self.shadow_host_of(slot, None) else { return Vec::new() };
+        nodes.iter().copied().filter(|n| self.get(*n).is_some_and(|e| e.parent == Some(host) && !e.shadow_child)).collect()
+    }
+
+    pub fn assigned_slots_under(&self, root: NodeId) -> Vec<NodeId> {
+        if self.assigned.is_empty() { Vec::new() } else { self.light_subtree(root).filter(|n| self.assigned.contains_key(n)).collect() }
+    }
+
     pub fn unslot(&mut self, node: NodeId) {
         if let Some(slot) = self.placed.remove(&node)
             && let Some(list) = self.assigned.get_mut(&slot)

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use super::running::Key;
 use super::{Around, Engine, Host, StyleChange, only_reset_values_differ};
 
+use crate::hash::FastSet;
 use crate::limits;
 use crate::selectors::Pseudo;
 use crate::style::{ComputedStyle, CustomMap};
@@ -329,11 +330,15 @@ impl Engine {
 
     pub(super) fn clear_styles(&mut self, node: NodeId, including: bool) {
         let mut found = self.tree.collect_subtree(node);
+        let mut seen: FastSet<NodeId> = if self.tree.has_shadow() { found.iter().copied().collect() } else { FastSet::default() };
         let mut next = 0;
         while let Some(current) = found.get(next).copied() {
             next += 1;
-            for assigned in self.tree.assigned(current).unwrap_or_default().to_vec() {
-                found.extend(self.tree.subtree(assigned));
+            for &assigned in self.tree.assigned(current).unwrap_or_default() {
+                if !seen.contains(&assigned) {
+                    let more: Vec<NodeId> = self.tree.subtree(assigned).filter(|n| seen.insert(*n)).collect();
+                    found.extend(more);
+                }
             }
             if current == node && !including {
                 continue;

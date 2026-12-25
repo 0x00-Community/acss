@@ -404,7 +404,7 @@ struct Reach {
     node: NodeId,
     scope: Option<NodeId>,
     host: bool,
-    slotted: Vec<NodeId>,
+    slotted: Vec<(NodeId, NodeId)>,
 }
 
 #[derive(Default)]
@@ -598,7 +598,7 @@ impl Rules {
         {
             buckets.each_list(e, false, visit);
         }
-        for host in &reach.slotted {
+        for (host, _) in &reach.slotted {
             if let Some(buckets) = self.trees.get(host).and_then(|t| t.slotted.pick(pseudo, content)) {
                 buckets.each_list(e, false, visit);
             }
@@ -615,7 +615,7 @@ impl IndexEntry {
     fn reaches(&self, tree: Option<NodeId>, reach: &Reach) -> bool {
         match tree {
             None => reach.scope.is_none() || self.normal < LEVEL_AUTHOR_NORMAL,
-            Some(tree) if self.shadow & SHADOW_SLOTTED != 0 => reach.slotted.contains(&tree),
+            Some(tree) if self.shadow & SHADOW_SLOTTED != 0 => reach.slotted.iter().any(|(host, _)| *host == tree),
             Some(tree) if self.shadow & SHADOW_INNER != 0 => reach.host && reach.node == tree,
             Some(tree) => reach.scope == Some(tree),
         }
@@ -705,17 +705,19 @@ impl Index {
         }
     }
 
-    fn reach_of(&self, tree: &Tree, node: NodeId, hosts: Option<&mut FastMap<NodeId, Option<NodeId>>>) -> Reach {
+    fn reach_of(&self, tree: &Tree, node: NodeId, mut hosts: Option<&mut FastMap<NodeId, Option<NodeId>>>) -> Reach {
         if !tree.has_shadow() && !self.shadowed() {
             return Reach { node, scope: None, host: false, slotted: Vec::new() };
         }
         let mut slotted = Vec::new();
+        let mut nested = 0;
         let mut slot = tree.slot_of(node);
         while let Some(current) = slot {
-            if let Some(host) = tree.shadow_host_of(current, None).filter(|h| self.own.trees.contains_key(h) && !slotted.contains(h)) {
-                slotted.push(host);
+            if let Some(host) = tree.shadow_host_of(current, hosts.as_deref_mut()).filter(|h| self.own.trees.contains_key(h)) {
+                slotted.push((host, current));
             }
-            slot = tree.slot_of(current);
+            nested += 1;
+            slot = tree.slot_of(current).filter(|_| nested < crate::limits::NESTED_SLOTS);
         }
         Reach { node, scope: tree.shadow_host_of(node, hosts), host: self.own.trees.contains_key(&node), slotted }
     }
@@ -1480,6 +1482,7 @@ impl Stylist {
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         ctx.recording = true;
         ctx.device = Some(device);
+        ctx.slotted.clone_from(&reach.slotted);
         start_element(&mut ctx);
         let mut filters = Filters { filter: None, memo: filters, shortcuts };
         let parent = tree
@@ -1624,6 +1627,7 @@ impl Stylist {
         marks.begin(index.len());
         let mut found = false;
         let reach = index.reach_of(tree, node, hosts.as_mut());
+        ctx.slotted.clone_from(&reach.slotted);
         let lower = std::cell::Cell::new(false);
         index.visit(e, tree.document_element == Some(node), (Some(pseudo), true), &reach, &lower, &mut |list: &[Slot]| {
             for slot in list {

@@ -221,6 +221,7 @@ impl Engine {
         }
         for &node in &tree.nodes {
             if let Some(assigned) = host.assigned(node) {
+                let assigned = self.tree.slottables(node, &assigned);
                 self.tree.assign(node, Some(assigned));
             }
         }

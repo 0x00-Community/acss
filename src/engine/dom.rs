@@ -113,7 +113,8 @@ impl Engine {
         if old.as_deref() == nodes {
             return Ok(());
         }
-        let new: Vec<NodeId> = nodes.unwrap_or_default().iter().copied().filter(|n| self.tree.get(*n).is_some()).collect();
+        let nodes = nodes.filter(|_| self.tree.shadow_host_of(slot, None).is_some());
+        let new = self.tree.slottables(slot, nodes.unwrap_or_default());
         let before: Vec<Option<NodeId>> = new.iter().map(|n| self.tree.slot_of(*n)).collect();
         self.tree.assign(slot, nodes.map(|_| new.clone()));
         if old.is_some() != nodes.is_some() {
@@ -190,6 +191,7 @@ impl Engine {
         if self.tree.document_element == Some(node) {
             self.set_document_element(None)?;
         }
+        self.set_assigned(node, None)?;
         for shadow in [true, false] {
             while let Some(current) = self.tree.chain(node, shadow).first {
                 let in_document = self.tree.get(current).is_some_and(|e| e.in_document);
@@ -199,7 +201,6 @@ impl Engine {
                 }
             }
         }
-        self.tree.assign(node, None);
         self.tree.take(node);
         Ok(())
     }
@@ -357,9 +358,13 @@ impl Engine {
         let (parent, prev, next) = (element.parent.take(), element.prev.take(), element.next.take());
         let shadow = std::mem::take(&mut element.shadow_child);
         self.tree.unslot(node);
-        let Some(parent) = parent else { return };
-        self.set_next_of(parent, prev, next, shadow);
-        self.set_prev_of(parent, next, prev, shadow);
+        if let Some(parent) = parent {
+            self.set_next_of(parent, prev, next, shadow);
+            self.set_prev_of(parent, next, prev, shadow);
+        }
+        for slot in self.tree.assigned_slots_under(node) {
+            let _ = self.set_assigned(slot, None);
+        }
     }
 
     fn set_next_of(&mut self, parent: NodeId, sibling: Option<NodeId>, next: Option<NodeId>, shadow: bool) {

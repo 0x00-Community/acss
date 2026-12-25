@@ -337,3 +337,56 @@ fn a_host_with_many_light_children_stays_linear() {
         took
     });
 }
+
+#[test]
+fn hiding_nested_slotted_hosts_visits_each_element_once() {
+    let mut s = Shadow::new("");
+    let mut host = s.host;
+    let mut inner = None;
+    for _ in 0..60 {
+        let slot = s.shadow_child(host, "slot");
+        let light = s.child(host, "x-icon", &[]);
+        s.page.assign(slot, Some(&[light]));
+        host = light;
+        inner = Some(light);
+    }
+    let inner = inner.unwrap();
+    assert_eq!(s.value(inner, "display"), "inline");
+    s.page.engine.set_inline_style(s.host, Some("display: none")).unwrap();
+    s.page.engine.restyle(&s.page.dom);
+    assert!(s.page.engine.style(inner).is_none());
+}
+
+#[test]
+fn a_slot_that_leaves_its_tree_gives_up_what_it_took() {
+    let mut s = Shadow::new("x-icon { color: green }");
+    let host = s.host;
+    let holder = s.shadow_child(host, "div");
+    let slot = s.child(holder, "slot", &[]);
+    let light = s.child(host, "b", &[]);
+    s.page.assign(slot, Some(&[light]));
+    assert_eq!(s.value(light, "color"), GREEN);
+    s.page.engine.remove(holder).unwrap();
+    s.page.engine.insert(holder, light, None).unwrap();
+    s.page.engine.restyle(&s.page.dom);
+    assert!(s.page.engine.style(light).is_none());
+    assert!(s.page.engine.style(slot).is_none());
+}
+
+#[test]
+fn a_slot_takes_only_children_of_its_host() {
+    let mut s = Shadow::new("");
+    let host = s.host;
+    let slot = s.shadow_child(host, "slot");
+    let outside = s.child(s.body, "b", &[]);
+    let light = s.child(host, "b", &[]);
+    s.page.engine.set_assigned(slot, Some(&[s.body, outside, slot, light])).unwrap();
+    s.page.engine.restyle(&s.page.dom);
+    assert!(s.page.engine.style(outside).is_some());
+    assert!(s.page.engine.style(s.body).is_some());
+    assert!(s.page.engine.style(light).is_some());
+    let plain = s.child(s.body, "slot", &[]);
+    s.page.engine.set_assigned(plain, Some(&[light])).unwrap();
+    s.page.engine.restyle(&s.page.dom);
+    assert!(s.page.engine.style(light).is_some());
+}

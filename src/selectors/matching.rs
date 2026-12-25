@@ -34,6 +34,7 @@ pub(crate) struct Ctx<'a, H: Host> {
     pub host: &'a H,
     pub scope: Option<NodeId>,
     pub shadow_host: Option<NodeId>,
+    pub slotted: Vec<(NodeId, NodeId)>,
     nth: &'a mut NthCache,
     element_steps: u32,
     step_limit: u32,
@@ -60,6 +61,7 @@ impl<'a, H: Host> Ctx<'a, H> {
             host,
             scope,
             shadow_host: None,
+            slotted: Vec::new(),
             nth,
             element_steps: 0,
             step_limit: limits::MATCH_STEPS,
@@ -301,14 +303,7 @@ pub(crate) fn matches_slotted<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, 
     if !slotted {
         return false;
     }
-    let mut slot = ctx.tree.slot_of(node);
-    while let Some(current) = slot.filter(|s| ctx.tree.shadow_host_of(*s, None) != Some(host)) {
-        if !ctx.tick() {
-            return false;
-        }
-        slot = ctx.tree.slot_of(current);
-    }
-    let Some(slot) = slot else { return false };
+    let Some(slot) = ctx.slotted.iter().find(|(tree, _)| *tree == host).map(|(_, slot)| *slot) else { return false };
     ctx.pseudo = pseudo.is_some();
     let matched = matches_complex(ctx, complex, slot, None);
     ctx.pseudo = false;
