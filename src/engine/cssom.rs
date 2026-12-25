@@ -770,7 +770,7 @@ impl FaceWalk<'_> {
 
 impl Engine {
     pub fn font_faces(&self, sheet: SheetId) -> Vec<FontFaceRule> {
-        let Some(s) = self.stylist.sheet(sheet) else { return Vec::new() };
+        let Some(s) = self.stylist.applied_sheet(sheet, &self.device) else { return Vec::new() };
         let base = self.sheet_url(sheet);
         let mut walk = FaceWalk { device: &self.device, path: Vec::new(), out: Vec::new() };
         walk.collect(&s.rules, base.as_deref(), 0);

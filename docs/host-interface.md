@@ -190,15 +190,15 @@ blitz `cssom.rs` 里的 `stylesheet_*` 方法 (按 `<style>` / `<link>` 节点�
 网络这部分在宿主: blitz `sheets.rs` 的 `request_imports` 照 `pending_imports` 去取 (每条只取一次), 取回的或失败的交 `set_import_sheet`; `<link>` 的 `load` 事件等它的
 `@import` 都回来.
 
-**`@font-face`.** `font_faces(表) -> Vec<FontFaceRule>` 给这张表现在生效的字体: 顶层的、`@media` 成立的里面的、`@supports` 成立的里面的、
+**`@font-face`.** `font_faces(表) -> Vec<FontFaceRule>` 给这张表现在生效的字体 (表停用着或它自己的媒体列表不成立时一个也没有): 顶层的、`@media` 成立的里面的、`@supports` 成立的里面的、
 `@layer` 块里的, 和加载了的 `@import` (媒体、`supports()` 成立) 里的, 照文档顺序 (浏览器对条件块里的 `@font-face` 也这样用). 结果随设备变 (`@media`),
-宿主在 `set_device` 返回 `true` 和表变了之后重新读 (blitz 的 `fetch_node_font_faces`, 已经取过或在取的不再取). `FontFaceRule` (`src/stylesheets/font_face.rs`):
+宿主在 `set_device` 返回 `true` 和表变了、停用、启用、换了媒体列表之后重新读 (acdom `web_fonts.rs`). `FontFaceRule` (`src/stylesheets/font_face.rs`):
 
 | 字段 | 说明 |
 | --- | --- |
 | `path: Vec<usize>` | 规则的 CSSOM 路径 |
 | `family: Option<String>` | `font-family`, 去掉引号 |
-| `sources: Vec<FontFaceSource>` | `src` 里合法的项: `Url { url (按表或导入的表的网址拼成绝对的, 拼不了是原文), format (小写的关键字或字符串, 没写是 None), tech (小写) }` 或 `Local(名字)`. 选哪个格式、跳过不支持的, 由宿主定 (blitz `net.rs` 的 `fetch_font_face`) |
+| `sources: Vec<FontFaceSource>` | `src` 里合法的项: `Url { url (按表或导入的表的网址拼成绝对的, 拼不了是原文), format (小写的关键字或字符串, 没写是 None), tech (小写) }` 或 `Local(名字)`. 选哪个格式、跳过不支持的, 由宿主定 (acdom `net.rs` 的 `FontFormat`) |
 | `weight: Option<(f32, f32)>` | 范围, 单个值两头一样; `auto` 或没写是 `None`; `normal` 400、`bold` 700 |
 | `style: Option<FontFaceStyle>` | `Normal` / `Italic` / `Oblique(起, 止)` (度, 没写角度是 14deg) |
 | `stretch: Option<(f32, f32)>` | 百分比, 关键字换成百分比 |

@@ -1315,6 +1315,10 @@ impl Stylist {
         self.sheets.iter().find(|s| s.id == id).map(|s| &*s.sheet)
     }
 
+    pub fn applied_sheet(&self, id: SheetId, device: &Device) -> Option<&Stylesheet> {
+        self.sheets.iter().find(|s| s.id == id && !s.disabled && s.media.matches(device)).map(|s| &*s.sheet)
+    }
+
     pub fn invalidate(&mut self) {
         self.index = None;
     }

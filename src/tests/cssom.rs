@@ -952,6 +952,18 @@ mod font_faces {
     }
 
     #[test]
+    fn a_sheet_that_does_not_apply_has_no_font_faces() {
+        let (mut e, s) = sheet("@font-face { font-family: F; src: url(f.ttf) }");
+        assert_eq!(e.font_faces(s).len(), 1);
+        assert!(e.set_sheet_disabled(s, true));
+        assert_eq!(e.font_faces(s).len(), 0);
+        assert!(e.set_sheet_disabled(s, false) && e.set_sheet_media(s, "print"));
+        assert_eq!(e.font_faces(s).len(), 0);
+        assert!(e.set_sheet_media(s, "screen"));
+        assert_eq!(e.font_faces(s).len(), 1);
+    }
+
+    #[test]
     fn font_faces_resolve_urls_and_follow_conditions() {
         let (mut e, s) = sheet(
             "@import 'more.css';
