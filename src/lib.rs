@@ -22,8 +22,8 @@ pub use cssom::{
     style_attr_property_priority, style_attr_remove_property, style_attr_serialize, style_attr_set_property,
 };
 pub use engine::{
-    Audit, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Host, InvalidSelector, Mismatch, RestyleStats, ScrollGeometry, Shared, SheetSetup, SheetStats,
-    StyleChange, Surroundings,
+    Audit, CUSTOM_STATES, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Host, InvalidSelector, Mismatch, RestyleStats, ScrollGeometry, Shared,
+    SheetSetup, SheetStats, StyleChange, Surroundings,
 };
 pub use selectors::Pseudo;
 pub use source::{RuleCondition, RuleSource, ValueSource};

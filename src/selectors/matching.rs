@@ -497,6 +497,7 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
         Simple::Type(ns, name) => namespace_ok(ctx, ns, e) && e.local == if e.folds_case() { name.lower } else { name.original },
         Simple::Id(atom, _) => e.dom_id == Some(*atom),
         Simple::Class(atom, _) => e.classes.contains(atom),
+        Simple::Attr(attr) if attr.op == AttrOp::CustomState => ctx.host.attr(node, Some(crate::CUSTOM_STATES), &attr.name.text).is_some(),
         Simple::Attr(attr) => {
             let ns = match &attr.ns {
                 NsMatch::Unspecified | NsMatch::NoNamespace => Some(""),
@@ -522,6 +523,7 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
                         .iter()
                         .filter(|(_, l)| *l == local)
                         .filter_map(|(ns, _)| ctx.atoms.name(*ns))
+                        .filter(|ns| *ns != crate::CUSTOM_STATES)
                         .any(|ns| ctx.host.attr(node, Some(ns), name).is_some_and(|value| attribute_value(attr.op, value, &attr.value, insensitive(ns))))
                 }
             }
@@ -613,7 +615,7 @@ fn ends(haystack: &str, needle: &str, insensitive: bool) -> bool {
 
 fn attribute_value(op: AttrOp, value: &str, wanted: &str, insensitive: bool) -> bool {
     match op {
-        AttrOp::Exists => true,
+        AttrOp::Exists | AttrOp::CustomState => true,
         AttrOp::Equals => eq(value, wanted, insensitive),
         AttrOp::Includes => {
             !wanted.is_empty()

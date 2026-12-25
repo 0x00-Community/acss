@@ -87,6 +87,11 @@ fn compound(c: &Compound, out: &mut String) {
                 ident(text, out);
             }
             Simple::Attr(attr) if attr.op == AttrOp::HtmlNonzero => out.push_str(":-moz-table-border-nonzero"),
+            Simple::Attr(attr) if attr.op == AttrOp::CustomState => {
+                out.push_str(":state(");
+                ident(&attr.name.text, out);
+                out.push(')');
+            }
             Simple::Attr(attr) => {
                 out.push('[');
                 match &attr.ns {
@@ -106,7 +111,7 @@ fn compound(c: &Compound, out: &mut String) {
                     AttrOp::Prefix => Some("^="),
                     AttrOp::Suffix => Some("$="),
                     AttrOp::Substring => Some("*="),
-                    AttrOp::HtmlNonzero => None,
+                    AttrOp::HtmlNonzero | AttrOp::CustomState => None,
                 };
                 if let Some(op) = op {
                     out.push_str(op);

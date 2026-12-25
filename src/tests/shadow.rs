@@ -573,3 +573,23 @@ fn a_part_selector_has_as_many_names_as_other_selectors_have_components() {
     let sheet = p.sheet(&names(crate::limits::SELECTOR_COMPONENTS + 1));
     assert!(p.engine.rule_info(sheet, &[0]).is_none());
 }
+
+#[test]
+fn custom_states_match_by_their_exact_names() {
+    let mut s = Shadow::new(
+        "x-icon:state(On) { color: green } x-icon:not(:state(On)) i { width: 5px } [*|On] { color: red } [*|On=''] { color: red } body:has(:state(on)) { height: 7px }",
+    );
+    let (host, body) = (s.host, s.body);
+    let light = s.child(host, "i", &[]);
+    s.shadow_sheet(host, ":host(:state(inner)) { height: 3px }");
+    assert_eq!((s.value(host, "color").as_str(), s.value(light, "width").as_str()), (BLACK, "5px"));
+    s.page.set_attr_ns(host, crate::CUSTOM_STATES, "On", Some(""));
+    assert_eq!((s.value(host, "color").as_str(), s.value(light, "width").as_str(), s.value(body, "height").as_str()), (GREEN, "auto", "auto"));
+    s.page.set_attr_ns(host, crate::CUSTOM_STATES, "on", Some(""));
+    s.page.set_attr_ns(host, crate::CUSTOM_STATES, "inner", Some(""));
+    assert_eq!((s.value(body, "height").as_str(), s.value(host, "height").as_str()), ("7px", "3px"));
+    s.page.set_attr_ns(host, crate::CUSTOM_STATES, "On", None);
+    assert_eq!(s.value(host, "color"), BLACK);
+    let sheet = s.page.sheet("a:state(x y) { color: red } a:state(\\31 a) { color: red }");
+    assert_eq!(s.page.engine.rule_info(sheet, &[0]).unwrap().attribute("selectorText"), Some("a:state(\\31 a)"));
+}

@@ -624,10 +624,8 @@ fn functional<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, 
         }
         "state" => {
             let ident = p.expect_ident()?.clone();
-            let mut text = String::from(":state(");
-            let _ = serialize_identifier(&ident, &mut text);
-            text.push(')');
-            Simple::Never(text.into())
+            let name = ctx.name(&ident);
+            Simple::Attr(Box::new(Attr::new(NsMatch::Unspecified, name, AttrOp::CustomState, "".into(), CaseFlag::Sensitive)))
         }
         "heading" => {
             let levels = p.parse_comma_separated(|p| match p.next()? {

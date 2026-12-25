@@ -127,7 +127,7 @@ impl Host for Dom {
 
     fn attr(&self, node: NodeId, namespace: Option<&str>, local: &str) -> Option<&str> {
         let n = self.nodes.get(&node.as_u64())?;
-        n.attributes.iter().find(|(ns, l, _)| l == local && namespace.is_none_or(|want| want == ns)).map(|(_, _, v)| v.as_str())
+        n.attributes.iter().find(|(ns, l, _)| l == local && namespace.map_or(ns != crate::CUSTOM_STATES, |want| want == ns)).map(|(_, _, v)| v.as_str())
     }
 
     fn children(&self, node: NodeId) -> Vec<NodeId> {
@@ -279,6 +279,13 @@ impl Page {
                 self.engine.destroy(node).unwrap();
             }
         }
+    }
+
+    fn set_attr_ns(&mut self, node: NodeId, namespace: &str, name: &str, value: Option<&str>) {
+        let attributes = &mut self.dom.node_mut(node).attributes;
+        attributes.retain(|(ns, local, _)| !(ns == namespace && local == name));
+        attributes.extend(value.map(|v| (namespace.into(), name.into(), v.into())));
+        self.engine.attribute_changed(node, namespace, name, None, value).unwrap();
     }
 
     fn set_attr(&mut self, node: NodeId, name: &str, value: Option<&str>) {

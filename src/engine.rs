@@ -56,6 +56,8 @@ pub struct ElementFacts<'a> {
     pub text_children: u32,
 }
 
+pub const CUSTOM_STATES: &str = "acss:custom-states";
+
 pub trait Host {
     fn font_metrics(&self, _face: &FontFace, _size: f32) -> Option<FontMetrics> {
         None

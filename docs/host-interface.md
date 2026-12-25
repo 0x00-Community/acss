@@ -50,6 +50,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | --- | --- |
 | `set_id(node, Option<&str>)`、`set_classes(node, Option<&str>)` | 文字进来, acss 分词、变成原子. 原子不出 acss |
 | `attribute_changed(node, 命名空间, 名字, 旧值, 新值)` | 改之后调 (加、删、改值都调). acss 记属性名的增删, 按属性名失效: 用到这个属性名的选择器, 和计算时读过属性 (`attr()`) 的元素自己. 旧值不用 (blitz 给 `None`). `id`、`class` 另外经 `set_id` / `set_classes` 报 |
+| `attribute_changed(node, CUSTOM_STATES, 状态名, None, 新值)` | 自定义元素的 `ElementInternals.states` 加了 (`Some("")`) 或删了 (`None`) 一个状态. `:state(x)` 按 `Host::attr(node, Some(CUSTOM_STATES), "x")` 有没有值来配, 名字区分大小写. 命名空间给 `None` (任意) 时 `attr` 不要返回状态, 否则 `[*\|x]` 会配到它. 宿主建元素时, `ElementFacts::attributes` 里也要列上已有的状态 |
 | `set_state(node, 状态位, 开关)`、`replace_state(node, 全部状态位)` | 状态位 (`State`, `u64`) 的全集由 acss 定 (hover、active、focus、focus-visible、focus-within、checked、disabled、enabled、链接、target、modal、popover-open、open、placeholder-shown、required、valid、invalid…); 宿主管得了哪些就设哪些. blitz 每次用 `replace_state` 给全部 (它的 `ElementState` 换过来, 加上 `<details open>` / `<dialog open>` 的 `:open`) |
 | `set_text_children(node, 个数)` | 非空文字子节点的个数变了 |
 | `set_inline_style(node, Option<&str>)` | 整个 `style` 属性, 每次调都重新解析. 文字没变就不调是宿主的事 (blitz 记着交过的文字) |
