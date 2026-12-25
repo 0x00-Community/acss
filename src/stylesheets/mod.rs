@@ -4,6 +4,7 @@ pub(crate) mod cssom;
 pub mod font_face;
 pub mod keyframes;
 pub mod media;
+pub(crate) mod sizes;
 pub mod supports;
 
 use std::sync::Arc;

@@ -103,7 +103,7 @@ CSSOM 看得见的规则都在 `Rule` 里, 层叠的遍历跳过不管的那些;
 
 ### 媒体查询
 
-`src/stylesheets/media.rs`: Media Queries 4 的语法 (含范围写法、`not` / `only`、`and` / `or`), 三值逻辑 (认不得的特征是「不知道」, 整条不命中).
+`src/stylesheets/media.rs`: Media Queries 4 的语法 (含范围写法、`not` / `only`、`and` / `or`), 三值逻辑 (认不得的特征是「不知道」, 整条不命中). `sizes.rs` 用同一套条件解析 `<img sizes>`.
 `@media` 后面什么都不写是空列表, 和 `all` 一样命中 (WPT `mq-invalid-media-type-006.html`); 逗号之间空着的那一项才是 `not all`.
 特征见代码里的 `FEATURES`; `scripting` 是 `enabled` (acde 跑脚本; `@media (scripting: none)` 不命中, 和 Chrome 一样);
 长度里的 `em` 按初始字号算 (默认 16px, 见 [data-model.md](data-model.md)「用户的字号设置」). 数、比和分辨率也收数学函数 (`(resolution >= calc(2x - 96dpi))`、

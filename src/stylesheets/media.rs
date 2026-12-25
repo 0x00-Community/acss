@@ -458,6 +458,10 @@ pub(crate) fn parse_container_condition(input: &mut Parser) -> PResult<Condition
     parse_condition(input, 0, true, &CONTAINER)
 }
 
+pub(super) fn parse_media_condition(input: &mut Parser) -> PResult<Condition> {
+    parse_condition(input, 0, true, &MEDIA)
+}
+
 fn parse_query(input: &mut Parser) -> PResult<MediaQuery> {
     if let Ok(condition) = input.try_parse(|i| {
         let c = parse_condition(i, 0, true, &MEDIA)?;
@@ -571,7 +575,7 @@ impl MediaQuery {
     }
 }
 
-fn length_px(l: &LengthPercentage, cx: &Context) -> f64 {
+pub(super) fn length_px(l: &LengthPercentage, cx: &Context) -> f64 {
     f64::from(l.compute(cx, Range::All).resolve(0.0))
 }
 
@@ -675,6 +679,10 @@ fn numeric(v: &Value, cx: &Context) -> Option<f64> {
 }
 
 impl Condition {
+    pub(super) fn holds(&self, device: &Device) -> bool {
+        self.evaluate(device) == Kleene::True
+    }
+
     fn evaluate(&self, device: &Device) -> Kleene {
         self.evaluate_with(&|name| actual(name, device), &media_context(device))
     }

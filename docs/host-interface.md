@@ -314,6 +314,7 @@ blitz 的做法 (`acss_sync/relayout.rs` 的 `acss_settle_containers`, 规则见
 | `sample_animation(&host, node, &Sample, 读哪个属性) -> Option<String>`、`sample_animation_style(&host, node, &Sample)` | 插值的裁判 (`tests/wpt_interpolation.rs`) 用它, 跑着的动画走同一套插值: 在元素现在的样式上采样一个效果 (`Sample`: 属性 (长写、简写或自定义属性)、起止关键帧 `Keyframe::Value(文字)` / `Neutral`、各自的 `Composite`、`Driver` 是 CSS 动画 / Web Animations / CSS 过渡 (带 `all`、`allow_discrete`)、进度) 在进度处的值, 返回 `读哪个属性` 的计算值 (或整个样式), 不留状态. 做法见 [incremental.md](incremental.md)「动画和过渡」 |
 | `supports(条件)`、`supports_declaration(名字, 值)` | `CSS.supports`、`@supports`. 两个参数的那种照 `css_supports_declaration` (见上「`el.style` 也是 acss 的」) |
 | `media_matches(文字)`、`media_text(文字)` | `matchMedia`; 媒体查询列表的规范化写法 |
+| `source_size(sizes 属性的文字, auto) -> f32` | 响应式图片: HTML 的 parse a sizes attribute, 回第一个条件成立的来源尺寸 (CSS px), 都不成立是视口宽. 媒体条件同媒体查询 (认不得的当不成立), 长度里的 `em` / `rem` 按初始字号, 百分比不收, `calc()` 的负数当 0. `auto` 是 `sizes=auto` 时图片自己排版出来的宽, 给 `None` 时 `auto` 那一项跳过 |
 | `parse_color(文字) -> Option<[f64; 4]>` (自由函数) | canvas 的 `fillStyle` / `strokeStyle`. 颜色是 sRGB 的 r、g、b、a, 各夹到 0 到 1. `currentcolor` 当不透明的黑; 系统颜色和 `light-dark()` 取浅色那一支, 等于页面没说配色方案时 `color-scheme: normal` 的元素 |
 | `matches(&host, node, 选择器)`、`closest`、`query_first(&host, 根们, scope, 选择器)`、`query_all` | 选择器 API. 解析结果按文字缓存 (有界, `SELECTOR_CACHE` 条); 选择器不合法返回 `InvalidSelector`. blitz 的 `querySelector[All]` 给的根是 `scope` 的元素孩子, `:scope` 是 `scope` 本身 (在文档上调时没有) |
 

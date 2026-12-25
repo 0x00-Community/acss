@@ -729,6 +729,10 @@ impl Engine {
         MediaList::parse_text(query).matches(&self.device)
     }
 
+    pub fn source_size(&self, sizes: &str, auto: Option<f32>) -> f32 {
+        crate::stylesheets::sizes::source_size(sizes, auto, &self.device)
+    }
+
     pub fn media_text(&self, query: &str) -> String {
         MediaList::parse_text(query).to_css()
     }
