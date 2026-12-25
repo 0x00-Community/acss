@@ -399,12 +399,12 @@ struct TreeRules {
     slotted: Kinds,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Reach {
     node: NodeId,
     scope: Option<NodeId>,
     host: bool,
-    slotted: Option<NodeId>,
+    slotted: Vec<NodeId>,
 }
 
 #[derive(Default)]
@@ -598,10 +598,10 @@ impl Rules {
         {
             buckets.each_list(e, false, visit);
         }
-        if let Some(host) = reach.slotted
-            && let Some(buckets) = self.trees.get(&host).and_then(|t| t.slotted.pick(pseudo, content))
-        {
-            buckets.each_list(e, false, visit);
+        for host in &reach.slotted {
+            if let Some(buckets) = self.trees.get(host).and_then(|t| t.slotted.pick(pseudo, content)) {
+                buckets.each_list(e, false, visit);
+            }
         }
     }
 
@@ -615,7 +615,7 @@ impl IndexEntry {
     fn reaches(&self, tree: Option<NodeId>, reach: &Reach) -> bool {
         match tree {
             None => reach.scope.is_none() || self.normal < LEVEL_AUTHOR_NORMAL,
-            Some(tree) if self.shadow & SHADOW_SLOTTED != 0 => reach.slotted == Some(tree),
+            Some(tree) if self.shadow & SHADOW_SLOTTED != 0 => reach.slotted.contains(&tree),
             Some(tree) if self.shadow & SHADOW_INNER != 0 => reach.host && reach.node == tree,
             Some(tree) => reach.scope == Some(tree),
         }
@@ -706,11 +706,17 @@ impl Index {
     }
 
     fn reach_of(&self, tree: &Tree, node: NodeId, hosts: Option<&mut FastMap<NodeId, Option<NodeId>>>) -> Reach {
-        if !tree.has_shadow && !self.shadowed() {
-            return Reach { node, scope: None, host: false, slotted: None };
+        if !tree.has_shadow() && !self.shadowed() {
+            return Reach { node, scope: None, host: false, slotted: Vec::new() };
         }
-        let e = tree.get(node);
-        let slotted = e.filter(|e| !e.shadow_child).and_then(|e| e.parent).filter(|p| self.own.trees.contains_key(p));
+        let mut slotted = Vec::new();
+        let mut slot = tree.slot_of(node);
+        while let Some(current) = slot {
+            if let Some(host) = tree.shadow_host_of(current, None).filter(|h| self.own.trees.contains_key(h) && !slotted.contains(h)) {
+                slotted.push(host);
+            }
+            slot = tree.slot_of(current);
+        }
         Reach { node, scope: tree.shadow_host_of(node, hosts), host: self.own.trees.contains_key(&node), slotted }
     }
 
@@ -1470,19 +1476,19 @@ impl Stylist {
         };
         let Some(e) = tree.get(node) else { return Vec::new() };
         let reach = index.reach_of(tree, node, hosts.as_mut());
-        let shadowed = tree.has_shadow || index.shadowed();
+        let shadowed = tree.has_shadow() || index.shadowed();
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         ctx.recording = true;
         ctx.device = Some(device);
         start_element(&mut ctx);
         let mut filters = Filters { filter: None, memo: filters, shortcuts };
-        let parent = e
-            .parent
+        let parent = tree
+            .flat_parent(node)
             .and_then(|p| tree.get(p))
             .and_then(|p| p.style.as_ref())
             .map(|style| Arc::as_ptr(style) as usize)
             .filter(|_| from.is_none() && pseudo.is_none() && e.dom_id.is_none() && sharing.is_some() && tree.document_element != Some(node))
-            .filter(|_| !reach.host && reach.slotted.is_none());
+            .filter(|_| !reach.host && reach.slotted.is_empty());
         let signature = parent.map(|_| signature(e));
         if let (Some(parent), Some(signature), Some(sharing)) = (parent, &signature, sharing.as_ref())
             && let Some(list) = sharing.by_parent.get(&parent)
@@ -1705,14 +1711,6 @@ impl Stylist {
     pub fn reaches_outside_parent(&mut self, device: &Device) -> bool {
         self.ensure_index(device);
         self.index.as_ref().is_none_or(|i| i.wide())
-    }
-
-    pub fn has_slotted_rules(&mut self, device: &Device, host: NodeId) -> bool {
-        self.ensure_index(device);
-        self.index
-            .as_ref()
-            .and_then(|index| index.own.trees.get(&host))
-            .is_some_and(|rules| rules.slotted.elements.len > 0 || rules.slotted.pseudo.iter().any(|bucket| bucket.len > 0))
     }
 
     pub fn begin_pass(&mut self) {

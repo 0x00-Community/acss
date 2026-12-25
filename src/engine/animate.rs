@@ -54,7 +54,8 @@ impl Engine {
     }
 
     fn around(&self, node: NodeId) -> Option<OwnedAround> {
-        let parent_id = self.tree.get(node)?.parent;
+        self.tree.get(node)?;
+        let parent_id = self.tree.flat_parent(node);
         let parent = parent_id.and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|r| r.style.clone());
         Some(OwnedAround { parent, root, parent_box: self.parent_box(parent_id) })

@@ -30,7 +30,8 @@ struct Dom {
     font_metrics: bool,
     xml: std::collections::HashSet<u64>,
     sizes: HashMap<u64, (f32, f32)>,
-    shadow: std::collections::HashSet<u64>,
+    shadow: HashMap<u64, Vec<NodeId>>,
+    assigned: HashMap<u64, Vec<NodeId>>,
     scrolls: HashMap<u64, crate::ScrollGeometry>,
     boxes: HashMap<(u64, u64), [f32; 4]>,
 }
@@ -97,8 +98,12 @@ impl Host for Dom {
         self.xml.contains(&node.as_u64())
     }
 
-    fn shadow_child(&self, node: NodeId) -> bool {
-        self.shadow.contains(&node.as_u64())
+    fn shadow_children(&self, host: NodeId) -> Option<Vec<NodeId>> {
+        self.shadow.get(&host.as_u64()).cloned()
+    }
+
+    fn assigned(&self, slot: NodeId) -> Option<Vec<NodeId>> {
+        self.assigned.get(&slot.as_u64()).cloned()
     }
 
     fn elements(&self) -> Vec<NodeId> {
@@ -227,14 +232,31 @@ impl Page {
         }
     }
 
+    fn append_shadow(&mut self, host: NodeId, child: NodeId) {
+        self.dom.node_mut(child).parent = Some(host);
+        self.dom.shadow.entry(host.as_u64()).or_default().push(child);
+        self.engine.insert_shadow(child, host, None).unwrap();
+    }
+
+    fn assign(&mut self, slot: NodeId, nodes: Option<&[NodeId]>) {
+        match nodes {
+            Some(nodes) => _ = self.dom.assigned.insert(slot.as_u64(), nodes.to_vec()),
+            None => _ = self.dom.assigned.remove(&slot.as_u64()),
+        }
+        self.engine.set_assigned(slot, nodes).unwrap();
+    }
+
     fn append(&mut self, parent: NodeId, child: NodeId) {
         let index = self.dom.node(parent).children.len();
         self.insert(parent, child, index);
     }
 
     fn detach(&mut self, child: NodeId) {
-        self.dom.shadow.remove(&child.as_u64());
         let Some(parent) = self.dom.node(child).parent else { return };
+        self.dom.assigned.values_mut().for_each(|list| list.retain(|c| *c != child));
+        if let Some(list) = self.dom.shadow.get_mut(&parent.as_u64()) {
+            list.retain(|c| *c != child);
+        }
         if self.dom.is_element(child) && self.dom.is_element(parent) {
             self.engine.remove(child).unwrap();
         }

@@ -17,9 +17,7 @@ impl Shadow {
 
     fn shadow_child(&mut self, host: NodeId, local: &str) -> NodeId {
         let child = self.page.element(local);
-        self.page.append(host, child);
-        self.page.dom.shadow.insert(child.as_u64());
-        self.page.engine.set_shadow_child(child, true).unwrap();
+        self.page.append_shadow(host, child);
         child
     }
 
@@ -52,7 +50,9 @@ fn a_shadow_sheet_styles_its_tree_and_host_only() {
     let mut s = Shadow::new("");
     let host = s.host;
     let svg = s.shadow_child(host, "svg");
+    let slot = s.shadow_child(host, "slot");
     let light = s.child(host, "svg", &[]);
+    s.page.assign(slot, Some(&[light]));
     let outside = s.child(s.body, "svg", &[]);
     s.shadow_sheet(host, ":host { display: inline-block; width: 16px } svg { color: green } * { box-sizing: border-box }");
     assert_eq!(s.value(host, "width"), "16px");
@@ -74,7 +74,9 @@ fn document_rules_do_not_reach_into_a_shadow_tree() {
     let inner = s.shadow_child(host, "span");
     s.page.set_attr(inner, "class", Some("inner"));
     assert_eq!(s.value(inner, "color"), BLUE, "inherits from the host, takes no document rule");
+    let slot = s.shadow_child(host, "slot");
     let light = s.child(host, "span", &[("class", "inner")]);
+    s.page.assign(slot, Some(&[light]));
     assert_eq!(s.value(light, "color"), RED);
 }
 
@@ -133,58 +135,139 @@ fn slotted_rules_match_the_light_children_a_slot_takes() {
     let mut s = Shadow::new("");
     let host = s.host;
     let shell = s.shadow_child(host, "div");
-    s.child(shell, "slot", &[]);
-    s.child(shell, "slot", &[("name", "a")]);
+    let default = s.child(shell, "slot", &[]);
+    let a = s.child(shell, "slot", &[("name", "a")]);
     let plain = s.child(host, "span", &[]);
     let named = s.child(host, "span", &[("slot", "a")]);
     let unassigned = s.child(host, "span", &[("slot", "nowhere")]);
+    s.page.assign(default, Some(&[plain]));
+    s.page.assign(a, Some(&[named]));
     s.shadow_sheet(host, "::slotted(span) { color: green } slot[name=a]::slotted(*) { color: blue } div > slot::slotted(span) { width: 3px }");
     assert_eq!(s.value(plain, "color"), GREEN);
     assert_eq!(s.value(plain, "width"), "3px");
     assert_eq!(s.value(named, "color"), BLUE);
-    assert_eq!(s.value(unassigned, "color"), BLACK);
+    s.page.engine.restyle(&s.page.dom);
+    assert_eq!(s.page.engine.computed_value(&s.page.dom, unassigned, "color"), None, "a child no slot takes has no style");
+    s.page.assert_clean();
 }
 
 #[test]
-fn slotted_styles_follow_changes_to_the_slot_and_its_assignee() {
+fn slotted_styles_follow_changes_to_the_assignment() {
     let mut s = Shadow::new("");
     let host = s.host;
     let shell = s.shadow_child(host, "div");
-    s.child(shell, "slot", &[]);
+    let default = s.child(shell, "slot", &[]);
     let named = s.child(shell, "slot", &[("name", "a")]);
     let light = s.child(host, "span", &[]);
+    s.page.assign(default, Some(&[light]));
     s.shadow_sheet(host, "::slotted(span) { color: green } slot[name=a]::slotted(span) { color: blue }");
     assert_eq!(s.value(light, "color"), GREEN);
     let full = s.page.engine.restyle_stats().full;
-    s.page.set_attr(light, "slot", Some("a"));
+    s.page.assign(default, None);
+    s.page.assign(named, Some(&[light]));
     assert_eq!(s.value(light, "color"), BLUE);
-    s.page.set_attr(named, "name", Some("b"));
-    assert_eq!(s.value(light, "color"), BLACK);
-    s.page.set_attr(light, "slot", Some("b"));
+    s.page.assign(named, None);
+    s.page.engine.restyle(&s.page.dom);
+    assert_eq!(s.page.engine.computed_value(&s.page.dom, light, "color"), None);
+    s.page.assign(default, Some(&[light]));
     assert_eq!(s.value(light, "color"), GREEN);
-    s.page.set_attr(named, "name", Some("a"));
-    assert_eq!(s.value(light, "color"), BLACK);
-    s.page.set_attr(light, "slot", None);
-    assert_eq!(s.value(light, "color"), GREEN);
+    s.page.assert_clean();
     assert_eq!(s.page.engine.restyle_stats().full, full);
 }
 
 #[test]
-fn a_child_marked_after_insertion_and_a_tree_given_later_restyle() {
-    let mut s = Shadow::new("");
+fn a_slotted_child_inherits_from_its_slot_and_the_fallback_shows_without_one() {
+    let mut s = Shadow::new("body { color: red }");
     let host = s.host;
-    let svg = s.child(host, "svg", &[]);
-    let sheet = s.page.sheet("svg { color: red }");
-    assert_eq!(s.value(svg, "color"), RED);
-    s.page.dom.shadow.insert(svg.as_u64());
-    s.page.engine.set_shadow_child(svg, true).unwrap();
-    assert_eq!(s.value(svg, "color"), BLACK);
-    assert!(s.page.engine.set_sheet_tree(sheet, Some(host)));
-    assert_eq!(s.value(svg, "color"), RED);
-    s.page.detach(svg);
-    s.page.append(s.body, svg);
-    assert_eq!(s.value(svg, "color"), BLACK);
+    let shell = s.shadow_child(host, "div");
+    let slot = s.child(shell, "slot", &[]);
+    let fallback = s.child(slot, "b", &[]);
+    let light = s.child(host, "span", &[]);
+    let deep = s.child(light, "i", &[]);
+    s.shadow_sheet(host, "div { color: blue } div.on { color: green } div.off { display: none }");
+    assert_eq!(s.value(fallback, "color"), BLUE);
+    s.page.assign(slot, Some(&[light]));
+    assert_eq!(s.value(light, "color"), BLUE);
+    assert_eq!(s.value(deep, "color"), BLUE);
+    assert_eq!(s.page.engine.computed_value(&s.page.dom, fallback, "color"), None);
+    let full = s.page.engine.restyle_stats().full;
+    s.page.set_attr(shell, "class", Some("on"));
+    assert_eq!(s.value(deep, "color"), GREEN);
+    s.page.set_attr(shell, "class", Some("off"));
+    s.page.engine.restyle(&s.page.dom);
+    assert!(s.page.engine.style(deep).is_none(), "what a hidden slot takes is hidden");
+    s.page.set_attr(shell, "class", None);
+    assert_eq!(s.value(deep, "color"), BLUE);
+    s.page.set_attr(light, "style", None);
+    s.page.assign(slot, Some(&[]));
+    s.page.engine.restyle(&s.page.dom);
+    assert!(s.page.engine.style(deep).is_none());
+    s.page.assign(slot, None);
+    assert_eq!(s.value(fallback, "color"), BLUE);
+    assert_eq!(s.page.engine.restyle_stats().full, full);
+    s.page.engine.rebuild(&s.page.dom);
+    assert_eq!(s.value(fallback, "color"), BLUE);
     s.page.assert_clean();
+}
+
+#[test]
+fn a_slot_in_a_slot_hands_its_nodes_on() {
+    let mut s = Shadow::new("");
+    let outer = s.host;
+    let inner = s.shadow_child(outer, "x-inner");
+    let shell = s.shadow_child(inner, "div");
+    let inner_slot = s.child(shell, "slot", &[]);
+    let outer_slot = s.child(inner, "slot", &[]);
+    let light = s.child(outer, "span", &[]);
+    s.page.assign(outer_slot, Some(&[light]));
+    s.page.assign(inner_slot, Some(&[outer_slot]));
+    s.shadow_sheet(inner, "div { color: green } ::slotted(span) { width: 3px }");
+    s.shadow_sheet(outer, "::slotted(span) { height: 4px }");
+    assert_eq!(s.value(light, "color"), GREEN);
+    assert_eq!(s.value(light, "width"), "3px");
+    assert_eq!(s.value(light, "height"), "4px");
+    s.page.assert_clean();
+}
+
+#[test]
+fn the_two_trees_of_a_host_count_their_own_children() {
+    let css = "b:first-child { width: 1px } b:last-child { height: 1px } b:only-child { left: 1px } b:nth-child(2) { top: 1px }";
+    let mut s = Shadow::new(&format!("{css} x-icon:has(i) {{ color: red }} x-icon:empty {{ right: 1px }}"));
+    let host = s.host;
+    let one = s.shadow_child(host, "b");
+    let two = s.shadow_child(host, "b");
+    s.shadow_child(host, "i");
+    let slot = s.shadow_child(host, "slot");
+    assert_eq!(s.value(host, "right"), "1px", "the children of a shadow root do not fill their host");
+    assert_eq!(s.value(host, "color"), BLACK);
+    let light = s.child(host, "b", &[]);
+    s.page.assign(slot, Some(&[light]));
+    s.shadow_sheet(host, &format!("{css} :host:has(i) {{ color: green }}"));
+    assert_eq!(s.value(light, "width"), "1px");
+    assert_eq!(s.value(light, "height"), "1px");
+    assert_eq!(s.value(light, "left"), "1px");
+    assert_eq!(s.value(one, "width"), "1px");
+    assert_eq!(s.value(two, "top"), "1px");
+    assert_eq!(s.value(two, "height"), "auto");
+    assert_eq!(s.value(host, "right"), "auto");
+    assert_eq!(s.value(host, "color"), GREEN, ":host:has() looks into its own tree");
+}
+
+#[test]
+fn queries_stay_in_their_tree() {
+    let mut s = Shadow::new("");
+    let (body, host) = (s.body, s.host);
+    let shell = s.shadow_child(host, "div");
+    let inside = s.child(shell, "b", &[]);
+    let light = s.child(host, "b", &[]);
+    let dom = &s.page.dom;
+    let engine = &mut s.page.engine;
+    assert_eq!(engine.query_all(dom, &[body], None, "b").unwrap(), [light]);
+    assert_eq!(engine.query_all(dom, &[shell], None, "div b").unwrap(), [inside]);
+    assert_eq!(engine.query_all(dom, &[shell], None, "x-icon b").unwrap(), []);
+    assert_eq!(engine.closest(dom, inside, "x-icon").unwrap(), None);
+    assert_eq!(engine.closest(dom, inside, "div").unwrap(), Some(shell));
+    assert!(!engine.matches(dom, inside, "x-icon b").unwrap());
 }
 
 #[test]
@@ -193,7 +276,9 @@ fn nested_hosts_keep_their_trees_apart() {
     let outer = s.host;
     let inner_host = s.shadow_child(outer, "x-inner");
     let deep = s.shadow_child(inner_host, "b");
+    let slot = s.shadow_child(inner_host, "slot");
     let light_of_inner = s.child(inner_host, "b", &[]);
+    s.page.assign(slot, Some(&[light_of_inner]));
     s.shadow_sheet(outer, "b { color: red } x-inner { width: 4px }");
     s.shadow_sheet(inner_host, "b { color: green } :host { width: 9px }");
     assert_eq!(s.value(deep, "color"), GREEN);
@@ -228,8 +313,7 @@ fn a_host_with_many_light_children_stays_linear() {
         let mut s = Shadow::new("");
         let host = s.host;
         let shell = s.shadow_child(host, "div");
-        s.child(shell, "slot", &[]);
-        s.child(shell, "slot", &[("name", "a")]);
+        let slots = [s.child(shell, "slot", &[]), s.child(shell, "slot", &[("name", "a")])];
         let mut lights = Vec::new();
         for i in 0..width {
             let span = s.page.element("span");
@@ -238,6 +322,10 @@ fn a_host_with_many_light_children_stays_linear() {
             }
             s.page.append(host, span);
             lights.push(span);
+        }
+        for (at, slot) in slots.into_iter().enumerate() {
+            let taken: Vec<_> = lights.iter().copied().skip(at).step_by(2).collect();
+            s.page.assign(slot, Some(&taken));
         }
         let tail = s.shadow_child(host, "i");
         s.shadow_sheet(host, "::slotted(span) { color: green } slot[name=a]::slotted(span) { color: blue } div + i { color: red } div ~ i { width: 3px }");

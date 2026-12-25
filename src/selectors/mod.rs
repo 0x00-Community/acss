@@ -506,7 +506,7 @@ impl Simple {
     }
 
     pub(crate) fn matches_featureless_host(&self) -> bool {
-        matches!(self, Simple::Host(_) | Simple::HostContext(_) | Simple::PseudoElement(_))
+        matches!(self, Simple::Host(_) | Simple::HostContext(_) | Simple::PseudoElement(_) | Simple::Has(..))
     }
 }
 
@@ -516,7 +516,7 @@ impl Complex {
     }
 
     pub(crate) fn featureless_subject(&self) -> bool {
-        self.compounds.first().is_some_and(|c| c.0.iter().all(Simple::matches_featureless_host))
+        self.host_subject() && self.compounds.first().is_some_and(|c| c.0.iter().all(Simple::matches_featureless_host))
     }
 
     pub(crate) fn slotted(&self) -> Option<&Compound> {

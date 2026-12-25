@@ -594,7 +594,7 @@ impl Engine {
     fn inherited_derived(&self, key: Key, around: Around, style: &ComputedStyle) -> LonghandSet {
         let parent = match key.pseudo {
             Some(_) => Some(key.node),
-            None => self.tree.get(key.node).and_then(|e| e.parent),
+            None => self.tree.flat_parent(key.node),
         };
         let Some(from_parent) = parent.and_then(|p| self.derived.get(&p)) else { return LonghandSet::default() };
         let Some(parent_style) = around.parent else { return LonghandSet::default() };

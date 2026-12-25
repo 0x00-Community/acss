@@ -17,7 +17,6 @@ pub(crate) struct NthCache {
     langs: crate::hash::FastMap<NodeId, Option<std::sync::Arc<str>>>,
     directions: crate::hash::FastMap<NodeId, Direction>,
     heading_offsets: crate::hash::FastMap<NodeId, i32>,
-    slots: crate::hash::FastMap<NodeId, crate::hash::FastMap<Box<str>, NodeId>>,
 }
 
 impl NthCache {
@@ -26,7 +25,6 @@ impl NthCache {
         self.langs.clear();
         self.directions.clear();
         self.heading_offsets.clear();
-        self.slots.clear();
     }
 }
 
@@ -277,14 +275,8 @@ fn matches_list<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, node: NodeId
 
 fn step(ctx: &mut Ctx<'_, impl Host>, comb: Combinator, node: NodeId) -> Option<NodeId> {
     let e = ctx.element(node)?;
-    if ctx.tree.has_shadow {
-        if ctx.shadow_host == Some(node) {
-            return None;
-        }
-        return match comb {
-            Combinator::Descendant | Combinator::Child => e.parent,
-            Combinator::NextSibling | Combinator::LaterSibling => same_tree_sibling(ctx, e.shadow_child, e.prev),
-        };
+    if ctx.shadow_host == Some(node) {
+        return None;
     }
     match comb {
         Combinator::Descendant | Combinator::Child => e.parent,
@@ -292,25 +284,10 @@ fn step(ctx: &mut Ctx<'_, impl Host>, comb: Combinator, node: NodeId) -> Option<
     }
 }
 
-fn same_tree_sibling<H: Host>(ctx: &mut Ctx<'_, H>, shadow_child: bool, mut cursor: Option<NodeId>) -> Option<NodeId> {
-    while let Some(current) = cursor {
-        let e = ctx.element(current)?;
-        if e.shadow_child == shadow_child {
-            return Some(current);
-        }
-        if !ctx.tick() {
-            return None;
-        }
-        cursor = e.prev;
-    }
-    None
-}
-
 pub(crate) fn matches_slotted<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node: NodeId, pseudo: Option<Pseudo>) -> bool {
     let Some(inner) = complex.slotted() else { return false };
-    let Some(e) = ctx.element(node) else { return false };
-    let Some(host) = e.parent.filter(|_| !e.shadow_child) else { return false };
-    if ctx.shadow_host != Some(host) || complex.pseudo != pseudo {
+    let Some(host) = ctx.shadow_host else { return false };
+    if complex.pseudo != pseudo {
         return false;
     }
     if ctx.element_steps > limits::ELEMENT_MATCH_STEPS {
@@ -324,56 +301,18 @@ pub(crate) fn matches_slotted<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, 
     if !slotted {
         return false;
     }
-    let Some(slot) = assigned_slot(ctx, host, node) else { return false };
+    let mut slot = ctx.tree.slot_of(node);
+    while let Some(current) = slot.filter(|s| ctx.tree.shadow_host_of(*s, None) != Some(host)) {
+        if !ctx.tick() {
+            return false;
+        }
+        slot = ctx.tree.slot_of(current);
+    }
+    let Some(slot) = slot else { return false };
     ctx.pseudo = pseudo.is_some();
     let matched = matches_complex(ctx, complex, slot, None);
     ctx.pseudo = false;
     matched && !ctx.over_budget
-}
-
-fn assigned_slot<H: Host>(ctx: &mut Ctx<'_, H>, host: NodeId, node: NodeId) -> Option<NodeId> {
-    if !ctx.nth.slots.contains_key(&host) {
-        let slots = slots_of(ctx, host)?;
-        ctx.nth.slots.insert(host, slots);
-    }
-    let wanted = ctx.host.attr(node, Some(""), "slot").unwrap_or("");
-    ctx.nth.slots.get(&host)?.get(wanted).copied()
-}
-
-fn slots_of<H: Host>(ctx: &mut Ctx<'_, H>, host: NodeId) -> Option<crate::hash::FastMap<Box<str>, NodeId>> {
-    let tree = ctx.tree;
-    let mut slots = crate::hash::FastMap::default();
-    let mut stack: Vec<NodeId> = Vec::new();
-    let mut child = tree.get(host).and_then(|h| h.last_child);
-    while let Some(c) = child {
-        if !ctx.tick() {
-            return None;
-        }
-        let e = tree.get(c)?;
-        if e.shadow_child {
-            stack.push(c);
-        }
-        child = e.prev;
-    }
-    while let Some(current) = stack.pop() {
-        if !ctx.tick() {
-            return None;
-        }
-        let Some(e) = tree.get(current) else { continue };
-        if e.html && ctx.atoms.name(e.local) == Some("slot") {
-            let name = ctx.host.attr(current, Some(""), "name").unwrap_or("");
-            slots.entry(Box::from(name)).or_insert(current);
-        }
-        let mut child = e.last_child;
-        while let Some(c) = child {
-            let Some(ce) = tree.get(c) else { break };
-            if !ce.shadow_child {
-                stack.push(c);
-            }
-            child = ce.prev;
-        }
-    }
-    Some(slots)
 }
 
 fn matches_complex<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, anchor: Option<NodeId>) -> bool {
@@ -449,7 +388,7 @@ fn matches_complex_at<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, 
             match c.compounds.get(level) {
                 Some(compound) => {
                     ctx.role = role_of(comb, outer);
-                    let matched = if ctx.tree.has_shadow && ctx.shadow_host == Some(candidate) {
+                    let matched = if ctx.shadow_host == Some(candidate) {
                         matches_featureless(ctx, compound, candidate)
                     } else {
                         matches_compound(ctx, compound, candidate)
@@ -503,7 +442,8 @@ fn matches_compound<H: Host>(ctx: &mut Ctx<'_, H>, compound: &Compound, node: No
 }
 
 fn matches_featureless<H: Host>(ctx: &mut Ctx<'_, H>, compound: &Compound, node: NodeId) -> bool {
-    compound.0.iter().all(|s| s.matches_featureless_host() && matches_simple(ctx, s, node))
+    let host = compound.0.iter().any(|s| matches!(s, Simple::Host(_) | Simple::HostContext(_)));
+    host && compound.0.iter().all(|s| s.matches_featureless_host() && matches_simple(ctx, s, node))
 }
 
 fn matches_as_host<H: Host>(ctx: &mut Ctx<'_, H>, compound: &Compound, node: NodeId) -> bool {
@@ -829,7 +769,11 @@ fn matches_has<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, anchor: NodeI
         let siblings = matches!(relative, Combinator::NextSibling | Combinator::LaterSibling);
         let only_siblings = complex.combinators.iter().all(|c| matches!(c, Combinator::NextSibling | Combinator::LaterSibling));
         let shallow = (relative == Combinator::Child && complex.combinators.is_empty()) || (siblings && only_siblings);
-        let mut root = if siblings { a.next } else { a.first_child };
+        let mut root = match siblings {
+            true => a.next,
+            false if ctx.shadow_host == Some(anchor) => tree.first_shadow(anchor),
+            false => a.first_child,
+        };
         while let Some(current) = root {
             if shallow {
                 if !ctx.tick_has() {
@@ -839,7 +783,7 @@ fn matches_has<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, anchor: NodeI
                     return true;
                 }
             } else {
-                for candidate in tree.subtree(current) {
+                for candidate in tree.light_subtree(current) {
                     if !ctx.tick_has() {
                         return false;
                     }

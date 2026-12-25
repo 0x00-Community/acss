@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::atom::Atom;
+use crate::hash::FastMap;
 use crate::properties::DeclarationBlock;
 use crate::style::ComputedStyle;
 
@@ -223,7 +224,15 @@ pub struct Tree {
     len: usize,
     detached: Option<(NodeId, Option<NodeId>)>,
     pub document_element: Option<NodeId>,
-    pub has_shadow: bool,
+    shadows: FastMap<NodeId, Chain>,
+    placed: FastMap<NodeId, NodeId>,
+    assigned: FastMap<NodeId, Vec<NodeId>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub struct Chain {
+    pub first: Option<NodeId>,
+    pub last: Option<NodeId>,
 }
 
 impl Tree {
@@ -251,10 +260,10 @@ impl Tree {
         }
     }
 
-    pub fn parent_in_document(&self, node: NodeId) -> Option<NodeId> {
+    pub fn flat_parent_in_document(&self, node: NodeId) -> Option<NodeId> {
         match self.detached {
             Some((top, parent)) if top == node => parent,
-            _ => self.get(node)?.parent,
+            _ => self.flat_parent(node),
         }
     }
 
@@ -283,7 +292,9 @@ impl Tree {
         let cell = self.slots.get_mut(node.slot())?;
         if cell.as_ref().is_some_and(|e| e.id == node) {
             self.len = self.len.saturating_sub(1);
-            cell.take()
+            let taken = cell.take();
+            self.shadows.remove(&node);
+            taken
         } else {
             None
         }
@@ -293,11 +304,96 @@ impl Tree {
         self.slots.clear();
         self.len = 0;
         self.document_element = None;
-        self.has_shadow = false;
+        self.shadows.clear();
+        self.placed.clear();
+        self.assigned.clear();
     }
 
-    pub fn shadow_host_of(&self, node: NodeId, memo: Option<&mut crate::hash::FastMap<NodeId, Option<NodeId>>>) -> Option<NodeId> {
-        if !self.has_shadow {
+    pub fn has_shadow(&self) -> bool {
+        !self.shadows.is_empty()
+    }
+
+    pub fn is_shadow_host(&self, node: NodeId) -> bool {
+        self.shadows.contains_key(&node)
+    }
+
+    pub fn attach_shadow(&mut self, host: NodeId) -> bool {
+        match self.shadows.entry(host) {
+            std::collections::hash_map::Entry::Occupied(_) => false,
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(Chain::default());
+                true
+            }
+        }
+    }
+
+    pub fn set_shadow(&mut self, host: NodeId, chain: Chain) {
+        self.shadows.insert(host, chain);
+    }
+
+    pub fn chain(&self, parent: NodeId, shadow: bool) -> Chain {
+        if shadow {
+            return self.shadows.get(&parent).copied().unwrap_or_default();
+        }
+        self.get(parent).map_or(Chain::default(), |e| Chain { first: e.first_child, last: e.last_child })
+    }
+
+    pub fn first_shadow(&self, host: NodeId) -> Option<NodeId> {
+        if self.shadows.is_empty() { None } else { self.shadows.get(&host).and_then(|c| c.first) }
+    }
+
+    pub fn shadow_ends(&mut self, host: NodeId) -> Option<&mut Chain> {
+        self.shadows.get_mut(&host)
+    }
+
+    pub fn slot_of(&self, node: NodeId) -> Option<NodeId> {
+        if self.placed.is_empty() { None } else { self.placed.get(&node).copied() }
+    }
+
+    pub fn assigned(&self, slot: NodeId) -> Option<&[NodeId]> {
+        if self.assigned.is_empty() { None } else { self.assigned.get(&slot).map(Vec::as_slice) }
+    }
+
+    pub fn assign(&mut self, slot: NodeId, nodes: Option<Vec<NodeId>>) {
+        for node in self.assigned.remove(&slot).unwrap_or_default() {
+            if self.placed.get(&node) == Some(&slot) {
+                self.placed.remove(&node);
+            }
+        }
+        let Some(nodes) = nodes else { return };
+        for &node in &nodes {
+            if let Some(other) = self.placed.insert(node, slot)
+                && let Some(list) = self.assigned.get_mut(&other)
+            {
+                list.retain(|n| *n != node);
+            }
+        }
+        self.assigned.insert(slot, nodes);
+    }
+
+    pub fn unslot(&mut self, node: NodeId) {
+        if let Some(slot) = self.placed.remove(&node)
+            && let Some(list) = self.assigned.get_mut(&slot)
+        {
+            list.retain(|n| *n != node);
+        }
+    }
+
+    pub fn flat_parent(&self, node: NodeId) -> Option<NodeId> {
+        let element = self.get(node)?;
+        let parent = element.parent;
+        if self.shadows.is_empty() || element.shadow_child {
+            return parent;
+        }
+        let above = parent?;
+        if self.shadows.contains_key(&above) {
+            return self.placed.get(&node).copied();
+        }
+        parent.filter(|p| !self.assigned.contains_key(p))
+    }
+
+    pub fn shadow_host_of(&self, node: NodeId, memo: Option<&mut FastMap<NodeId, Option<NodeId>>>) -> Option<NodeId> {
+        if !self.has_shadow() {
             return None;
         }
         let mut walked = Vec::new();
@@ -352,7 +448,30 @@ impl Tree {
     }
 
     pub fn subtree(&self, root: NodeId) -> Subtree<'_> {
-        Subtree { tree: self, root, next: self.get(root).map(|_| root) }
+        Subtree { tree: self, root, next: self.get(root).map(|_| root), shadow: self.has_shadow() }
+    }
+
+    pub fn light_subtree(&self, root: NodeId) -> Subtree<'_> {
+        Subtree { shadow: false, ..self.subtree(root) }
+    }
+
+    pub fn after(&self, node: NodeId, root: NodeId, shadow: bool) -> Option<NodeId> {
+        let mut current = node;
+        while current != root {
+            let element = self.get(current)?;
+            if element.next.is_some() {
+                return element.next;
+            }
+            let parent = element.parent?;
+            if shadow
+                && element.shadow_child
+                && let Some(light) = self.get(parent).and_then(|p| p.first_child)
+            {
+                return Some(light);
+            }
+            current = parent;
+        }
+        None
     }
 
     pub fn collect_subtree(&self, root: NodeId) -> Vec<NodeId> {
@@ -364,6 +483,7 @@ pub struct Subtree<'a> {
     tree: &'a Tree,
     root: NodeId,
     next: Option<NodeId>,
+    shadow: bool,
 }
 
 impl Iterator for Subtree<'_> {
@@ -372,24 +492,8 @@ impl Iterator for Subtree<'_> {
     fn next(&mut self) -> Option<NodeId> {
         let current = self.next?;
         let element = self.tree.get(current)?;
-        self.next = if let Some(child) = element.first_child {
-            Some(child)
-        } else {
-            let mut cursor = Some(current);
-            let mut found = None;
-            while let Some(node) = cursor {
-                if node == self.root {
-                    break;
-                }
-                let Some(e) = self.tree.get(node) else { break };
-                if let Some(next) = e.next {
-                    found = Some(next);
-                    break;
-                }
-                cursor = e.parent;
-            }
-            found
-        };
+        let inside = if self.shadow { self.tree.first_shadow(current) } else { None };
+        self.next = inside.or(element.first_child).or_else(|| self.tree.after(current, self.root, self.shadow));
         Some(current)
     }
 }

@@ -136,7 +136,7 @@ impl Engine {
 
     fn source(&self, key: Key, timeline: &ComputedTimeline, lookups: &mut Lookups) -> Option<Source> {
         let node = key.node;
-        let from = if key.pseudo.is_some() { Some(node) } else { self.tree.get(node).and_then(|e| e.parent) };
+        let from = if key.pseudo.is_some() { Some(node) } else { self.tree.flat_parent(node) };
         match timeline {
             TimelineOf::Auto | TimelineOf::None => None,
             TimelineOf::Scroll { scroller, axis } => {
@@ -197,14 +197,15 @@ impl Engine {
                 };
                 return found.and_then(|d| self.declared(d, name));
             }
-            current = self.tree.get(id).and_then(|e| e.parent);
+            current = self.tree.flat_parent(id);
         }
         None
     }
 
     fn scoped_declaration(&self, scope: NodeId, name: &str) -> Option<NodeId> {
         let mut found = None;
-        let mut stack: Vec<NodeId> = self.tree.get(scope).and_then(|e| e.first_child).into_iter().collect();
+        let inside = |id: NodeId| [self.tree.first_shadow(id), self.tree.get(id).and_then(|e| e.first_child)].into_iter().flatten();
+        let mut stack: Vec<NodeId> = inside(scope).collect();
         let mut steps = 0usize;
         while let Some(id) = stack.pop() {
             steps += 1;
@@ -224,10 +225,8 @@ impl Engine {
                 }
                 found = Some(id);
             }
-            if !self.scopes(id, name)
-                && let Some(child) = element.first_child
-            {
-                stack.push(child);
+            if !self.scopes(id, name) {
+                stack.extend(inside(id));
             }
         }
         found
@@ -290,7 +289,7 @@ impl Engine {
                 }
                 position = style.map_or(Position::Static, |s| s.position());
             }
-            current = self.tree.get(id).and_then(|e| e.parent);
+            current = self.tree.flat_parent(id);
         }
         Some(root)
     }
@@ -321,7 +320,7 @@ impl Engine {
                 Some(Ranges { at: if reversed { max - offset } else { offset }, whole: (0.0, max), view: None })
             }
             Source::View { subject, axis, inset } => {
-                let from = self.tree.get(*subject).and_then(|e| e.parent);
+                let from = self.tree.flat_parent(*subject);
                 let scroller = self.nearest_scroller(*subject, from)?;
                 let g = self.geometry(host, scroller, lookups)?;
                 let zoom = self.style_of(scroller).map_or(1.0, |s| s.effective_zoom());

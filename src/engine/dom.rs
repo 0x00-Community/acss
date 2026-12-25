@@ -85,6 +85,62 @@ impl Engine {
     }
 
     pub fn insert(&mut self, node: NodeId, parent: NodeId, before: Option<NodeId>) -> Result<(), Error> {
+        self.insert_in(node, parent, before, false)
+    }
+
+    pub fn attach_shadow(&mut self, host: NodeId) -> Result<(), Error> {
+        let element = self.tree.get(host).ok_or(Error::UnknownNode)?;
+        let in_document = element.in_document;
+        if self.tree.attach_shadow(host) && in_document {
+            let mut child = self.tree.get(host).and_then(|e| e.first_child);
+            while let Some(current) = child {
+                self.clear_styles(current, true);
+                child = self.tree.get(current).and_then(|e| e.next);
+            }
+            self.mark(host, RESTYLE_SELF);
+        }
+        Ok(())
+    }
+
+    pub fn insert_shadow(&mut self, node: NodeId, host: NodeId, before: Option<NodeId>) -> Result<(), Error> {
+        self.attach_shadow(host)?;
+        self.insert_in(node, host, before, true)
+    }
+
+    pub fn set_assigned(&mut self, slot: NodeId, nodes: Option<&[NodeId]>) -> Result<(), Error> {
+        self.tree.get(slot).ok_or(Error::UnknownNode)?;
+        let old: Option<Vec<NodeId>> = self.tree.assigned(slot).map(<[NodeId]>::to_vec);
+        if old.as_deref() == nodes {
+            return Ok(());
+        }
+        let new: Vec<NodeId> = nodes.unwrap_or_default().iter().copied().filter(|n| self.tree.get(*n).is_some()).collect();
+        let before: Vec<Option<NodeId>> = new.iter().map(|n| self.tree.slot_of(*n)).collect();
+        self.tree.assign(slot, nodes.map(|_| new.clone()));
+        if old.is_some() != nodes.is_some() {
+            let mut child = self.tree.get(slot).and_then(|e| e.first_child);
+            while let Some(current) = child {
+                if nodes.is_some() {
+                    self.clear_styles(current, true);
+                } else {
+                    self.mark(current, RESTYLE_SUBTREE);
+                }
+                child = self.tree.get(current).and_then(|e| e.next);
+            }
+        }
+        for node in old.unwrap_or_default() {
+            if self.tree.slot_of(node).is_none() {
+                self.clear_styles(node, true);
+            }
+        }
+        for (node, was) in new.into_iter().zip(before) {
+            if was != Some(slot) {
+                self.mark(node, RESTYLE_SUBTREE);
+            }
+        }
+        Ok(())
+    }
+
+    fn insert_in(&mut self, node: NodeId, parent: NodeId, before: Option<NodeId>, shadow: bool) -> Result<(), Error> {
         let child = self.tree.get(node).ok_or(Error::UnknownNode)?;
         if child.parent.is_some() || self.tree.document_element == Some(node) {
             return Err(Error::HasParent);
@@ -97,18 +153,18 @@ impl Engine {
         let prev = match before {
             Some(anchor) => {
                 let anchor_element = self.tree.get(anchor).ok_or(Error::UnknownNode)?;
-                if anchor_element.parent != Some(parent) {
+                if anchor_element.parent != Some(parent) || anchor_element.shadow_child != shadow {
                     return Err(Error::NotChild);
                 }
                 anchor_element.prev
             }
-            None => parent_element.last_child,
+            None => self.tree.chain(parent, shadow).last,
         };
-        self.link(node, parent, prev, before);
+        self.link(node, parent, prev, before, shadow);
         if parent_in_document {
             self.mark_in_document(node, true);
             let next = self.tree.get(node).and_then(|e| e.next);
-            self.invalidate_structure(parent, node, Some(node), next);
+            self.invalidate_structure(parent, node, Some(node), next, shadow);
         }
         Ok(())
     }
@@ -117,27 +173,11 @@ impl Engine {
         let element = self.tree.get(node).ok_or(Error::UnknownNode)?;
         let Some(parent) = element.parent else { return Err(Error::NoParent) };
         let was_in_document = element.in_document;
-        let next = element.next;
+        let (next, shadow) = (element.next, element.shadow_child);
         self.unlink(node);
         if was_in_document {
             self.mark_in_document(node, false);
-            self.invalidate_structure(parent, node, None, next);
-        }
-        Ok(())
-    }
-
-    pub fn set_shadow_child(&mut self, node: NodeId, on: bool) -> Result<(), Error> {
-        let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
-        if element.shadow_child == on {
-            return Ok(());
-        }
-        let Some(parent) = element.parent else { return Err(Error::NoParent) };
-        element.shadow_child = on;
-        let (in_document, next) = (element.in_document, element.next);
-        self.tree.has_shadow |= on;
-        if in_document {
-            self.mark(node, crate::tree::RESTYLE_SUBTREE);
-            self.invalidate_structure(parent, node, Some(node), next);
+            self.invalidate_structure(parent, node, None, next, shadow);
         }
         Ok(())
     }
@@ -150,15 +190,16 @@ impl Engine {
         if self.tree.document_element == Some(node) {
             self.set_document_element(None)?;
         }
-        let mut child = self.tree.get(node).and_then(|e| e.first_child);
-        while let Some(current) = child {
-            let (next, in_document) = self.tree.get(current).map_or((None, false), |e| (e.next, e.in_document));
-            child = next;
-            self.unlink(current);
-            if in_document {
-                self.mark_in_document(current, false);
+        for shadow in [true, false] {
+            while let Some(current) = self.tree.chain(node, shadow).first {
+                let in_document = self.tree.get(current).is_some_and(|e| e.in_document);
+                self.unlink(current);
+                if in_document {
+                    self.mark_in_document(current, false);
+                }
             }
         }
+        self.tree.assign(node, None);
         self.tree.take(node);
         Ok(())
     }
@@ -233,26 +274,7 @@ impl Engine {
         if namespace.is_empty() && local == "type" && self.tree.get(node).is_some_and(|e| e.html && self.atoms.name(e.local) == Some("input")) {
             self.mark(node, RESTYLE_DECLARATIONS);
         }
-        if namespace.is_empty() && matches!(local, "slot" | "name") && self.tree.has_shadow && !self.dirty {
-            self.invalidate_slot_assignment(node, local);
-        }
         Ok(())
-    }
-
-    fn invalidate_slot_assignment(&mut self, node: NodeId, local: &str) {
-        let Some(element) = self.tree.get(node).filter(|e| e.in_document) else { return };
-        let affected = match local {
-            "slot" if !element.shadow_child => element.parent.map(|host| (host, node, RESTYLE_SELF)),
-            "name" if element.html && self.atoms.name(element.local) == Some("slot") => {
-                self.tree.shadow_host_of(node, None).map(|host| (host, host, RESTYLE_SUBTREE))
-            }
-            _ => None,
-        };
-        if let Some((host, target, flags)) = affected
-            && self.stylist.has_slotted_rules(&self.device, host)
-        {
-            self.mark(target, flags);
-        }
     }
 
     pub fn direction_changed(&mut self, node: NodeId) -> Result<(), Error> {
@@ -314,33 +336,36 @@ impl Engine {
         Ok(())
     }
 
-    fn link(&mut self, node: NodeId, parent: NodeId, prev: Option<NodeId>, next: Option<NodeId>) {
+    fn link(&mut self, node: NodeId, parent: NodeId, prev: Option<NodeId>, next: Option<NodeId>, shadow: bool) {
         let mut anchored = false;
         if let Some(element) = self.tree.get_mut(node) {
             element.parent = Some(parent);
             element.prev = prev;
             element.next = next;
+            element.shadow_child = shadow;
             anchored = element.has_anchor.is_some();
         }
         if anchored && let Some(p) = self.tree.get_mut(parent) {
             p.child_flags |= CHILD_ANCHORS;
         }
-        self.set_next_of(parent, prev, Some(node));
-        self.set_prev_of(parent, next, Some(node));
+        self.set_next_of(parent, prev, Some(node), shadow);
+        self.set_prev_of(parent, next, Some(node), shadow);
     }
 
     fn unlink(&mut self, node: NodeId) {
         let Some(element) = self.tree.get_mut(node) else { return };
         let (parent, prev, next) = (element.parent.take(), element.prev.take(), element.next.take());
-        element.shadow_child = false;
+        let shadow = std::mem::take(&mut element.shadow_child);
+        self.tree.unslot(node);
         let Some(parent) = parent else { return };
-        self.set_next_of(parent, prev, next);
-        self.set_prev_of(parent, next, prev);
+        self.set_next_of(parent, prev, next, shadow);
+        self.set_prev_of(parent, next, prev, shadow);
     }
 
-    fn set_next_of(&mut self, parent: NodeId, sibling: Option<NodeId>, next: Option<NodeId>) {
+    fn set_next_of(&mut self, parent: NodeId, sibling: Option<NodeId>, next: Option<NodeId>, shadow: bool) {
         let target = match sibling {
             Some(s) => self.tree.get_mut(s).map(|e| &mut e.next),
+            None if shadow => self.tree.shadow_ends(parent).map(|c| &mut c.first),
             None => self.tree.get_mut(parent).map(|e| &mut e.first_child),
         };
         match target {
@@ -349,9 +374,10 @@ impl Engine {
         }
     }
 
-    fn set_prev_of(&mut self, parent: NodeId, sibling: Option<NodeId>, prev: Option<NodeId>) {
+    fn set_prev_of(&mut self, parent: NodeId, sibling: Option<NodeId>, prev: Option<NodeId>, shadow: bool) {
         let target = match sibling {
             Some(s) => self.tree.get_mut(s).map(|e| &mut e.prev),
+            None if shadow => self.tree.shadow_ends(parent).map(|c| &mut c.last),
             None => self.tree.get_mut(parent).map(|e| &mut e.last_child),
         };
         match target {

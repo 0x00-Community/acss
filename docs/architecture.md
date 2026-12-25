@@ -143,5 +143,5 @@ AGENTS.md 的硬规矩 (不写 `unsafe`、不 panic、不许下标访问、输�
 | 选择器 | Selectors 4: `:is()`、`:where()`、`:not()`、`:has()`、`:nth-child(of)`、结构类、状态类 (宿主给状态位)、`:lang()`、`:dir()`、`:focus-visible`、`:focus-within`、`:target`、表单状态; 伪元素 `::before`、`::after`、`::marker`、`::placeholder`、`::selection`、`::first-letter`、`::first-line`、`::backdrop`、`::file-selector-button`; 影子树里的 `:host`、`:host()`、`:host-context()`、`::slotted()` | `:visited` 永不命中 (链接都是 `:link`); `::part()` 能解析, 永不命中 |
 | 值 | `var()`、`env()`、`attr()` (字符串)、`calc()` 和全部数学函数、Color 4 / 5 (`color()`、`lab`、`oklch`、`color-mix()`、`light-dark()`、相对颜色)、逻辑属性和书写模式、`anchor()` / `anchor-size()` 和 `position-area` 这类锚点定位的值 (只到计算值, 宿主不按它们排版; `anchor-name`、`position-anchor` 还没有) | 带类型的 `attr()` |
 | 文档模式 | 标准模式; 怪异模式里和样式有关的 (class 和 id 的大小写、`:hover` / `:active`、不带单位的长度、不带 `#` 的颜色、关键字字号, 见 [host-interface.md](host-interface.md)「怪异模式」) | 怪异模式的排版 (表格、百分比高度、行高), 归宿主 |
-| Shadow DOM | 样式的封装: 影子树的表只管自己的树和宿主, 文档的规则进不去, 层叠按树的内外排 (见 [cascade.md](cascade.md)「Shadow DOM」) | 影子树里的 `@keyframes` 名字、`@font-face`、`@property` 不分树 (全文档一份); 结构伪类和 `:has()` 不分树 |
+| Shadow DOM | 样式的封装: 影子树的表只管自己的树和宿主, 文档的规则进不去, 层叠按树的内外排 (见 [cascade.md](cascade.md)「Shadow DOM」) | 影子树里的 `@keyframes` 名字、`@font-face`、`@property` 不分树 (全文档一份) |
 | 其他 | | 打印 / 分页媒体 |

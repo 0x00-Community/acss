@@ -132,7 +132,8 @@ impl Engine {
             return Some(style.clone());
         }
         let mut chain = vec![node];
-        let mut cursor = element.parent;
+        let document_element = self.tree.document_element;
+        let mut cursor = self.tree.flat_parent(node);
         let mut base: Option<Arc<ComputedStyle>> = None;
         while let Some(current) = cursor {
             let e = self.tree.get(current)?;
@@ -141,7 +142,10 @@ impl Engine {
                 break;
             }
             chain.push(current);
-            cursor = e.parent;
+            cursor = self.tree.flat_parent(current);
+        }
+        if base.is_none() && chain.last().copied() != document_element {
+            return None;
         }
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
         let mut parent = base;
@@ -215,7 +219,7 @@ impl Engine {
             let around = Around { parent: Some(parent), root, parent_box: Some(parent_box), device: Some(device) };
             return self.compute(host, node, around, None, None);
         }
-        let own_parent = self.tree.parent_in_document(node).and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
+        let own_parent = self.tree.flat_parent_in_document(node).and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
         if let (Some(style), Some(own)) = (element.style.clone(), own_parent)
             && ParentBox::of(&own) == parent_box
             && (Arc::ptr_eq(&own, parent) || (only_reset_values_differ(&own, parent, &mut self.custom_memo) && !style.uses.contains(Uses::PARENT_RESET)))
@@ -569,7 +573,7 @@ impl Engine {
         if style.is_display_none() {
             return None;
         }
-        let parent_box = own_box(style, || self.parent_box(self.tree.get(node).and_then(|e| e.parent)));
+        let parent_box = own_box(style, || self.parent_box(self.tree.flat_parent(node)));
         let around = Around { parent: Some(style), root, parent_box, device: None };
         let tick = tick.filter(|old| !old.is_display_none());
         if tick.is_some() && self.tree.get(node).is_some_and(|e| e.pseudo_styles.is_none()) {
@@ -620,7 +624,7 @@ impl Engine {
         }
         let element = self.tree.get(node)?;
         let style = element.style.clone()?;
-        let parent = element.parent;
+        let parent = self.tree.flat_parent(node);
         if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
             return None;
         }
@@ -672,8 +676,8 @@ impl Engine {
 
     pub fn value_source(&mut self, host: &impl Host, node: NodeId, pseudo: Option<Pseudo>, name: &str) -> Option<ValueSource> {
         let Some(PropertyId::Longhand(id)) = PropertyId::parse(name) else { return None };
-        let element = self.tree.get(node)?;
-        let parent_node = element.parent;
+        self.tree.get(node)?;
+        let parent_node = self.tree.flat_parent(node);
         let (style, parent, parent_box) = match pseudo {
             Some(p) => {
                 let element_style = self.style_of_undisplayed(host, node)?;
@@ -743,8 +747,12 @@ impl Engine {
         let mut cursor = Some(root);
         let mut root_style: Option<Arc<ComputedStyle>> = None;
         while let Some(node) = cursor {
-            let parent = self.tree.get(node).and_then(|e| e.parent);
+            let parent = self.tree.flat_parent(node);
             let parent_style = parent.and_then(|p| self.tree.get(p)).and_then(|e| e.style.clone());
+            if node != root && parent_style.as_deref().is_none_or(ComputedStyle::is_display_none) {
+                cursor = self.tree.after(node, root, true);
+                continue;
+            }
             let parent_box = self.parent_box(parent);
             self.stats.elements += 1;
             let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_box, device: None };
@@ -772,7 +780,8 @@ impl Engine {
             if let Some(e) = self.tree.get_mut(node) {
                 e.pseudo_styles = pseudo_styles;
             }
-            cursor = self.next_in_walk(node, root, skip_children);
+            cursor = if skip_children { None } else { self.tree.first_shadow(node).or_else(|| self.tree.get(node).and_then(|e| e.first_child)) }
+                .or_else(|| self.tree.after(node, root, true));
         }
     }
 
@@ -783,26 +792,8 @@ impl Engine {
             if *style.groups.display() != Display::Contents {
                 return Some(ParentBox::of(style));
             }
-            parent = e.parent;
+            parent = self.tree.flat_parent(p);
         }
         None
-    }
-
-    fn next_in_walk(&self, node: NodeId, root: NodeId, skip_children: bool) -> Option<NodeId> {
-        let e = self.tree.get(node)?;
-        if !skip_children && let Some(child) = e.first_child {
-            return Some(child);
-        }
-        let mut current = node;
-        loop {
-            if current == root {
-                return None;
-            }
-            let c = self.tree.get(current)?;
-            if let Some(next) = c.next {
-                return Some(next);
-            }
-            current = c.parent?;
-        }
     }
 }

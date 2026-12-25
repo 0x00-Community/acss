@@ -59,7 +59,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `register_property(名字, 语法, 是否继承, Option<初始值>)` | JS 的 `CSS.registerProperty`. 不合法返回 `RegisterError::Syntax` (JS 抛 `SyntaxError`), 同名注册过返回 `AlreadyRegistered` (JS 抛 `InvalidModificationError`), 注册数到了上限 (`REGISTRATIONS`, [stability.md](stability.md)「上限」) 返回 `TooMany`; 盖过同名的 `@property` |
 | `set_document_element(Option<node>)` | 文档的根元素 |
 | `direction_changed(node)` | `dir=auto` 元素 (或没有合法 `dir` 的 `<bdi>`) 的 `Host::auto_direction` 可能变了 (它下面的文字改了). acss 当作这个元素的 `dir` 属性变了 (有 `:dir()` 规则时重算子树). 宿主自己找该报的元素: blitz 从改了的文字往上, 报一路上的 `dir=auto` / `<bdi>`, 碰到带 `dir` 的元素就停 |
-| `set_shadow_child(node, 是否)` | 元素是不是它父元素的影子根的孩子 (宿主把影子根的孩子当宿主元素的孩子存, 见 [cascade.md](cascade.md)「Shadow DOM」). 要先有父 (没有返回 `Error::NoParent`); `remove` 时清掉. 在文档里的元素改了这一项重算它的子树. blitz 照节点的 `NodeFlags::IS_SHADOW_CHILD` 报 (`BaseDocument::set_shadow_child`, libacde 的 `ShadowRoot` 插入孩子时调) |
+| `attach_shadow(宿主)`、`insert_shadow(node, 宿主, 在谁之前)` | 元素有了影子根; 把元素插进影子根 (后者自己会 `attach_shadow`; 「在谁之前」要是这个影子根的孩子). 拿掉仍用 `remove` (见 [cascade.md](cascade.md)「Shadow DOM」) |
+| `set_assigned(slot, Option<&[node]>)` | slot 收的元素, 按次序: `None` 没有分到节点, `Some` 分到了 (只分到文字时是空表). 和上次一样时什么都不做; 收的元素拿掉时自己从表里去掉 |
 | `set_xml_document(node, 是否)` | 元素所在的文档是不是 XML 文档 (XHTML、`DOMParser` / `createDocument` 建的 XML 文档). 建元素时当 HTML 文档; XML 文档里标签名、属性名、属性值都区分大小写 ([data-model.md](data-model.md)「原子」). 在文档里的元素改了这一项整页重算 (只在收养时发生). blitz 在建元素时照节点的 `NodeFlags::IN_XML_DOCUMENT` 报, 节点被收养到另一种文档时 (`acss_xml_document_changed`) 再报 |
 
 通知只改表和标记, 不算样式, 代价是 O(改动); 算在 `restyle` 里.
@@ -75,7 +76,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `container_size(node) -> Option<(宽, 高)>` (默认 `None`) | `@container` 和容器单位 (`cqw`…) 求值: 这个元素上一次排版的内容框 (去掉滚动条, 没取整), 用排版的像素 (带着容器自己的 `zoom`, acss 除以容器的有效缩放). 还没排过是 `None` |
 | `document_element()`、`elements()`、`element(node) -> Option<ElementFacts>`、`children(node)` | 只在对账和重建时调 (见「对账和重建」) |
 | `in_xml_document(node) -> bool` (默认 `false`) | 同上, 只在对账和重建时调: 对账时和 `set_xml_document` 报的不一样算 `Name` 不一致, 重建时照它设 |
-| `shadow_child(node) -> bool` (默认 `false`) | 同上: 元素是不是它父元素的影子根的孩子 (`set_shadow_child` 报的), 对账时不一样算 `ShadowChild` 不一致, 重建时照它设 |
+| `shadow_children(node) -> Option<Vec<node>>`、`assigned(slot) -> Option<Vec<node>>` (默认 `None`) | 同上: 影子根的元素孩子 (`None` 是没有影子根) 和 slot 收的元素, 对账时不一样算 `ShadowChild` / `Children` 不一致, 重建时照它设 |
 | `scroll_geometry(滚动容器) -> Option<ScrollGeometry>` (默认 `None`) | 滚动和视图时间线采样 (下面「滚动和视图时间线」): `ScrollGeometry { offset, max, port }`, 各是 `[x, y]`, 排版的像素 (带着滚动容器自己的 `zoom`, acss 除以它的有效缩放). `offset` 是现在的滚动位置, 从可滚区域的左上角量起 (不是负数, 右到左的内容也一样); `max` 是最大的滚动位置; `port` 是滚动视口 (内边距框去掉滚动条). 对根元素答视口的滚动. 还没排过或不是滚动容器是 `None` |
 | `box_in_scroller(主体, 滚动容器) -> Option<[x, y, 宽, 高]>` (默认 `None`) | 视图时间线采样: 主体的边框盒在滚动容器的可滚区域里的位置 (滚动位置是 0 时, 相对可滚区域左上角), 同样是排版的像素. 还没排过是 `None` |
 | `auto_direction(node) -> Option<Direction>` (默认 `None`) | 匹配 `:dir()` 时, 对 `dir=auto` 和没有合法 `dir` 的 `<bdi>` 问: HTML 的 auto directionality (文本里第一个强方向字符, 跳过带 `dir` 的、`<bdi>`、`<script>`、`<style>`、`<textarea>` 后代; 表单控件看它的值). 没有强方向字符是 `None` (acss 当 `ltr`). 文本变了要宿主报 `direction_changed` |

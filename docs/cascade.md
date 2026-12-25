@@ -360,31 +360,33 @@ CSSOM 在最后一张作者表的顶层末尾插规则, 而这张表是作者来
 
 ### Shadow DOM
 
-宿主 (blitz) 里影子根的孩子就是宿主元素的孩子, 和宿主自己的 (light) 孩子排在一起; 哪些孩子是影子根的, 宿主用 `set_shadow_child` 标在元素上
-(`Element::shadow_child`, 摘下时清掉). 一个元素所在的树 = 往上 (含自己) 第一个带这个标记的元素的父 (`Tree::shadow_host_of`, 那个宿主), 没有就是文档; 一次重算里按元素记住 (沿途走过的也记,
+影子根不是元素, 元素表里没有它: 影子根的孩子的父是宿主元素, 但自成一条兄弟链 (`Tree::shadows`, 宿主 → 头尾; `Element::shadow_child` 说元素在哪条链上),
+和宿主自己的 (light) 孩子互不为兄弟, 所以结构伪类、兄弟组合符和 `:has()` 天然只看自己的树. 宿主用 `attach_shadow` 报影子根,
+`insert_shadow` 插它的孩子. 一个元素所在的树 = 往上 (含自己) 第一个影子根孩子的父 (`Tree::shadow_host_of`, 那个宿主), 没有就是文档; 一次重算里按元素记住 (沿途走过的也记,
 上限同 `ANCESTOR_FILTER_MEMO`, 满了清空), 所以每个元素一遍只往上走一次.
-表在哪棵树里由宿主给 (`SheetSetup::tree` / `set_sheet_tree`, blitz 给 `<style>` / `<link>` 所在的树). 文档里从没出现过标记、也没有带树的表时
-(`Tree::has_shadow`、`Index::shadowed`) 下面这些都不走, 收集和匹配同没有 Shadow DOM 时一样.
+
+slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None` 是没有分到节点, 显示后备内容; `Some(&[])` 是只分到文字). 继承走扁平树 (`Tree::flat_parent`):
+分到 slot 的元素从 slot 继承, 影子根的孩子从宿主继承; 宿主没有 slot 收的 light 孩子和分到节点的 slot 的后备内容不在扁平树里, 没有样式 (`style`、`computed_value` 回 `None`).
+容器查询、滚动时间线和 `display: contents` 的父盒也按扁平树往上找. 重算先走影子树再走 light 孩子, 所以 slot 的样式总在它收的节点之前算好; slot 的样式变了直接带上它收的节点.
+表在哪棵树里由宿主给 (`SheetSetup::tree` / `set_sheet_tree`, blitz 给 `<style>` / `<link>` 所在的树). 文档里没有影子根、也没有带树的表时
+(`Tree::has_shadow()`、`Index::shadowed`) 下面这些都不走, 收集和匹配同没有 Shadow DOM 时一样.
 
 - 索引: 带树的表的条目照常进条目表 (编号连着), 桶按树分开 (`Rules::trees`, 树 → `TreeRules`): 树里的元素用的 (`inside`, 按键分桶)、主语是
   `:host` / `:host()` / `:host-context()` 的 (`host`)、主语带 `::slotted()` 的 (`slotted`), 后两种不分键 (主语的键说的不是被匹配的元素). 文档的表里主语是
   `:host` 或 `::slotted()` 的条目永不命中, 不进索引. `::slotted()` 的条目不带祖先要求 (它的祖先在影子树里, 不是被匹配元素的祖先).
 - 收集 (`Index::reach_of`): 元素在文档里时走文档的桶; 在某棵树里时走这棵树的 `inside`, 文档那段只看 UA 和用户来源的条目 (文档的作者规则进不去;
-  UA 表在每棵树里都生效, 所以共享的 UA 段照走); 元素自己是某棵树的宿主时再走那棵树的 `host`; 元素是某个宿主的 light 孩子时再走那棵树的 `slotted`.
+  UA 表在每棵树里都生效, 所以共享的 UA 段照走); 元素自己是某棵树的宿主时再走那棵树的 `host`; 元素分到某个 slot 时再走 slot 所在的树的 `slotted` (slot 自己又分到内层的 slot 时一层层往里都走).
 - 匹配: 匹配带树的条目时上下文记着那个宿主 (`Ctx::shadow_host`; UA 条目记元素自己所在的树). 宿主在自己的树里是 featureless 的: 只有 `:host`、
-  `:host()`、`:host-context()` (和伪元素) 能配它, 别的简单选择器都不中; 祖先组合符走到宿主为止, 不再往外. 兄弟组合符跳过标记不同的兄弟 (light 孩子
-  不是影子树里的兄弟; 跳过的每个兄弟记一步, 由单次匹配的预算截住). `:host(复合)` 拿复合去配宿主 (当普通元素); `:host-context(复合)` 从宿主往上找一个配得上的. `X::slotted(Y)`: 元素是宿主的 light
-  孩子, 配得上 Y, 它进的 slot (影子树里第一个 `name` 等于它的 `slot` 属性的 `<slot>`, 都没有就是空串; 不进嵌套宿主的影子树. 一次重算里每个宿主只走一遍影子树,
-建一张名字 → slot 的表 (`NthCache`), 走过的每个节点 (含宿主的 light 孩子) 记一步, 预算用完时不留半张表; 之后每个 light 孩子查表)
-  再从右往左配 `X` 和前面的部分.
+  `:host()`、`:host-context()` (和跟它们写在一起的 `:has()`, 从影子根往下找; 和伪元素) 能配它, 别的简单选择器都不中; 祖先组合符走到宿主为止, 不再往外. 
+  `:host(复合)` 拿复合去配宿主 (当普通元素); `:host-context(复合)` 从宿主往上找一个配得上的. `X::slotted(Y)`: 元素分到
+  这棵树的一个 slot (`Tree::slot_of`, 顺着套着的 slot 找到在这棵树里的那个), 配得上 Y, 再拿这个 slot 从右往左配 `X` 和前面的部分.
 - 层叠: `Priority` 在级别后面多一位「上下文」: `:host` 和 `::slotted()` 的条目来自内层 (被配的元素所在的树之内), 别的来自外层. 普通声明外层赢、
   `!important` 内层赢 (css-cascade-5「Context」), 排在 layer 和特异性之前. 内联样式、呈现提示和动画算外层.
 - 特异性: `:host` 是一个伪类, `:host()` / `:host-context()` 再加参数的; `::slotted()` 是一个伪元素再加参数的.
-- 失效: 带树的表加、删、改文字、换树都只重算那个宿主的子树. 标记变了重算这个元素的子树, 兄弟的位置当它重新插进来那样失效. 依赖表里 `:host()` /
-  `::slotted()` 的参数按所在的位置算, `:host-context()` 的参数还算作祖先 (改祖先的 class 会重算宿主). 宿主的表里有 `::slotted()` 时,
-  light 子元素改 `slot` 重算自己, 影子树里的 `<slot>` 改 `name` 重算该宿主的子树.
+- 失效: 带树的表加、删、改文字、换树都只重算那个宿主的子树. `set_assigned` 重算换了 slot 的节点的子树, 后备内容出现或消失时重算或清掉它. 依赖表里 `:host()` /
+  `::slotted()` 的参数按所在的位置算, `:host-context()` 的参数还算作祖先 (改祖先的 class 会重算宿主). 
 - 共享样式: 宿主和宿主的 light 孩子不共享; 别的元素只和所在的树相同的共享.
-- 不分树的: 结构伪类 (`:first-child`、`:nth-child()` …) 数的兄弟含另一棵树的; `:has()` 往下找时会进影子树; 选择器 API 不知道树 (宿主没有影子根的查询).
+- 选择器 API: `query_all` / `query_first` / `matches` / `closest` 在起点所在的树里找, 不进影子根, 也不越过宿主.
 
 ## 命中列表
 

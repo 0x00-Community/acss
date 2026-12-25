@@ -7,7 +7,7 @@ use super::{ElementFacts, Engine, HTML_NAMESPACE, Host};
 use crate::atom::Atom;
 use crate::limits;
 use crate::properties::DeclarationBlock;
-use crate::tree::{Element, NodeId};
+use crate::tree::{Chain, Element, NodeId};
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 struct Links {
@@ -16,6 +16,8 @@ struct Links {
     next: Option<NodeId>,
     first_child: Option<NodeId>,
     last_child: Option<NodeId>,
+    shadow: Option<Chain>,
+    shadow_child: bool,
 }
 
 struct HostTree {
@@ -31,18 +33,24 @@ impl HostTree {
         let known: HashSet<NodeId> = nodes.iter().copied().collect();
         let mut links: HashMap<NodeId, Links> = HashMap::with_capacity(nodes.len());
         for &node in &nodes {
-            let kids: Vec<NodeId> = host.children(node).into_iter().filter(|k| known.contains(k)).collect();
+            let known_of = |list: Vec<NodeId>| list.into_iter().filter(|k| known.contains(k)).collect::<Vec<NodeId>>();
+            let kids = known_of(host.children(node));
+            let inside = host.shadow_children(node).map(known_of);
             let entry = links.entry(node).or_default();
             entry.first_child = kids.first().copied();
             entry.last_child = kids.last().copied();
-            let mut prev = None;
-            let mut iter = kids.iter().copied().peekable();
-            while let Some(kid) = iter.next() {
-                let link = links.entry(kid).or_default();
-                link.parent = Some(node);
-                link.prev = prev;
-                link.next = iter.peek().copied();
-                prev = Some(kid);
+            entry.shadow = inside.as_ref().map(|list| Chain { first: list.first().copied(), last: list.last().copied() });
+            for (list, shadow_child) in [(kids, false), (inside.unwrap_or_default(), true)] {
+                let mut prev = None;
+                let mut iter = list.iter().copied().peekable();
+                while let Some(kid) = iter.next() {
+                    let link = links.entry(kid).or_default();
+                    link.parent = Some(node);
+                    link.shadow_child = shadow_child;
+                    link.prev = prev;
+                    link.next = iter.peek().copied();
+                    prev = Some(kid);
+                }
             }
         }
         let root = host.document_element().filter(|r| known.contains(r));
@@ -52,10 +60,13 @@ impl HostTree {
             if !in_document.insert(node) {
                 continue;
             }
-            let mut child = links.get(&node).and_then(|l| l.first_child);
-            while let Some(c) = child {
-                stack.push(c);
-                child = links.get(&c).and_then(|l| l.next);
+            let Some(link) = links.get(&node) else { continue };
+            for first in [link.first_child, link.shadow.and_then(|c| c.first)] {
+                let mut child = first;
+                while let Some(c) = child {
+                    stack.push(c);
+                    child = links.get(&c).and_then(|l| l.next);
+                }
             }
         }
         HostTree { nodes, links, in_document, root }
@@ -146,7 +157,7 @@ impl Engine {
                 audit.record(Some(node), Field::Missing);
                 continue;
             };
-            for field in self.compare(element, &facts, tree.links(node), (host.in_xml_document(node), host.shadow_child(node))) {
+            for field in self.compare(element, &facts, tree.links(node), host.in_xml_document(node)) {
                 audit.record(Some(node), field);
             }
             if element.in_document != tree.in_document.contains(&node) {
@@ -202,9 +213,16 @@ impl Engine {
                 restyle: 0,
                 has_anchor: None,
                 child_flags: 0,
-                shadow_child: host.shadow_child(node),
+                shadow_child: links.shadow_child,
             });
-            self.tree.has_shadow |= host.shadow_child(node);
+            if let Some(chain) = links.shadow {
+                self.tree.set_shadow(node, chain);
+            }
+        }
+        for &node in &tree.nodes {
+            if let Some(assigned) = host.assigned(node) {
+                self.tree.assign(node, Some(assigned));
+            }
         }
         self.tree.document_element = tree.root.filter(|n| self.tree.get(*n).is_some());
         if let Some(root) = self.tree.document_element {
@@ -214,9 +232,9 @@ impl Engine {
         log::info!("acss: rebuilt the element table from the host ({} elements)", self.tree.len());
     }
 
-    fn compare(&self, element: &Element, facts: &ElementFacts<'_>, links: Links, (xml, shadow_child): (bool, bool)) -> Vec<Field> {
+    fn compare(&self, element: &Element, facts: &ElementFacts<'_>, links: Links, xml: bool) -> Vec<Field> {
         let mut fields = Vec::new();
-        if element.shadow_child != shadow_child {
+        if element.shadow_child != links.shadow_child || links.shadow.is_some() != self.tree.is_shadow_host(element.id) {
             fields.push(Field::ShadowChild);
         }
         if element.parent != links.parent {
@@ -225,7 +243,10 @@ impl Engine {
         if element.prev != links.prev || element.next != links.next {
             fields.push(Field::Siblings);
         }
-        if element.first_child != links.first_child || element.last_child != links.last_child {
+        if element.first_child != links.first_child
+            || element.last_child != links.last_child
+            || links.shadow.unwrap_or_default() != self.tree.chain(element.id, true)
+        {
             fields.push(Field::Children);
         }
         let html = facts.namespace == HTML_NAMESPACE;

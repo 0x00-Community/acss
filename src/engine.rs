@@ -72,8 +72,11 @@ pub trait Host {
     fn in_xml_document(&self, _node: NodeId) -> bool {
         false
     }
-    fn shadow_child(&self, _node: NodeId) -> bool {
-        false
+    fn shadow_children(&self, _host: NodeId) -> Option<Vec<NodeId>> {
+        None
+    }
+    fn assigned(&self, _slot: NodeId) -> Option<Vec<NodeId>> {
+        None
     }
     fn auto_direction(&self, _node: NodeId) -> Option<Direction> {
         None
@@ -804,6 +807,7 @@ impl Engine {
         let list = self.selector(selectors)?;
         let mut nth = NthCache::default();
         let mut ctx = Ctx::new(&self.tree, &self.atoms, host, Some(node), &mut nth);
+        ctx.shadow_host = self.tree.shadow_host_of(node, None);
         let result = matches_element(&mut ctx, &list, node);
         warn_exhausted(&ctx, selectors);
         Ok(result)
@@ -814,6 +818,7 @@ impl Engine {
         let list = self.selector(selectors)?;
         let mut nth = NthCache::default();
         let mut ctx = Ctx::new(&self.tree, &self.atoms, host, Some(node), &mut nth);
+        ctx.shadow_host = self.tree.shadow_host_of(node, None);
         let result = matches_element(&mut ctx, &list, node);
         let (steps, has_steps) = ctx.steps();
         Ok((result, steps, has_steps))
@@ -823,6 +828,7 @@ impl Engine {
         let list = self.selector(selectors)?;
         let mut nth = NthCache::default();
         let mut ctx = Ctx::new(&self.tree, &self.atoms, host, Some(node), &mut nth);
+        ctx.shadow_host = self.tree.shadow_host_of(node, None);
         let mut cursor = self.tree.get(node).map(|_| node);
         let mut found = None;
         while let Some(current) = cursor {
@@ -830,7 +836,7 @@ impl Engine {
                 found = Some(current);
                 break;
             }
-            cursor = self.tree.get(current).and_then(|e| e.parent);
+            cursor = self.tree.get(current).filter(|e| !e.shadow_child).and_then(|e| e.parent);
         }
         warn_exhausted(&ctx, selectors);
         Ok(found)
@@ -850,7 +856,8 @@ impl Engine {
         let mut ctx = Ctx::new(&self.tree, &self.atoms, host, scope, &mut nth);
         let mut found = Vec::new();
         'roots: for root in roots {
-            for node in self.tree.subtree(*root) {
+            ctx.shadow_host = self.tree.shadow_host_of(*root, None);
+            for node in self.tree.light_subtree(*root) {
                 if matches_element(&mut ctx, &list, node) {
                     found.push(node);
                     if found.len() >= limit {

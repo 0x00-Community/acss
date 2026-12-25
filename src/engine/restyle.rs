@@ -229,10 +229,10 @@ impl Engine {
             let need = force.max(own);
             let mut children = if need == Force::Subtree { Force::Subtree } else { Force::None };
             if need != Force::None {
-                let parent = element.parent;
                 let old = element.style.clone();
+                let parent = self.tree.flat_parent(node);
                 let parent_style = parent.and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
-                if parent.is_some() && parent_style.as_deref().is_none_or(ComputedStyle::is_display_none) {
+                if node != root && parent_style.as_deref().is_none_or(ComputedStyle::is_display_none) {
                     self.clear_styles(node, true);
                     continue;
                 }
@@ -305,7 +305,19 @@ impl Engine {
             if children == Force::None && flags & RESTYLE_DESCENDANTS == 0 {
                 continue;
             }
+            let hosts = self.tree.is_shadow_host(node);
             let mut child = self.tree.get(node).and_then(|e| e.last_child);
+            while let Some(e) = child.and_then(|c| self.tree.get(c)) {
+                let force = if hosts { Force::None } else { children };
+                if force != Force::None || e.restyle != 0 {
+                    stack.push((e.id, force));
+                }
+                child = e.prev;
+            }
+            if children != Force::None {
+                stack.extend(self.tree.assigned(node).unwrap_or_default().iter().map(|n| (*n, children)));
+            }
+            let mut child = self.tree.chain(node, hosts).last.filter(|_| hosts);
             while let Some(e) = child.and_then(|c| self.tree.get(c)) {
                 if children != Force::None || e.restyle != 0 {
                     stack.push((e.id, children));
@@ -315,8 +327,14 @@ impl Engine {
         }
     }
 
-    fn clear_styles(&mut self, node: NodeId, including: bool) {
-        for current in self.tree.collect_subtree(node) {
+    pub(super) fn clear_styles(&mut self, node: NodeId, including: bool) {
+        let mut found = self.tree.collect_subtree(node);
+        let mut next = 0;
+        while let Some(current) = found.get(next).copied() {
+            next += 1;
+            for assigned in self.tree.assigned(current).unwrap_or_default().to_vec() {
+                found.extend(self.tree.subtree(assigned));
+            }
             if current == node && !including {
                 continue;
             }

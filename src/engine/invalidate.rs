@@ -47,7 +47,8 @@ impl Engine {
     fn undisplayed(&self, node: NodeId) -> bool {
         let Some(element) = self.tree.get(node) else { return false };
         element.style.is_none()
-            && element.parent.is_some_and(|p| self.tree.get(p).is_none_or(|parent| parent.style.as_deref().is_none_or(ComputedStyle::is_display_none)))
+            && self.tree.document_element != Some(node)
+            && self.tree.flat_parent(node).and_then(|p| self.tree.get(p)).is_none_or(|p| p.style.as_deref().is_none_or(ComputedStyle::is_display_none))
     }
 
     pub(super) fn invalidate_around(&mut self, node: NodeId) {
@@ -70,13 +71,13 @@ impl Engine {
     }
 
     fn mark_nth_siblings(&mut self, node: NodeId) {
-        let Some(parent) = self.tree.get(node).and_then(|e| e.parent).and_then(|p| self.tree.get(p)) else { return };
+        let Some((shadow, Some(parent))) = self.tree.get(node).map(|e| (e.shadow_child, e.parent.and_then(|p| self.tree.get(p)))) else { return };
         let flags = parent.child_flags;
         if flags & (CHILD_NTH_OF_SELF | CHILD_NTH_OF_SUBTREE) == 0 {
             return;
         }
         let how = if flags & CHILD_NTH_OF_SUBTREE != 0 { RESTYLE_SUBTREE } else { RESTYLE_SELF };
-        let mut child = parent.first_child;
+        let mut child = self.tree.chain(parent.id, shadow).first;
         let mut steps = 0usize;
         let limit = self.tree.len();
         while let Some(c) = child {
@@ -261,7 +262,7 @@ impl Engine {
         }
     }
 
-    pub(super) fn invalidate_structure(&mut self, parent: NodeId, moved: NodeId, inserted: Option<NodeId>, next: Option<NodeId>) {
+    pub(super) fn invalidate_structure(&mut self, parent: NodeId, moved: NodeId, inserted: Option<NodeId>, next: Option<NodeId>, shadow: bool) {
         if self.dirty || !self.tree.get(parent).is_some_and(|e| e.in_document) {
             return;
         }
@@ -274,7 +275,7 @@ impl Engine {
             let mut anchors = vec![parent];
             self.anchors_around(parent, has_sibling, &mut anchors);
             if has_sibling && self.tree.get(parent).is_some_and(|p| p.child_flags & CHILD_ANCHORS != 0) {
-                let mut child = self.tree.get(parent).and_then(|e| e.first_child);
+                let mut child = self.tree.chain(parent, shadow).first;
                 while let Some(c) = child {
                     let element = self.tree.get(c);
                     if element.is_some_and(|e| e.has_anchor.is_some()) {
@@ -288,9 +289,10 @@ impl Engine {
         let (_, empty) = self.stylist.structure(&self.device);
         let Some(p) = self.tree.get(parent) else { return };
         let flags = p.child_flags;
-        let first = p.first_child;
-        let only_child = first.is_some() && first == p.last_child;
-        let emptiness_changed = p.text_children == 0 && if inserted.is_some() { only_child } else { first.is_none() };
+        let ends = self.tree.chain(parent, shadow);
+        let first = ends.first;
+        let only_child = first.is_some() && first == ends.last;
+        let emptiness_changed = !shadow && p.text_children == 0 && if inserted.is_some() { only_child } else { first.is_none() };
         if empty && emptiness_changed {
             self.invalidate_around(parent);
         }
@@ -315,12 +317,7 @@ impl Engine {
             let how = if flags & CHILD_EDGE_SUBTREE != 0 { RESTYLE_SUBTREE } else { RESTYLE_SELF };
             let (before, after) = match inserted {
                 Some(node) => (self.tree.get(node).and_then(|e| e.prev), next),
-                None => (
-                    next.and_then(|n| self.tree.get(n))
-                        .and_then(|e| e.prev)
-                        .or_else(|| if next.is_none() { self.tree.get(parent).and_then(|e| e.last_child) } else { None }),
-                    next,
-                ),
+                None => (next.and_then(|n| self.tree.get(n)).and_then(|e| e.prev).or_else(|| if next.is_none() { ends.last } else { None }), next),
             };
             if before.is_none()
                 && let Some(n) = after

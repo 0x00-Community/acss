@@ -23,7 +23,7 @@ impl UnitSizes {
 }
 
 fn unit_size(tree: &Tree, host: &impl Host, node: NodeId, pseudo: bool, width: bool, queried: &Queried) -> Option<f32> {
-    let mut current = if pseudo { Some(node) } else { tree.get(node).and_then(|e| e.parent) };
+    let mut current = if pseudo { Some(node) } else { tree.flat_parent(node) };
     let mut steps = 0usize;
     while let Some(id) = current {
         steps += 1;
@@ -41,7 +41,7 @@ fn unit_size(tree: &Tree, host: &impl Host, node: NodeId, pseudo: bool, width: b
             }
             return measured(style, size).map(|(w, h)| if width { w } else { h });
         }
-        current = element.parent;
+        current = tree.flat_parent(id);
     }
     None
 }
@@ -101,7 +101,7 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
         query.feature_names(&mut names);
     }
     let tree = ctx.tree;
-    let mut current = if pseudo { Some(node) } else { tree.get(node).and_then(|e| e.parent) };
+    let mut current = if pseudo { Some(node) } else { tree.flat_parent(node) };
     let mut steps = 0usize;
     while let Some(id) = current {
         steps += 1;
@@ -142,7 +142,7 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
             cx.siblings = Some(&siblings);
             return query.evaluate_with(&actual, &cx);
         }
-        current = element.parent;
+        current = tree.flat_parent(id);
     }
     Kleene::Unknown
 }
