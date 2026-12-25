@@ -19,8 +19,8 @@ use crate::source::{AppliedSource, Trace, Won};
 use crate::style::{AuthorBox, ComputedStyle};
 use crate::stylesheets::Origin;
 use crate::stylist::{
-    Applied, LEVEL_ANIMATION, LEVEL_AUTHOR_IMPORTANT, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, LEVEL_UA_IMPORTANT, LEVEL_USER_IMPORTANT,
-    Priority, declared_by_author, origin_of,
+    Applied, CONTEXT_OWN, LEVEL_ANIMATION, LEVEL_AUTHOR_IMPORTANT, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, LEVEL_UA_IMPORTANT,
+    LEVEL_USER_IMPORTANT, Priority, context_important, declared_by_author, origin_of,
 };
 use crate::values::color::canvas_text;
 use crate::values::font::{ComputedFontSize, ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
@@ -214,7 +214,7 @@ impl ParseCache {
 enum Floor {
     Open,
     BelowOrigin(Origin),
-    BelowLayer(Origin, (u8, u32)),
+    BelowLayer(Origin, u8, (u8, u32)),
     Below(Priority),
 }
 
@@ -233,9 +233,9 @@ impl Floor {
         match self {
             Floor::Open => true,
             Floor::BelowOrigin(o) => origin_of(p.level) < o,
-            Floor::BelowLayer(o, rank) => {
+            Floor::BelowLayer(o, context, rank) => {
                 let origin = origin_of(p.level);
-                origin < o || (origin == o && layer_rank(p) < rank)
+                origin < o || (origin == o && (p.tree_context() != context || layer_rank(p) < rank))
             }
             Floor::Below(rule) => *p < rule,
         }
@@ -252,7 +252,7 @@ enum Pick<'a> {
 impl<'a> Pick<'a> {
     fn below(wide: CssWide, p: &Priority) -> Pick<'a> {
         match wide {
-            CssWide::RevertLayer => Pick::Undecided(Floor::BelowLayer(origin_of(p.level), layer_rank(p))),
+            CssWide::RevertLayer => Pick::Undecided(Floor::BelowLayer(origin_of(p.level), p.tree_context(), layer_rank(p))),
             CssWide::RevertRule => Pick::Undecided(Floor::Below(*p)),
             _ => match origin_of(p.level) {
                 Origin::UserAgent => Pick::Unset,
@@ -595,7 +595,7 @@ impl Applier<'_> {
 pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     if let Some(h) = inputs.hints {
         inputs.applied.push(Applied {
-            priority: Priority { context: 1, level: LEVEL_HINTS, layer: 0, specificity: 0, proximity: 0, order: 0 },
+            priority: Priority { context: CONTEXT_OWN, level: LEVEL_HINTS, layer: 0, specificity: 0, proximity: 0, order: 0 },
             important: false,
             block: h.clone(),
             base: None,
@@ -604,7 +604,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     }
     if let Some(i) = inputs.inline {
         inputs.applied.push(Applied {
-            priority: Priority { context: 1, level: LEVEL_INLINE_NORMAL, layer: 0, specificity: 0, proximity: 0, order: 0 },
+            priority: Priority { context: CONTEXT_OWN, level: LEVEL_INLINE_NORMAL, layer: 0, specificity: 0, proximity: 0, order: 0 },
             important: false,
             block: i.clone(),
             base: None,
@@ -612,7 +612,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         });
         if i.has_important() {
             inputs.applied.push(Applied {
-                priority: Priority { context: 1, level: LEVEL_INLINE_IMPORTANT, layer: 0, specificity: 0, proximity: 0, order: 0 },
+                priority: Priority { context: context_important(CONTEXT_OWN), level: LEVEL_INLINE_IMPORTANT, layer: 0, specificity: 0, proximity: 0, order: 0 },
                 important: true,
                 block: i.clone(),
                 base: None,
@@ -622,7 +622,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     }
     if let Some(a) = inputs.animation {
         inputs.applied.push(Applied {
-            priority: Priority { context: 1, level: LEVEL_ANIMATION, layer: 0, specificity: 0, proximity: 0, order: 0 },
+            priority: Priority { context: CONTEXT_OWN, level: LEVEL_ANIMATION, layer: 0, specificity: 0, proximity: 0, order: 0 },
             important: false,
             block: a.clone(),
             base: None,

@@ -380,9 +380,16 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   `:host()`、`:host-context()` (和跟它们写在一起的 `:has()`, 从影子根往下找; 和伪元素) 能配它, 别的简单选择器都不中; 祖先组合符走到宿主为止, 不再往外. 
   `:host(复合)` 拿复合去配宿主 (当普通元素); `:host-context(复合)` 从宿主往上找一个配得上的. `X::slotted(Y)`: 元素分到
   这棵树的一个 slot (`Tree::slot_of`, 顺着套着的 slot 找到在这棵树里的那个), 配得上 Y, 再拿这个 slot 从右往左配 `X` 和前面的部分.
-- 层叠: `Priority` 在级别后面多一位「上下文」: `:host` 和 `::slotted()` 的条目来自内层 (被配的元素所在的树之内), 别的来自外层. 普通声明外层赢、
+- `X::part(名字…)`: 主语复合里 `::part()` 前面的部分 (和更前面的复合) 配宿主, 后面的 (`:hover`、`::before`) 配元素自己 (`Compound::parted`、`matches_part`).
+  这类条目单独放 (`TreeRules::parts`, 文档的在 `Rules::doc_parts`), 有这类条目时才算元素的 `part` 名字 (`Index::parts_of`): 从元素所在的树往外, 每层记
+  宿主和在那里叫得出的名字, 出宿主时按宿主的 `exportparts` 换名 (没有就断). 一个条目的表在第 d 层树里 (0 是元素自己的树, `:host::part()` 才用得上),
+  它配第 d - 1 层的宿主, 或者以 `:host` 配这棵树自己的宿主. 名字分大小写; 有 `part` 的元素不共享样式. `@scope` 里的从宿主往上找根.
+- 层叠: `Priority` 按「样式表的级别 (内联和作者同级)、上下文、级别、layer、特异性 …」比. 上下文是 `u8`: `:host` 和 `::slotted()` 的条目来自内层 (被配的元素所在的树之内)
+  是 0, 元素自己的树和内联样式是 1, 从外面第 d 层树来的 `::part()` 是 1 + d; important 的取 `255 - 上下文`. 所以外层的 `::part()` 赢元素的 `style` 属性,
+  `:host { … !important }` 赢宿主 `style` 里的 `!important` (同 Chrome 159). `revert-layer` 退到同一上下文更低的 layer, 或别的上下文. 普通声明外层赢、
   `!important` 内层赢 (css-cascade-5「Context」), 排在 layer 和特异性之前. 内联样式、呈现提示和动画算外层.
 - 特异性: `:host` 是一个伪类, `:host()` / `:host-context()` 再加参数的; `::slotted()` 是一个伪元素再加参数的.
+- 失效 (`::part()`): `part` 变了重算元素自己, `exportparts` 变了重算宿主的子树; `::part()` 前面的部分在依赖表里算祖先. 加删带 `::part()` 规则的表重算全部.
 - 失效: 带树的表加、删、改文字、换树都只重算那个宿主的子树. `set_assigned` 重算换了 slot 的节点的子树, 后备内容出现或消失时重算或清掉它. 依赖表里 `:host()` /
   `::slotted()` 的参数按所在的位置算, `:host-context()` 的参数还算作祖先 (改祖先的 class 会重算宿主). 
 - 共享样式: 宿主和宿主的 light 孩子不共享; 别的元素只和所在的树相同的共享.

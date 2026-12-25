@@ -28,6 +28,12 @@ impl NthCache {
     }
 }
 
+#[derive(Clone)]
+pub(crate) struct PartHost {
+    pub host: NodeId,
+    pub names: Vec<Box<str>>,
+}
+
 pub(crate) struct Ctx<'a, H: Host> {
     pub tree: &'a Tree,
     pub atoms: &'a Atoms,
@@ -35,6 +41,7 @@ pub(crate) struct Ctx<'a, H: Host> {
     pub scope: Option<NodeId>,
     pub shadow_host: Option<NodeId>,
     pub slotted: Vec<(NodeId, NodeId)>,
+    pub parts: Vec<PartHost>,
     nth: &'a mut NthCache,
     element_steps: u32,
     step_limit: u32,
@@ -62,6 +69,7 @@ impl<'a, H: Host> Ctx<'a, H> {
             scope,
             shadow_host: None,
             slotted: Vec::new(),
+            parts: Vec::new(),
             nth,
             element_steps: 0,
             step_limit: limits::MATCH_STEPS,
@@ -240,9 +248,8 @@ pub(crate) fn matches_scoped<'a, H: Host>(
     ctx: &mut Ctx<'a, H>,
     scope: &'a Scope,
     owner: Option<NodeId>,
-    complex: &Complex,
     node: NodeId,
-    pseudo: Option<Pseudo>,
+    mut matches: impl FnMut(&mut Ctx<'a, H>) -> bool,
 ) -> Option<u32> {
     ctx.begin_match();
     let outer = ctx.scope;
@@ -255,10 +262,7 @@ pub(crate) fn matches_scoped<'a, H: Host>(
         }
         if is_scope_root(ctx, scope, owner, candidate, 0) && outside_limit(ctx, scope, candidate, node) {
             ctx.scope = Some(candidate);
-            let matched = match pseudo {
-                Some(pseudo) => matches_pseudo(ctx, complex, node, pseudo),
-                None => matches_one(ctx, complex, node),
-            };
+            let matched = matches(ctx);
             ctx.scope = outer;
             if matched {
                 found = Some(distance);
@@ -310,6 +314,31 @@ pub(crate) fn matches_slotted<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, 
     matched && !ctx.over_budget
 }
 
+pub(crate) fn matches_part<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node: NodeId, pseudo: Option<Pseudo>, at: &PartHost) -> bool {
+    let Some(parted) = complex.part() else { return false };
+    if complex.pseudo != pseudo || !parted.names.iter().all(|name| at.names.contains(name)) {
+        return false;
+    }
+    if ctx.element_steps > limits::ELEMENT_MATCH_STEPS {
+        ctx.exhausted = true;
+        return false;
+    }
+    ctx.begin_match();
+    let tree = ctx.shadow_host.take();
+    ctx.pseudo = pseudo.is_some();
+    let part = parted.part.iter().all(|s| matches_simple(ctx, s, node));
+    ctx.pseudo = false;
+    ctx.shadow_host = tree;
+    if !part {
+        return false;
+    }
+    let outer = std::mem::replace(&mut ctx.role, ROLE_SUBTREE);
+    let host = if tree == Some(at.host) { matches_featureless(ctx, parted.host, at.host) } else { parted.host.iter().all(|s| matches_simple(ctx, s, at.host)) };
+    let matched = host && matches_around(ctx, complex, at.host, None, ROLE_SUBTREE);
+    ctx.role = outer;
+    matched && !ctx.over_budget
+}
+
 fn matches_complex<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, anchor: Option<NodeId>) -> bool {
     let outer = ctx.role;
     let matched = matches_complex_at(ctx, c, node, anchor, outer);
@@ -355,9 +384,10 @@ fn role_of(comb: Combinator, outer: u8) -> u8 {
 
 fn matches_complex_at<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, anchor: Option<NodeId>, outer: u8) -> bool {
     let Some(first) = c.compounds.first() else { return false };
-    if !matches_compound(ctx, first, node) {
-        return false;
-    }
+    matches_compound(ctx, first, node) && matches_around(ctx, c, node, anchor, outer)
+}
+
+fn matches_around<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, anchor: Option<NodeId>, outer: u8) -> bool {
     let n = c.compounds.len();
     let last = if anchor.is_some() { n } else { n.saturating_sub(1) };
     if last == 0 {
@@ -384,7 +414,7 @@ fn matches_complex_at<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, 
                 Some(compound) => {
                     ctx.role = role_of(comb, outer);
                     let matched = if ctx.shadow_host == Some(candidate) {
-                        matches_featureless(ctx, compound, candidate)
+                        matches_featureless(ctx, &compound.0, candidate)
                     } else {
                         matches_compound(ctx, compound, candidate)
                     };
@@ -436,9 +466,9 @@ fn matches_compound<H: Host>(ctx: &mut Ctx<'_, H>, compound: &Compound, node: No
     compound.0.iter().all(|s| matches_simple(ctx, s, node))
 }
 
-fn matches_featureless<H: Host>(ctx: &mut Ctx<'_, H>, compound: &Compound, node: NodeId) -> bool {
-    let host = compound.0.iter().any(|s| matches!(s, Simple::Host(_) | Simple::HostContext(_)));
-    host && compound.0.iter().all(|s| s.matches_featureless_host() && matches_simple(ctx, s, node))
+fn matches_featureless<H: Host>(ctx: &mut Ctx<'_, H>, compound: &[Simple], node: NodeId) -> bool {
+    let host = compound.iter().any(|s| matches!(s, Simple::Host(_) | Simple::HostContext(_)));
+    host && compound.iter().all(|s| s.matches_featureless_host() && matches_simple(ctx, s, node))
 }
 
 fn matches_as_host<H: Host>(ctx: &mut Ctx<'_, H>, compound: &Compound, node: NodeId) -> bool {
@@ -563,6 +593,7 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
             false
         }
         Simple::Slotted(_) => true,
+        Simple::Part(_) => false,
         Simple::Never(_) | Simple::Unmatchable | Simple::Unparsed(_) => false,
     }
 }

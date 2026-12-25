@@ -360,6 +360,7 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                 let element_text = match &simple {
                     Simple::PseudoElement(text) => Some(&**text),
                     Simple::Slotted(_) => Some("::slotted("),
+                    Simple::Part(_) => Some("::part("),
                     _ => None,
                 };
                 if let Some(text) = element_text {
@@ -673,19 +674,23 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
                 })?;
                 return Ok(Simple::Slotted(Box::new(inner)));
             }
+            if lower == "part" {
+                let names = p.parse_nested_block(|p| {
+                    let mut names: Vec<Box<str>> = Vec::new();
+                    while !p.is_exhausted() {
+                        names.push(p.expect_ident()?.as_ref().into());
+                    }
+                    Ok::<_, Error>(names)
+                })?;
+                if names.is_empty() {
+                    return Err(invalid(p));
+                }
+                return Ok(Simple::Part(names.into()));
+            }
             let args = p.parse_nested_block(|p| {
                 p.skip_whitespace();
                 let mut out = String::new();
                 match lower.as_str() {
-                    "part" => {
-                        while !p.is_exhausted() {
-                            if !out.is_empty() {
-                                out.push(' ');
-                            }
-                            let ident = p.expect_ident()?.clone();
-                            let _ = serialize_identifier(&ident, &mut out);
-                        }
-                    }
                     "highlight"
                     | "picker"
                     | "scroll-button"
@@ -725,7 +730,7 @@ fn specificity(simple: &Simple) -> Specificity {
     let max = |list: &SelectorList| list.0.iter().map(|c| c.specificity).max().unwrap_or_default();
     match simple {
         Simple::Universal(_) | Simple::Where(_) | Simple::State(IMPLIED_STATE, _) => Specificity::default(),
-        Simple::Type(..) | Simple::PseudoElement(_) => TYPE,
+        Simple::Type(..) | Simple::PseudoElement(_) | Simple::Part(_) => TYPE,
         Simple::Id(..) => ID,
         Simple::Class(..) | Simple::Attr(_) | Simple::State(..) | Simple::Structural(_) | Simple::Lang(_) | Simple::Dir(_) => CLASS,
         Simple::Unmatchable | Simple::Unparsed(_) => Specificity::default(),

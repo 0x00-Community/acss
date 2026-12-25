@@ -183,6 +183,16 @@ fn compound(c: &Compound, out: &mut String) {
                 compound(inner, out);
                 out.push(')');
             }
+            Simple::Part(names) => {
+                out.push_str("::part(");
+                for (i, name) in names.iter().enumerate() {
+                    if i > 0 {
+                        out.push(' ');
+                    }
+                    let _ = serialize_identifier(name, out);
+                }
+                out.push(')');
+            }
             Simple::Unmatchable => {}
         }
     }

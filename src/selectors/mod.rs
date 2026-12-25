@@ -4,7 +4,9 @@ mod serialize;
 
 mod deps;
 pub(crate) use deps::{AncestorAttrs, Change, Deps, HasDeps, Lookup, ROLE_ALL, ROLE_NTH, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Subject as DepSubject};
-pub(crate) use matching::{Ctx, NthCache, matches_element, matches_one, matches_pseudo, matches_scoped, matches_slotted, sibling_position, start_element};
+pub(crate) use matching::{
+    Ctx, NthCache, PartHost, matches_element, matches_one, matches_part, matches_pseudo, matches_scoped, matches_slotted, sibling_position, start_element,
+};
 pub(crate) use parse::{ParseContext, parse_list, parse_nested_list, parse_scope_end, parse_scope_start, supports_selector};
 
 use crate::atom::Atom;
@@ -498,11 +500,12 @@ pub(crate) enum Simple {
     Host(Option<Box<Compound>>),
     HostContext(Box<Compound>),
     Slotted(Box<Compound>),
+    Part(Box<[Box<str>]>),
 }
 
 impl Simple {
     pub(crate) fn is_pseudo_element(&self) -> bool {
-        matches!(self, Simple::PseudoElement(_) | Simple::Slotted(_))
+        matches!(self, Simple::PseudoElement(_) | Simple::Slotted(_) | Simple::Part(_))
     }
 
     pub(crate) fn matches_featureless_host(&self) -> bool {
@@ -524,6 +527,31 @@ impl Complex {
             Simple::Slotted(inner) => Some(&**inner),
             _ => None,
         })
+    }
+
+    pub(crate) fn part(&self) -> Option<Parted<'_>> {
+        self.compounds.first()?.parted()
+    }
+
+    pub(crate) fn unknown_pseudo_element(&self) -> bool {
+        self.pseudo.is_none() && self.compounds.first().is_some_and(|c| c.0.iter().any(|s| matches!(s, Simple::PseudoElement(_))))
+    }
+}
+
+pub(crate) struct Parted<'a> {
+    pub host: &'a [Simple],
+    pub names: &'a [Box<str>],
+    pub part: &'a [Simple],
+}
+
+impl Compound {
+    pub(crate) fn parted(&self) -> Option<Parted<'_>> {
+        let at = self.0.iter().position(|s| matches!(s, Simple::Part(_)))?;
+        let (host, rest) = self.0.split_at_checked(at)?;
+        match rest.split_first()? {
+            (Simple::Part(names), part) => Some(Parted { host, names, part }),
+            _ => None,
+        }
     }
 }
 

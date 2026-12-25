@@ -390,3 +390,161 @@ fn a_slot_takes_only_children_of_its_host() {
     s.page.engine.restyle(&s.page.dom);
     assert!(s.page.engine.style(light).is_some());
 }
+
+fn color(n: u8) -> String {
+    format!("rgb({n}, 0, 0)")
+}
+
+#[test]
+fn part_rules_reach_into_the_shadow_tree_of_a_host() {
+    let mut s = Shadow::new(
+        "x-icon::part(a) { color: rgb(1, 0, 0) } x-icon::part(b) { color: rgb(2, 0, 0) !important } x-icon::part(c) { color: rgb(3, 0, 0) }
+         x-icon::part(a b) { width: 9px } x-icon::part(A) { width: 77px } ::part(d) { color: rgb(4, 0, 0) } body ::part(e) { color: rgb(5, 0, 0) }
+         x-icon > ::part(f), x-icon ::part(f), i::part(f) { color: red } x-icon::part(a)::before { content: 'x'; color: rgb(6, 0, 0) }
+         x-icon::part(a):hover { height: 8px } x-icon::part(g) { color: revert } x-icon::part(a)::nothing { color: red }
+         @layer low { x-icon::part(h) { color: rgb(7, 0, 0) !important } } @layer high { x-icon::part(h) { color: red !important } }
+         x-icon::part(i) { color: revert-layer } i { color: red }",
+    );
+    let host = s.host;
+    let mut part = |names: &str, style: Option<&str>| {
+        let i = s.shadow_child(host, "i");
+        s.page.set_attr(i, "part", Some(names));
+        if let Some(css) = style {
+            s.page.engine.set_inline_style(i, Some(css)).unwrap();
+        }
+        i
+    };
+    let (a, ai, b, bi, ab) =
+        (part("a", None), part(" a\tc ", Some("color: green")), part("b", None), part("b", Some("color: green !important")), part("b a", None));
+    let (d, e, f, g, h, i) = (part("d", None), part("e", None), part("f", None), part("g", None), part("h", None), part("i", Some("color: blue")));
+    let own = part("b own", None);
+    let plain = s.shadow_child(host, "i");
+    s.shadow_sheet(
+        host,
+        "i { color: green } :host::part(a) { width: 5px; height: 6px } ::part(a) { height: 99px } i::part(a) { height: 98px }
+         [part~=own] { color: blue !important }",
+    );
+    assert_eq!(s.value(a, "color"), color(1));
+    assert_eq!(s.value(a, "width"), "5px");
+    assert_eq!(s.value(a, "height"), "6px");
+    assert_eq!(s.value(ai, "color"), color(3), "a rule of the outer tree goes before the style attribute");
+    assert_eq!(s.value(b, "color"), color(2));
+    assert_eq!(s.value(bi, "color"), GREEN, "important, the inner tree goes first");
+    assert_eq!(s.value(own, "color"), BLUE);
+    assert_eq!(s.value(ab, "width"), "9px");
+    assert_eq!(s.value(d, "color"), color(4));
+    assert_eq!(s.value(e, "color"), color(5));
+    assert_eq!(s.value(f, "color"), GREEN);
+    assert_eq!(s.value(g, "color"), BLACK);
+    assert_eq!(s.value(h, "color"), color(7));
+    assert_eq!(s.value(i, "color"), BLUE, "revert-layer goes on to the rules of the inner tree");
+    assert_eq!(s.value(plain, "color"), GREEN);
+    let before = s.page.engine.pseudo_computed_value(&s.page.dom, a, crate::Pseudo::Before, "color");
+    assert_eq!(before, Some(color(6)));
+    s.page.engine.set_state(a, crate::State::HOVER, true).unwrap();
+    assert_eq!(s.value(a, "height"), "8px");
+}
+
+#[test]
+fn exportparts_forwards_parts_to_the_trees_around() {
+    let mut s = Shadow::new(
+        "x-icon::part(in) { color: rgb(1, 0, 0) } x-icon::part(fw) { width: 11px } x-icon::part(self) { height: 12px } x-icon::part(x) { color: red }",
+    );
+    let outer = s.host;
+    let middle = s.shadow_child(outer, "div");
+    s.page.set_attr(middle, "exportparts", Some("in, x: fw, self , y : fw, a b, : z, q:"));
+    s.page.set_attr(middle, "part", Some("self"));
+    let mut part = |name: &str| {
+        let i = s.shadow_child(middle, "i");
+        s.page.set_attr(i, "part", Some(name));
+        i
+    };
+    let (inner, x, y) = (part("in"), part("x"), part("y"));
+    s.shadow_sheet(outer, "div::part(in) { color: rgb(2, 0, 0); height: 3px } div::part(x) { color: rgb(3, 0, 0) } :host::part(fw) { height: 4px }");
+    assert_eq!((s.value(inner, "color"), s.value(inner, "height")), (color(1), "3px".into()));
+    assert_eq!((s.value(x, "color"), s.value(x, "width"), s.value(x, "height")), (color(3), "11px".into(), "4px".into()));
+    assert_eq!((s.value(y, "color"), s.value(y, "width")), (BLACK.into(), "11px".into()));
+    assert_eq!(s.value(middle, "height"), "12px");
+    s.page.set_attr(middle, "exportparts", Some("y:in"));
+    assert_eq!(s.value(y, "color"), color(1));
+    assert_eq!(s.value(inner, "color"), color(2));
+    s.page.set_attr(middle, "exportparts", None);
+    assert_eq!(s.value(y, "color"), BLACK);
+}
+
+#[test]
+fn part_styles_follow_changes_to_the_part_and_its_host() {
+    let mut s = Shadow::new(
+        "x-icon.on::part(a) { color: rgb(1, 0, 0) } .in x-icon::part(a) { width: 2px } b + x-icon::part(a) { height: 3px } x-icon:hover::part(a) { opacity: .5 }
+         x-icon:has(u)::part(a) { z-index: 4 }",
+    );
+    let (host, body) = (s.host, s.body);
+    let a = s.shadow_child(host, "i");
+    let deep = s.child(a, "i", &[]);
+    s.shadow_child(host, "slot");
+    let read = |s: &mut Shadow| ["color", "width", "height", "opacity", "z-index"].map(|p| s.value(a, p));
+    assert_eq!(read(&mut s), [BLACK, "auto", "auto", "1", "auto"].map(String::from));
+    s.page.set_attr(a, "part", Some("a"));
+    s.page.set_attr(host, "class", Some("on"));
+    assert_eq!(s.value(a, "color"), color(1));
+    assert_eq!(s.value(deep, "color"), color(1));
+    s.page.set_attr(body, "class", Some("in"));
+    assert_eq!(s.value(a, "width"), "2px");
+    s.page.engine.set_state(host, crate::State::HOVER, true).unwrap();
+    assert_eq!(s.value(a, "opacity"), "0.5");
+    let u = s.child(host, "u", &[]);
+    assert_eq!(s.value(a, "z-index"), "4");
+    s.page.detach(u);
+    assert_eq!(s.value(a, "z-index"), "auto");
+    let b = s.page.element("b");
+    s.page.insert(body, b, 0);
+    assert_eq!(s.value(a, "height"), "3px");
+    s.page.set_attr(host, "class", None);
+    assert_eq!(s.value(a, "color"), BLACK);
+    let sheet = s.page.sheet("x-icon::part(a) { color: rgb(9, 0, 0) }");
+    assert_eq!(s.value(a, "color"), color(9));
+    assert!(s.page.engine.remove_sheet(sheet));
+    assert_eq!(s.value(a, "color"), BLACK);
+    s.page.set_attr(a, "part", Some("b"));
+    assert_eq!(read(&mut s), [BLACK, "auto", "auto", "1", "auto"].map(String::from));
+}
+
+#[test]
+fn an_important_host_rule_goes_before_the_style_attribute() {
+    let mut s = Shadow::new("x-icon { width: 1px !important }");
+    let host = s.host;
+    s.page.engine.set_inline_style(host, Some("color: red !important; height: 2px")).unwrap();
+    s.shadow_sheet(host, ":host { color: green !important; width: 3px !important; height: 4px }");
+    assert_eq!(s.value(host, "color"), GREEN);
+    assert_eq!(s.value(host, "width"), "3px");
+    assert_eq!(s.value(host, "height"), "2px");
+}
+
+#[test]
+fn a_scoped_part_rule_matches_from_the_host() {
+    let mut s = Shadow::new(
+        "@scope (body) { x-icon::part(a) { color: rgb(1, 0, 0) } } @scope (x-icon) { :scope::part(a) { width: 2px } } @scope (b) { ::part(a) { color: red } }",
+    );
+    let host = s.host;
+    let a = s.shadow_child(host, "i");
+    s.page.set_attr(a, "part", Some("a"));
+    assert_eq!(s.value(a, "color"), color(1));
+    assert_eq!(s.value(a, "width"), "2px");
+}
+
+#[test]
+fn many_parts_through_many_trees_are_bounded() {
+    let mut s = Shadow::new("::part(p7) { color: green }");
+    let names: Vec<String> = (0..2000).map(|i| format!("p{i}")).collect();
+    let mut host = s.host;
+    for _ in 0..60 {
+        let next = s.shadow_child(host, "div");
+        s.page.set_attr(next, "exportparts", Some(&names.join(",")));
+        host = next;
+    }
+    let part = s.shadow_child(host, "i");
+    s.page.set_attr(part, "part", Some(&names.join(" ")));
+    let start = std::time::Instant::now();
+    assert_eq!(s.value(part, "color"), GREEN);
+    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+}

@@ -271,6 +271,13 @@ impl Engine {
                 _ => {}
             }
         }
+        if namespace.is_empty() && self.tree.has_shadow() {
+            match local {
+                "part" => self.mark(node, RESTYLE_SELF),
+                "exportparts" => self.mark(node, RESTYLE_SUBTREE),
+                _ => {}
+            }
+        }
         self.invalidate_change(node, &Change::Attr(name.1));
         if namespace.is_empty() && local == "type" && self.tree.get(node).is_some_and(|e| e.html && self.atoms.name(e.local) == Some("input")) {
             self.mark(node, RESTYLE_DECLARATIONS);

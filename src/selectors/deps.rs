@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use super::{Combinator, Complex, Compound, Nest, Scope, SelectorList, Simple, Structural};
+use super::{Combinator, Complex, Nest, Scope, SelectorList, Simple, Structural};
 use crate::atom::Atom;
 use crate::hash::{FastMap, FastSet};
 use crate::limits;
@@ -28,7 +28,7 @@ struct Need {
 }
 
 impl Need {
-    fn of(compound: &Compound) -> Need {
+    fn of(compound: &[Simple]) -> Need {
         let mut need = Need::default();
         need.add(compound, 0);
         need
@@ -52,8 +52,8 @@ impl Need {
         self
     }
 
-    fn add(&mut self, compound: &Compound, depth: usize) {
-        for simple in &compound.0 {
+    fn add(&mut self, compound: &[Simple], depth: usize) {
+        for simple in compound {
             if self.items() >= limits::DEP_NEED_ITEMS {
                 return;
             }
@@ -63,7 +63,7 @@ impl Need {
                         && let Some(rightmost) = only.compounds.first()
                         && only.relative.is_none()
                     {
-                        self.add(rightmost, depth + 1);
+                        self.add(&rightmost.0, depth + 1);
                     }
                 }
                 Simple::Class(atom, _) => self.classes.push(*atom),
@@ -370,7 +370,7 @@ pub(crate) enum Change<'a> {
 }
 
 impl Deps {
-    fn intern(&mut self, compound: &Compound, outer: Option<&Need>) -> u32 {
+    fn intern(&mut self, compound: &[Simple], outer: Option<&Need>) -> u32 {
         let need = Need::of(compound).with(outer);
         if let Some(id) = self.need_ids.get(&need) {
             return *id;
@@ -447,14 +447,24 @@ impl Deps {
                 Some(Combinator::Descendant | Combinator::Child) => (ROLE_SUBTREE, 0),
             };
             let outer = if i == 0 { outer } else { None };
-            let state = compound.0.iter().any(|s| matches!(s, Simple::State(..)));
-            let need = if role & !ROLE_OWN != 0 || state { self.intern(compound, outer) } else { u32::MAX };
-            let lists = compound.0.iter().any(|s| matches!(s, Simple::Is(_) | Simple::Where(_) | Simple::Not(_) | Simple::Nth(_)));
-            let inner = lists.then(|| Need::of(compound).with(outer));
-            for simple in &compound.0 {
-                self.add_simple(simple, role, distance, (depth, need), nest, inner.as_ref());
+            if let Some(parted) = compound.parted() {
+                self.add_compound(parted.part, (role, distance), depth, nest, outer);
+                self.add_compound(parted.host, (ROLE_SUBTREE, 0), depth, nest, None);
+                previous = (ROLE_SUBTREE, 0);
+                continue;
             }
+            self.add_compound(&compound.0, (role, distance), depth, nest, outer);
             previous = (role, distance);
+        }
+    }
+
+    fn add_compound(&mut self, compound: &[Simple], (role, distance): (u8, u32), depth: usize, nest: Option<&Nest>, outer: Option<&Need>) {
+        let state = compound.iter().any(|s| matches!(s, Simple::State(..)));
+        let need = if role & !ROLE_OWN != 0 || state { self.intern(compound, outer) } else { u32::MAX };
+        let lists = compound.iter().any(|s| matches!(s, Simple::Is(_) | Simple::Where(_) | Simple::Not(_) | Simple::Nth(_)));
+        let inner = lists.then(|| Need::of(compound).with(outer));
+        for simple in compound {
+            self.add_simple(simple, role, distance, (depth, need), nest, inner.as_ref());
         }
     }
 
