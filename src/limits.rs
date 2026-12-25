@@ -43,6 +43,7 @@ pub const ANCESTOR_FILTER_DEPTH: usize = 4096;
 pub const ANCESTOR_FILTER_MEMO: usize = 65_536;
 pub const NESTED_SLOTS: usize = 256;
 pub const PART_NAMES: usize = 1024;
+pub const PART_TEXT: usize = 65_536;
 pub const PART_TREES: usize = 128;
 pub const GAP_LIST_VALUES: usize = 1024;
 pub const BORDER_CLIP_VALUES: usize = 1024;

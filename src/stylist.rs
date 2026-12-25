@@ -327,9 +327,16 @@ fn signature(e: &crate::tree::Element) -> u64 {
     h.finish()
 }
 
-fn exported(text: &str, names: &[Box<str>]) -> Vec<Box<str>> {
+fn part_list(mut names: Vec<Box<str>>) -> Arc<[Box<str>]> {
+    names.sort_unstable();
+    names.dedup();
+    names.into()
+}
+
+fn exported(text: &str, names: &[Box<str>], left: &mut usize) -> Arc<[Box<str>]> {
     let mut out: Vec<Box<str>> = Vec::new();
-    for mapping in text.split(',').take(limits::PART_NAMES) {
+    for mapping in text.split(',').take(*left) {
+        *left = left.saturating_sub(1);
         let mut words = mapping.split(':').map(str::trim_ascii);
         let (inner, outer) = match (words.next(), words.next(), words.next()) {
             (Some(name), None, _) => (name, name),
@@ -337,11 +344,11 @@ fn exported(text: &str, names: &[Box<str>]) -> Vec<Box<str>> {
             _ => continue,
         };
         let word = |name: &str| !name.is_empty() && !name.contains(|c: char| c.is_ascii_whitespace());
-        if word(inner) && word(outer) && names.iter().any(|n| **n == *inner) && !out.iter().any(|n| **n == *outer) {
+        if word(inner) && word(outer) && names.binary_search_by(|n| (**n).cmp(inner)).is_ok() {
             out.push(outer.into());
         }
     }
-    out
+    part_list(out)
 }
 
 fn look_alike(a: &crate::tree::Element, b: &crate::tree::Element) -> bool {
@@ -768,19 +775,17 @@ impl Index {
         if !self.layers().any(|rules| rules.parts) {
             return;
         }
+        let attr = |node: NodeId, name: &str| host.attr(node, Some(""), name).filter(|text| text.len() <= limits::PART_TEXT);
         let mut at = reach.scope;
-        let mut names: Vec<Box<str>> = Vec::new();
-        for name in host.attr(reach.node, Some(""), "part").into_iter().flat_map(str::split_ascii_whitespace).take(limits::PART_NAMES) {
-            if !names.iter().any(|n| **n == *name) {
-                names.push(name.into());
-            }
-        }
+        let mut left = limits::PART_NAMES;
+        let mut names = part_list(attr(reach.node, "part").into_iter().flat_map(str::split_ascii_whitespace).take(left).map(Box::from).collect());
+        left = left.saturating_sub(names.len());
         while let Some(current) = at.filter(|_| !names.is_empty()) {
             if reach.parts.len() >= limits::PART_TREES {
                 reach.parts.clear();
                 return;
             }
-            let forwarded = host.attr(current, Some(""), "exportparts").map(|text| exported(text, &names)).unwrap_or_default();
+            let forwarded = attr(current, "exportparts").map(|text| exported(text, &names, &mut left)).unwrap_or_default();
             reach.parts.push(PartHost { host: current, names: std::mem::replace(&mut names, forwarded) });
             at = tree.shadow_host_of(current, hosts.as_deref_mut());
         }
@@ -789,7 +794,7 @@ impl Index {
                 reach.parts.clear();
                 return;
             }
-            reach.parts.push(PartHost { host: current, names: Vec::new() });
+            reach.parts.push(PartHost { host: current, names: Arc::clone(&names) });
             at = tree.shadow_host_of(current, hosts.as_deref_mut());
         }
     }

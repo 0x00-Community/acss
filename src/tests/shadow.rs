@@ -532,19 +532,44 @@ fn a_scoped_part_rule_matches_from_the_host() {
     assert_eq!(s.value(a, "width"), "2px");
 }
 
-#[test]
-fn many_parts_through_many_trees_are_bounded() {
-    let mut s = Shadow::new("::part(p7) { color: green }");
-    let names: Vec<String> = (0..2000).map(|i| format!("p{i}")).collect();
+fn part_under(depth: usize, names: usize, css: &str) -> (Shadow, NodeId) {
+    let mut s = Shadow::new(css);
+    let names: Vec<String> = (0..names).map(|i| format!("p{i}")).collect();
     let mut host = s.host;
-    for _ in 0..60 {
+    for _ in 0..depth {
         let next = s.shadow_child(host, "div");
         s.page.set_attr(next, "exportparts", Some(&names.join(",")));
         host = next;
     }
     let part = s.shadow_child(host, "i");
     s.page.set_attr(part, "part", Some(&names.join(" ")));
+    (s, part)
+}
+
+#[test]
+fn many_parts_through_many_trees_are_bounded() {
+    let names: Vec<String> = (0..2000).map(|i| format!("p{i}")).collect();
+    let rules = format!("::part({}) {{ color: red }}", names.join(" ")).repeat(4) + &"::part(p7) { width: 1px }".repeat(20_000) + "::part(p7) { color: green }";
     let start = std::time::Instant::now();
+    let (mut s, part) = part_under(60, 10, &rules);
     assert_eq!(s.value(part, "color"), GREEN);
-    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+    let (mut s, part) = part_under(1, 500, &rules);
+    assert_eq!(s.value(part, "color"), GREEN);
+    let (mut s, part) = part_under(60, 2000, &rules);
+    assert_eq!(s.value(part, "color"), BLACK, "the parts and the mappings around them are counted together");
+    let (mut s, part) = part_under(0, 2000, &rules);
+    assert_eq!(s.value(part, "color"), GREEN);
+    s.page.set_attr(part, "part", Some(&format!("p7 {}", " ".repeat(crate::limits::PART_TEXT))));
+    assert_eq!(s.value(part, "color"), BLACK, "a longer attribute names no part");
+    assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
+}
+
+#[test]
+fn a_part_selector_has_as_many_names_as_other_selectors_have_components() {
+    let mut p = Page::new();
+    let names = |n: usize| format!("::part({}) {{ color: red }}", "a ".repeat(n));
+    let sheet = p.sheet(&names(crate::limits::SELECTOR_COMPONENTS / 2));
+    assert!(p.engine.rule_info(sheet, &[0]).is_some());
+    let sheet = p.sheet(&names(crate::limits::SELECTOR_COMPONENTS + 1));
+    assert!(p.engine.rule_info(sheet, &[0]).is_none());
 }

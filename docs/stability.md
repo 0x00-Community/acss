@@ -125,7 +125,8 @@
 | 祖先过滤沿父链走的层数 (`ANCESTOR_FILTER_DEPTH`) | 4096 | 这个元素不用过滤, 照常逐条匹配 |
 | 一次重算里记住的祖先过滤器个数 (`ANCESTOR_FILTER_MEMO`) | 65,536 | 清空, 接着记 |
 | 一个元素从里到外经过的 slot 层数 (`NESTED_SLOTS`) | 256 | 更外层影子树的 `::slotted()` 规则不配它 |
-| 一个元素的 `part` 名字个数、`exportparts` 的条数 (`PART_NAMES`) | 1024 | 后面的不算 |
+| 一个元素的 `part` 名字个数加它外面各层宿主 `exportparts` 的条数 (`PART_NAMES`) | 1024 | 后面的不算 |
+| 一个 `part` 或 `exportparts` 属性的长度 (`PART_TEXT`) | 65,536 字节 | 当作没写 |
 | 有 `::part()` 规则时一个元素外面的影子树层数 (`PART_TREES`) | 128 | `::part()` 规则不配它 |
 | `@container` 的轮数 (一帧里样式 → 排版的来回, `CONTAINER_ROUNDS`, 对外是 `Engine::CONTAINER_ROUNDS`; 轮是宿主跑的, acss 给这个数) | 8 | 宿主停下, 用最后一轮的结果, 记日志; 下一次重算照样看到新的尺寸 (见下「`@container` 的轮」) |
 | 记下的容器 (`WATCHED_CONTAINERS`: `restyle` 里问过尺寸、`containers_changed` 要重新问的) | 65,536 | 不再记新的容器 (已经记下的照常更新); 没记下的容器的尺寸变了不会让它的内容重算, 直到下一次整页重算 |

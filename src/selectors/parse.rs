@@ -678,7 +678,9 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
                 let names = p.parse_nested_block(|p| {
                     let mut names: Vec<Box<str>> = Vec::new();
                     while !p.is_exhausted() {
-                        names.push(p.expect_ident()?.as_ref().into());
+                        let name = p.expect_ident()?;
+                        names.push(name.as_ref().into());
+                        count(ctx, p)?;
                     }
                     Ok::<_, Error>(names)
                 })?;

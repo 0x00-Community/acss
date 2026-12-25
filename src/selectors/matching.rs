@@ -31,7 +31,7 @@ impl NthCache {
 #[derive(Clone)]
 pub(crate) struct PartHost {
     pub host: NodeId,
-    pub names: Vec<Box<str>>,
+    pub names: std::sync::Arc<[Box<str>]>,
 }
 
 pub(crate) struct Ctx<'a, H: Host> {
@@ -316,14 +316,15 @@ pub(crate) fn matches_slotted<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, 
 
 pub(crate) fn matches_part<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node: NodeId, pseudo: Option<Pseudo>, at: &PartHost) -> bool {
     let Some(parted) = complex.part() else { return false };
-    if complex.pseudo != pseudo || !parted.names.iter().all(|name| at.names.contains(name)) {
-        return false;
-    }
     if ctx.element_steps > limits::ELEMENT_MATCH_STEPS {
         ctx.exhausted = true;
         return false;
     }
     ctx.begin_match();
+    let named = complex.pseudo == pseudo && parted.names.iter().all(|name| ctx.charge(1) && at.names.binary_search(name).is_ok());
+    if !named {
+        return false;
+    }
     let tree = ctx.shadow_host.take();
     ctx.pseudo = pseudo.is_some();
     let part = parted.part.iter().all(|s| matches_simple(ctx, s, node));
