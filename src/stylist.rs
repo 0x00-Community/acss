@@ -6,6 +6,7 @@ use crate::hash::{FastMap, FastSet};
 use crate::limits;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration, Registry};
+use crate::properties::substitute::Environment;
 use crate::properties::{DeclarationBlock, LonghandId};
 use crate::selectors::{AncestorAttrs, DepSubject, HasDeps, NsMatch, Structural};
 use crate::selectors::{
@@ -15,6 +16,7 @@ use crate::selectors::{
 use crate::source::{AppliedSource, RuleCondition, RuleSource};
 use crate::stylesheets::container::ContainerChain;
 use crate::stylesheets::keyframes::KeyframesRule;
+use crate::stylesheets::style_query::Needs;
 use crate::stylesheets::{LayerName, MediaList, Origin, Rule, StyleRule, Stylesheet};
 use crate::tree::{NodeId, Tree};
 use crate::values::Device;
@@ -455,6 +457,8 @@ struct Rules {
     wide: bool,
     starting: bool,
     siblings: bool,
+    asked: Needs,
+    asked_of: Option<Arc<crate::stylesheets::container::ContainerRule>>,
     deps: Deps,
     doc: Kinds,
     doc_parts: Kinds,
@@ -521,6 +525,21 @@ fn appendable(rules: &[Rule], depth: usize) -> bool {
 }
 
 impl Rules {
+    fn asks(&mut self, chain: Option<&ContainerChain>) {
+        let Some(chain) = chain else { return };
+        if self.asked_of.as_ref().is_some_and(|last| Arc::ptr_eq(last, &chain.rule)) {
+            return;
+        }
+        self.asked_of = Some(chain.rule.clone());
+        let mut link = Some(chain);
+        let mut depth = 0;
+        while let Some(c) = link.filter(|_| depth <= limits::PARSE_NESTING) {
+            self.asked.merge(&c.rule.needs);
+            link = c.outer.as_deref();
+            depth += 1;
+        }
+    }
+
     fn depends_on(&mut self, rule: &StyleRule) {
         let selectors = &rule.selectors;
         self.wide = self.wide
@@ -543,6 +562,7 @@ impl Rules {
     fn add_rule(&mut self, rule: &StyleRule, layer: u32, context: RuleContext<'_>, at: &RuleAt, (first, order): (u32, u32)) {
         let RuleContext { conditions, containers, base, starting } = context;
         let (selectors, block) = (&rule.selectors, &rule.block);
+        self.asks(containers.as_deref());
         if starting {
             self.starting = true;
         } else {
@@ -1022,6 +1042,7 @@ pub(crate) struct Stylist {
     marks: Marks,
     last_registry: Option<Arc<Registry>>,
     generation: u64,
+    pub environment: Environment,
 }
 
 impl Default for Stylist {
@@ -1038,6 +1059,7 @@ impl Default for Stylist {
             shortcuts: true,
             has_anchors: Vec::new(),
             queried_containers: Vec::new(),
+            environment: Environment::default(),
             child_flags: Vec::new(),
             sharing: None,
             marks: Marks::default(),
@@ -1605,7 +1627,7 @@ impl Stylist {
 
     pub fn collect<H: Host>(&mut self, device: &Device, tree: &Tree, atoms: &Atoms, host: &H, nth: &mut NthCache, subject: Subject) -> Vec<Applied> {
         self.ensure_index(device);
-        let Stylist { index, filters, hosts, sharing, shortcuts, has_anchors, child_flags, marks, queried_containers, .. } = self;
+        let Stylist { index, filters, hosts, sharing, shortcuts, has_anchors, child_flags, marks, queried_containers, environment, .. } = self;
         let shortcuts = *shortcuts;
         let Some(index) = index.as_ref() else { return Vec::new() };
         let from = match subject {
@@ -1626,6 +1648,7 @@ impl Stylist {
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         ctx.recording = !starting;
         ctx.device = Some(device);
+        ctx.environment = Some(environment);
         ctx.slotted.clone_from(&reach.slotted);
         ctx.parts.clone_from(&reach.parts);
         start_element(&mut ctx);
@@ -1748,6 +1771,15 @@ impl Stylist {
         out
     }
 
+    pub fn container_needs(&self) -> impl Iterator<Item = &Needs> {
+        self.index.iter().flat_map(|index| index.layers()).map(|rules| &rules.asked)
+    }
+
+    pub fn containers_ask(&mut self, device: &Device, what: impl Fn(&Needs) -> bool) -> bool {
+        self.ensure_index(device);
+        self.container_needs().any(what)
+    }
+
     pub fn has_starting_rules(&mut self, device: &Device) -> bool {
         self.ensure_index(device);
         self.index.as_ref().is_some_and(|i| i.starting())
@@ -1763,7 +1795,7 @@ impl Stylist {
         (node, pseudo): (NodeId, Pseudo),
     ) -> bool {
         self.ensure_index(device);
-        let Stylist { index, filters, hosts, shortcuts, has_anchors, child_flags, marks, .. } = self;
+        let Stylist { index, filters, hosts, shortcuts, has_anchors, child_flags, marks, environment, .. } = self;
         if !*shortcuts {
             return true;
         }
@@ -1774,6 +1806,7 @@ impl Stylist {
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         ctx.recording = true;
         ctx.device = Some(device);
+        ctx.environment = Some(environment);
         start_element(&mut ctx);
         let mut filters = Filters { filter: None, memo: filters, shortcuts: true };
         marks.begin(index.len());

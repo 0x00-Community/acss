@@ -127,6 +127,10 @@ impl Syntax {
         matches!(self, Syntax::Universal)
     }
 
+    pub(crate) fn is_one_color(&self) -> bool {
+        matches!(self, Syntax::Components(components) if matches!(components.as_slice(), [Component { term: Term::Type(Kind::Color), multiplier: Multiplier::One }]))
+    }
+
     pub fn mentions_url(&self) -> bool {
         matches!(self, Syntax::Components(components) if components.iter().any(|c| c.term == Term::Type(Kind::Url)))
     }

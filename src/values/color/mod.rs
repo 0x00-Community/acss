@@ -1,3 +1,4 @@
+mod equal;
 pub(crate) mod mix;
 pub mod named;
 pub mod relative;
@@ -7,6 +8,7 @@ use cssparser::{Parser, Token};
 
 use super::calc::{Accept, Calc, Unit, is_math_function, parse_math_function};
 use super::{Context, Leniency, PResult, Parse, ResolveContext, ToComputed, ToCss, ToResolved, Uses, invalid, write_decimal};
+pub(crate) use equal::equivalent;
 pub use mix::{HueMethod, Mix, Pct};
 pub use relative::{ComputedRelative, Relative};
 pub use space::Space;
@@ -762,6 +764,10 @@ fn contrast(color: &AbsoluteColor) -> AbsoluteColor {
     let with_white = 1.05 / (luminance + 0.05);
     let with_black = (luminance + 0.05) / 0.05;
     if with_white >= with_black { AbsoluteColor::rgb_u32(0xffffff) } else { AbsoluteColor::BLACK }
+}
+
+pub(crate) fn is_system_color(name: &str) -> bool {
+    named::SYSTEM.iter().any(|(n, _, _)| n.eq_ignore_ascii_case(name))
 }
 
 fn system_color(name: &str, dark: bool, accent: Option<[u8; 3]>) -> AbsoluteColor {

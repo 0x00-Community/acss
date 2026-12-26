@@ -293,19 +293,32 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
 
 1. `restyle` 里规则的选择器匹配之后求它的 `@container` 条件 (嵌套的每一层都要成立; 一层里逗号分开的几个条件有一个成立就行).
    一个条件的查询容器: 从元素的父往上 (伪元素从它的元素自己开始) 第一个名字对得上、`container-type` 支持条件里用到的尺寸特性的祖先
-   (`inline-size` 容器只答行内方向: `inline-size`, 横排的 `width`, 竖排的 `height`; 没有查询只有名字的条件只要找到就成立). 找到了问 `Host::container_size`,
+   (`inline-size` 容器只答行内方向: `inline-size`, 横排的 `width`, 竖排的 `height`; 没有查询只有名字的条件只要找到就成立). 每个元素都是样式容器, 条件里没有尺寸特性时
+   只看名字, 也不问尺寸 (不进第 3 步的表). 有尺寸特性时问 `Host::container_size`,
    按 css-conditional-5 的三值逻辑求 (`not`、`and`、`or` 照「不知道」走). 下面这些时候尺寸特性是「不知道」: 尺寸是 `None` (还没排过);
    容器没有盒子或尺寸包含对它不起作用 (`display: none` / `contents`、非原子的行内盒、`display: table` / `inline-table`、ruby、表格的内部盒, 表格标题除外).
-   长度按容器的字号和行高换算 (`em`、`lh`), `sibling-index()` / `sibling-count()` 按容器元素数 (WPT `sibling-function-container-query-invalidation.html`).
+   样式查询见下「样式查询」, 一个条件里可以和尺寸混着写, 尺寸「不知道」不妨碍样式那一半.
+   长度按容器的字号和行高换算 (`em`、`lh`), 尺寸里可以写 `var()`、`env()`、`attr()`, 按容器的值换掉再解析, 换不成长度的是「不知道」; `sibling-index()` / `sibling-count()` 按容器元素数 (WPT `sibling-function-container-query-invalidation.html`).
    找不到容器也是「不知道」. 查询里有认不出的部分 (`<general-enclosed>`) 时整个查询是「不知道」, 不按三值逻辑往上算
    (WPT `query-evaluation.html`: `((width) or (unknown))` 不成立). 匹配的预算见 [stability.md](stability.md)「匹配的步数怎么数」.
-2. 容器单位 (`cqw`、`cqh`、`cqi`、`cqb`、`cqmin`、`cqmax`) 照同一个规则按轴找最近的尺寸容器 (不看名字), 找不到或尺寸是「不知道」时用小视口 (就是视口) 的那一边.
+2. 容器单位 (`cqw`、`cqh`、`cqi`、`cqb`、`cqmin`、`cqmax`) 照同一个规则按轴找最近的尺寸容器 (不看名字; 尺寸包含对它不起作用的跳过), 找不到或尺寸是「不知道」时用小视口 (就是视口) 的那一边.
    一个元素一次层叠里每个轴只找一次.
 3. 上面问过尺寸的每个容器记下问到的尺寸 (每个元素按容器去重; 总数上限 `WATCHED_CONTAINERS`).
 4. 宿主排版.
 5. 宿主调 `containers_changed(&host) -> bool`: acss 对每个记下的容器重新问尺寸, 尺寸变了的把它的子树标成重新匹配 (条件翻没翻都标, 简单、保守), 离开文档的删掉. 返回有没有东西要重算.
 6. 返回真就再 `restyle`、再排版, 最多 `Engine::CONTAINER_ROUNDS` (8) 轮. 容器自己的 `container-type`、`container-name`、书写方向、字号、行高、`display` 或有效缩放变了时,
    它的孩子在同一次重算里重新匹配, 不用等宿主.
+
+**样式查询** (`style(…)`, 解析在 `stylesheets/style_query.rs`, 求值在 `container/style.rs`) 问的是查询容器自己的自定义属性, 都在 acss 里, 不用宿主:
+
+- `style(--a: 值)`: 值按容器自己声明这条属性那样算 (换 `var()`、`attr()`、`env()`; 注册过的按语法算出计算值, `em` 用容器的字号), 和容器的计算值比. 没注册的比的是文字,
+  空白和大小写都算; 注册成单个 `<color>` 的按 css-color「颜色相等」比. `initial`、`inherit`、`unset` 是那条属性对容器而言的初始值、父的值; `revert` 一类不成立. 值里
+  换出无效的引用时就是初始值.
+- `style(--a)`: 有值而且不是初始值.
+- `style(--a > 10px)` 这类范围: 两头各是自定义属性名或值, 读成一个数和它的类型 (数、百分比、长度、角度、时间、频率、分辨率), 类型一样才能比 (数字 0 和长度可以).
+- 标准属性 (`style(color: red)`)、认不出的写法是「不知道」. 里面的 `not`、`and`、`or` 和外面一样是三值逻辑.
+
+`acss::container_conditions(条件文字)` 把 `@container` 后面的文字拆成 `(名字, 查询)` 的规范写法, 宿主的 `CSSContainerRule` 用; 不合法是 `None`.
 
 收敛靠尺寸容器的包含 (`container-type` 不是 `normal` 的元素, 它的尺寸不取决于后代): 宿主的排版要守这一条. 守不住时 (taffy 没有尺寸包含) 宿主要自己防回环.
 blitz 的做法 (`acss_sync/relayout.rs` 的 `acss_settle_containers`, 规则见 [stability.md](stability.md)「`@container` 的轮」): `Facts::container_size` 给 taffy 上一次排版的

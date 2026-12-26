@@ -33,6 +33,7 @@ pub use selectors::Pseudo;
 pub use source::{RuleCondition, RuleSource, ValueSource};
 pub use style::ComputedStyle;
 pub use stylesheets::Origin;
+pub use stylesheets::container::container_conditions;
 pub use stylesheets::font_face::{FontDisplay, FontFaceRule, FontFaceSource, FontFaceStyle};
 pub use stylesheets::keyframes::{Frame, KeyframeBlock, KeyframesRule};
 pub use stylist::SheetId;

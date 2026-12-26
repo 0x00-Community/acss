@@ -3,18 +3,23 @@ use std::sync::Arc;
 use cssparser::{Parser, Token};
 
 use super::media::{Condition, parse_container_condition};
+use super::style_query::Needs;
 use crate::values::{PResult, invalid};
 
 #[derive(Debug)]
 pub(crate) struct ContainerCondition {
     pub name: Option<Box<str>>,
     pub query: Option<Condition>,
+    pub features: Vec<&'static str>,
+    pub unknown: bool,
+    pub counts_siblings: bool,
 }
 
 #[derive(Debug)]
 pub(crate) struct ContainerRule {
     pub conditions: Vec<ContainerCondition>,
     pub text: Box<str>,
+    pub needs: Needs,
 }
 
 #[derive(Debug)]
@@ -37,14 +42,33 @@ fn parse_one(input: &mut Parser) -> PResult<ContainerCondition> {
         })
         .ok();
     if input.is_exhausted() {
-        return if name.is_some() { Ok(ContainerCondition { name, query: None }) } else { invalid() };
+        return if name.is_some() { Ok(ContainerCondition::new(name, None)) } else { invalid() };
     }
     let query = parse_container_condition(input)?;
     input.expect_exhausted()?;
-    Ok(ContainerCondition { name, query: Some(query) })
+    Ok(ContainerCondition::new(name, Some(query)))
 }
 
 impl ContainerCondition {
+    fn new(name: Option<Box<str>>, query: Option<Condition>) -> ContainerCondition {
+        let (mut features, mut needs, mut unknown) = (Vec::new(), Needs::default(), false);
+        if let Some(query) = &query {
+            query.feature_names(&mut features);
+            query.needs(&mut needs);
+            unknown = query.has_unknown();
+        }
+        let counts_siblings = !features.is_empty() || needs.siblings;
+        ContainerCondition { name, query, features, unknown, counts_siblings }
+    }
+
+    pub fn parts(&self) -> (String, String) {
+        let mut query = String::new();
+        if let Some(q) = &self.query {
+            q.to_css(&mut query);
+        }
+        (self.name.as_deref().unwrap_or_default().to_owned(), query)
+    }
+
     fn to_css(&self, dest: &mut String) {
         if let Some(name) = &self.name {
             crate::values::write_ident(dest, name);
@@ -78,7 +102,18 @@ pub(crate) fn parse_prelude(input: &mut Parser) -> PResult<ContainerRule> {
         }
         c.to_css(&mut text);
     }
-    Ok(ContainerRule { conditions, text: text.into() })
+    let mut needs = Needs::default();
+    for query in conditions.iter().filter_map(|c| c.query.as_ref()) {
+        query.needs(&mut needs);
+    }
+    Ok(ContainerRule { conditions, text: text.into(), needs })
+}
+
+pub fn container_conditions(prelude: &str) -> Option<(String, Vec<(String, String)>)> {
+    let mut parser = Parser::new(prelude);
+    parser.set_nested_block_limit(crate::limits::PARSE_NESTING);
+    let rule = parser.parse_entirely(parse_prelude).ok()?;
+    Some((rule.text.to_string(), rule.conditions.iter().map(ContainerCondition::parts).collect()))
 }
 
 #[cfg(test)]
@@ -98,7 +133,21 @@ mod tests {
         assert_eq!(written("a (width > 1px), (height < 2px)").as_deref(), Some("a (width > 1px), (height < 2px)"));
         assert_eq!(written("not (width > 1px)").as_deref(), Some("not (width > 1px)"));
         assert_eq!(written("style(--x: 1)").as_deref(), Some("style(--x: 1)"));
+        assert_eq!(written("STYLE(  --x:1  2 !important )").as_deref(), Some("style(--x: 1  2)"));
+        assert_eq!(written("style(--x:)").as_deref(), Some("style(--x: )"));
+        assert_eq!(written("style( ( --X ) OR (y: z ) )").as_deref(), Some("style((--X) or (y: z ))"));
+        assert_eq!(written("style(not ((--x: 1) and ((--y))))").as_deref(), Some("style(not ((--x: 1) and ((--y))))"));
+        assert_eq!(written("style(1px<--x  <= 3em)").as_deref(), Some("style(1px < --x <= 3em)"));
+        assert_eq!(written("style(--x: 1;)").as_deref(), Some("style(--x: 1;)"));
+        assert_eq!(written("Style(1px < --x > 3em)").as_deref(), Some("Style(1px < --x > 3em)"));
+        assert_eq!(written("(width > var(--x)) and style(--y)").as_deref(), Some("(width > var(--x)) and style(--y)"));
         assert_eq!(written("none (width > 1px)"), None);
+        let named = |name: &str, query: &str| (name.to_owned(), query.to_owned());
+        assert_eq!(
+            container_conditions(" a (  width>1px ),b , style(--x)"),
+            Some(("a (width > 1px), b, style(--x)".to_owned(), vec![named("a", "(width > 1px)"), named("b", ""), named("", "style(--x)")]))
+        );
+        assert_eq!(container_conditions("and"), None);
         assert_eq!(written(""), None);
         assert_eq!(written("(width > 1px) (height > 1px)"), None);
     }

@@ -49,6 +49,13 @@ macro_rules! units {
                 }
             }
 
+            pub(crate) fn asks_the_font(self) -> bool {
+                matches!(
+                    self,
+                    Unit::Ex | Unit::Rex | Unit::Cap | Unit::Rcap | Unit::Ch | Unit::Rch | Unit::Ic | Unit::Ric | Unit::Lh | Unit::Rlh
+                )
+            }
+
             pub(crate) fn canonical_factor(self) -> Option<f32> {
                 match self {
                     Unit::Number | Unit::Percent => None,

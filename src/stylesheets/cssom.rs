@@ -397,11 +397,8 @@ pub(crate) fn rule_info(node: &NodeRef) -> crate::cssom::CssRuleInfo {
         Rule::Container { rule, .. } => {
             let mut attributes = vec![("conditionText", rule.text.to_string())];
             if let [only] = rule.conditions.as_slice() {
-                attributes.push(("containerName", only.name.as_deref().unwrap_or_default().to_owned()));
-                let mut query = String::new();
-                if let Some(q) = &only.query {
-                    q.to_css(&mut query);
-                }
+                let (name, query) = only.parts();
+                attributes.push(("containerName", name));
                 attributes.push(("containerQuery", query));
             }
             ("CSSContainerRule", 0, attributes)

@@ -280,6 +280,9 @@ impl Engine {
             }
         }
         self.invalidate_change(node, &Change::Attr(name.1));
+        if self.stylist.containers_ask(&self.device, |needs| !needs.attributes.is_empty() && needs.attributes.contains(local.to_ascii_lowercase().as_str())) {
+            self.mark(node, RESTYLE_SUBTREE);
+        }
         if namespace.is_empty() && local == "type" && self.tree.get(node).is_some_and(|e| e.html && self.atoms.name(e.local) == Some("input")) {
             self.mark(node, RESTYLE_DECLARATIONS);
         }

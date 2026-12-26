@@ -311,6 +311,40 @@ impl<'a> Sequence<'a> {
     }
 }
 
+pub(crate) struct Surroundings<'a> {
+    pub device: &'a Device,
+    pub parent: Option<&'a ComputedStyle>,
+    pub root: Option<&'a ComputedStyle>,
+    pub is_root: bool,
+    pub quirks: bool,
+    pub metrics: MetricsQuery<'a>,
+    pub siblings: Option<&'a dyn Fn() -> (u32, u32)>,
+    pub random: Option<&'a dyn Fn(crate::values::random::RandomName) -> f64>,
+    pub container: Option<&'a dyn Fn(bool) -> Option<f32>>,
+}
+
+impl<'a> Inputs<'a> {
+    fn surroundings(&self) -> Surroundings<'a> {
+        Surroundings {
+            device: self.device,
+            parent: self.parent,
+            root: self.root,
+            is_root: self.is_root,
+            quirks: self.quirks,
+            metrics: self.metrics,
+            siblings: self.siblings,
+            random: self.random,
+            container: self.container,
+        }
+    }
+}
+
+pub(crate) fn settled<T>(around: &Surroundings, groups: &Groups, then: impl FnOnce(&Context) -> T) -> T {
+    let source = Metrics::new(around, groups);
+    let metrics = |which: MetricsOf| source.get(which);
+    then(&context(around, groups, &metrics))
+}
+
 fn face(groups: &Groups) -> (FontFace, f32) {
     let variations = match &groups.font_variation_settings().0 {
         crate::values::font_features::SettingsOf::Normal => Vec::new(),
@@ -335,7 +369,7 @@ struct Metrics<'a> {
 }
 
 impl<'a> Metrics<'a> {
-    fn new(inputs: &Inputs<'a>, groups: &Groups) -> Self {
+    fn new(inputs: &Surroundings<'a>, groups: &Groups) -> Self {
         let root = if inputs.is_root { None } else { inputs.root };
         Metrics { own: face(groups), parent: inputs.parent, root, query: inputs.metrics, found: Default::default() }
     }
@@ -364,7 +398,7 @@ impl<'a> Metrics<'a> {
     }
 }
 
-fn context<'a>(inputs: &Inputs<'a>, groups: &Groups, metrics: &'a dyn Fn(MetricsOf) -> FontMetrics) -> Context<'a> {
+fn context<'a>(inputs: &Surroundings<'a>, groups: &Groups, metrics: &'a dyn Fn(MetricsOf) -> FontMetrics) -> Context<'a> {
     let (device, parent, root, is_root) = (inputs.device, inputs.parent, inputs.root, inputs.is_root);
     let parent_size = parent.map_or_else(|| ComputedFontSize::initial(&device.fonts), |p| *p.groups.font_size());
     let parent_lh = parent.map_or(ComputedLineHeight::Normal, |p| *p.groups.line_height());
@@ -638,6 +672,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let mut budget = limits::VAR_ELEMENT;
     let mut custom = customs(&seq, &inputs, &mut budget);
 
+    let around = inputs.surroundings();
     let mut groups = inputs.initial.groups.clone();
     groups.inherit_from(&inputs.parent.unwrap_or(inputs.initial).groups, &inputs.initial.groups);
 
@@ -646,9 +681,9 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     if !for_fonts.is_empty() {
         let (fonts, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut custom.typed).into_iter().partition(|(name, _)| for_fonts.contains(name));
         custom.typed = fonts;
-        let source = Metrics::new(&inputs, &groups);
+        let source = Metrics::new(&around, &groups);
         let metrics = |which: MetricsOf| source.get(which);
-        let mut cx = context(&inputs, &groups, &metrics);
+        let mut cx = context(&around, &groups, &metrics);
         cx.for_font_size = true;
         let color = *groups.color();
         compute_typed(&mut custom, &inputs, &cx, &color, &mut budget);
@@ -694,9 +729,9 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             }
             continue;
         }
-        let source = Metrics::new(&inputs, &groups);
+        let source = Metrics::new(&around, &groups);
         let metrics = |which: MetricsOf| source.get(which);
-        let mut cx = context(&inputs, &groups, &metrics);
+        let mut cx = context(&around, &groups, &metrics);
         if id.name().starts_with("font-") {
             cx.for_font_size = true;
         }
@@ -718,9 +753,9 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let axes = WritingAxes::new(*groups.writing_mode(), *groups.direction());
     state = (applier.budget, applier.revert_steps, applier.uses);
     if !custom.typed.is_empty() {
-        let source = Metrics::new(&inputs, &groups);
+        let source = Metrics::new(&around, &groups);
         let metrics = |which: MetricsOf| source.get(which);
-        let cx = context(&inputs, &groups, &metrics);
+        let cx = context(&around, &groups, &metrics);
         let color = *groups.color();
         compute_typed(&mut custom, &inputs, &cx, &color, &mut state.0);
         state.2 = state.2.union(cx.uses.get());
@@ -752,10 +787,10 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     if let Some(animated) = inputs.animated {
         touched = touched.union(&animated.set).union(&animated.over_important);
     }
-    let source = Metrics::new(&inputs, &groups);
+    let source = Metrics::new(&around, &groups);
     let metrics = |which: MetricsOf| source.get(which);
-    let cx = context(&inputs, &groups, &metrics);
-    let mut font_cx = context(&inputs, &groups, &metrics);
+    let cx = context(&around, &groups, &metrics);
+    let mut font_cx = context(&around, &groups, &metrics);
     font_cx.for_font_size = true;
     for id in touched.iter() {
         if LonghandSet::EARLY.contains(id) || LonghandSet::LOGICAL.contains(id) {

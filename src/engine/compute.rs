@@ -474,13 +474,13 @@ impl Engine {
             attr_read.set(true);
             host.attr(node, Some(namespace), name).map(str::to_owned)
         };
+        let registry = self.stylist.registry(&self.device);
         let env_read = std::cell::Cell::new(false);
         let env = |name: &str| {
             env_read.set(true);
-            self.environment.get(name)
+            self.stylist.environment.get(name)
         };
         let metrics = |face: &FontFace, size: f32| host.font_metrics(face, size);
-        let registry = self.stylist.registry(&self.device);
         let nth = std::cell::RefCell::new(&mut self.nth_cache);
         let tree = &self.tree;
         let units = crate::container::UnitSizes::default();
@@ -656,9 +656,9 @@ impl Engine {
         use crate::values::ToCss;
         let hints = Arc::new(DeclarationBlock::parse_in(&format!("display: {}", display.css()), ParseMode::UserAgent));
         let attr = |_: &str, _: &str| None;
-        let env = |name: &str| self.environment.get(name);
-        let metrics = |_: &FontFace, _: f32| None;
         let registry = self.stylist.registry(&self.device);
+        let env = |name: &str| self.stylist.environment.get(name);
+        let metrics = |_: &FontFace, _: f32| None;
         let style = cascade(Inputs {
             applied: Vec::new(),
             inline: None,

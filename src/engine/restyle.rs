@@ -7,6 +7,7 @@ use crate::hash::FastSet;
 use crate::limits;
 use crate::selectors::Pseudo;
 use crate::style::{ComputedStyle, CustomMap};
+use crate::stylesheets::style_query::Needs;
 use crate::tree::{NodeId, PseudoStyles, RESTYLE_ANIMATIONS, RESTYLE_APPENDED, RESTYLE_DECLARATIONS, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE};
 use crate::values::{Display, Uses};
 
@@ -29,6 +30,24 @@ fn container_changed(old: &ComputedStyle, new: &ComputedStyle) -> bool {
                 || old.groups.line_height() != new.groups.line_height()
                 || old.groups.display() != new.groups.display()
                 || old.effective_zoom() != new.effective_zoom()))
+}
+
+fn asked_of_containers_changed<'n>(asked: impl Iterator<Item = &'n Needs>, old: &ComputedStyle, new: &ComputedStyle) -> bool {
+    let same_customs = Arc::ptr_eq(&old.custom, &new.custom)
+        && match (&old.custom_own, &new.custom_own) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+    let (a, b) = (&old.groups, &new.groups);
+    let fonts = || a.font_size() != b.font_size() || a.line_height() != b.line_height() || a.font_family() != b.font_family();
+    asked.into_iter().any(|needs| {
+        needs.anything
+            || (!same_customs && needs.customs.iter().any(|name| old.custom_value(name) != new.custom_value(name)))
+            || (needs.font && fonts())
+            || (needs.viewport && old.axes != new.axes)
+            || (needs.color && (a.color() != b.color() || old.dark != new.dark))
+    })
 }
 
 type Compared = (Arc<CustomMap>, Arc<CustomMap>, bool);
@@ -283,7 +302,12 @@ impl Engine {
                     let reset_only = parent && old.as_deref().is_some_and(|o| only_reset_values_differ(o, &style, &mut self.custom_memo));
                     children = children.max(if reset_only { Force::ParentReset } else { Force::Cascade });
                 }
-                if old.as_deref().is_none_or(ComputedStyle::is_display_none) || (changed && old.as_deref().is_some_and(|o| container_changed(o, &style))) {
+                if old.as_deref().is_none_or(ComputedStyle::is_display_none)
+                    || (changed
+                        && old
+                            .as_deref()
+                            .is_some_and(|o| container_changed(o, &style) || asked_of_containers_changed(self.stylist.container_needs(), o, &style)))
+                {
                     children = Force::Subtree;
                 }
                 if let Some(e) = self.tree.get_mut(node) {

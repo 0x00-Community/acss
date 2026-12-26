@@ -57,6 +57,7 @@ pub(crate) struct Ctx<'a, H: Host> {
     pub anchors: Vec<(NodeId, u8, usize)>,
     pub child_flags: Vec<(NodeId, u16)>,
     pub device: Option<&'a crate::values::Device>,
+    pub environment: Option<&'a crate::properties::substitute::Environment>,
     pub containers: crate::hash::FastMap<NodeId, Option<(f32, f32)>>,
 }
 
@@ -85,6 +86,7 @@ impl<'a, H: Host> Ctx<'a, H> {
             anchors: Vec::new(),
             child_flags: Vec::new(),
             device: None,
+            environment: None,
             containers: Default::default(),
         }
     }

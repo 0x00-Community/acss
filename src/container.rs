@@ -1,18 +1,29 @@
+mod style;
+
+use std::borrow::Cow;
+
+use style::Queried;
+
+use crate::cascade::Surroundings;
 use crate::engine::Host;
 use crate::limits;
+use crate::properties::substitute::Scope;
 use crate::selectors::Ctx;
 use crate::style::ComputedStyle;
 use crate::stylesheets::container::{ContainerChain, ContainerCondition};
-use crate::stylesheets::media::{Kleene, Value, media_context};
+use crate::stylesheets::media::{Facts, Kleene, Value, numeric, settled_value};
+use crate::stylesheets::style_query::StyleQuery;
 use crate::tree::{NodeId, Tree};
+use crate::values::Context;
+use crate::values::font::FontFace;
 
-pub(crate) type Queried = std::cell::RefCell<Vec<(NodeId, Option<(f32, f32)>)>>;
+type Asked = std::cell::RefCell<Vec<(NodeId, Option<(f32, f32)>)>>;
 
 #[derive(Default)]
 pub(crate) struct UnitSizes {
     width: std::cell::OnceCell<Option<f32>>,
     height: std::cell::OnceCell<Option<f32>>,
-    pub queried: Queried,
+    pub queried: Asked,
 }
 
 impl UnitSizes {
@@ -22,7 +33,7 @@ impl UnitSizes {
     }
 }
 
-fn unit_size(tree: &Tree, host: &impl Host, node: NodeId, pseudo: bool, width: bool, queried: &Queried) -> Option<f32> {
+fn unit_size(tree: &Tree, host: &impl Host, node: NodeId, pseudo: bool, width: bool, queried: &Asked) -> Option<f32> {
     let mut current = if pseudo { Some(node) } else { tree.flat_parent(node) };
     let mut steps = 0usize;
     while let Some(id) = current {
@@ -34,6 +45,7 @@ fn unit_size(tree: &Tree, host: &impl Host, node: NodeId, pseudo: bool, width: b
         if let Some(style) = element.style.as_deref()
             && let Some(inline_only) = style.groups.container_type().size
             && (!inline_only || width != style.axes.vertical)
+            && has_contained_size(style)
         {
             let size = host.container_size(id);
             if let Ok(mut list) = queried.try_borrow_mut() {
@@ -62,16 +74,19 @@ pub(crate) fn chain_holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: b
     true
 }
 
-fn measured(style: &ComputedStyle, size: Option<(f32, f32)>) -> Option<(f32, f32)> {
+fn has_contained_size(style: &ComputedStyle) -> bool {
     use crate::values::display::{Display, Inside, Internal, Outside};
-    let contained = match *style.groups.display() {
+    match *style.groups.display() {
         Display::Pair { inside: Inside::Table | Inside::Ruby, .. } => false,
         Display::Pair { outside: Outside::Inline | Outside::RunIn, inside: Inside::Flow, .. } => false,
         Display::Pair { .. } | Display::Internal(Internal::TableCaption) => true,
         Display::Internal(_) | Display::Contents | Display::None => false,
-    };
+    }
+}
+
+fn measured(style: &ComputedStyle, size: Option<(f32, f32)>) -> Option<(f32, f32)> {
     let zoom = style.effective_zoom();
-    if !contained || !zoom.is_finite() || zoom <= 0.0 {
+    if !has_contained_size(style) || !zoom.is_finite() || zoom <= 0.0 {
         return None;
     }
     size.map(|(width, height)| (width / zoom, height / zoom))
@@ -95,54 +110,116 @@ fn named(style: &ComputedStyle, name: Option<&str>) -> bool {
     name.is_none_or(|n| style.groups.container_name().0.iter().any(|own| &**own == n))
 }
 
-fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &ContainerCondition) -> Kleene {
-    let mut names = Vec::new();
-    if let Some(query) = &condition.query {
-        query.feature_names(&mut names);
-    }
+fn find<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &ContainerCondition) -> Option<NodeId> {
     let tree = ctx.tree;
     let mut current = if pseudo { Some(node) } else { tree.flat_parent(node) };
     let mut steps = 0usize;
     while let Some(id) = current {
         steps += 1;
         if steps > tree.len() || !ctx.charge(1) {
-            return Kleene::Unknown;
+            return None;
         }
-        let Some(element) = tree.get(id) else { return Kleene::Unknown };
-        if let Some(style) = element.style.as_deref()
-            && named(style, condition.name.as_deref())
-            && eligible(style, &names)
-        {
-            let size = ctx.host.container_size(id);
-            ctx.containers.insert(id, size);
-            let Some(query) = &condition.query else { return Kleene::True };
-            if query.has_unknown() {
-                return Kleene::Unknown;
-            }
-            let (Some((width, height)), Some(device)) = (measured(style, size), ctx.device) else { return Kleene::Unknown };
-            let inline_only = style.groups.container_type().size == Some(true);
-            let vertical = style.axes.vertical;
-            let (inline, block) = if vertical { (height, width) } else { (width, height) };
-            let axis = |physical_inline: bool, v: f32| if inline_only && !physical_inline { None } else { Some(Value::Number(f64::from(v))) };
-            let actual = |name: &str| match name {
-                "width" => axis(!vertical, width),
-                "height" => axis(vertical, height),
-                "inline-size" => Some(Value::Number(f64::from(inline))),
-                "block-size" => axis(false, block),
-                "aspect-ratio" if !inline_only => Some(Value::Ratio(Box::new(Value::Number(f64::from(width))), Box::new(Value::Number(f64::from(height))))),
-                "orientation" if !inline_only => Some(Value::Ident(if height >= width { "portrait" } else { "landscape" }.into())),
-                _ => None,
-            };
-            let position = ctx.sibling_position(id);
-            let siblings = move || position;
-            let mut cx = media_context(device);
-            cx.font_size = style.font_size();
-            cx.em = style.groups.font_size().specified;
-            cx.line_height = *style.groups.line_height();
-            cx.siblings = Some(&siblings);
-            return query.evaluate_with(&actual, &cx);
+        let style = tree.get(id)?.style.as_deref();
+        if style.is_some_and(|style| named(style, condition.name.as_deref()) && eligible(style, &condition.features)) {
+            return Some(id);
         }
         current = tree.flat_parent(id);
     }
-    Kleene::Unknown
+    None
+}
+
+fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &ContainerCondition) -> Kleene {
+    let Some(id) = find(ctx, node, pseudo, condition) else { return Kleene::Unknown };
+    let sized = !condition.features.is_empty();
+    let size = if sized { ctx.host.container_size(id) } else { None };
+    if sized {
+        ctx.containers.insert(id, size);
+    }
+    let Some(query) = &condition.query else { return Kleene::True };
+    let (tree, host, environment) = (ctx.tree, ctx.host, ctx.environment);
+    let (Some(style), Some(device), false) = (tree.get(id).and_then(|e| e.style.as_deref()), ctx.device, condition.unknown) else {
+        return Kleene::Unknown;
+    };
+    let measured = if sized { measured(style, size) } else { None };
+    let style_of = |id: Option<NodeId>| id.and_then(|id| tree.get(id)).and_then(|e| e.style.as_deref());
+    let parent = style_of(tree.flat_parent(id));
+    let position = if condition.counts_siblings { ctx.sibling_position(id) } else { (1, 1) };
+    let siblings = move || position;
+    let units = UnitSizes::default();
+    let container = |width: bool| units.get(tree, host, id, false, width);
+    let metrics = |face: &FontFace, size: f32| host.font_metrics(face, size);
+    let attr = |namespace: &str, name: &str| host.attr(id, Some(namespace), name).map(str::to_owned);
+    let env = |name: &str| environment.and_then(|e| e.get(name));
+    let element = Queried {
+        style,
+        scope: Scope {
+            parent: parent.map(|p| &*p.custom),
+            parent_own: parent.and_then(|p| p.custom_own.as_deref()),
+            parent_taint: parent.and_then(|p| p.custom_taint.as_deref()),
+            registry: style.registry.as_deref(),
+            attr: &attr,
+            env: &env,
+        },
+        around: Surroundings {
+            device,
+            parent,
+            root: style_of(tree.document_element),
+            is_root: tree.document_element == Some(id),
+            quirks: ctx.atoms.quirks(),
+            metrics: &metrics,
+            siblings: Some(&siblings),
+            random: None,
+            container: Some(&container),
+        },
+        budget: std::cell::Cell::new(limits::STYLE_QUERY),
+    };
+    let result = match measured {
+        Some((width, height)) => element.settled(|cx| query.evaluate_with(&Measured { element: &element, cx, width, height })),
+        None => query.evaluate_with(&element),
+    };
+    let spent = (limits::STYLE_QUERY - element.budget.get()) / limits::STYLE_QUERY_STEP;
+    ctx.containers.extend(units.queried.take());
+    if ctx.charge(spent) { result } else { Kleene::Unknown }
+}
+
+struct Measured<'m, 'q, 'c> {
+    element: &'m Queried<'q>,
+    cx: &'m Context<'c>,
+    width: f32,
+    height: f32,
+}
+
+impl Facts for Measured<'_, '_, '_> {
+    fn actual(&self, name: &str) -> Option<Value> {
+        let style = self.element.style;
+        let inline_only = style.groups.container_type().size == Some(true);
+        let vertical = style.axes.vertical;
+        let (width, height) = (self.width, self.height);
+        let (inline, block) = if vertical { (height, width) } else { (width, height) };
+        let axis = |along_the_line: bool, v: f32| if inline_only && !along_the_line { None } else { Some(Value::Number(f64::from(v))) };
+        match name {
+            "width" => axis(!vertical, width),
+            "height" => axis(vertical, height),
+            "inline-size" => Some(Value::Number(f64::from(inline))),
+            "block-size" => axis(false, block),
+            "aspect-ratio" if !inline_only => Some(Value::Ratio(Box::new(Value::Number(f64::from(width))), Box::new(Value::Number(f64::from(height))))),
+            "orientation" if !inline_only => Some(Value::Ident(if height >= width { "portrait" } else { "landscape" }.into())),
+            _ => None,
+        }
+    }
+
+    fn number(&self, value: &Value) -> Option<f64> {
+        numeric(value, self.cx)
+    }
+
+    fn settled<'v>(&self, value: &'v Value) -> Option<Cow<'v, Value>> {
+        match value {
+            Value::Unparsed(kind, css) => settled_value(&self.element.substituted(css)?, *kind).map(Cow::Owned),
+            _ => Some(Cow::Borrowed(value)),
+        }
+    }
+
+    fn style(&self, query: &StyleQuery) -> Kleene {
+        self.element.answer(query)
+    }
 }

@@ -1,6 +1,12 @@
+use std::borrow::Cow;
+use std::sync::Arc;
+
 use cssparser::{Parser, Token};
 
+use super::style_query::{Needs, StyleQuery, parse_style_query};
+
 use crate::limits;
+use crate::properties::custom::{CustomDeclaration, CustomValue, parse_custom};
 use crate::values::calc::{Accept, Calc, Node, Unit, is_math_function, parse_math_function};
 use crate::values::length::{LengthPercentage, Range};
 use crate::values::{ColorGamut, Context, Device, PResult, ToCss, invalid, write_number};
@@ -62,7 +68,7 @@ impl Cmp {
         }
     }
 
-    fn holds(self, a: f64, b: f64) -> bool {
+    pub(crate) fn holds(self, a: f64, b: f64) -> bool {
         match self {
             Cmp::Lt => a < b,
             Cmp::Le => a <= b,
@@ -72,7 +78,7 @@ impl Cmp {
         }
     }
 
-    fn text(self) -> &'static str {
+    pub(super) fn text(self) -> &'static str {
         match self {
             Cmp::Lt => "<",
             Cmp::Le => "<=",
@@ -84,7 +90,7 @@ impl Cmp {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Kind {
+pub enum Kind {
     Length,
     Ratio,
     Resolution,
@@ -140,6 +146,7 @@ pub enum Value {
     Resolution(f64, Unit),
     Calc(Box<Calc>),
     Ident(String),
+    Unparsed(Kind, Arc<CustomValue>),
 }
 
 impl Value {
@@ -148,6 +155,11 @@ impl Value {
             Value::Length(LengthPercentage::Length(_, unit)) => crate::values::calc::viewport_or_container_unit(*unit),
             Value::Length(LengthPercentage::Calc(c)) | Value::Calc(c) => c.has_viewport_or_container_units(),
             Value::Ratio(a, b) => a.sized_by_viewport() || b.sized_by_viewport(),
+            Value::Unparsed(_, css) => {
+                let mut needs = Needs::default();
+                needs.value(css);
+                needs.viewport
+            }
             Value::Length(LengthPercentage::Percentage(_)) | Value::Number(_) | Value::Resolution(..) | Value::Ident(_) => false,
         }
     }
@@ -156,7 +168,7 @@ impl Value {
         match self {
             Value::Length(LengthPercentage::Calc(c)) | Value::Calc(c) => c.has_tree_counting(),
             Value::Ratio(a, b) => a.tree_counting() || b.tree_counting(),
-            Value::Length(_) | Value::Number(_) | Value::Resolution(..) | Value::Ident(_) => false,
+            Value::Length(_) | Value::Number(_) | Value::Resolution(..) | Value::Ident(_) | Value::Unparsed(..) => false,
         }
     }
 
@@ -175,6 +187,7 @@ impl Value {
             }
             Value::Calc(c) => c.to_css(dest),
             Value::Ident(i) => dest.push_str(i),
+            Value::Unparsed(_, css) => dest.push_str(&css.css),
         }
     }
 }
@@ -186,6 +199,7 @@ pub enum Condition {
     Not(Box<Condition>),
     And(Vec<Condition>),
     Or(Vec<Condition>),
+    Style(Box<StyleQuery>),
     Unknown(String),
 }
 
@@ -243,8 +257,44 @@ fn feature(name: &str, table: Table) -> Option<(&'static Feature, Option<Cmp>)> 
 }
 
 fn feature_value(input: &mut Parser, kind: Kind, table: Table) -> PResult<Value> {
+    if table.element
+        && let Ok(value) = input.try_parse(|i| unparsed_value(i, kind))
+    {
+        return Ok(value);
+    }
     let value = parse_value(input, kind)?;
     if !table.element && value.tree_counting() { invalid() } else { Ok(value) }
+}
+
+pub(super) fn until_comparison<'i>(input: &mut Parser<'i>) -> &'i str {
+    let start = input.position();
+    loop {
+        let state = input.state();
+        match input.next() {
+            Ok(Token::Delim('<' | '>' | '=')) => {
+                let text = input.slice_from(start);
+                input.reset(&state);
+                return text.trim_end_matches(['<', '>', '=']);
+            }
+            Ok(_) => {}
+            Err(_) => return input.slice_from(start),
+        }
+    }
+}
+
+fn unparsed_value(input: &mut Parser, kind: Kind) -> PResult<Value> {
+    let mut parser = Parser::new(until_comparison(input));
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    match parser.parse_entirely(parse_custom) {
+        Ok(CustomDeclaration::Value(value)) if value.references => Ok(Value::Unparsed(kind, value)),
+        _ => invalid(),
+    }
+}
+
+pub(crate) fn settled_value(text: &str, kind: Kind) -> Option<Value> {
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    parser.parse_entirely(|i| parse_value(i, kind)).ok()
 }
 
 fn parse_value(input: &mut Parser, kind: Kind) -> PResult<Value> {
@@ -301,7 +351,7 @@ fn math(input: &mut Parser, name: &str, accept: Accept) -> PResult<Value> {
     Ok(Value::Calc(Box::new(c)))
 }
 
-fn comparison(input: &mut Parser) -> PResult<Cmp> {
+pub(super) fn comparison(input: &mut Parser) -> PResult<Cmp> {
     let first = input.next()?.clone();
     let base = match first {
         Token::Delim('<') => Cmp::Lt,
@@ -320,6 +370,10 @@ fn comparison(input: &mut Parser) -> PResult<Cmp> {
     Ok(base)
 }
 
+pub(super) fn same_direction(a: Cmp, b: Cmp) -> bool {
+    matches!((a, b), (Cmp::Lt | Cmp::Le, Cmp::Lt | Cmp::Le) | (Cmp::Gt | Cmp::Ge, Cmp::Gt | Cmp::Ge))
+}
+
 fn parse_in_parens(input: &mut Parser, depth: u8, table: Table) -> PResult<Condition> {
     if depth > limits::PARSE_NESTING {
         return invalid();
@@ -329,7 +383,12 @@ fn parse_in_parens(input: &mut Parser, depth: u8, table: Table) -> PResult<Condi
     match token {
         Token::ParenthesisBlock => {
             let inner = input.parse_nested_block(|i| {
-                if let Ok(c) = i.try_parse(|i| parse_condition(i, depth + 1, true, table)) {
+                let condition = i.try_parse(|i| {
+                    let condition = parse_condition(i, depth + 1, true, table)?;
+                    i.expect_exhausted()?;
+                    Ok::<_, cssparser::ParseError<()>>(condition)
+                });
+                if let Ok(c) = condition {
                     return Ok(c);
                 }
                 if let Ok(c) = i.try_parse(|i| parse_feature(i, table)) {
@@ -342,6 +401,21 @@ fn parse_in_parens(input: &mut Parser, depth: u8, table: Table) -> PResult<Condi
                 Ok(c) => Ok(c),
                 Err(_) => Ok(Condition::Unknown(crate::properties::custom::trim_css(input.slice_from(start)).to_owned())),
             }
+        }
+        Token::Function(ref name) if table.element && name.eq_ignore_ascii_case("style") => {
+            let inner = input.parse_nested_block(|i| {
+                let query = i.try_parse(|i| {
+                    let query = parse_style_query(i, depth.saturating_add(1))?;
+                    i.expect_exhausted()?;
+                    Ok::<_, cssparser::ParseError<()>>(query)
+                });
+                while i.next().is_ok() {}
+                query
+            });
+            Ok(match inner {
+                Ok(query) => Condition::Style(Box::new(query)),
+                Err(_) => Condition::Unknown(crate::properties::custom::trim_css(input.slice_from(start)).to_owned()),
+            })
         }
         Token::Function(_) => {
             input.parse_nested_block(|i| {
@@ -399,8 +473,7 @@ fn parse_feature(input: &mut Parser, table: Table) -> PResult<Condition> {
                 return Ok(Condition::Range { name: f.name, low: Some((low, c1)), high: None });
             }
             let c2 = comparison(i)?;
-            let same_direction = matches!((c1, c2), (Cmp::Lt | Cmp::Le, Cmp::Lt | Cmp::Le) | (Cmp::Gt | Cmp::Ge, Cmp::Gt | Cmp::Ge));
-            if !same_direction {
+            if !same_direction(c1, c2) {
                 return invalid();
             }
             let high = feature_value(i, kind, table)?;
@@ -660,7 +733,7 @@ fn covers(name: &str, actual: &str, asked: &str) -> bool {
     }
 }
 
-fn numeric(v: &Value, cx: &Context) -> Option<f64> {
+pub(crate) fn numeric(v: &Value, cx: &Context) -> Option<f64> {
     match v {
         Value::Length(l) => Some(length_px(l, cx)),
         Value::Number(n) => Some(*n),
@@ -674,7 +747,35 @@ fn numeric(v: &Value, cx: &Context) -> Option<f64> {
             Unit::Dpcm => v * 2.54 / 96.0,
             _ => *v,
         }),
-        Value::Ident(_) => None,
+        Value::Ident(_) | Value::Unparsed(..) => None,
+    }
+}
+
+pub(crate) trait Facts {
+    fn actual(&self, name: &str) -> Option<Value>;
+    fn number(&self, value: &Value) -> Option<f64>;
+
+    fn settled<'v>(&self, value: &'v Value) -> Option<Cow<'v, Value>> {
+        Some(Cow::Borrowed(value))
+    }
+
+    fn style(&self, _query: &StyleQuery) -> Kleene {
+        Kleene::Unknown
+    }
+}
+
+struct DeviceFacts<'a> {
+    device: &'a Device,
+    cx: Context<'a>,
+}
+
+impl Facts for DeviceFacts<'_> {
+    fn actual(&self, name: &str) -> Option<Value> {
+        actual(name, self.device)
+    }
+
+    fn number(&self, value: &Value) -> Option<f64> {
+        numeric(value, &self.cx)
     }
 }
 
@@ -684,25 +785,33 @@ impl Condition {
     }
 
     fn evaluate(&self, device: &Device) -> Kleene {
-        self.evaluate_with(&|name| actual(name, device), &media_context(device))
+        self.evaluate_with(&DeviceFacts { device, cx: media_context(device) })
     }
 
-    pub(crate) fn evaluate_with(&self, actual: &dyn Fn(&str) -> Option<Value>, cx: &Context) -> Kleene {
+    pub(crate) fn evaluate_with(&self, facts: &dyn Facts) -> Kleene {
         match self {
             Condition::Unknown(_) => Kleene::Unknown,
-            Condition::Not(c) => c.evaluate_with(actual, cx).not(),
-            Condition::And(items) => items.iter().fold(Kleene::True, |acc, c| acc.and(c.evaluate_with(actual, cx))),
-            Condition::Or(items) => items.iter().fold(Kleene::False, |acc, c| acc.or(c.evaluate_with(actual, cx))),
+            Condition::Style(query) => facts.style(query),
+            Condition::Not(c) => c.evaluate_with(facts).not(),
+            Condition::And(items) => items.iter().fold(Kleene::True, |acc, c| acc.and(c.evaluate_with(facts))),
+            Condition::Or(items) => items.iter().fold(Kleene::False, |acc, c| acc.or(c.evaluate_with(facts))),
             Condition::Feature { name, prefix, value } => {
-                let Some(actual) = actual(name) else { return Kleene::Unknown };
-                match value {
+                let Some(actual) = facts.actual(name) else { return Kleene::Unknown };
+                let value = match value {
+                    Some(value) => match facts.settled(value) {
+                        Some(value) => Some(value),
+                        None => return Kleene::Unknown,
+                    },
+                    None => None,
+                };
+                match value.as_deref() {
                     None => Kleene::from_bool(match &actual {
                         Value::Ident(i) => !matches!(i.as_str(), "none" | "no-preference"),
-                        other => numeric(other, cx).is_some_and(|n| n != 0.0),
+                        other => facts.number(other).is_some_and(|n| n != 0.0),
                     }),
                     Some(v) => match (&actual, v) {
                         (Value::Ident(a), Value::Ident(b)) => Kleene::from_bool(covers(name, a, b)),
-                        _ => match (numeric(&actual, cx), numeric(v, cx)) {
+                        _ => match (facts.number(&actual), facts.number(v)) {
                             (Some(a), Some(b)) => Kleene::from_bool(prefix.unwrap_or(Cmp::Eq).holds(a, b)),
                             _ => Kleene::Unknown,
                         },
@@ -710,13 +819,16 @@ impl Condition {
                 }
             }
             Condition::Range { name, low, high } => {
-                let Some(a) = actual(name).and_then(|v| numeric(&v, cx)) else { return Kleene::Unknown };
+                let number = |v: &Value| facts.settled(v).and_then(|v| facts.number(&v));
+                let Some(a) = facts.actual(name).and_then(|v| facts.number(&v)) else { return Kleene::Unknown };
                 let mut ok = true;
                 if let Some((v, cmp)) = low {
-                    ok &= numeric(v, cx).is_some_and(|b| cmp.flip().holds(a, b));
+                    let Some(b) = number(v) else { return Kleene::Unknown };
+                    ok &= cmp.flip().holds(a, b);
                 }
                 if let Some((cmp, v)) = high {
-                    ok &= numeric(v, cx).is_some_and(|b| cmp.holds(a, b));
+                    let Some(b) = number(v) else { return Kleene::Unknown };
+                    ok &= cmp.holds(a, b);
                 }
                 Kleene::from_bool(ok)
             }
@@ -726,6 +838,11 @@ impl Condition {
     pub(crate) fn sized_by_viewport(&self) -> bool {
         match self {
             Condition::Unknown(_) => false,
+            Condition::Style(query) => {
+                let mut needs = Needs::default();
+                query.needs(&mut needs);
+                needs.viewport
+            }
             Condition::Not(c) => c.sized_by_viewport(),
             Condition::And(items) | Condition::Or(items) => items.iter().any(Condition::sized_by_viewport),
             Condition::Feature { value, .. } => value.as_ref().is_some_and(Value::sized_by_viewport),
@@ -738,15 +855,37 @@ impl Condition {
     pub(crate) fn has_unknown(&self) -> bool {
         match self {
             Condition::Unknown(_) => true,
+            Condition::Style(query) => query.has_unknown(),
             Condition::Not(c) => c.has_unknown(),
             Condition::And(items) | Condition::Or(items) => items.iter().any(Condition::has_unknown),
             Condition::Feature { .. } | Condition::Range { .. } => false,
         }
     }
 
-    pub(crate) fn feature_names(&self, out: &mut Vec<&'static str>) {
+    pub(crate) fn needs(&self, needs: &mut Needs) {
         match self {
             Condition::Unknown(_) => {}
+            Condition::Style(query) => query.needs(needs),
+            Condition::Not(c) => c.needs(needs),
+            Condition::And(items) | Condition::Or(items) => items.iter().for_each(|c| c.needs(needs)),
+            Condition::Feature { value, .. } => {
+                if let Some(Value::Unparsed(_, css)) = value {
+                    needs.value(css);
+                }
+            }
+            Condition::Range { low, high, .. } => {
+                for value in low.iter().map(|(v, _)| v).chain(high.iter().map(|(_, v)| v)) {
+                    if let Value::Unparsed(_, css) = value {
+                        needs.value(css);
+                    }
+                }
+            }
+        }
+    }
+
+    pub(crate) fn feature_names(&self, out: &mut Vec<&'static str>) {
+        match self {
+            Condition::Unknown(_) | Condition::Style(_) => {}
             Condition::Not(c) => c.feature_names(out),
             Condition::And(items) | Condition::Or(items) => items.iter().for_each(|c| c.feature_names(out)),
             Condition::Feature { name, .. } | Condition::Range { name, .. } => out.push(name),
@@ -756,6 +895,11 @@ impl Condition {
     pub(crate) fn to_css(&self, dest: &mut String) {
         match self {
             Condition::Unknown(text) => dest.push_str(text),
+            Condition::Style(query) => {
+                dest.push_str("style(");
+                query.to_css(dest);
+                dest.push(')');
+            }
             Condition::Not(c) => {
                 dest.push_str("not ");
                 c.to_css_in_parens(dest);
@@ -899,6 +1043,16 @@ mod tests {
             assert!(!written.contains("not all"), "{written}");
             assert_eq!(holds(&written, &d), holds(text, &d), "{written}");
         }
+    }
+
+    #[test]
+    fn a_range_can_start_with_a_function() {
+        let device = Device { width: 800.0, height: 600.0, ..Device::default() };
+        assert!(holds("(calc(100px + 10em) < width)", &device));
+        assert!(!holds("(calc(700px + 10em) < width)", &device));
+        assert!(holds("(max(10px, 20px) < width <= calc(2 * 400px))", &device));
+        assert!(!holds("(unknown(1) < width)", &device));
+        assert!(!holds("not (unknown(1) < width)", &device));
     }
 
     #[test]
