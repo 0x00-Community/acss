@@ -186,8 +186,7 @@ pub(super) fn compute_typed<'s: 'c, 'c>(custom: &mut Customs<'s>, inputs: &Input
         let Some(Some(text)) = map.get(&name) else { continue };
         let mut simplified = None;
         if crate::values::random::may_contain_random(text) {
-            simplified = crate::values::random::simplify_keys_within(text, name.as_str(), 0, *budget).map(|(text, _)| text);
-            *budget = budget.saturating_sub(simplified.as_ref().map_or(text.len(), String::len));
+            simplified = crate::values::random::simplify_keys_charged(text, name.as_str(), 0, budget).map(|(text, _)| text);
         }
         let source: &str = simplified.as_deref().unwrap_or(text);
         let cost = registration.syntax.match_cost(source);

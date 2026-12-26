@@ -46,8 +46,7 @@ impl Scope<'_> {
         let Some(registration) = self.registration(name) else { return true };
         let mut simplified = None;
         if !registration.syntax.is_universal() && crate::values::random::may_contain_random(value) {
-            let Some((text, _)) = crate::values::random::simplify_keys_within(value, name.as_str(), 0, *budget) else { return false };
-            *budget -= text.len();
+            let Some((text, _)) = crate::values::random::simplify_keys_charged(value, name.as_str(), 0, budget) else { return false };
             simplified = Some(text);
         }
         let value = simplified.as_deref().unwrap_or(value);

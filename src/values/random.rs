@@ -174,7 +174,13 @@ pub fn simplify_keys(text: &str, property: &str) -> Option<String> {
     simplify_keys_within(text, property, 0, limits::VAR_VALUE).map(|(text, _)| text)
 }
 
-pub fn simplify_keys_within(text: &str, property: &str, before: usize, most: usize) -> Option<(String, usize)> {
+pub fn simplify_keys_charged(text: &str, property: &str, before: usize, budget: &mut usize) -> Option<(String, usize)> {
+    let simplified = simplify_keys_within(text, property, before, *budget);
+    *budget = budget.saturating_sub(simplified.as_ref().map_or(limits::VAR_VALUE, |(text, _)| text.len()));
+    simplified
+}
+
+fn simplify_keys_within(text: &str, property: &str, before: usize, most: usize) -> Option<(String, usize)> {
     let most = most.min(limits::VAR_VALUE);
     let mut parser = Parser::new(text);
     let mut w = Walk { property, before, count: 0, edits: Vec::new(), room: most.checked_sub(text.len())? };
@@ -266,6 +272,11 @@ mod tests {
         assert_eq!(simplify_keys_within(text, "width", 0, whole.len()), Some((whole.to_owned(), 2)));
         assert_eq!(simplify_keys_within(text, "width", 0, whole.len() - 1), None);
         assert_eq!(simplify_keys_within(text, "width", 0, 3), None);
+        let mut budget = limits::VAR_VALUE + whole.len() + 1;
+        assert!(simplify_keys_charged(text, "width", 0, &mut budget).is_some());
+        assert_eq!(budget, limits::VAR_VALUE + 1);
+        assert!(simplify_keys_charged(text, &"n".repeat(limits::VAR_VALUE), 0, &mut budget).is_none());
+        assert_eq!(budget, 1);
     }
 
     #[test]

@@ -11,7 +11,7 @@ use crate::style_question::Element;
 use crate::stylesheets::media::{Kleene, media_holds};
 use crate::stylesheets::style_query::parse_style_query;
 use crate::stylesheets::supports::{function_holds, supports_plain_selector};
-use crate::values::random::{may_contain_random, simplify_keys_within};
+use crate::values::random::{may_contain_random, simplify_keys_charged};
 use crate::values::{AbsoluteColor, Context, PResult, Uses, invalid};
 
 pub(crate) fn split_condition<'i>(input: &mut Parser<'i>) -> Option<&'i str> {
@@ -94,8 +94,7 @@ impl Substitution<'_> {
 
     fn with_random_keys(&mut self, text: String) -> Result<String, ()> {
         let Some(property) = self.property.filter(|_| may_contain_random(&text)) else { return Ok(text) };
-        let (text, count) = simplify_keys_within(&text, property, self.condition_randoms, self.budget).ok_or(())?;
-        self.budget = self.budget.saturating_sub(text.len());
+        let (text, count) = simplify_keys_charged(&text, property, self.condition_randoms, &mut self.budget).ok_or(())?;
         self.condition_randoms = self.condition_randoms.saturating_add(count);
         Ok(text)
     }
