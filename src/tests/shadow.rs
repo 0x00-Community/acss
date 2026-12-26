@@ -466,6 +466,21 @@ fn a_vendor_pseudo_element_reaches_the_part_a_browser_made() {
 }
 
 #[test]
+fn details_content_is_the_part_a_browser_made_for_it() {
+    let mut s = Shadow::new(
+        "x-icon::details-content { color: rgb(1, 0, 0) } ::part(details-content) { color: red }
+         ::part(x)::details-content, ::slotted(*)::details-content, x-icon::details-content { width: 2px }",
+    );
+    let host = s.host;
+    let (own, authors) = (s.shadow_child(host, "slot"), s.shadow_child(host, "slot"));
+    s.page.set_attr(own, "part", Some("::details-content"));
+    s.page.set_attr(authors, "part", Some("content"));
+    s.shadow_sheet(host, "slot { color: green }");
+    assert_eq!((s.value(own, "color"), s.value(own, "width")), (color(1), "2px".into()));
+    assert_eq!(s.value(authors, "color"), GREEN);
+}
+
+#[test]
 fn exportparts_forwards_parts_to_the_trees_around() {
     let mut s = Shadow::new(
         "x-icon::part(in) { color: rgb(1, 0, 0) } x-icon::part(fw) { width: 11px } x-icon::part(self) { height: 12px } x-icon::part(x) { color: red }",

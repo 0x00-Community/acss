@@ -141,6 +141,7 @@ const USER_AGENT_PARTS: &[&str] = &[
     "-webkit-media-controls-timeline",
     "-webkit-media-controls-volume-control-container",
     "-webkit-media-controls-volume-slider",
+    "details-content",
 ];
 const AFTER_PICKER: &[&str] = &["::before", "::after", "::marker", "::placeholder"];
 
@@ -384,7 +385,12 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                     Some(PseudoKind::Slotted) => Context::Nothing,
                     Some(_) => Context::UserAction,
                 };
-                let simple = pseudo(ctx, p, Flags { context, ..flags })?;
+                let simple = match (pseudo(ctx, p, Flags { context, ..flags })?, last_pseudo) {
+                    (Simple::Part(names), Some(PseudoKind::Part | PseudoKind::Slotted)) if names.iter().all(|name| name.starts_with("::")) => {
+                        Simple::PseudoElement(names.concat().into())
+                    }
+                    (simple, _) => simple,
+                };
                 let element_text = match &simple {
                     Simple::PseudoElement(text) => Some(&**text),
                     Simple::Slotted(_) => Some("::slotted("),

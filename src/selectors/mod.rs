@@ -563,7 +563,6 @@ pub(crate) const PSEUDO_ELEMENTS: &[&str] = &[
     "first-line",
     "backdrop",
     "file-selector-button",
-    "details-content",
     "search-text",
     "target-text",
     "spelling-error",
