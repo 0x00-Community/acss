@@ -343,6 +343,7 @@ impl Page {
     }
 }
 
+mod conditional;
 mod controls;
 mod cssom;
 mod document_settings;
@@ -2980,7 +2981,7 @@ mod cascade {
         assert_eq!(p.value(ids[1], "margin-top"), "3px");
         assert_eq!(p.value(ids[1], "margin-left"), "2px");
         assert_eq!(p.value(ids[1], "margin-right"), "0px");
-        assert_eq!(p.value(ids[1], "padding-top"), "0px");
+        assert_eq!(p.value(ids[1], "padding-top"), "2px");
         let mut block = crate::properties::DeclarationBlock::default();
         assert!(block.set_property("top", "--func(auto,100px,#fff)", ""));
         assert!(block.set_property("left", "inherit(--x)", ""));

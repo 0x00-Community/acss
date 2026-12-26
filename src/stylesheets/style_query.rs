@@ -284,6 +284,14 @@ impl StyleQuery {
         }
     }
 
+    pub(crate) fn depth(&self) -> u8 {
+        match self {
+            StyleQuery::Not(q) | StyleQuery::Parens(q) => q.depth().saturating_add(1),
+            StyleQuery::And(items) | StyleQuery::Or(items) => items.iter().map(StyleQuery::depth).max().unwrap_or(0).saturating_add(1),
+            StyleQuery::Unknown(_) | StyleQuery::Is(..) | StyleQuery::Has(_) | StyleQuery::Range { .. } => 0,
+        }
+    }
+
     pub(crate) fn needs(&self, needs: &mut Needs) {
         match self {
             StyleQuery::Unknown(_) => {}

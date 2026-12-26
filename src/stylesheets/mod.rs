@@ -491,27 +491,11 @@ fn import_prelude(input: &mut Parser, mode: ParseMode, selector: supports::Selec
             let start = i.position();
             while i.next_including_whitespace_and_comments().is_ok() {}
             let text = crate::properties::custom::trim_css(i.slice_from(start));
-            Ok::<_, cssparser::ParseError<()>>((import_supports(text, mode, &mut *selector), Box::from(text)))
+            Ok::<_, cssparser::ParseError<()>>((supports::function_holds(text, mode, &mut *selector), Box::from(text)))
         })?),
         Err(_) => None,
     };
     Ok(ImportRule { url, media: Arc::new(MediaList::parse(input)), supports, layer, state: ImportState::Pending })
-}
-
-fn import_supports(text: &str, mode: ParseMode, selector: supports::SelectorCheck) -> bool {
-    if let Some(enabled) = supports::parse_condition_text(text, selector) {
-        return enabled;
-    }
-    let mut parser = Parser::new(text);
-    parser
-        .parse_entirely(|p| {
-            let name = p.expect_ident()?.clone();
-            p.expect_colon()?;
-            let start = p.position();
-            while p.next_including_whitespace_and_comments().is_ok() {}
-            Ok::<_, cssparser::ParseError<()>>(supports::declaration_supported(&name, p.slice_from(start), mode))
-        })
-        .unwrap_or(false)
 }
 
 #[derive(Default)]

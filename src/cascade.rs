@@ -24,7 +24,7 @@ use crate::stylist::{
 };
 use crate::values::color::canvas_text;
 use crate::values::font::{ComputedFontSize, ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
-use crate::values::{Context, Device, Display, Uses};
+use crate::values::{AbsoluteColor, Context, Device, Display, Uses};
 
 pub(crate) struct Inputs<'a> {
     pub applied: Vec<Applied>,
@@ -480,26 +480,28 @@ impl Applier<'_> {
         }
     }
 
-    fn substitute(&mut self, unparsed: &Arc<Unparsed>, declared: LonghandId, cx: &Context) -> Parsed {
+    fn substitute(&mut self, unparsed: &Arc<Unparsed>, declared: LonghandId, cx: &Context, color: &AbsoluteColor) -> Parsed {
         if let Some((key, decls)) = &self.substituted
             && std::ptr::eq(*key, &**unparsed)
         {
             return decls.clone();
         }
-        let decls = self.substitute_all(unparsed, declared, cx);
+        let decls = self.substitute_all(unparsed, declared, cx, color);
         self.substituted = Some((Arc::as_ptr(unparsed), decls.clone()));
         decls
     }
 
-    fn substitute_all(&mut self, unparsed: &Arc<Unparsed>, declared: LonghandId, cx: &Context) -> Parsed {
+    fn substitute_all(&mut self, unparsed: &Arc<Unparsed>, declared: LonghandId, cx: &Context, color: &AbsoluteColor) -> Parsed {
         let scope = scope(self.inputs);
         let resolve = |calc: &crate::values::calc::Calc| match calc.compute(cx) {
             crate::values::calc::Node::Leaf(leaf) if leaf.unit == crate::values::calc::Unit::Number => Some(leaf.value),
             _ => None,
         };
+        let measure = |then: &mut dyn FnMut(&Context, &AbsoluteColor)| then(cx, color);
         let mut sub = Substitution::new(&self.customs.inherited, self.customs.own.as_deref(), &scope, self.budget, self.customs.taint.as_deref())
             .with_namespaces(unparsed.namespaces.as_deref())
             .with_resolver(&resolve)
+            .measured_by(&measure)
             .recording();
         let cache = self.inputs.parsed;
         if let Some(Ok(mut cache)) = cache.map(|c| c.try_borrow_mut()) {
@@ -518,6 +520,7 @@ impl Applier<'_> {
             return decls;
         }
         let text = sub.run(&unparsed.css);
+        self.uses = self.uses.union(cx.uses.get());
         let cost = self.budget.saturating_sub(sub.budget);
         self.budget = sub.budget;
         let text = text?;
@@ -560,7 +563,7 @@ impl Applier<'_> {
         match decl {
             Declaration::Wide(_, w) => self.wide(groups, target, *w),
             Declaration::Unparsed(declared, u) => {
-                let decls = self.substitute(u, *declared, cx);
+                let decls = self.substitute(u, *declared, cx, groups.color());
                 match decls.as_deref().and_then(|decls| decls.iter().find(|d| d.longhand() == Some(*declared))) {
                     Some(Declaration::Wide(_, w @ (CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule))) => return Some(*w),
                     Some(Declaration::Wide(_, w)) => self.wide(groups, target, *w),
@@ -669,27 +672,9 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     if let Some(accepted) = inputs.pseudo.and_then(|p| p.accepted()) {
         seq.items.retain(|item| item.decl.longhand().is_none_or(|id| accepted.contains(id)));
     }
-    let mut budget = limits::VAR_ELEMENT;
-    let mut custom = customs(&seq, &inputs, &mut budget);
-
     let around = inputs.surroundings();
-    let mut groups = inputs.initial.groups.clone();
-    groups.inherit_from(&inputs.parent.unwrap_or(inputs.initial).groups, &inputs.initial.groups);
-
-    let mut font_uses = Uses::default();
-    let for_fonts = font_referenced(&seq, &custom);
-    if !for_fonts.is_empty() {
-        let (fonts, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut custom.typed).into_iter().partition(|(name, _)| for_fonts.contains(name));
-        custom.typed = fonts;
-        let source = Metrics::new(&around, &groups);
-        let metrics = |which: MetricsOf| source.get(which);
-        let mut cx = context(&around, &groups, &metrics);
-        cx.for_font_size = true;
-        let color = *groups.color();
-        compute_typed(&mut custom, &inputs, &cx, &color, &mut budget);
-        font_uses = cx.uses.get();
-        custom.typed = rest;
-    }
+    let mut inherited = inputs.initial.groups.clone();
+    inherited.inherit_from(&inputs.parent.unwrap_or(inputs.initial).groups, &inputs.initial.groups);
 
     let mut early: [Pick; LonghandId::COUNT] = [Pick::Undecided(Floor::Open); LonghandId::COUNT];
     for item in &seq.items {
@@ -700,58 +685,98 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             slot.offer(item);
         }
     }
-    let mut state = (budget, limits::VAR_REVERT_STEPS, font_uses);
-    let mut applier = Applier {
-        inputs: &inputs,
-        customs: &custom,
-        budget: state.0,
-        revert_steps: state.1,
-        uses: state.2,
-        substituted: None,
-        element_owned: true,
-        author: AuthorBox::default(),
-    };
-    for id in LonghandSet::EARLY.iter() {
-        let pick = early.get(id.index()).copied().unwrap_or(Pick::Unset);
-        if let Some(animated) = inputs.animated
-            && animated.wins(id, &pick)
-        {
-            copy(&mut groups, id, animated.groups);
-            continue;
-        }
-        if (id == LonghandId::FontSize && custom.cycles.font_size) || (id == LonghandId::LineHeight && custom.cycles.line_height) {
-            applier.wide(&mut groups, id, CssWide::Unset);
-            continue;
-        }
-        if matches!(pick, Pick::Undecided(_)) && id != LonghandId::FontSize {
-            if id == LonghandId::Color && inputs.parent.is_none() {
-                applier.initial_color(&mut groups);
-            }
-            continue;
-        }
-        let source = Metrics::new(&around, &groups);
-        let metrics = |which: MetricsOf| source.get(which);
-        let mut cx = context(&around, &groups, &metrics);
-        if id.name().starts_with("font-") {
+    let mut supposed = inherited.clone();
+    let mut retried = false;
+    let (mut custom, mut groups, mut state) = loop {
+        let mut groups = inherited.clone();
+        let mut budget = limits::VAR_ELEMENT;
+        let (mut custom, asked, asked_uses) = {
+            let (asked, uses) = (Cell::new(false), Cell::new(Uses::default()));
+            let measure = |then: &mut dyn FnMut(&Context, &AbsoluteColor)| {
+                asked.set(true);
+                settled(&around, &supposed, |cx| {
+                    then(cx, supposed.color());
+                    uses.set(uses.get().union(cx.uses.get()));
+                });
+            };
+            let custom = customs(&seq, &inputs, &mut budget, &measure);
+            (custom, asked.get(), uses.get())
+        };
+
+        let mut font_uses = asked_uses;
+        let for_fonts = font_referenced(&seq, &custom);
+        if !for_fonts.is_empty() {
+            let (fonts, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut custom.typed).into_iter().partition(|(name, _)| for_fonts.contains(name));
+            custom.typed = fonts;
+            let source = Metrics::new(&around, &groups);
+            let metrics = |which: MetricsOf| source.get(which);
+            let mut cx = context(&around, &groups, &metrics);
             cx.for_font_size = true;
+            let color = *groups.color();
+            compute_typed(&mut custom, &inputs, &cx, &color, &mut budget);
+            font_uses = font_uses.union(cx.uses.get());
+            custom.typed = rest;
         }
-        if id == LonghandId::FontSize {
-            cx.font_size = cx.parent_font_size;
-            cx.em = cx.parent_em;
-        }
-        if id == LonghandId::LineHeight {
-            cx.for_line_height = true;
-        }
-        let applied = applier.settle(&mut groups, id, pick, &seq, &|d| d.longhand() == Some(id), &cx);
-        if !applied && id == LonghandId::FontSize {
-            let rebased = groups.font_size().rebased(&cx.font, &inputs.device.fonts);
-            if rebased != *groups.font_size() {
-                Arc::make_mut(&mut groups.font).font_size = rebased;
+
+        let mut applier = Applier {
+            inputs: &inputs,
+            customs: &custom,
+            budget,
+            revert_steps: limits::VAR_REVERT_STEPS,
+            uses: font_uses,
+            substituted: None,
+            element_owned: true,
+            author: AuthorBox::default(),
+        };
+        for id in LonghandSet::EARLY.iter() {
+            let pick = early.get(id.index()).copied().unwrap_or(Pick::Unset);
+            if let Some(animated) = inputs.animated
+                && animated.wins(id, &pick)
+            {
+                copy(&mut groups, id, animated.groups);
+                continue;
+            }
+            if (id == LonghandId::FontSize && custom.cycles.font_size) || (id == LonghandId::LineHeight && custom.cycles.line_height) {
+                applier.wide(&mut groups, id, CssWide::Unset);
+                continue;
+            }
+            if matches!(pick, Pick::Undecided(_)) && id != LonghandId::FontSize {
+                if id == LonghandId::Color && inputs.parent.is_none() {
+                    applier.initial_color(&mut groups);
+                }
+                continue;
+            }
+            let source = Metrics::new(&around, &groups);
+            let metrics = |which: MetricsOf| source.get(which);
+            let mut cx = context(&around, &groups, &metrics);
+            if id.name().starts_with("font-") {
+                cx.for_font_size = true;
+            }
+            if id == LonghandId::FontSize {
+                cx.font_size = cx.parent_font_size;
+                cx.em = cx.parent_em;
+            }
+            if id == LonghandId::LineHeight {
+                cx.for_line_height = true;
+            }
+            let applied = applier.settle(&mut groups, id, pick, &seq, &|d| d.longhand() == Some(id), &cx);
+            if !applied && id == LonghandId::FontSize {
+                let rebased = groups.font_size().rebased(&cx.font, &inputs.device.fonts);
+                if rebased != *groups.font_size() {
+                    Arc::make_mut(&mut groups.font).font_size = rebased;
+                }
             }
         }
-    }
+        let state = (applier.budget, applier.revert_steps, applier.uses);
+        let measured_otherwise =
+            asked && (groups.font != supposed.font || groups.line_height() != supposed.line_height() || groups.color() != supposed.color());
+        if !measured_otherwise || retried {
+            break (custom, groups, state);
+        }
+        retried = true;
+        supposed = groups;
+    };
     let axes = WritingAxes::new(*groups.writing_mode(), *groups.direction());
-    state = (applier.budget, applier.revert_steps, applier.uses);
     if !custom.typed.is_empty() {
         let source = Metrics::new(&around, &groups);
         let metrics = |which: MetricsOf| source.get(which);

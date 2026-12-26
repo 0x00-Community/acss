@@ -131,6 +131,9 @@ fn scan_tokens(input: &mut Parser, depth: u8, out: &mut Scan, top: bool) -> PRes
                 } else if name.eq_ignore_ascii_case("random-item") {
                     out.references = true;
                     input.parse_nested_block(|i| scan_random_item(i, depth.saturating_add(1), out))?;
+                } else if name.eq_ignore_ascii_case("if") {
+                    out.references = true;
+                    input.parse_nested_block(|i| scan_branches(i, depth.saturating_add(1), out))?;
                 } else if is_reference_function(name) {
                     out.references = true;
                     input.parse_nested_block(|i| scan_value(i, depth.saturating_add(1), out, Level::Nested))?;
@@ -196,6 +199,26 @@ fn scan_random_item(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<()
             return if index >= 2 { Ok(()) } else { invalid() };
         }
         input.expect_comma()?;
+    }
+}
+
+fn scan_branches(input: &mut Parser, depth: u8, out: &mut Scan) -> PResult<()> {
+    loop {
+        let Some(condition) = super::substitute::split_condition(input) else { return invalid() };
+        let mut parser = Parser::new(condition);
+        parser.set_nested_block_limit(limits::PARSE_NESTING);
+        if parser.is_exhausted() {
+            return invalid();
+        }
+        parser.parse_entirely(|i| scan_value(i, depth, out, Level::DeclarationValue))?;
+        input.parse_until_before(cssparser::Delimiter::Semicolon, |i| scan_value(i, depth, out, Level::DeclarationValue))?;
+        if input.is_exhausted() {
+            return Ok(());
+        }
+        input.expect_semicolon()?;
+        if input.is_exhausted() {
+            return Ok(());
+        }
     }
 }
 

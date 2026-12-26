@@ -497,7 +497,7 @@ blitz 里每个读样式的地方都读 acss 的 `ComputedStyle`; blitz 的工�
   (`css-conditional/container-queries/percentage-padding-orthogonal.html` 的 2 个子测试).
 - 竖排: 开 `writing-mode` 特性后少过的那些 (`css-break`、竖排的绝对定位、`text-combine-upright` 等) 是 blitz 上游竖排实现的缺口, 不是 acss 的.
 - 宿主没有的: `resize-interactive` (拖拽缩放)、Shadow DOM (`featureless-006`、`is-specificity-shadow`).
-- acss 没做的: `if()` (`attr-security-if`)、自定义属性的过渡 (`attr-security-transition-2`, 见 [incremental.md](incremental.md)「还没做」).
+- acss 没做的: 自定义属性的过渡 (`attr-security-transition-2`, 见 [incremental.md](incremental.md)「还没做」).
 - 没查的: `attr-all-types` (2 条, 值不同)、隐式 `@scope` (1 条)、`random-computed` (1 条, 同一个文件多过 11 条)、`margin-right-052.xht` (`-0mm`: acss 存 `-0.0`)、`transition-zero-duration-with-delay`;
   还没定对错的: 注册的 `<color>` 在 `step-end` 的进度 0 处 (Chrome / Firefox 原样给关键帧值, Safari 和 acss 在 Oklab 里插)、`has-with-pseudo-class` 的
   option `:disabled`、`animation-iteration-event-001`、`random-in-animations.tentative`.

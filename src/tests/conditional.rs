@@ -1,0 +1,175 @@
+use super::Page;
+use crate::{Device, NodeId};
+
+const GREEN: &str = "rgb(0, 128, 0)";
+const RED: &str = "rgb(255, 0, 0)";
+
+const REGISTERED: &str = "@property --length { syntax: '<length>'; inherits: false; initial-value: 3px }
+    @property --color { syntax: '<color>'; inherits: true; initial-value: blue }";
+
+fn page(css: &str) -> (Page, Vec<NodeId>) {
+    let mut p = Page::new();
+    p.sheet("div, p { display: block }");
+    p.sheet(REGISTERED);
+    p.sheet(css);
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[("id", "outer")]), ("p", Some(1), &[("data-foo", "30px"), ("data-loop", "var(--p)")])]);
+    (p, ids)
+}
+
+fn value(declarations: &str, value: &str) -> String {
+    let (mut p, ids) = page(&format!("#outer {{ --o: 1; --i: o }} p {{ font-size: 30px; --i: i; {declarations}; --p: {value} }}"));
+    p.value(ids[2], "--p")
+}
+
+#[test]
+fn the_first_branch_whose_condition_holds_is_taken() {
+    assert_eq!(value("--x: 3", "if(style(--x: 3): a; else: b)"), "a");
+    assert_eq!(value("--x: 1", "if(style(--x: 3): a; else: b)"), "b");
+    assert_eq!(value("--x: 2", "if(style(--x: 1): a; style(--x: 2): b; else: c;)"), "b");
+    assert_eq!(value("--x: 2", "if(style(--x: 1): a; else: b; style(--x: 2): c)"), "b");
+    assert_eq!(value("--x: 2", "[if(style(--x: 1): a; style(--x: 2): ; else: c;)]"), "[]");
+    assert_eq!(value("--x: 1", "if(style(--x):a)if(style(--x):b)"), "a/**/b");
+    assert_eq!(value("--x: 1", "if(style(--y): a)"), "", "no branch is taken");
+    assert_eq!(value("--x: 1", "f(if(style(--x): if(style(--y): a; else: b)), c)"), "f(b, c)");
+}
+
+#[test]
+fn conditions_are_joined_and_grouped() {
+    let holds = |condition: &str| value("--x: 3; --y: 4", &format!("if({condition}: a; else: b)")) == "a";
+    assert!(holds("style(--x: 3) and style(--y: 4)"));
+    assert!(!holds("style(--x: 3) and style(--y: 3)"));
+    assert!(!holds("style(--x: 0) or (style(--x: 3) and not style(--y: 3))"), "`not` stands alone");
+    assert!(holds("style(--x: 0) or (style(--x: 3) and (not style(--y: 3)))"));
+    assert!(holds("not style(--none)"));
+    assert!(!holds("not style(color: red)"), "what is not known is not false");
+    assert!(!holds("style(--x) and invalid"));
+    assert!(!holds("invalid or style(--x)"));
+    assert!(!holds("style(--x) or style(--y) and style(--x)"));
+    assert!(holds("style((--x: 3) and (not (--y: 3)))"));
+}
+
+#[test]
+fn a_style_query_compares_with_the_elements_own_values() {
+    let holds = |declarations: &str, query: &str| value(declarations, &format!("if(style({query}): a; else: b)")) == "a";
+    assert!(holds("--length: 30px", "--length: 1em"));
+    assert!(holds("--length: 1em", "--length: 30px"));
+    assert!(holds("--length: calc(1px + 1px)", "--length: 2px"));
+    assert!(holds("--length: 5px", "--length > 4px"));
+    assert!(!holds("--length: 30", "--length: 30px"));
+    assert!(holds("", "--length: initial"));
+    assert!(holds("--color: green", "--color: rgb(0, 128, 0)"));
+    assert!(holds("--i: o", "--i: inherit"));
+    assert!(!holds("", "--i: inherit"));
+    assert!(holds("", "--none: initial"));
+    assert!(!holds("", "--none: var(--none)"));
+    assert!(holds("", "not (--none: var(--none))"));
+    assert!(holds("--x: 3; --y: 3", "--x: var(--y)"));
+    assert!(holds("--x: 30px", "--x: attr(data-foo type(<length>))"));
+    assert!(holds("--x: 5; --y: 3", "calc(var(--x) + 1) >= var(--y)"));
+}
+
+#[test]
+fn the_condition_is_substituted_before_it_is_read() {
+    assert_eq!(value("--else: else", "if(var(--else): a; else: b)"), "a");
+    assert_eq!(value("--c: style(--o: 1)", "if(var(--c): a; else: b)"), "a");
+    assert_eq!(value("", "if(var(--none): a; else: b)"), "b");
+}
+
+#[test]
+fn malformed_functions_make_the_declaration_invalid() {
+    for text in ["if()", "if(style(--o))", "if(style(--o) a)", "if(: a)", "if(style(--o): a!)", "if(!style(--o): a)", "if(style(--o): a;; else: b)"] {
+        assert_eq!(value("--p: kept", text), "kept", "{text}");
+    }
+}
+
+#[test]
+fn a_reference_that_is_followed_makes_a_cycle() {
+    for text in [
+        "if(style(--o): var(--p); else: b)",
+        "if(style(--p): a; else: b)",
+        "if(style(--q: 3): a; else: b)",
+        "if(style(--o: var(--p)): a; else: b)",
+        "if(style(--o: attr(data-loop type(*))): a; else: b)",
+        "if(style(not (--p)): a; else: b)",
+    ] {
+        assert_eq!(value("--q: var(--p)", text), "", "{text}");
+    }
+    assert_eq!(value("--q: var(--p)", "if(style(--o: 2): var(--p); else: b)"), "b");
+    assert_eq!(value("--q: var(--p)", "if(style(--o: 1): a; style(--q: 3): var(--p))"), "a");
+    assert_eq!(value("--q: var(--r); --r: var(--q)", "if(style(--q): a; else: b)"), "b", "a cycle of others only makes them invalid");
+    assert_eq!(value("--q: var(--q)", "if(style(--o: var(--q)): a; else: b)"), "b");
+}
+
+#[test]
+fn media_and_supports_are_conditions_too() {
+    let holds = |condition: &str| value("--x: 3", &format!("if({condition}: a; else: b)")) == "a";
+    assert!(holds("media(width > 700px)"));
+    assert!(!holds("media(max-width: 700px)"));
+    assert!(holds("media((width > 700px) and (color))"));
+    assert!(holds("media(screen)") && !holds("media(print)"));
+    assert!(!holds("media(screen, print)"));
+    assert!(holds("supports(display: flex)") && !holds("supports(display: nope)"));
+    assert!(holds("supports((display: flex) and (not (color: nope)))"));
+    assert!(holds("supports(selector(a > b))") && !holds("supports(selector(a >))"));
+    assert!(!holds("supports(width: 30)"));
+    assert!(holds("(media(print) and style(--x)) or supports(display: grid)"));
+}
+
+#[test]
+fn a_property_takes_the_value_of_the_branch() {
+    let (mut p, ids) = page(
+        "#outer { --x: 1; --length: 16px; font-size: if(style(--length: 1em): 40px; else: 20px); color: red; width: if(style(--length: 0.4em): 2em; else: 1px) }
+         p { color: red; color: if(style(--x: 1): green; else: blue); margin: if(style(--x: 2): 1px 2px; else: 3px 4px) }",
+    );
+    assert_eq!(p.value(ids[1], "font-size"), "40px", "a font property measures with the parent's font");
+    assert_eq!(p.value(ids[1], "width"), "80px", "the others with its own");
+    assert_eq!(p.value(ids[2], "color"), GREEN);
+    assert_eq!(p.value(ids[2], "margin-left"), "4px");
+    p.engine.set_inline_style(ids[1], Some("--x: 2")).unwrap();
+    assert_eq!(p.value(ids[2], "margin-left"), "2px");
+    assert_ne!(p.value(ids[2], "color"), GREEN);
+}
+
+#[test]
+fn a_custom_property_measures_with_the_elements_own_font() {
+    let (mut p, ids) = page(
+        "#outer { font-size: 10px } p { --length: 2em; --at: if(style(--length = 40px): own; style(--length = 20px): parents); font-size: 20px;
+         --tint: if(style(--color: rgb(255, 0, 0)): red); --color: currentcolor; color: red }",
+    );
+    assert_eq!(p.value(ids[2], "--at"), "own");
+    assert_eq!(p.value(ids[2], "--tint"), "red");
+}
+
+#[test]
+fn media_conditions_follow_the_device() {
+    let (mut p, ids) = page("p { --p: if(media(width > 850px): wide; else: narrow); color: if(media(prefers-color-scheme: dark): red; else: green) }");
+    assert_eq!((p.value(ids[2], "--p").as_str(), p.value(ids[2], "color").as_str()), ("narrow", GREEN));
+    let before = p.engine.restyle_stats().full;
+    p.engine.set_device(Device { width: 900.0, ..Device::default() });
+    assert_eq!(p.value(ids[2], "--p"), "wide");
+    assert_eq!(p.engine.restyle_stats().full, before, "only what asked is restyled");
+    p.engine.set_device(Device { width: 900.0, dark: true, ..Device::default() });
+    assert_eq!(p.value(ids[2], "color"), RED);
+}
+
+#[test]
+fn a_condition_that_reads_an_attribute_taints_the_result() {
+    let (mut p, ids) = page(
+        "p { --x: 30px; --y: 1; background-image: image-set(if(style(--x: attr(data-foo type(*))): url(a.png)));
+         border-image-source: image-set(if(style(--y): url(a.png); style(--x: attr(data-foo type(*))): url(b.png)));
+         list-style-image: image-set(if(style(--x: attr(data-loop)): url(b.png); else: url(a.png))) }",
+    );
+    assert_eq!(p.value(ids[2], "background-image"), "none");
+    assert_ne!(p.value(ids[2], "border-image-source"), "none", "the second condition was not read");
+    assert_eq!(p.value(ids[2], "list-style-image"), "none");
+}
+
+#[test]
+fn nested_functions_end_at_the_limits() {
+    let deep = format!("{}a{}", "if(style(--o): ".repeat(400), ")".repeat(400));
+    assert_eq!(value("", &deep), "");
+    let conditions = format!("{}--o{}", "(".repeat(400), ")".repeat(400));
+    assert_eq!(value("", &format!("if(style({conditions}): a; else: b)")), "");
+    let many: String = (0..5000).map(|i| format!("style(--o: {i}{i}): x;")).collect();
+    assert_eq!(value("", &format!("if({many} else: b)")), "b");
+}

@@ -56,6 +56,7 @@ fn cycles_become_invalid() {
         pending,
         &mut budget,
         &mut Taint::new(),
+        None,
     );
     assert!(!m.contains_key(&Name::new("--x")));
     assert!(!m.contains_key(&Name::new("--y")));
@@ -76,6 +77,7 @@ fn long_chains_do_not_recurse() {
         pending,
         &mut budget,
         &mut Taint::new(),
+        None,
     );
     assert_eq!(m.get(&Name::new("--v0")).cloned().flatten().map(|v| v.to_string()).as_deref(), Some("7"));
 }
@@ -91,6 +93,7 @@ fn exponential_growth_is_cut_off() {
         pending,
         &mut budget,
         &mut Taint::new(),
+        None,
     );
     assert!(!m.contains_key(&Name::new("--v39")));
     assert!(m.to_map().values().flatten().all(|v| v.len() <= limits::VAR_VALUE));

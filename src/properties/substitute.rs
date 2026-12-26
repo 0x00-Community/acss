@@ -1,7 +1,9 @@
+mod conditional;
 mod customs;
 mod environment;
 mod plan;
 
+pub(crate) use conditional::split_condition;
 pub(crate) use customs::resolve_customs;
 pub(crate) use environment::Environment;
 pub(crate) use plan::{Plan, plan};
@@ -28,7 +30,11 @@ pub struct Scope<'a> {
 
 impl Scope<'_> {
     pub fn registration(&self, name: &Name) -> Option<&Registration> {
-        self.registry.and_then(|r| r.get(name)).map(|r| &**r)
+        self.registered(name).map(|r| &**r)
+    }
+
+    pub(crate) fn registered(&self, name: &Name) -> Option<&Arc<Registration>> {
+        self.registry.and_then(|r| r.get(name))
     }
 
     pub fn parent_value(&self, name: &Name) -> Option<Arc<str>> {
@@ -89,6 +95,8 @@ const URL_FUNCTIONS: [&str; 7] = ["url", "src", "image-set", "-webkit-image-set"
 
 pub(crate) type Pending = (Name, Arc<super::custom::CustomValue>);
 
+pub(crate) type Measure<'a> = &'a dyn Fn(&mut dyn FnMut(&crate::values::Context, &crate::values::AbsoluteColor));
+
 pub(crate) type CalcResolver<'a> = &'a dyn Fn(&crate::values::calc::Calc) -> Option<f32>;
 
 pub struct Substitution<'a> {
@@ -104,6 +112,10 @@ pub struct Substitution<'a> {
     attributes: Vec<(String, String)>,
     attribute_cycle: Option<(String, String)>,
     pub(crate) resolve: Option<CalcResolver<'a>>,
+    pub(crate) measure: Option<Measure<'a>>,
+    keeps_style_queries: bool,
+    within: u8,
+    at: usize,
     pub(crate) lookups: Option<Vec<Lookup>>,
     pub(crate) element_dependent: bool,
     pub(crate) readiness: Option<&'a dyn Fn(&Name) -> Readiness>,
@@ -138,6 +150,10 @@ impl<'a> Substitution<'a> {
             attributes: Vec::new(),
             attribute_cycle: None,
             resolve: None,
+            measure: None,
+            keeps_style_queries: false,
+            within: 0,
+            at: 0,
             lookups: None,
             element_dependent: false,
             readiness: None,
@@ -158,6 +174,25 @@ impl<'a> Substitution<'a> {
         let found = custom_lookup_ref(self.customs, self.own.or(Some(self.customs)), self.scope.registry, name);
         let tainted = found.is_some() && self.taint.is_some_and(|t| t.contains(name));
         (found, tainted)
+    }
+
+    fn settled(&mut self, name: &Name, at: usize) -> Result<(Option<&'a Arc<str>>, bool), ()> {
+        match self.readiness.map_or(Readiness::Ready, |readiness| readiness(name)) {
+            Readiness::Unresolved => {
+                self.needs = Some((name.clone(), at));
+                Err(())
+            }
+            Readiness::InProgress => {
+                self.cycles.push(name.clone());
+                self.cyclic = true;
+                Ok((None, false))
+            }
+            Readiness::Ready => {
+                let (found, tainted) = self.lookup(name);
+                self.note(name, found, tainted);
+                Ok((found, tainted))
+            }
+        }
     }
 
     fn note(&mut self, name: &Name, found: Option<&Arc<str>>, tainted: bool) {
@@ -190,6 +225,11 @@ impl<'a> Substitution<'a> {
 
     pub(crate) fn with_resolver(mut self, resolve: CalcResolver<'a>) -> Self {
         self.resolve = Some(resolve);
+        self
+    }
+
+    pub(crate) fn measured_by(mut self, measure: Measure<'a>) -> Self {
+        self.measure = Some(measure);
         self
     }
 
@@ -304,6 +344,14 @@ impl Substitution<'_> {
                         self.tainted = true;
                     }
                 }
+                Token::Function(ref name) if self.keeps_style_queries && name.eq_ignore_ascii_case("style") => {
+                    let read = input.parse_nested_block(|i| {
+                        while i.next().is_ok() {}
+                        Ok::<_, cssparser::ParseError<()>>(())
+                    });
+                    read.map_err(|_| ())?;
+                    out.push_token_text(input.slice_from(start), ty, TokenSerializationType::Nothing);
+                }
                 Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock => {
                     let close = match token {
                         Token::SquareBracketBlock => "]",
@@ -339,6 +387,9 @@ impl Substitution<'_> {
             let text = self.argument(input, depth)?;
             return ident_from(&text, self.resolve).map(|ident| (ident, self.taint_events > events)).ok_or(());
         }
+        if function == "if" {
+            return self.conditional(input, depth);
+        }
         if !super::custom::has_reference_arguments(function) {
             return Err(());
         }
@@ -356,27 +407,8 @@ impl Substitution<'_> {
         let found: Option<String> = match function {
             "var" => {
                 let custom = custom_name(name)?;
-                let readiness = match (self.readiness, custom.as_ref()) {
-                    (Some(readiness), Some(custom)) => readiness(custom),
-                    _ => Readiness::Ready,
-                };
-                if readiness == Readiness::Unresolved
-                    && let Some(custom) = custom.as_ref()
-                {
-                    self.needs = Some((custom.clone(), input.position().byte_index()));
-                    return Err(());
-                }
                 let (found, tainted) = match custom.as_ref() {
-                    Some(custom) if readiness == Readiness::InProgress => {
-                        self.cycles.push(custom.clone());
-                        self.cyclic = true;
-                        (None, false)
-                    }
-                    Some(custom) => {
-                        let (found, tainted) = self.lookup(custom);
-                        self.note(custom, found, tainted);
-                        (found, tainted)
-                    }
+                    Some(custom) => self.settled(custom, input.position().byte_index())?,
                     None => (None, false),
                 };
                 found_tainted |= found.is_some() && tainted;
@@ -720,6 +752,15 @@ fn collect(input: &mut Parser, found: &mut Vec<Name>, depth: u8) {
     while let Ok(token) = input.next_including_whitespace_and_comments() {
         let token = token.clone();
         match token {
+            Token::Function(ref name) if name.eq_ignore_ascii_case("style") => {
+                let _ = input.parse_nested_block(|i| {
+                    let start = i.state();
+                    collect_queried(i, found, depth + 1);
+                    i.reset(&start);
+                    collect(i, found, depth + 1);
+                    Ok::<(), cssparser::ParseError<()>>(())
+                });
+            }
             Token::Function(ref name) if name.eq_ignore_ascii_case("var") => {
                 let _ = input.parse_nested_block(|i| {
                     i.skip_whitespace();
@@ -735,6 +776,24 @@ fn collect(input: &mut Parser, found: &mut Vec<Name>, depth: u8) {
             Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock => {
                 let _ = input.parse_nested_block(|i| {
                     collect(i, found, depth + 1);
+                    Ok::<(), cssparser::ParseError<()>>(())
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
+fn collect_queried(input: &mut Parser, found: &mut Vec<Name>, depth: u8) {
+    if depth > limits::PARSE_NESTING {
+        return;
+    }
+    while let Ok(token) = input.next() {
+        match token {
+            Token::Ident(name) if super::custom::is_custom_name(name) => found.push(Name::new(name)),
+            Token::ParenthesisBlock => {
+                let _ = input.parse_nested_block(|i| {
+                    collect_queried(i, found, depth + 1);
                     Ok::<(), cssparser::ParseError<()>>(())
                 });
             }

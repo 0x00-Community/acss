@@ -1,6 +1,6 @@
 use cssparser::{Parser, Token, TokenSerializationType};
 
-use super::{Out, Readiness, Substitution, custom_name, skip_leading_blanks, strip_braces};
+use super::{Out, Substitution, custom_name, skip_leading_blanks, strip_braces};
 
 use crate::limits;
 use crate::properties::custom::{Name, trim_css};
@@ -202,20 +202,7 @@ impl Substitution<'_> {
     }
 
     fn var_reference(&mut self, custom: &Name, at: usize, fallback: Option<&str>) -> Result<(String, bool), ()> {
-        let readiness = self.readiness.map_or(Readiness::Ready, |readiness| readiness(custom));
-        if readiness == Readiness::Unresolved {
-            self.needs = Some((custom.clone(), at));
-            return Err(());
-        }
-        let (found, tainted) = if readiness == Readiness::InProgress {
-            self.cycles.push(custom.clone());
-            self.cyclic = true;
-            (None, false)
-        } else {
-            let (found, tainted) = self.lookup(custom);
-            self.note(custom, found, tainted);
-            (found, tainted)
-        };
+        let (found, tainted) = self.settled(custom, at)?;
         let found_tainted = found.is_some() && tainted;
         match (found, fallback) {
             (Some(v), _) => Ok((v.to_string(), found_tainted)),

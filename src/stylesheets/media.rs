@@ -535,6 +535,18 @@ pub(super) fn parse_media_condition(input: &mut Parser) -> PResult<Condition> {
     parse_condition(input, 0, true, &MEDIA)
 }
 
+pub(crate) fn media_holds(input: &mut Parser, device: &Device) -> bool {
+    let feature = input.try_parse(|i| {
+        let feature = parse_feature(i, &MEDIA)?;
+        i.expect_exhausted()?;
+        Ok::<_, cssparser::ParseError<()>>(feature)
+    });
+    match feature {
+        Ok(feature) => feature.holds(device),
+        Err(_) => parse_query(input).is_ok_and(|query| query.matches(device)),
+    }
+}
+
 fn parse_query(input: &mut Parser) -> PResult<MediaQuery> {
     if let Ok(condition) = input.try_parse(|i| {
         let c = parse_condition(i, 0, true, &MEDIA)?;

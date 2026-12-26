@@ -508,6 +508,10 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   字体相对单位按父元素的字体算 (和 `font-size` 里的一样), 它自己的计算值和别处用到它的地方都是这个值; 没被 `font-*` 引用的按本元素的字体算.
   WPT `font-property-unit-cycles.tentative.html`: `font-weight` / `font-style` / `font-stretch` / `font-size-adjust` / `font-feature-settings` /
   `font-variation-settings` 这样期望, Chrome 和 Firefox 过, Safari 不过.
+- **`if()`** 走到的 `style()` 里提到的名字和 `var()` 一样算引用: 还没求的先求, 正在求的成环; 没走到的条件和没取的分支不算.
+  自定义属性里的 `if()` 要按元素自己的字号和颜色比 (`style(--length: 2em)`), 而这时字体属性还没算: 先拿继承来的字体和颜色算一遍, 早算的那几个属性定下来以后
+  字体、行高或颜色和假设的不同, 就用定下来的再算一遍, 只重来一次. 没有 `if()` 的元素不多花.
+  结果和元素有关, 不进替换缓存. 问过 `media()` 的计算样式带 `Uses::MEDIA`, 视口尺寸变了重算它们.
 - 元素的自定义属性表、注册表见 [data-model.md](data-model.md)「自定义属性」.
 
 ### 锚点函数

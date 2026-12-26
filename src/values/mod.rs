@@ -216,6 +216,7 @@ impl Uses {
     pub const ATTR: Uses = Uses(1 << 8);
     pub const ENV: Uses = Uses(1 << 9);
     pub const METRICS: Uses = Uses(1 << 10);
+    pub const MEDIA: Uses = Uses(1 << 11);
 
     pub fn contains(self, other: Uses) -> bool {
         self.0 & other.0 == other.0

@@ -108,6 +108,26 @@ pub fn parse_condition_text(text: &str, selector: SelectorCheck) -> Option<bool>
     parser.parse_entirely(|p| condition(p, 0, selector, ParseMode::Author)).ok()
 }
 
+pub fn function_holds(text: &str, mode: ParseMode, selector: SelectorCheck) -> bool {
+    if let Some(enabled) = parse_condition_text(text, selector) {
+        return enabled;
+    }
+    let mut parser = Parser::new(text);
+    parser
+        .parse_entirely(|p| {
+            let name = p.expect_ident()?.clone();
+            p.expect_colon()?;
+            let start = p.position();
+            while p.next_including_whitespace_and_comments().is_ok() {}
+            Ok::<_, cssparser::ParseError<()>>(declaration_supported(&name, p.slice_from(start), mode))
+        })
+        .unwrap_or(false)
+}
+
+pub(crate) fn supports_plain_selector(text: &str) -> bool {
+    crate::selectors::supports_selector(&mut crate::atom::Atoms::default(), None, text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

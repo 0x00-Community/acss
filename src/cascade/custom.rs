@@ -5,7 +5,7 @@ use super::{Floor, Inputs, Pick, Sequence};
 
 use crate::limits;
 use crate::properties::custom::{CustomDeclaration, Name};
-use crate::properties::substitute::{Scope, Taint, resolve_customs};
+use crate::properties::substitute::{Measure, Scope, Taint, resolve_customs};
 use crate::properties::{CssWide, Declaration, LonghandId};
 use crate::style::CustomMap;
 use crate::values::Context;
@@ -220,7 +220,7 @@ pub(super) fn scope<'a>(inputs: &'a Inputs) -> Scope<'a> {
     }
 }
 
-pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize) -> Customs<'s> {
+pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut usize, measure: Measure) -> Customs<'s> {
     let parent_map = inputs.parent.map(|p| p.custom.clone()).unwrap_or_default();
     let scope = scope(inputs);
     let mut starts: FastMap<&Name, Pick> = FastMap::default();
@@ -286,7 +286,7 @@ pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut u
                 _ => scope.unset(&mut map, name),
             }
         }
-        let reverted = resolve_customs(&mut map, &scope, pending, budget, &mut taint);
+        let reverted = resolve_customs(&mut map, &scope, pending, budget, &mut taint, Some(measure));
         if reverted.is_empty() || rounds == limits::VAR_REVERTS {
             if cycles.is_none() {
                 let found = unit_cycles(seq, &order, &picks, &map, &scope, inputs.is_root);

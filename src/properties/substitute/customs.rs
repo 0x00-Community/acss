@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::{Pending, Readiness, Scope, Substitution, Taint, lone_wide_keyword, taints_a_url};
+use super::{Measure, Pending, Readiness, Scope, Substitution, Taint, lone_wide_keyword, taints_a_url};
 
 use crate::properties::CssWide;
 use crate::properties::custom::{Name, trim_css};
@@ -16,7 +16,14 @@ enum Resolution {
     Done,
 }
 
-pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<Pending>, budget: &mut usize, taint: &mut Taint) -> Vec<(Name, CssWide)> {
+pub(crate) fn resolve_customs(
+    map: &mut CustomMap,
+    scope: &Scope,
+    pending: Vec<Pending>,
+    budget: &mut usize,
+    taint: &mut Taint,
+    measure: Option<Measure>,
+) -> Vec<(Name, CssWide)> {
     let mut reverted = Vec::new();
     let index: HashMap<&Name, usize> =
         if pending.len() > PENDING_SCAN { pending.iter().enumerate().map(|(i, (n, _))| (n, i)).collect() } else { HashMap::new() };
@@ -50,6 +57,7 @@ pub(crate) fn resolve_customs(map: &mut CustomMap, scope: &Scope, pending: Vec<P
                 };
                 let mut sub = Substitution::new(map, None, scope, *budget, Some(&*taint)).with_namespaces(value.namespaces.as_deref());
                 sub.readiness = Some(&readiness);
+                sub.measure = measure;
                 sub.cyclic = cyclic.get(v) == Some(&true);
                 let result = match value.plan.as_deref() {
                     Some(plan) => sub.run_plan(plan),

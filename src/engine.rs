@@ -393,7 +393,7 @@ impl Engine {
             self.invalidate_targets(Some(off), SheetRules::Old);
             self.invalidate_targets(Some(on), SheetRules::New);
         }
-        self.mark_users(Uses::VIEWPORT.union(Uses::CONTAINER));
+        self.mark_users(Uses::VIEWPORT.union(Uses::CONTAINER).union(Uses::MEDIA));
         rules_changed
     }
 
