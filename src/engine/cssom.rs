@@ -14,7 +14,7 @@ use crate::stylesheets::keyframes::{KeyframeBlock, KeyframesRule, parse_keyframe
 use crate::stylesheets::media::MediaList;
 use crate::stylesheets::{
     Descriptor, DescriptorBody, Descriptors, FontFaceBody, ImportState, ImportedSheet, InsertError, OtherKind, Rule, SourceChange, Stylesheet, add_stats,
-    descriptor_name, descriptor_value, imported_bytes, page_descriptor_allowed, parse_descriptors, parse_margin_rule, parse_rule_for_insert, parse_selector_in,
+    descriptor_name, descriptor_value, imported_bytes, page, parse_descriptors, parse_margin_rule, parse_rule_for_insert, parse_selector_in,
     starts_with_at_rule,
 };
 use crate::stylist::{RuleSet, SheetId};
@@ -296,6 +296,7 @@ enum DescriptorRules {
 enum StyleView {
     Block(DeclarationBlock),
     Descriptors(Descriptors),
+    Page(Descriptors),
 }
 
 impl StyleView {
@@ -303,13 +304,14 @@ impl StyleView {
         match self {
             StyleView::Block(b) => b.css_text(),
             StyleView::Descriptors(d) => d.css_text(),
+            StyleView::Page(d) => page::css_text(d),
         }
     }
 
     fn names(&self) -> Vec<String> {
         match self {
             StyleView::Block(b) => (0..b.len()).filter_map(|i| b.item(i)).collect(),
-            StyleView::Descriptors(d) => d.0.iter().map(|d| d.name.to_string()).collect(),
+            StyleView::Descriptors(d) | StyleView::Page(d) => d.0.iter().map(|d| d.name.to_string()).collect(),
         }
     }
 
@@ -317,6 +319,7 @@ impl StyleView {
         match self {
             StyleView::Block(b) => (b.property_value(property), b.property_priority(property) == "important"),
             StyleView::Descriptors(d) => d.get(property).map(|d| (d.value.to_string(), d.important)).unwrap_or_default(),
+            StyleView::Page(d) => page::value(d, property),
         }
     }
 }
@@ -329,7 +332,7 @@ fn style_view(node: &NodeRef) -> Option<StyleView> {
             Rule::PositionTry { block, .. } => StyleView::Block((**block).clone()),
             Rule::FontFace(face) => StyleView::Descriptors(face.descriptors.clone()),
             Rule::Margin { descriptors, .. } => StyleView::Descriptors(descriptors.clone()),
-            Rule::Other(other) if other.kind == OtherKind::Page => StyleView::Descriptors(other.descriptors.clone()),
+            Rule::Other(other) if other.kind == OtherKind::Page => StyleView::Page(other.descriptors.clone()),
             _ => return None,
         },
     })
@@ -387,16 +390,27 @@ fn edit_position_try(block: &mut Arc<DeclarationBlock>, edit: &StyleEdit, mode: 
     }
 }
 
+fn remove_descriptor(descriptors: &mut Descriptors, name: &str, rules: DescriptorRules) -> bool {
+    match rules {
+        DescriptorRules::Page => page::remove(descriptors, name),
+        DescriptorRules::FontFace => descriptors.remove(font_face::canonical_name(name).unwrap_or_default()).is_some(),
+        DescriptorRules::Any => descriptors.remove(name).is_some(),
+    }
+}
+
 fn edit_descriptors(descriptors: &mut Descriptors, edit: &StyleEdit, rules: DescriptorRules) -> bool {
     match edit {
         StyleEdit::Set(name, value, important) => {
             let name = descriptor_name(name);
-            let Some((value, written_important)) = descriptor_value(value) else { return descriptors.remove(&name).is_some() };
+            if value.is_empty() {
+                return remove_descriptor(descriptors, &name, rules);
+            }
+            let Some((value, written_important)) = descriptor_value(value) else { return false };
             if written_important {
                 return false;
             }
             let (name, value) = match rules {
-                DescriptorRules::Page if !page_descriptor_allowed(&name, &value) => return false,
+                DescriptorRules::Page => return page::set(descriptors, &name, &value, *important),
                 DescriptorRules::FontFace => match font_face::normalize(&name, &value) {
                     Some((name, value)) if !*important => (Box::from(name), Box::from(value)),
                     _ => return false,
@@ -405,10 +419,7 @@ fn edit_descriptors(descriptors: &mut Descriptors, edit: &StyleEdit, rules: Desc
             };
             descriptors.set(Descriptor { name, value, important: *important })
         }
-        StyleEdit::Remove(name) => {
-            let name = if rules == DescriptorRules::FontFace { font_face::canonical_name(name).unwrap_or_default() } else { name };
-            descriptors.remove(name).is_some()
-        }
+        StyleEdit::Remove(name) => remove_descriptor(descriptors, name, rules),
         StyleEdit::Text(text) => {
             let body = match rules {
                 DescriptorRules::Page => DescriptorBody::Page,
@@ -542,7 +553,7 @@ impl Engine {
     }
 
     pub fn rule_style_set_property(&mut self, sheet: SheetId, path: &[usize], property: &str, value: &str, important: bool) -> Result<(), CssomError> {
-        if crate::properties::custom::trim_css(value).is_empty() {
+        if value.is_empty() {
             return self.rule_style_remove_property(sheet, path, property).map(drop);
         }
         let input = property.len().saturating_add(value.len());

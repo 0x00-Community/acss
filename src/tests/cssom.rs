@@ -1157,6 +1157,8 @@ fn font_face_and_keyframe_styles_drop_what_is_removed() {
     assert_eq!(e.rule_style_remove_property(s, &[0], "FONT-weight").as_deref(), Ok("bold"));
     assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("font-family: F;"));
     e.rule_style_set_property(s, &[0], "font-family", "  ", false).unwrap();
+    assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("font-family: F;"));
+    e.rule_style_set_property(s, &[0], "font-family", "", false).unwrap();
     assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some(""));
 
     assert_eq!(text(&e, s, &[1, 0]), "0% { top: 1px; animation-composition: add; }");
@@ -1238,7 +1240,8 @@ fn style_attribute_helpers_match_css_style_declaration() {
     assert_eq!(style_attr_set_property("width: 10px", "width", "bogus", false), None);
     assert_eq!(style_attr_set_property("width: 10px", "bogus", "1px", false), None);
     assert_eq!(style_attr_set_property("width: 10px", "width", "20px !important", false), None);
-    assert_eq!(style_attr_set_property("width: 10px", "width", "  ", false).as_deref(), Some(""));
+    assert_eq!(style_attr_set_property("width: 10px", "width", "  ", false), None);
+    assert_eq!(style_attr_set_property("width: 10px", "width", "", false).as_deref(), Some(""));
     assert_eq!(style_attr_set_property("", "color", "red", true).as_deref(), Some("color: red !important;"));
     assert_eq!(style_attr_set_property("", "--x", " a  b ", false).as_deref(), Some("--x: a  b;"));
     assert_eq!(style_attr_remove_property("margin: 1px; color: red", "margin"), Some(("color: red;".into(), "1px".into())));
@@ -1514,4 +1517,28 @@ fn the_media_of_a_rule_can_be_set() {
     assert_eq!(text(&p.engine, s, &[0]), "@import url(\"a.css\") tv;");
     assert_eq!(p.engine.rule_set_media_text(s, &[2], "tv"), Err(CssomError::NotSupported));
     assert_eq!(p.engine.rule_set_media_text(s, &[9], "tv"), Err(CssomError::NotFound));
+    assert_eq!(crate::media_queries(" PRINT, (width:1px), &, not  all"), ["print", "(width: 1px)", "not all", "not all"]);
+    assert_eq!(crate::media_queries(" "), [""; 0]);
+}
+
+#[test]
+fn page_descriptors_are_checked_and_margins_have_longhands() {
+    let (mut e, s) = sheet("@page { size: Landscape A4; page-orientation: upright; margin: 1em 24px 2in 3mm; size: a9; margin: var(--x) }");
+    let get = |e: &Engine, name: &str| e.rule_style_get_property(s, &[0], name).map(|v| v.0).unwrap_or_default();
+    assert_eq!(get(&e, "size"), "a4 landscape");
+    assert_eq!(get(&e, "margin"), "var(--x)");
+    e.rule_style_set_property(s, &[0], "margin", "1em 24px 2in 3mm", false).unwrap();
+    assert_eq!((get(&e, "margin-left"), get(&e, "margin")), ("3mm".into(), "1em 24px 2in 3mm".into()));
+    assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("size: a4 landscape; page-orientation: upright; margin: 1em 24px 2in 3mm;"));
+    for (name, value) in [("size", "notarealsize"), ("size", "50%"), ("size", "a4 10px"), ("page-orientation", "left"), ("margin", "red"), ("size", " ")] {
+        let before = e.rule_style_css_text(s, &[0]);
+        e.rule_style_set_property(s, &[0], name, value, false).unwrap();
+        assert_eq!(e.rule_style_css_text(s, &[0]), before, "{name}: {value}");
+    }
+    for (value, wanted) in [("10px 10px", "10px"), ("portrait", "portrait"), ("legal portrait", "legal"), ("auto", "auto"), ("216mm 3in", "216mm 3in")] {
+        e.rule_style_set_property(s, &[0], "size", value, false).unwrap();
+        assert_eq!(get(&e, "size"), wanted);
+    }
+    e.rule_style_set_property(s, &[0], "margin", "", false).unwrap();
+    assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("size: 216mm 3in; page-orientation: upright;"));
 }

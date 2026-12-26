@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
-use cssparser::{CowRcStr, DeclarationParser, Parser, ParserState, RuleBodyItemParser, RuleBodyParser, parse_important};
+use cssparser::{CowRcStr, DeclarationParser, Parser, ParserState, RuleBodyItemParser, RuleBodyParser, Token, parse_important};
 
 use super::custom::{self, CustomDeclaration, Name, Scan, trim_css};
 use super::shorthand;
@@ -262,13 +262,37 @@ impl<'i> RuleBodyItemParser<'i, (Vec<Declaration>, bool), ()> for BlockParser {
     }
 }
 
+fn skip_stray_braces(input: &mut Parser) {
+    loop {
+        let state = input.state();
+        match input.next() {
+            Ok(Token::Semicolon) => {}
+            Ok(Token::CloseCurlyBracket) => {
+                let _: PResult<()> = input.parse_until_after(cssparser::Delimiter::Semicolon, |rest| {
+                    while rest.next().is_ok() {}
+                    Ok(())
+                });
+            }
+            _ => {
+                input.reset(&state);
+                return;
+            }
+        }
+    }
+}
+
 fn parse_body(input: &mut Parser, block: &mut DeclarationBlock, rules: bool, mode: ParseMode, accepts: fn(&Declaration, bool) -> bool) -> usize {
     input.set_nested_block_limit(limits::PARSE_NESTING);
     let mut parser = BlockParser { rules, nested_rules: 0, mode };
     let mut builder = BlockBuilder::from(std::mem::take(block));
     {
-        let body = RuleBodyParser::new(input, &mut parser);
-        for (decls, important) in body.flatten() {
+        let mut body = RuleBodyParser::new(input, &mut parser);
+        loop {
+            if !rules {
+                skip_stray_braces(body.input);
+            }
+            let Some(item) = body.next() else { break };
+            let Ok((decls, important)) = item else { continue };
             for decl in decls.into_iter().filter(|decl| accepts(decl, important)) {
                 builder.push_parsed(decl, important);
             }
@@ -528,9 +552,29 @@ impl DeclarationBlock {
         }
     }
 
+    fn other_mapping_follows(&self, key: &Key, at: usize) -> bool {
+        let Key::Long(id) = key else { return false };
+        let mapping = |id: LonghandId| match (id.logical(), id.physical()) {
+            (Some((group, _)), _) => Some((group, true)),
+            (None, Some((group, _))) => Some((group, false)),
+            (None, None) => None,
+        };
+        let Some((group, logical)) = mapping(*id) else { return false };
+        let later = self.entries.get(at + 1..).unwrap_or_default();
+        later.iter().filter_map(|e| e.decl.longhand()).filter_map(mapping).any(|other| other == (group, !logical))
+    }
+
     fn set_in_place(&mut self, decl: Declaration, important: bool) -> bool {
         let Some(key) = Key::of(&decl) else { return false };
         let entry = Entry { decl, important };
+        if let Some(i) = self.position(&key)
+            && self.other_mapping_follows(&key, i)
+        {
+            self.entries.remove(i);
+            self.reindex();
+            self.append(entry);
+            return true;
+        }
         match self.position(&key) {
             Some(i) => match self.entries.get_mut(i) {
                 Some(existing) if *existing == entry => false,
@@ -562,7 +606,7 @@ impl DeclarationBlock {
 
     pub(crate) fn set_property_in(&mut self, name: &str, value: &str, priority: &str, mode: ParseMode) -> bool {
         let Some(id) = PropertyId::parse(name) else { return false };
-        if trim_css(value).is_empty() {
+        if value.is_empty() {
             return self.remove(&id);
         }
         let important = if priority.is_empty() {
@@ -752,6 +796,31 @@ mod tests {
             assert_eq!(block.property_value("--x"), "1");
             took
         });
+    }
+
+    #[test]
+    fn a_stray_closing_brace_takes_its_declaration_with_it() {
+        for (text, wanted) in [
+            ("}color: red", ""),
+            ("} color: red; z-index: 1", "z-index: 1;"),
+            ("; }; z-index: 1", "z-index: 1;"),
+            ("z-index: 1; }color: red; } a(;) ;", "z-index: 1;"),
+            ("{}color: red; z-index: 1", "z-index: 1;"),
+            ("@foo{}z-index: 1", "z-index: 1;"),
+        ] {
+            assert_eq!(DeclarationBlock::parse(text).css_text(), wanted, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_set_property_goes_after_those_of_the_other_mapping() {
+        let mut block = DeclarationBlock::parse("padding: 1px; padding-inline-start: 2px; color: red");
+        assert!(block.set_property("padding-top", "1px", ""));
+        assert_eq!(block.item(5).as_deref(), Some("padding-top"));
+        assert!(!block.set_property("padding-top", "1px", ""));
+        assert!(!block.set_property("color", "red", ""));
+        assert!(block.set_property("--x", " ", "") && !block.set_property("color", " ", ""));
+        assert_eq!((block.property_value("--x").as_str(), block.property_value("color").as_str()), ("", "red"));
     }
 
     #[test]

@@ -168,7 +168,7 @@ blitz `cssom.rs` 里的 `stylesheet_*` 方法 (按 `<style>` / `<link>` 节点�
 | `rule_style_css_text(表, 路径) -> Option<String>` | 规则的 `style.cssText`. 有 `style` 的: 样式规则、`CSSNestedDeclarations`、关键帧、`@position-try`、`@page`、边距规则、`@font-face` |
 | `rule_style_property_names(表, 路径) -> Option<Vec<String>>` | `style.length` / `item()`: 简写展开成长写, 按声明的顺序 |
 | `rule_style_get_property(表, 路径, 名字) -> Option<(String, bool)>` | `getPropertyValue` (简写由长写拼回, 拼不回是空串) 和 `getPropertyPriority` 是不是 `important`; 不认识的名字是 `("", false)` |
-| `rule_style_set_property(表, 路径, 名字, 值, important) -> Result<(), CssomError>` | 不合法的值 / 名字不改、返回 `Ok` (CSSOM 不抛错); 空值等于删. 关键帧不收 `!important` 和不能动画的属性 (`animation-name`…), `animation-timing-function` / `animation-composition` 存成关键帧自己的缓动和合成; `@page` 只收页面描述符和 margin / padding / border / background / color; `@font-face` 照描述符的语法查 ([cascade.md](cascade.md)「`@font-face`」). 对没有 `style` 的规则返回 NotSupported |
+| `rule_style_set_property(表, 路径, 名字, 值, important) -> Result<(), CssomError>` | 不合法的值 / 名字不改、返回 `Ok` (CSSOM 不抛错); 空串等于删, 只有空白的值按值解析 (自定义属性存成空值, 别的不合法). 关键帧不收 `!important` 和不能动画的属性 (`animation-name`…), `animation-timing-function` / `animation-composition` 存成关键帧自己的缓动和合成; `@page` 只收页面描述符和 margin / padding / border / background / color; `@font-face` 照描述符的语法查 ([cascade.md](cascade.md)「`@font-face`」). 对没有 `style` 的规则返回 NotSupported |
 | `rule_style_remove_property(表, 路径, 名字) -> Result<String, CssomError>` | 返回删之前的值 |
 | `rule_style_set_css_text(表, 路径, 文字) -> Result<(), CssomError>` | 整个换; 文字里的嵌套规则不收 (WPT `css-nesting/cssom.html`). 文字原样给, `-webkit-line-clamp` 简写、`-webkit-box` 这些 acss 自己认 |
 | `rule_set_selector_text(表, 路径, 文字) -> Result<(), CssomError>` | 按规则所在的上下文解析 (嵌套规则是相对选择器); 不合法不改、返回 `Ok`; `@page` 按页面选择器解析; 别的规则 (含 `CSSNestedDeclarations`) 返回 NotSupported. 嵌套规则跟着新的父选择器重建 |
@@ -223,7 +223,7 @@ blitz `cssom.rs` 里的 `stylesheet_*` 方法 (按 `<style>` / `<link>` 节点�
 | `style_attr_serialize(文字) -> String` | `cssText` 的读: 解析后规范地写回 |
 | `style_attr_get_property(文字, 名字) -> String` | `getPropertyValue`, 简写由长写拼回 |
 | `style_attr_property_names(文字) -> Vec<String>`、`style_attr_property_priority(文字, 名字) -> bool` | `length` / `item()`、`getPropertyPriority` |
-| `style_attr_set_property(文字, 名字, 值, important) -> Option<String>` | 新的文字; 名字不认得或值不合法是 `None` (CSSOM 不改); 空值等于删; 没变也给 `Some` |
+| `style_attr_set_property(文字, 名字, 值, important) -> Option<String>` | 新的文字; 名字不认得或值不合法是 `None` (CSSOM 不改); 空串等于删, 只有空白的值按值解析 (自定义属性存成空值, 别的属性不合法); 没变也给 `Some` |
 | `style_attr_remove_property(文字, 名字) -> Option<(String, String)>` | (新的文字, 删之前的值); 名字不认得是 `None` |
 | `css_supports_declaration(名字, 值) -> bool` | `CSS.supports(名字, 值)`: 名字两头不能有空白, 值里不能有 `!` (优先级不是属性的值); `Engine::supports_declaration` 就是它 |
 

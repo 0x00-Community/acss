@@ -4,6 +4,7 @@ pub(crate) mod cssom;
 pub mod font_face;
 pub mod keyframes;
 pub mod media;
+pub(crate) mod page;
 pub(crate) mod page_selector;
 pub(crate) mod sizes;
 pub(crate) mod style_query;
@@ -285,21 +286,6 @@ struct DescriptorParser {
     feature_values: Vec<(Box<str>, Descriptors)>,
 }
 
-const PAGE_DESCRIPTORS: &[&str] = &["size", "page-orientation", "marks", "bleed"];
-
-const PAGE_PROPERTY_PREFIXES: &[&str] = &["margin", "padding", "border", "background"];
-
-pub(crate) fn page_descriptor_allowed(name: &str, value: &str) -> bool {
-    if crate::text::contains_function(value, crate::text::TREE_COUNTING) {
-        return false;
-    }
-    if PAGE_DESCRIPTORS.contains(&name) {
-        return true;
-    }
-    let property = name == "color" || PAGE_PROPERTY_PREFIXES.iter().any(|p| name.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with('-')));
-    property && supports::declaration_supported(name, value, ParseMode::Author)
-}
-
 pub(crate) fn descriptor_name(name: &str) -> Box<str> {
     if name.starts_with("--") { Box::from(name) } else { Box::from(name.to_ascii_lowercase()) }
 }
@@ -320,7 +306,9 @@ impl<'i> cssparser::DeclarationParser<'i> for DescriptorParser {
         let Some((value, important)) = descriptor_value(input.slice_from(start)) else { return invalid() };
         let name = descriptor_name(&name);
         let (name, value) = match self.body {
-            DescriptorBody::Page if !page_descriptor_allowed(&name, &value) => return invalid(),
+            DescriptorBody::Page => {
+                return if page::push(&mut self.out, &name, &value, important) { Ok(()) } else { invalid() };
+            }
             DescriptorBody::FontFace => match font_face::normalize(&name, &value) {
                 Some((name, value)) if !important => (Box::from(name), Box::from(value)),
                 _ => return invalid(),

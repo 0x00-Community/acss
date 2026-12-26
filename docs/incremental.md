@@ -365,7 +365,7 @@ stylo 的做法是另建一张「相对选择器的失效表」, 改动时拿改
   CSS 动画里: 关键帧里的自定义属性和长写一样按出现它的关键帧分段 (`running.rs` 的 `apply_keyframes`, 值由 `custom_at` 照上面算), 每个元素的结果
   (后面的动画盖前面的) 做成一个只有自定义属性声明的块, 和动画的长写值一起进层叠 (`AnimationLayer::Both`): 块在动画那一级, 所以作者的 `--x` 被盖、
   `!important` 的不被盖, 同一个元素上 `var()` 引用它的属性和孩子继承的值都跟着变; 块存在状态的 `customs` 里, 过渡另算一次层叠时也带上.
-  有自定义属性在动时不走每帧直接盖值的快路. 值是空的 (`--x:;`) 写成 `initial` (明确无效), 因为 `DeclarationBlock::set_property` 收到空值是删.
+  有自定义属性在动时不走每帧直接盖值的快路. 值是空的 (`--x:;`) 写成 `initial` (明确无效), 因为 `DeclarationBlock::set_property` 收到空串是删.
   WPT `keyframes-unrelated-custom-property`、`variable-animation-from-to` / `-to-only`、`revert-layer-011`、`revert-rule-keyframes` 的 `--x` 那条.
   自定义属性的过渡还没进层叠 (「还没做」).
 - **`calc-size()` 和 `interpolate-size`** (`src/values/calc_size.rs`, `src/values/animate/sizing.rs`, css-sizing-4 第 7 节): 尺寸属性的

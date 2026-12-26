@@ -235,7 +235,7 @@ fn other_css(other: &OtherRule) -> String {
         OtherKind::ViewTransition => head.push_str("@view-transition"),
     }
     let mut body: Vec<String> = Vec::new();
-    let declarations = other.descriptors.css_text();
+    let declarations = if other.kind == OtherKind::Page { super::page::css_text(&other.descriptors) } else { other.descriptors.css_text() };
     if !declarations.is_empty() {
         body.push(declarations);
     }

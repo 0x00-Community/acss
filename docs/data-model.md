@@ -706,6 +706,10 @@ css-values-5「Generating Random Values」, `values/random.rs` 和 calc 的 `Nod
 一个声明块 (`properties::DeclarationBlock`) = 声明的数组 (每条带是否 `!important`) + 「有哪些长写属性」的位集 (`LonghandSet`) + 有没有 `!important`
 的标记 + 自定义属性的条数. 按名字查一条时, 块有 12 条以上就在第一次查的时候建一张名字 → 下标的索引, 之后都查它.
 
+- `setProperty` 在原位换值; 后面有同一逻辑属性组里另一种映射 (物理 / 逻辑) 的声明时, 换成删掉再加到末尾, 不然新值被它盖住 (cssom 的
+  [set a CSS declaration](https://drafts.csswg.org/cssom/#set-a-css-declaration)).
+- 声明列表 (`style` 属性、`cssText`) 里多余的 `}` 连同它后面到 `;` 为止的一条一起丢, 和别的坏声明一样. cssparser 的 `RuleBodyParser` 只跳过 `}`,
+  所以 `parse_body` 在取下一条之前自己处理.
 - 解析时去重: 同一个块里同一属性后写的盖先写的, 但先写的是 `!important`、后写的不是时留先写的. 一个块里的自定义属性有上限
   (`BLOCK_CUSTOM_PROPERTIES`, [stability.md](stability.md)「上限」).
 - 简写在解析时展开成长写. 值里有 `var()` 的展不开: 每个长写记成「未解析值」(`Declaration::Unparsed`), 共用同一段记号; 层叠时替换完再解析一次.

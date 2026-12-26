@@ -97,7 +97,7 @@ pub fn style_attr_set_property(text: &str, property: &str, value: &str, importan
         return None;
     }
     let mut block = style_block(text);
-    if crate::properties::custom::trim_css(value).is_empty() {
+    if value.is_empty() {
         block.remove_property(property);
         return Some(block.css_text());
     }
