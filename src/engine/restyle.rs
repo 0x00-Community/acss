@@ -122,6 +122,7 @@ impl Engine {
         }
         self.pending_sheets.clear();
         self.before_change.clear();
+        self.after_change.clear();
         self.forget_unstyled_animations();
     }
 

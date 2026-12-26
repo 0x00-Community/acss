@@ -464,12 +464,15 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
   - 「改之后的样式」是这次的基础样式加 CSS 动画、不加过渡. 对 `transition-property` 列出的每个长写 (`all` 是所有能动画的; 同一属性写了几次以最后一次为准;
     参数按下标循环取): 已有过渡的终值和新的一样就留着; 时长加延迟不大于 0、前后值一样、或者插不了值又没有 `allow-discrete` (`visibility` 有一边可见算能插)
     的不开始; 新目标等于正在跑的那个的「反向调整后的起值」时照规范缩短 (缩短系数、时长乘系数、负延迟乘系数). 列表里没了的属性取消.
-    没有「改之前的样式」(第一次有样式) 时取消所有过渡. 每个元素最多 `TRANSITIONS_PER_ELEMENT` (1024) 个.
+    没有「改之前的样式」(第一次有样式) 时从起始样式开始 (见下), 没有起始样式就取消所有过渡. 每个元素最多 `TRANSITIONS_PER_ELEMENT` (1024) 个.
   - 采样: 起点之前给起值 (缓动带 before flag), 到了时长就结束 (值就是改之后的样式). 过渡值用同一个 `blend`, 放进层叠时盖 `!important`
     (`cascade::Animated` 的 `over_important` 集合); 这次层叠要连 CSS 动画出了值的那些属性一起放 (动画层在 `!important` 之下), 不然重新层叠会把动画值丢掉
     (测试 `a_running_transition_keeps_the_css_animation_values`).
+  - 起始样式 (`starting_style`): 元素没有「改之前的样式」、声明了过渡、又有 `@starting-style` 规则时, 带上这些规则把它再层叠一遍 (不走命中列表的共用和
+    动画), 当作「改之前的样式」. 起始样式是 `display: none` 的不过渡. 它继承父元素「改之后的样式」, 不是父元素正在过渡的值: `after_change_style` 沿祖先往上,
+    到第一个值里没有动画和过渡的为止, 再往下逐个不带过渡地算, 结果在这一次重算里留着 (`Engine::after_change`), 同一个父元素下的许多元素只算一次. 测试在 `tests/starting.rs`.
   - 「不在渲染」照 css-transitions-2 (HTML 的 being rendered, 这里按 `display: none` 算: 自己最后的样式是 `none`, 或者祖先是 `none` 所以没有样式):
-    上次不在渲染的元素没有「改之前的样式」, 不开始过渡 (刚显示出来的不过渡, 要过渡得等 `@starting-style`); 这次改之后的样式是 `display: none`、
+    上次不在渲染的元素没有「改之前的样式」, 刚显示出来只从 `@starting-style` 给的起始样式过渡; 这次改之后的样式是 `display: none`、
     又没有还没跑完的 `display` 过渡撑着的, 不开始过渡, 正在跑的都取消 (出 `transitioncancel`, 这次才建的不出 `transitionrun`); `display` 带 `allow-discrete`
     的过渡跑完之前元素还显示, 别的过渡 (淡出的 `opacity`) 照跑, 跑完那次元素不在渲染. 祖先变成 `none` 时孩子没了样式, 状态在重算结束时丢掉, 也出
     `transitioncancel`. `display: contents` 算在渲染 (它自己没有盒, HTML 的字面定义算「把渲染交给孩子」, 但它的值照样继承给孩子, 所以照常过渡;
@@ -616,7 +619,6 @@ Web Animations 的 JS 接口 (`Animation`、`KeyframeEffect`、时间线、promi
 - **动画**
   - 自定义属性的过渡进层叠 (CSS 动画里的已经进了, 见「插值」的「自定义属性」).
   - 「有 `!important` 声明的长写」在正常路上还不知道, 所以 CSS 动画在正常路上 (比如开始的那一帧) 照旧层叠.
-  - `@starting-style` (元素第一次有样式时过渡的起点): 解析了, 过渡还不用它.
   - `::marker` 的动画.
   - 脚本的动画: `iterationComposite: accumulate`; 被改了关键帧的过渡反向时按原来的两端算; 模糊测试还不出脚本的动画.
 

@@ -960,7 +960,6 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
             }
             Prelude::StartingStyle => {
                 let rules = self.rules_in(input);
-                self.stats.ignored_at_rules += 1;
                 self.emit(Rule::StartingStyle { rules });
             }
             Prelude::FontFace => {

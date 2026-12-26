@@ -267,6 +267,7 @@ fn add_ancestor_keys(complex: &Complex, rightmost_is_ancestor: bool, keys: &mut 
 struct Slot {
     id: u32,
     revalidate: u8,
+    starting: bool,
     ancestors: [AncestorKey; ANCESTOR_KEYS],
 }
 
@@ -287,6 +288,7 @@ struct IndexEntry {
     owner: Option<NodeId>,
     shadow: u8,
     revalidate: u8,
+    starting: bool,
 }
 
 const SHADOW_INNER: u8 = 1;
@@ -451,6 +453,7 @@ struct Rules {
     entries: Vec<IndexEntry>,
     contexts: Vec<(SheetId, Option<Arc<Conditions>>)>,
     wide: bool,
+    starting: bool,
     siblings: bool,
     deps: Deps,
     doc: Kinds,
@@ -507,23 +510,19 @@ fn appendable(rules: &[Rule], depth: usize) -> bool {
     depth <= usize::from(limits::PARSE_NESTING)
         && rules.iter().all(|rule| match rule {
             Rule::Style(style) => appendable(&style.nested, depth + 1),
-            Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::Scope { rules, .. } | Rule::Container { rules, .. } => {
-                appendable(rules, depth + 1)
-            }
-            Rule::StartingStyle { .. }
-            | Rule::Namespace { .. }
-            | Rule::FontFace(_)
-            | Rule::PositionTry { .. }
-            | Rule::Margin { .. }
-            | Rule::Other(_)
-            | Rule::Keyframes(_) => true,
+            Rule::Media { rules, .. }
+            | Rule::Supports { rules, .. }
+            | Rule::Scope { rules, .. }
+            | Rule::Container { rules, .. }
+            | Rule::StartingStyle { rules } => appendable(rules, depth + 1),
+            Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) | Rule::Keyframes(_) => true,
             Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Import(_) | Rule::Property { .. } => false,
         })
 }
 
 impl Rules {
-    fn add_rule(&mut self, rule: &StyleRule, layer: u32, (conditions, containers, base): RuleContext<'_>, at: &RuleAt, (first, order): (u32, u32)) {
-        let (selectors, block) = (&rule.selectors, &rule.block);
+    fn depends_on(&mut self, rule: &StyleRule) {
+        let selectors = &rule.selectors;
         self.wide = self.wide
             || selectors.reaches_outside_parent_in(rule.nest.as_deref())
             || rule.nest.as_deref().is_some_and(Nest::reaches_outside_parent)
@@ -539,6 +538,16 @@ impl Rules {
             || selectors.looks_at_siblings()
             || rule.nest.as_deref().is_some_and(Nest::looks_at_siblings)
             || rule.scope.as_deref().is_some_and(Scope::looks_at_siblings);
+    }
+
+    fn add_rule(&mut self, rule: &StyleRule, layer: u32, context: RuleContext<'_>, at: &RuleAt, (first, order): (u32, u32)) {
+        let RuleContext { conditions, containers, base, starting } = context;
+        let (selectors, block) = (&rule.selectors, &rule.block);
+        if starting {
+            self.starting = true;
+        } else {
+            self.depends_on(rule);
+        }
         for (i, complex) in selectors.0.iter().enumerate() {
             let slotted = complex.slotted().is_some();
             let host = complex.host_subject();
@@ -585,15 +594,16 @@ impl Rules {
                 } else {
                     0
                 },
+                starting,
             };
             let id = first.saturating_add(self.entries.len() as u32);
-            let slot = Slot { id, revalidate: entry.revalidate, ancestors: entry.ancestors };
+            let slot = Slot { id, revalidate: entry.revalidate, starting, ancestors: entry.ancestors };
             self.entries.push(entry);
             self.contexts.push((at.sheet, conditions.clone()));
             if let Some(tree) = at.tree {
                 self.tree_entries.push((id, tree));
             }
-            let content = complex.pseudo.is_some() && block.longhands().contains(LonghandId::Content);
+            let content = !starting && complex.pseudo.is_some() && block.longhands().contains(LonghandId::Content);
             self.lower_origins |= at.tree.is_none() && at.normal < LEVEL_AUTHOR_NORMAL;
             self.parts |= part;
             match at.tree {
@@ -724,6 +734,10 @@ impl Index {
             Some(own) => self.own.contexts.get(own as usize),
             None => self.ua.as_ref()?.rules.contexts.get(id as usize),
         }
+    }
+
+    fn starting(&self) -> bool {
+        self.layers().any(|rules| rules.starting)
     }
 
     fn wide(&self) -> bool {
@@ -1033,9 +1047,15 @@ impl Default for Stylist {
     }
 }
 
-type RuleContext<'a> = (&'a Option<Arc<Conditions>>, &'a Option<Arc<ContainerChain>>, Option<&'a Arc<url::Url>>);
+#[derive(Clone, Copy)]
+struct RuleContext<'a> {
+    conditions: &'a Option<Arc<Conditions>>,
+    containers: &'a Option<Arc<ContainerChain>>,
+    base: Option<&'a Arc<url::Url>>,
+    starting: bool,
+}
 
-type Emit<'e> = dyn FnMut(&StyleRule, u32, &Option<Arc<Conditions>>, &Option<Arc<ContainerChain>>, Option<&Arc<url::Url>>, u64) + 'e;
+type Emit<'e> = dyn FnMut(&StyleRule, u32, RuleContext<'_>, u64) + 'e;
 
 enum Condition {
     Media(Arc<MediaList>),
@@ -1075,6 +1095,7 @@ struct Walk<'a> {
     keyframes: Vec<(Arc<KeyframesRule>, usize)>,
     conditions: Option<Arc<Conditions>>,
     containers: Option<Arc<ContainerChain>>,
+    starting: bool,
     base: Option<Arc<url::Url>>,
     imports: usize,
     depth: usize,
@@ -1487,14 +1508,9 @@ impl Stylist {
                 walk.layer_of_node = vec![index.author_root];
                 let at = RuleAt::of(sheet);
                 let rules = sheet.sheet.rules.get(from..).unwrap_or_default();
-                walk.rules(
-                    rules,
-                    0,
-                    &mut |rule, layer, conditions, containers, base, _| index.add_rule(rule, layer, (conditions, containers, base), &at),
-                    &mut 0,
-                );
+                walk.rules(rules, 0, &mut |rule, layer, context, _| index.add_rule(rule, layer, context, &at), &mut 0);
                 let mut named = Walk::new(Some(device), true);
-                named.rules(rules, 0, &mut |_, _, _, _, _, _| {}, &mut 0);
+                named.rules(rules, 0, &mut |_, _, _, _| {}, &mut 0);
                 for (rule, _) in named.keyframes.into_iter().take(limits::RULES.saturating_sub(index.author_keyframes)) {
                     index.author_keyframes += 1;
                     index.keyframes.insert(rule.name.clone(), rule);
@@ -1600,13 +1616,15 @@ impl Stylist {
             Subject::Element(node) => (node, None),
             Subject::Pseudo(node, pseudo) => (node, Some(pseudo)),
             Subject::Appended(node, _) => (node, None),
+            Subject::Starting(node, pseudo) => (node, pseudo),
         };
+        let starting = matches!(subject, Subject::Starting(..));
         let Some(e) = tree.get(node) else { return Vec::new() };
         let mut reach = index.reach_of(tree, node, hosts.as_mut());
         index.parts_of(tree, host, &mut reach, hosts.as_mut());
         let shadowed = tree.has_shadow() || index.shadowed();
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
-        ctx.recording = true;
+        ctx.recording = !starting;
         ctx.device = Some(device);
         ctx.slotted.clone_from(&reach.slotted);
         ctx.parts.clone_from(&reach.parts);
@@ -1617,7 +1635,7 @@ impl Stylist {
             .and_then(|p| tree.get(p))
             .and_then(|p| p.style.as_ref())
             .map(|style| Arc::as_ptr(style) as usize)
-            .filter(|_| from.is_none() && pseudo.is_none() && e.dom_id.is_none() && sharing.is_some() && tree.document_element != Some(node))
+            .filter(|_| from.is_none() && !starting && pseudo.is_none() && e.dom_id.is_none() && sharing.is_some() && tree.document_element != Some(node))
             .filter(|_| !reach.host && reach.slotted.is_empty() && reach.parts.is_empty());
         let signature = parent.map(|_| signature(e));
         if let (Some(parent), Some(signature), Some(sharing)) = (parent, &signature, sharing.as_ref())
@@ -1663,7 +1681,7 @@ impl Stylist {
             };
             for slot in list {
                 let id = slot.id;
-                if from.is_some_and(|from| id < from) || !marks.first(id) || !index.is_active(id) {
+                if slot.starting && !starting || from.is_some_and(|from| id < from) || !marks.first(id) || !index.is_active(id) {
                     continue;
                 }
                 if filters.rejects(&slot.ancestors, tree, node) {
@@ -1700,6 +1718,7 @@ impl Stylist {
                     (complex.pseudo == pseudo && entry.reaches(index.tree_of(id), &reach)).then_some(Slot {
                         id,
                         revalidate: entry.revalidate,
+                        starting: entry.starting,
                         ancestors: entry.ancestors,
                     })
                 })
@@ -1727,6 +1746,11 @@ impl Stylist {
         child_flags.append(&mut ctx.child_flags);
         queried_containers.extend(ctx.containers.drain());
         out
+    }
+
+    pub fn has_starting_rules(&mut self, device: &Device) -> bool {
+        self.ensure_index(device);
+        self.index.as_ref().is_some_and(|i| i.starting())
     }
 
     pub fn may_generate<H: Host>(
@@ -1764,7 +1788,7 @@ impl Stylist {
                 if found {
                     return;
                 }
-                if !marks.first(slot.id) || !index.is_active(slot.id) || filters.rejects(&slot.ancestors, tree, node) {
+                if slot.starting || !marks.first(slot.id) || !index.is_active(slot.id) || filters.rejects(&slot.ancestors, tree, node) {
                     continue;
                 }
                 let Some(entry) = index.entry(slot.id) else { continue };
@@ -2046,16 +2070,18 @@ impl Targets {
                 }
                 self.add_list(&style.selectors) && self.add_rules(&style.nested, depth + 1)
             }
-            Rule::Media { rules, .. } | Rule::Supports { rules, .. } | Rule::Scope { rules, .. } | Rule::Container { rules, .. } => {
-                self.add_rules(rules, depth + 1)
-            }
+            Rule::Media { rules, .. }
+            | Rule::Supports { rules, .. }
+            | Rule::Scope { rules, .. }
+            | Rule::Container { rules, .. }
+            | Rule::StartingStyle { rules } => self.add_rules(rules, depth + 1),
             Rule::Keyframes(rule) => {
                 self.keyframes.insert(rule.name.clone());
                 true
             }
             Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Property { .. } => false,
             Rule::Import(import) => import.loaded().is_none_or(|loaded| self.add_rules(&loaded.sheet.rules, depth + 1)),
-            Rule::StartingStyle { .. } | Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) => true,
+            Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) => true,
         })
     }
 
@@ -2163,6 +2189,7 @@ pub(crate) enum Subject {
     Element(NodeId),
     Pseudo(NodeId, Pseudo),
     Appended(NodeId, u32),
+    Starting(NodeId, Option<Pseudo>),
 }
 
 impl Buckets {
@@ -2305,7 +2332,7 @@ fn walk_origin(device: Option<&Device>, sheets: &[(&Stylesheet, RuleAt)], emit: 
     let mut walk = Walk::new(device, true);
     let mut skipped_imports = 0;
     for (sheet, _) in sheets {
-        walk.rules(&sheet.rules, 0, &mut |_, _, _, _, _, _| {}, &mut skipped_imports);
+        walk.rules(&sheet.rules, 0, &mut |_, _, _, _| {}, &mut skipped_imports);
     }
     walk.layer_of_node = walk.layers.ranks();
     let mut properties = std::mem::take(&mut walk.properties);
@@ -2317,12 +2344,7 @@ fn walk_origin(device: Option<&Device>, sheets: &[(&Stylesheet, RuleAt)], emit: 
     walk.next_bit = 0;
     let root = walk.layer_of_node.first().copied().unwrap_or(0);
     for (sheet, at) in sheets {
-        walk.rules(
-            &sheet.rules,
-            0,
-            &mut |rule, layer, conditions, containers, base, requires| emit(rule, layer, (conditions, containers, base), at, requires),
-            &mut 0,
-        );
+        walk.rules(&sheet.rules, 0, &mut |rule, layer, context, requires| emit(rule, layer, context, at, requires), &mut 0);
     }
     Walked {
         properties: properties.into_iter().map(|(name, registration, _)| (name, registration)).collect(),
@@ -2381,6 +2403,7 @@ impl<'a> Walk<'a> {
             keyframes: Vec::new(),
             conditions: None,
             containers: None,
+            starting: false,
             base: None,
             imports: 0,
             depth: 0,
@@ -2426,7 +2449,9 @@ impl Walk<'_> {
                 Rule::Style(s) => {
                     if !self.registering {
                         let rank = self.layer_of_node.get(layer).copied().unwrap_or(0);
-                        emit(s, rank, &self.conditions, &self.containers, self.base.as_ref(), self.requires);
+                        let context =
+                            RuleContext { conditions: &self.conditions, containers: &self.containers, base: self.base.as_ref(), starting: self.starting };
+                        emit(s, rank, context, self.requires);
                     }
                     self.rules(&s.nested, layer, emit, skipped_imports);
                 }
@@ -2530,7 +2555,12 @@ impl Walk<'_> {
                         self.keyframes.push((rule.clone(), layer));
                     }
                 }
-                Rule::StartingStyle { .. } | Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) => {}
+                Rule::StartingStyle { rules } => {
+                    let outer = std::mem::replace(&mut self.starting, true);
+                    self.rules(rules, layer, emit, skipped_imports);
+                    self.starting = outer;
+                }
+                Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) => {}
             }
         }
     }

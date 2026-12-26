@@ -437,6 +437,51 @@ impl Engine {
         }
     }
 
+    fn starting_style(&mut self, host: &impl Host, key: Key, around: Around) -> Option<Arc<ComputedStyle>> {
+        if !self.stylist.has_starting_rules(&self.device) {
+            return None;
+        }
+        let parent = match key.pseudo {
+            Some(_) => Some(key.node),
+            None => self.tree.flat_parent(key.node),
+        };
+        let settled = parent.and_then(|p| self.after_change_style(host, p, around));
+        let around = Around { parent: settled.as_ref().or(around.parent), ..around };
+        let style = self.compute_with(host, key.node, around, key.subject(), None, Some(AnimationLayer::Starting))?;
+        (!style.is_display_none() && !key.unrendered(&style)).then_some(style)
+    }
+
+    fn after_change_style(&mut self, host: &impl Host, node: NodeId, around: Around) -> Option<Arc<ComputedStyle>> {
+        let mut moving = Vec::new();
+        let mut at = Some(node);
+        let mut settled = None;
+        while let Some(node) = at.filter(|n| self.derived.contains_key(n)) {
+            settled = self.after_change.get(&node).cloned();
+            if settled.is_some() {
+                break;
+            }
+            moving.push(node);
+            at = self.tree.flat_parent(node);
+        }
+        if moving.is_empty() {
+            return settled;
+        }
+        let mut parent = settled.or_else(|| at.and_then(|n| self.tree.get(n)).and_then(|e| e.style.clone()));
+        for node in moving.into_iter().rev() {
+            let animated = self.running.get(&Key::element(node)).filter(|r| !r.css.is_empty() || !r.scripted.is_empty()).and_then(|r| r.after.clone());
+            let style = match animated {
+                Some(style) => style,
+                None => {
+                    let parent_box = self.parent_box(self.tree.flat_parent(node));
+                    self.compute_with(host, node, Around { parent: parent.as_ref(), root: around.root, parent_box, device: None }, None, None, None)?
+                }
+            };
+            self.after_change.insert(node, style.clone());
+            parent = Some(style);
+        }
+        parent
+    }
+
     pub(super) fn animate_style(&mut self, host: &impl Host, key: Key, around: Around, base: Arc<ComputedStyle>, ticking: bool) -> Arc<ComputedStyle> {
         let node = key.node;
         let inherited = self.inherited_derived(key, around, &base);
@@ -447,6 +492,10 @@ impl Engine {
         let before = stored.or_else(|| self.before_change.remove(&key)).filter(|s| !s.is_display_none() && !key.unrendered(s));
         let running = self.running.remove(&key);
         let undisplayed = base.is_display_none() || key.unrendered(&base);
+        let starts = before.is_none() && !undisplayed && declares_transitions(&base);
+        let starting = if starts { self.starting_style(host, key, around) } else { None };
+        let starts = starting.is_some();
+        let before = before.or(starting);
         let names = !undisplayed && base.groups.animation_name().0.iter().any(|n| matches!(n, AnimationName::Name(_)));
         let transitions = before.is_some() && declares_transitions(&base);
         let scripted = self.scripted.contains_key(&key);
@@ -455,8 +504,8 @@ impl Engine {
             return base;
         }
         let previous_after = match &running {
-            Some(r) => r.after.clone(),
-            None => before.clone(),
+            Some(r) if !starts => r.after.clone(),
+            _ => before.clone(),
         };
         let mut running = running.unwrap_or_default();
         if !ticking {

@@ -111,6 +111,7 @@ pub struct Engine {
     generation: u64,
     derived: crate::hash::FastMap<NodeId, LonghandSet>,
     before_change: crate::hash::FastMap<Key, Arc<ComputedStyle>>,
+    after_change: crate::hash::FastMap<NodeId, Arc<ComputedStyle>>,
     events: Vec<crate::animation::AnimationEvent>,
     events_dropped: bool,
     atoms: Atoms,
@@ -175,6 +176,7 @@ impl Engine {
             generation: 0,
             derived: Default::default(),
             before_change: Default::default(),
+            after_change: Default::default(),
             events: Vec::new(),
             events_dropped: false,
             atoms,
@@ -311,6 +313,7 @@ enum AnimationLayer<'a> {
     Declarations(&'a Arc<DeclarationBlock>),
     Computed(Animated<'a>),
     Both(&'a Arc<DeclarationBlock>, Animated<'a>),
+    Starting,
 }
 
 #[derive(Clone, Copy)]

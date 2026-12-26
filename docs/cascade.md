@@ -31,7 +31,7 @@ UA 来源的选择器还多认一个伪类 `:-moz-table-border-nonzero` (blitz �
 - `@import` 的表由宿主取 ([host-interface.md](host-interface.md)「`@import`」), 给了文字后照它的位置、媒体、`supports()`、`layer` 层叠; 深度有上限
   (`IMPORT_DEPTH`), 成环的那一条忽略; 没加载的计数在 `Stylist::skipped_imports`.
 - `@property` 解析成注册 (描述符不全、语法或初始值不合法的整条丢掉), 见 [data-model.md](data-model.md)「自定义属性」.
-- `@keyframes`、`@font-face`、`@counter-style` 见下面各自的一节. `@starting-style` 只在规则树里 (CSSOM 看得见), 它里面的规则不进层叠.
+- `@keyframes`、`@font-face`、`@counter-style` 见下面各自的一节. `@starting-style` 里的规则只用来算起始样式, 见下「规则索引」和 [incremental.md](incremental.md)「动画和过渡」.
 - 不进层叠的 at 规则计数在 `SheetStats::ignored_at_rules` (不含 `@keyframes`), 留在规则树里给 CSSOM 和 `font_faces`.
 - 样式规则里嵌套的规则见下「嵌套规则」 (`SheetStats::nested_style_rules` 还在, 总是 0).
 - 伪元素不是那 9 种 (见下「伪元素」) 的选择器, 和伪元素后面还跟着别的 (`::before:hover`) 的, 不进索引, 计在 `SheetStats::pseudo_element_selectors`.
@@ -216,7 +216,8 @@ UA 样式表由宿主给文字 (`Shared::new(&[文字…])`; blitz 给它的 `de
 - 文档自己的 `@media` 在建的时候按 `Device` 判, 不成立的块的规则不进索引; 设备变了索引整个重建 (要重算哪些元素见 [incremental.md](incremental.md)「环境变了」).
   共享的 UA 那段不这样, 见上「UA 样式表」.
 - `@container` 和 `@scope` 是逐元素的, 在选择器匹配上之后求 (`match_unfiltered`).
-- `@starting-style` 里的规则不进.
+- `@starting-style` 里的规则照它的层和先后进同一个索引, 记上 `starting`; 平时的匹配跳过它们, 只有算起始样式 (`Subject::Starting`) 时才算数. 它们不参加失效
+  (`Rules::depends_on` 不记它们): 起始样式只在元素第一次有样式那一刻算一次, 之后变了什么都不用重算. 里面的 `@keyframes`、`@layer`、`@font-face` 和写在外面一样.
 
 索引是 `Option<Box<Index>>`: 改动把它清掉, 下一次要用时 (`ensure_index`) 整个重建, `Stylist::generation` 加一; 例外是下面「追加的规则不重建索引」.
 放在堆上是因为索引里每种伪元素两套桶, 放在引擎里的话宿主或基准每挪一次引擎就要拷几 KB (引擎本身因此从约 6 KB 降到 1 KB; 基准每次采样把引擎移出再移回,

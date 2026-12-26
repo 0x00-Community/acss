@@ -395,11 +395,12 @@ impl Engine {
         (layer, important): (Option<AnimationLayer>, Option<&mut LonghandSet>),
         reuse: bool,
     ) -> Option<Arc<ComputedStyle>> {
+        let starting = matches!(layer, Some(AnimationLayer::Starting));
         let (animation, animated) = match layer {
             Some(AnimationLayer::Declarations(block)) => (Some(block), None),
             Some(AnimationLayer::Computed(values)) => (None, Some(values)),
             Some(AnimationLayer::Both(block, values)) => (Some(block), Some(values)),
-            None => (None, None),
+            Some(AnimationLayer::Starting) | None => (None, None),
         };
         let Around { parent, root, parent_box, device } = around;
         let eager = matches!(pseudo, Some((_, Eagerness::Stored)));
@@ -407,6 +408,7 @@ impl Engine {
         let pseudo = pseudo.map(|(p, _)| p);
         let initial = self.initial()?;
         let subject = match pseudo {
+            _ if starting => Subject::Starting(node, pseudo),
             None => Subject::Element(node),
             Some(p) => Subject::Pseudo(node, p),
         };
@@ -416,6 +418,7 @@ impl Engine {
         };
         let applied = match (generates, pseudo) {
             (false, _) => Vec::new(),
+            (true, _) if starting => self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, subject),
             (true, Some(_)) => self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, subject),
             (true, None) => self.collect_element(host, node, reuse && self.stylist.shortcuts),
         };
