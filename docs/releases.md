@@ -41,3 +41,4 @@
 | 0.2.0 | 2026-12-25 | `v0.2.0` | 真正的影子树: 影子根有自己的一串孩子, 宿主元素原来的孩子还在, slot 收哪些节点由宿主报; 样式按扁平树继承, 结构伪类和选择器 API 只在自己的树里找; `::part()` 和 `exportparts`; `:state()` 匹配自定义元素的状态; slot 层数和 `::part()` 的工作量都有上限 | 是: `Engine::set_shadow_child` 和 `Host::shadow_child` 去掉了, 换成 `Engine::attach_shadow`、`insert_shadow`、`set_assigned` 和 `Host::shadow_children`、`assigned` (默认 `None`); 自定义元素的状态变了用命名空间 `CUSTOM_STATES` 调 `attribute_changed` |
 | 0.2.1 | 2026-12-25 | `v0.2.1` | `Engine::source_size`: `<img sizes>` 给的来源尺寸 (HTML 的 parse a sizes attribute), 响应式图片用 | 否: 只多一个方法 |
 | 0.2.2 | 2026-12-26 | `v0.2.2` | `font_faces` 只给生效的表里的字体: 停用的表、媒体列表不成立的表 (`<link media=print>`) 一个也没有 | 否 |
+| 0.2.3 | 2026-12-26 | `v0.2.3` | 宿主自己的影子树 (日期框、颜色框里的) 用 `part="::-webkit-…"` 标出的部分, 页面的 `::-webkit-datetime-edit` 等厂商伪元素能选中 | 否 |
