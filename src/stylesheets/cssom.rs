@@ -341,6 +341,20 @@ pub(crate) fn node_css_text(node: &NodeRef) -> String {
     }
 }
 
+const FEATURE_ATTRIBUTES: [(&str, &str); 7] = [
+    ("annotation", "annotation"),
+    ("ornaments", "ornaments"),
+    ("stylistic", "stylistic"),
+    ("swash", "swash"),
+    ("character-variant", "characterVariant"),
+    ("styleset", "styleset"),
+    ("historical-forms", "historicalForms"),
+];
+
+fn unescaped(ident: &str) -> String {
+    cssparser::Parser::new(ident).expect_ident_cloned().map_or_else(|_| ident.to_owned(), |ident| ident.to_string())
+}
+
 fn descriptor_attributes(descriptors: &Descriptors, names: &[(&'static str, &'static str)]) -> Vec<(&'static str, String)> {
     names.iter().filter_map(|(attribute, name)| descriptors.get(name).map(|d| (*attribute, d.value.to_string()))).collect()
 }
@@ -448,7 +462,14 @@ pub(crate) fn rule_summary(node: &NodeRef) -> crate::cssom::CssRuleInfo {
                 ("CSSCounterStyleRule", COUNTER_STYLE_RULE, attributes)
             }
             OtherKind::Page => ("CSSPageRule", PAGE_RULE, vec![("selectorText", other.prelude.to_string())]),
-            OtherKind::FontFeatureValues => ("CSSFontFeatureValuesRule", FONT_FEATURE_VALUES_RULE, vec![("fontFamily", other.prelude.to_string())]),
+            OtherKind::FontFeatureValues => {
+                let mut attributes = vec![("fontFamily", other.prelude.to_string())];
+                for (block, values) in &other.feature_values {
+                    let Some((_, attribute)) = FEATURE_ATTRIBUTES.iter().find(|(name, _)| **name == **block) else { continue };
+                    attributes.extend(values.0.iter().map(|d| (*attribute, format!("{}: {}", d.value, unescaped(&d.name)))));
+                }
+                ("CSSFontFeatureValuesRule", FONT_FEATURE_VALUES_RULE, attributes)
+            }
             OtherKind::FontPaletteValues => {
                 let mut attributes = vec![("name", other.prelude.to_string())];
                 attributes.extend(descriptor_attributes(&other.descriptors, PALETTE_ATTRIBUTES));

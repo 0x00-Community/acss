@@ -1542,3 +1542,34 @@ fn page_descriptors_are_checked_and_margins_have_longhands() {
     e.rule_style_set_property(s, &[0], "margin", "", false).unwrap();
     assert_eq!(e.rule_style_css_text(s, &[0]).as_deref(), Some("size: 216mm 3in; page-orientation: upright;"));
 }
+
+#[test]
+fn feature_values_tell_their_blocks_with_unescaped_names() {
+    let (e, s) = sheet("@font-feature-values F { @styleset { Yo: 7; di: 10 9; a\\:1: 3 } @character-variant { b: 1 2 } }");
+    let info = info(&e, s, &[0]);
+    let of = |name: &str| info.attributes.iter().filter(|(n, _)| *n == name).map(|(_, v)| v.clone()).collect::<Vec<_>>();
+    assert_eq!(of("styleset"), ["7: Yo", "10 9: di", "3: a:1"]);
+    assert_eq!(of("characterVariant"), ["1 2: b"]);
+}
+
+#[test]
+fn property_names_hold_shorthands_and_aliases_once() {
+    let names = crate::property_names();
+    for name in ["color", "margin", "-webkit-box-shadow", "word-wrap"] {
+        assert_eq!(names.iter().filter(|n| **n == name).count(), 1, "{name}");
+    }
+    assert!(names.iter().all(|n| crate::properties::PropertyId::parse(n).is_some()) && names.is_sorted());
+}
+
+#[test]
+fn a_style_names_the_custom_properties_it_has_values_for() {
+    let mut p = Page::new();
+    p.engine.register_property("--own", "<length>", false, Some("1px")).unwrap();
+    p.engine.register_property("--none", "*", true, None).unwrap();
+    let ids = p.tree(&[("div", None, &[]), ("div", Some(0), &[])]);
+    p.sheet("div { --all: 1 } div div { --in: 2; --all: initial }");
+    p.engine.restyle(&p.dom);
+    let names = |p: &Page, n| p.engine.style(n).unwrap().custom_names();
+    assert_eq!(names(&p, ids[0]), ["--all", "--own"]);
+    assert_eq!(names(&p, ids[1]), ["--in", "--own"]);
+}

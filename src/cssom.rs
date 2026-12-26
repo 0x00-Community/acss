@@ -50,6 +50,10 @@ fn known_property(name: &str) -> bool {
     crate::properties::PropertyId::parse(name).is_some()
 }
 
+pub fn property_names() -> &'static [&'static str] {
+    &crate::properties::PROPERTY_NAMES
+}
+
 pub fn declaration_is_valid(property: &str, value: &str) -> bool {
     known_property(property) && crate::properties::DeclarationBlock::default().set_property(property, value, "")
 }

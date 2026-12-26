@@ -362,6 +362,13 @@ impl ComputedStyle {
         custom_lookup(&self.custom, self.custom_own.as_deref(), self.registry.as_deref(), name)
     }
 
+    pub fn custom_names(&self) -> Vec<String> {
+        let mut names: std::collections::BTreeSet<Name> = self.custom.to_map().into_keys().collect();
+        names.extend(self.custom_own.iter().flat_map(|own| own.to_map().into_keys()));
+        names.extend(self.registry.iter().flat_map(|registry| registry.keys().cloned()));
+        names.into_iter().filter(|name| self.custom_value(name).is_some()).map(|name| name.as_str().to_owned()).collect()
+    }
+
     pub fn font_size(&self) -> f32 {
         self.groups.font_size().px
     }

@@ -22,8 +22,9 @@ pub use animation::{
     TimingChange,
 };
 pub use cssom::{
-    CssRuleInfo, CssomError, ImportRequest, css_supports_declaration, declaration_is_valid, media_queries, parse_color, style_attr_get_property,
-    style_attr_property_names, style_attr_property_priority, style_attr_remove_property, style_attr_serialize, style_attr_set_property,
+    CssRuleInfo, CssomError, ImportRequest, css_supports_declaration, declaration_is_valid, media_queries, parse_color, property_names,
+    style_attr_get_property, style_attr_property_names, style_attr_property_priority, style_attr_remove_property, style_attr_serialize,
+    style_attr_set_property,
 };
 pub use engine::{
     Audit, CUSTOM_STATES, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Highlight, Host, InvalidSelector, Mismatch, RestyleStats, ScrollGeometry, Shared,

@@ -412,6 +412,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     writeln!(s, "            _ => return None,\n        }})\n    }}\n}}\n")?;
 
+    let mut names: Vec<&str> = props.iter().flat_map(|p| std::iter::once(&p.l.name).chain(&p.l.aliases)).map(String::as_str).collect();
+    names.extend(short_variants.iter().flat_map(|(sh, _)| std::iter::once(&sh.name).chain(&sh.aliases)).map(String::as_str));
+    names.sort_unstable();
+    names.dedup();
+    writeln!(s, "pub const PROPERTY_NAMES: [&str; {}] = {names:?};\n", names.len())?;
+
     writeln!(s, "#[derive(Clone, PartialEq, Debug)]\npub enum Declaration {{")?;
     for p in &props {
         writeln!(s, "    {}({}),", p.variant, p.specified)?;
