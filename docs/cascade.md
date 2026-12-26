@@ -84,7 +84,7 @@ CSSOM 看得见的规则都在 `Rule` 里, 层叠的遍历跳过不管的那些;
   `@supports` 的条件原样 (WPT `supports-conditionText.html` 要求保留原来的空白), `@container` 的条件规范化.
 - 规则体可以是声明块 (`@position-try`、样式规则) 或描述符列表 (`@font-face`、`@page`、边距规则、`@counter-style` 这些; 名字和值的原文, 去掉两头空白).
   `@page` 只收页面描述符 (`size`、`page-orientation`、`marks`、`bleed`) 和 margin / padding / border / background / color 这几族属性
-  (WPT `cssom/rule-restrictions.html` 的 `transform` 不收), 值按各自的语法查 (`src/stylesheets/page.rs`). 简写拆成长写存, 写出来时再合; 值里有 `var()`
+  (WPT `cssom/rule-restrictions.html` 的 `transform` 不收), 值按各自的语法查 (`src/stylesheets/page.rs`). 简写拆成长写存, 写出来时再合 (中间夹着同一逻辑组的别的属性时不合: 合了就会挪到它们前面, 再解析一遍结果不同); 值里有 `var()`
   的简写整条存. 改属性走 `page::set` / `page::remove`, 简写盖掉它管的长写; `@position-try` 只收 css-anchor-position 列的属性 (inset、margin、尺寸这几族,
   `align-self` / `justify-self`, `position-anchor`, `position-area`), 不收自定义属性和 `!important`; `@font-face` 见下「`@font-face`」, `@counter-style` 见下「`@counter-style`」. 别的描述符列表不查值.
 

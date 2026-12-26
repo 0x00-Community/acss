@@ -460,14 +460,15 @@ fn import_prelude(input: &mut Parser, mode: ParseMode, selector: supports::Selec
     let layer = if input.try_parse(|i| i.expect_ident_matching("layer")).is_ok() {
         Some(None)
     } else {
-        match input.try_parse(|i| i.expect_function_matching("layer")) {
-            Ok(()) => Some(Some(input.parse_nested_block(|i| {
+        let named = |i: &mut Parser| -> PResult<_> {
+            i.expect_function_matching("layer")?;
+            i.parse_nested_block(|i| {
                 let name = parse_layer_name(i)?;
                 i.expect_exhausted()?;
                 Ok(name)
-            })?)),
-            Err(_) => None,
-        }
+            })
+        };
+        input.try_parse(named).ok().map(Some)
     };
     let supports = match input.try_parse(|i| i.expect_function_matching("supports")) {
         Ok(()) => Some(input.parse_nested_block(|i| {

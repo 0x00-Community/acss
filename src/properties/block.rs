@@ -5,7 +5,9 @@ use cssparser::{CowRcStr, DeclarationParser, Parser, ParserState, RuleBodyItemPa
 
 use super::custom::{self, CustomDeclaration, Name, Scan, trim_css};
 use super::shorthand;
-use super::{CssWide, Declaration, LonghandId, LonghandSet, ParseMode, PropertyId, ShorthandId, Unparsed, parse_longhand_value, parse_ua_longhand_value};
+use super::{
+    CssWide, Declaration, LogicalGroup, LonghandId, LonghandSet, ParseMode, PropertyId, ShorthandId, Unparsed, parse_longhand_value, parse_ua_longhand_value,
+};
 use crate::limits;
 use crate::values::{Leniency, PResult, invalid};
 
@@ -554,11 +556,6 @@ impl DeclarationBlock {
 
     fn other_mapping_follows(&self, key: &Key, at: usize) -> bool {
         let Key::Long(id) = key else { return false };
-        let mapping = |id: LonghandId| match (id.logical(), id.physical()) {
-            (Some((group, _)), _) => Some((group, true)),
-            (None, Some((group, _))) => Some((group, false)),
-            (None, None) => None,
-        };
         let Some((group, logical)) = mapping(*id) else { return false };
         let later = self.entries.get(at + 1..).unwrap_or_default();
         later.iter().filter_map(|e| e.decl.longhand()).filter_map(mapping).any(|other| other == (group, !logical))
@@ -714,6 +711,10 @@ impl DeclarationBlock {
                     if idx.iter().any(|j| done.get(*j).copied().unwrap_or(true)) {
                         continue;
                     }
+                    let between = idx.iter().min().zip(idx.iter().max()).and_then(|(first, last)| self.entries.get(*first..=*last)).unwrap_or_default();
+                    if between.len() > idx.len() && others_of_its_groups(*s, between) {
+                        continue;
+                    }
                     let members: Vec<&Entry> = idx.iter().filter_map(|j| self.entries.get(*j)).collect();
                     if !members.iter().all(|e| e.important == entry.important) {
                         continue;
@@ -760,6 +761,20 @@ impl DeclarationBlock {
             _ => None,
         }
     }
+}
+
+fn mapping(id: LonghandId) -> Option<(LogicalGroup, bool)> {
+    match (id.logical(), id.physical()) {
+        (Some((group, _)), _) => Some((group, true)),
+        (None, Some((group, _))) => Some((group, false)),
+        (None, None) => None,
+    }
+}
+
+fn others_of_its_groups(shorthand: ShorthandId, entries: &[Entry]) -> bool {
+    let own = shorthand.longhands();
+    let grouped = |l: LonghandId| mapping(l).is_some_and(|(group, _)| own.iter().filter_map(|o| mapping(*o)).any(|(of, _)| of == group));
+    entries.iter().filter_map(|e| e.decl.longhand()).any(|l| !own.contains(&l) && grouped(l))
 }
 
 fn folding_shorthands(long: LonghandId) -> &'static [ShorthandId] {

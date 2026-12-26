@@ -1573,3 +1573,25 @@ fn a_style_names_the_custom_properties_it_has_values_for() {
     assert_eq!(names(&p, ids[0]), ["--all", "--own"]);
     assert_eq!(names(&p, ids[1]), ["--in", "--own"]);
 }
+
+#[test]
+fn shorthands_are_not_written_across_the_other_mapping_of_their_group() {
+    let text = |css: &str| crate::cssom::style_attr_serialize(css);
+    assert_eq!(
+        text("margin: 10px; margin-inline: 10px; margin-block: 10px; margin-inline-end: 10px; margin-bottom: 10px;"),
+        "margin-top: 10px; margin-right: 10px; margin-left: 10px; margin-inline-start: 10px; margin-block: 10px; margin-inline-end: 10px; margin-bottom: 10px;"
+    );
+    assert_eq!(text("margin: 1px; margin-inline: 2px"), "margin: 1px; margin-inline: 2px;");
+    assert_eq!(text("margin-top: 1px; padding-block: 2px; margin-right: 1px; margin-bottom: 1px; margin-left: 1px"), "margin: 1px; padding-block: 2px;");
+}
+
+#[test]
+fn an_import_with_a_bad_layer_is_kept_for_no_medium() {
+    for (rest, wanted) in
+        [("layer() screen", "not all"), ("layer() screen, print", "not all, print"), ("layer(a b) supports((display: grid)) screen", "not all")]
+    {
+        let (e, s) = sheet(&format!("@import \"a.css\" {rest};"));
+        let info = info(&e, s, &[0]);
+        assert_eq!(info.css_text, format!("@import url(\"a.css\") {wanted};"));
+    }
+}
