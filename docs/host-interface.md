@@ -251,6 +251,8 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
 - 读: `style(node)`、`pseudo_style(node, 伪元素)` (只有预先算的 `Pseudo::EAGER`: `::before` / `::after`)、`pseudo_style_of(&host, node, 伪元素)`
   (别的伪元素, 含 `::selection`、`::placeholder`, 要的时候算, 见 [cascade.md](cascade.md)「伪元素」). `display: none` 的子树不算也不存;
   `getComputedStyle` 要的时候 `style_of_undisplayed(&host, node)` 现算 (从最近的有样式的祖先往下), 不存.
+- 没有盒子的伪元素: `style_of_ungenerated(&host, node, 伪元素)`: 存着的那个, 否则它要是生成了会有的样式 (没有规则也没有 `content` 也给, 元素 `display: none` 也给),
+  连同脚本放在它上面的动画. 不存. `getComputedStyle(el, "::before")` 用它.
 - 换个父亲: `style_under(&host, node, &父样式, top) -> Option<Arc<ComputedStyle>>` 给这个元素在一份副本里时的样式 (SVG `<use>` 引用的元素从 `<use>`
   继承). `top` 是副本的根 (`node` 自己或它的祖先): 选择器匹配时它没有父亲也没有兄弟, 也不是 `:root`, 所以 `.sprite path` 这样要看副本外面的规则不中
   (SVG 2 §5.6, 副本在影子树里); 继承的值取给的父样式. 中的规则和继承到的都和它自己的一样时就是存着的那个 `Arc`; 否则现算, 不存, 也没有它身上动画的值.
@@ -262,10 +264,28 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
   `display` 是给的那个 (宿主建盒时已经定了, 不再按父盒子块化或改成 `inline-block`). 不进缓存, 也不留在元素表里; `Arc` 的身份归宿主管 (父样式没变时宿主留着旧的).
 - 动画: `set_time(毫秒)` 给文档时间轴的现在 (只往前走: 比现在早的、不是有限数的都不理, `time()` 还是原来的; 宿主的时钟要单调, 见
   [incremental.md](incremental.md)「跑着的 CSS 动画」), `time()` 读回; `needs_tick()` (有没有在跑的动画, 宿主据此出帧);
-  `take_events() -> Vec<AnimationEvent>` (`AnimationEvent { node, pseudo, kind, name, elapsed }`: animationstart / iteration / end / cancel,
+  `take_events() -> Vec<AnimationEvent>` (`AnimationEvent { node, pseudo, animation, kind, name, elapsed, at }`: animationstart / iteration / end / cancel,
   transitionrun / start / end / cancel; 名字或属性名、经过的秒数), 宿主每帧重算后取走, 发给 JS. `pseudo` 是 `::before` / `::after` 上的动画和过渡的
   `Some`, 元素自己的是 `None`; 宿主照样把事件发给元素, `event.pseudoElement` 填 `Pseudo::selector()` (`"::before"`), `None` 填空串. 这两个伪元素的
   动画值在 `pseudo_style` 里. blitz 在页面开始听 (libacde 的 `wantAnimationEvents`) 之前, 每次重算后把取到的事件丢掉.
+
+### 脚本的动画
+
+`element.animate()`、`getAnimations()` 和动画对象上的操作用这些 (怎么算见 [incremental.md](incremental.md)「脚本的动画」). 时间都是毫秒, 和 `set_time` 同一个时钟;
+元素一律写成 (节点, `Option<伪元素>`). 改了的元素自己标上重算, 宿主照常 `restyle`.
+
+| 调用 | 作用 |
+| --- | --- |
+| `create_animation() -> AnimationId` | 要一个 id. CSS 动画和过渡的 id 也从这里出, 大小就是先后 |
+| `set_animation(id, 元素, (关键帧, 合成), &TimingChange, Playback) -> bool` | 放上或整个换掉脚本的动画. 元素不在表里、时间不合法或到了 `ANIMATIONS_PER_ELEMENT` 时是假 |
+| `remove_animation(id, 元素) -> bool` | 拿掉脚本的动画 |
+| `set_playback(id, 元素, Playback, own_play_state) -> bool` | 播放、暂停、跳转、改速度; 三种动画都行. CSS 动画给 idle 的是取消 (出 cancel 事件), 过渡给 idle 的删掉 |
+| `change_timing` / `change_keyframes(id, 元素, …) -> bool` | 改 CSS 动画的时间 / 关键帧, 从此盖住样式表里的 |
+| `release_transition(id, 元素) -> bool` | 过渡归了脚本 (改了效果或目标): 从元素上拿掉, 不出事件, 宿主自己接着放 |
+| `animation(id, 元素)` / `animations(Option<节点>) -> AnimationInfo` | CSS 动画和过渡现在的样子; `generation` 是 `animation-name` 上一次变的那次重算, 排先后用 |
+| `animation_keyframes(id, 元素) -> Vec<KeyframeValues>` | CSS 动画或过渡的关键帧, 位置、缓动、合成和声明 |
+| `animated_properties` / `animated_values(…)` | 见 [incremental.md](incremental.md)「脚本的动画」; 伪元素上的值是 `None` |
+| `parse_easing(文字) -> Option<String>`、`ease(文字, 进度, before) -> Option<f64>` | `acss::` 下的函数: `easing` 的规范写法 (不合法是 `None`), 和它在某个进度的值 |
 
 ### `@container`
 

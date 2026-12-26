@@ -7231,3 +7231,403 @@ fn a_size_container_query_decides_whether_after_is_generated() {
     p.engine.restyle(&p.dom);
     assert!(p.engine.pseudo_style(ids[1], crate::Pseudo::After).is_some(), "the media query inside the container rule now holds");
 }
+
+mod script_animations {
+    use super::*;
+    use crate::EventKind::*;
+    use crate::{AnimationId, AnimationKind, Composite, KeyframeValues, Playback, TimingChange, parse_easing};
+
+    fn page(css: &str) -> (Page, NodeId) {
+        let mut p = Page::new();
+        p.sheet(css);
+        let ids = p.tree(&[("body", None, &[]), ("div", Some(0), &[])]);
+        p.engine.set_time(1000.0);
+        p.engine.restyle(&p.dom);
+        p.engine.take_events();
+        (p, ids[1])
+    }
+
+    fn frame(offset: f64, values: &[(&str, &str)]) -> KeyframeValues {
+        KeyframeValues { offset, values: values.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect(), ..Default::default() }
+    }
+
+    fn lasting(duration: f64) -> TimingChange {
+        TimingChange { duration: Some(duration), ..Default::default() }
+    }
+
+    fn filled(duration: f64, fill: &str) -> TimingChange {
+        TimingChange { fill: Some(fill.into()), ..lasting(duration) }
+    }
+
+    fn animate(p: &mut Page, node: NodeId, frames: &[KeyframeValues], how: Composite, timing: &TimingChange) -> AnimationId {
+        let id = p.engine.create_animation();
+        let start = Playback::started(p.engine.time());
+        assert!(p.engine.set_animation(id, (node, None), (frames, how), timing, start));
+        id
+    }
+
+    fn at(p: &mut Page, node: NodeId, ms: f64, property: &str) -> String {
+        p.engine.set_time(1000.0 + ms);
+        p.value(node, property)
+    }
+
+    fn kinds(p: &mut Page) -> Vec<(crate::EventKind, f64)> {
+        p.engine.restyle(&p.dom);
+        p.engine.take_events().into_iter().map(|e| (e.kind, e.elapsed)).collect()
+    }
+
+    #[test]
+    fn keyframes_at_one_offset_stay_apart_and_colors_add_up() {
+        let (mut p, div) = page("div { width: 7px; background-color: rgb(128, 128, 128) }");
+        let frames = [(0.0, "0px"), (0.5, "30px"), (0.5, "50px"), (0.5, "70px"), (1.0, "100px")].map(|(offset, width)| frame(offset, &[("width", width)]));
+        let id = animate(&mut p, div, &frames, Composite::Replace, &lasting(1000.0));
+        assert_eq!([250.0, 500.0, 750.0].map(|ms| at(&mut p, div, ms, "width")), ["15px", "70px", "85px"]);
+        p.engine.remove_animation(id, (div, None));
+        let colors = [frame(0.0, &[("background-color", "rgba(255, 0, 0, 0.4)")]), frame(1.0, &[("background-color", "rgb(255, 0, 0)")])];
+        let now = p.engine.time();
+        animate(&mut p, div, &colors, Composite::Add, &lasting(1000.0));
+        assert_eq!(p.value(div, "background-color"), "rgb(230, 128, 128)");
+        p.engine.set_time(now + 500.0);
+        assert_eq!(p.value(div, "background-color"), "rgb(255, 128, 128)");
+    }
+
+    #[test]
+    fn steps_of_a_reversed_animation_take_the_other_limit_and_properties_are_physical() {
+        let (mut p, div) = page("div { width: 7px; writing-mode: vertical-rl }");
+        let mut first = frame(0.0, &[("width", "0px"), ("--x", "1")]);
+        first.easing = Some("steps(1, start)".into());
+        let last = frame(1.0, &[("width", "100px"), ("margin-inline", "2px"), ("--x", "2")]);
+        let timing = TimingChange { direction: Some("reverse".into()), ..filled(1000.0, "both") };
+        let id = animate(&mut p, div, &[first, last], Composite::Replace, &timing);
+        assert_eq!(at(&mut p, div, 1001.0, "width"), "0px");
+        let mut names = p.engine.animated_properties(id, (div, None));
+        names.sort();
+        assert_eq!(names, ["--x", "margin-bottom", "margin-top", "width"]);
+    }
+
+    #[test]
+    fn an_animation_counts_as_current_by_its_direction() {
+        let (mut p, div) = page("div { opacity: 0.5 }");
+        let same = [frame(0.0, &[("transform", "none")]), frame(1.0, &[("transform", "none")])];
+        let id = animate(&mut p, div, &same, Composite::Replace, &TimingChange { delay: Some(100.0), ..lasting(100.0) });
+        for (hold, rate, current) in [(50.0, 1.0, true), (50.0, -1.0, false), (150.0, 1.0, true), (150.0, -1.0, true), (250.0, 1.0, false), (250.0, -1.0, true)]
+        {
+            assert!(p.engine.set_playback(id, (div, None), Playback { start: None, hold: Some(hold), rate }, true));
+            p.engine.restyle(&p.dom);
+            let style = p.engine.style(div).unwrap();
+            assert_eq!(style.animates.stacking_context, current, "{hold} {rate}");
+        }
+    }
+
+    #[test]
+    fn pseudo_elements_without_a_box_have_a_style_and_animations() {
+        let (mut p, div) = page("div { color: rgb(1, 2, 3); width: 7px } div::before { width: 9px } div::backdrop { width: 4px }");
+        let value = |p: &mut Page, pseudo, name: &str| p.engine.style_of_ungenerated(&p.dom, div, pseudo).and_then(|style| style.value(name));
+        assert!(p.engine.pseudo_style(div, crate::Pseudo::Before).is_none());
+        assert_eq!(value(&mut p, crate::Pseudo::Before, "width").as_deref(), Some("9px"));
+        assert_eq!(value(&mut p, crate::Pseudo::After, "width").as_deref(), Some("auto"));
+        assert_eq!(value(&mut p, crate::Pseudo::After, "color").as_deref(), Some("rgb(1, 2, 3)"));
+        assert_eq!(value(&mut p, crate::Pseudo::Backdrop, "width").as_deref(), Some("4px"));
+        let id = p.engine.create_animation();
+        let frames = [frame(0.0, &[("width", "0px")]), frame(1.0, &[("width", "100px")])];
+        let playback = Playback { start: None, hold: Some(500.0), rate: 1.0 };
+        assert!(p.engine.set_animation(id, (div, Some(crate::Pseudo::Before)), (&frames, Composite::Replace), &lasting(1000.0), playback));
+        assert_eq!(value(&mut p, crate::Pseudo::Before, "width").as_deref(), Some("50px"));
+        assert!(p.engine.pseudo_style(div, crate::Pseudo::Before).is_none());
+    }
+
+    #[test]
+    fn extreme_numbers_are_taken() {
+        let numbers = [0.0, f64::from_bits(1), 1e-310, 1e-9, 1.5, 1e12, 1e300, f64::MAX];
+        for css in ["div { width: 7px; animation: a 1s 2 }", "div { width: 7px; animation: a 1s 2; animation-timeline: scroll() }"] {
+            let (mut p, div) = page(&format!("@keyframes a {{ to {{ width: 9px }} }} {css}"));
+            let own = p.engine.animations(None).first().map(|found| found.id);
+            let script = animate(&mut p, div, &[frame(0.0, &[("width", "0px")]), frame(1.0, &[("width", "100px")])], Composite::Replace, &lasting(1000.0));
+            for (i, duration) in numbers.into_iter().enumerate() {
+                for iterations in numbers.into_iter().chain([f64::INFINITY]) {
+                    for delay in numbers.into_iter().flat_map(|n| [n, -n]) {
+                        let odd = numbers.get((i + 3) % numbers.len()).copied();
+                        let timing = TimingChange {
+                            duration: Some(duration),
+                            iterations: Some(iterations),
+                            delay: Some(delay),
+                            end_delay: Some(-delay),
+                            iteration_start: odd,
+                            ..Default::default()
+                        };
+                        for id in own.into_iter().chain([script]) {
+                            p.engine.change_timing(id, (div, None), &timing);
+                        }
+                        let now = p.engine.time();
+                        p.engine.set_time(now + 16.0);
+                        p.engine.restyle(&p.dom);
+                        p.engine.take_events();
+                        assert!(p.value(div, "width").ends_with("px"));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn one_runs_on_an_element_without_any_css_animation() {
+        let (mut p, div) = page("div { width: 7px }");
+        let id = animate(&mut p, div, &[frame(0.0, &[("width", "0px")]), frame(1.0, &[("width", "100px")])], Composite::Replace, &lasting(1000.0));
+        assert!(p.engine.take_events().is_empty());
+        assert_eq!(at(&mut p, div, 250.0, "width"), "25px");
+        assert!(p.engine.needs_tick());
+        assert!(p.engine.set_playback(id, (div, None), Playback { start: None, hold: Some(600.0), rate: 1.0 }, false));
+        assert_eq!(at(&mut p, div, 700.0, "width"), "60px");
+        assert!(!p.engine.needs_tick(), "it is held");
+        let now = p.engine.time();
+        assert!(p.engine.set_playback(id, (div, None), Playback { start: Some(now + 300.0), hold: None, rate: -2.0 }, false));
+        assert_eq!(p.value(div, "width"), "60px");
+        assert_eq!(at(&mut p, div, 900.0, "width"), "20px", "backwards at twice the speed");
+        assert!(p.engine.needs_tick());
+        assert_eq!(at(&mut p, div, 1100.0, "width"), "7px");
+        assert!(!p.engine.needs_tick());
+        assert!(p.engine.remove_animation(id, (div, None)));
+        assert!(!p.engine.remove_animation(id, (div, None)));
+        assert_eq!(p.value(div, "width"), "7px");
+        assert!(kinds(&mut p).is_empty(), "scripts hear of theirs otherwise");
+    }
+
+    #[test]
+    fn it_fills_and_follows_the_whole_timing_model() {
+        let ends = [frame(0.0, &[("width", "0px")]), frame(1.0, &[("width", "100px")])];
+        let cases: [(TimingChange, f64, &str); 12] = [
+            (filled(1000.0, "forwards"), 5000.0, "100px"),
+            (filled(1000.0, "backwards"), 5000.0, "7px"),
+            (TimingChange { delay: Some(500.0), ..filled(1000.0, "both") }, 100.0, "0px"),
+            (TimingChange { delay: Some(500.0), ..lasting(1000.0) }, 100.0, "7px"),
+            (TimingChange { iteration_start: Some(0.5), ..filled(1000.0, "both") }, 0.0, "50px"),
+            (TimingChange { iteration_start: Some(0.5), ..filled(1000.0, "both") }, 2000.0, "50px"),
+            (TimingChange { iterations: Some(1.5), direction: Some("alternate".into()), ..filled(1000.0, "both") }, 1200.0, "80px"),
+            (TimingChange { end_delay: Some(-600.0), ..filled(1000.0, "forwards") }, 5000.0, "100px"),
+            (TimingChange { easing: Some("steps(2)".into()), ..lasting(1000.0) }, 700.0, "50px"),
+            (TimingChange { easing: Some("cubic-bezier(0, 2, 1, 2)".into()), ..lasting(1000.0) }, 500.0, "162.5px"),
+            (TimingChange { iterations: Some(f64::INFINITY), ..lasting(1000.0) }, 10_250.0, "25px"),
+            (TimingChange { iterations: Some(0.0), ..filled(1000.0, "both") }, 100.0, "0px"),
+        ];
+        for (timing, ms, want) in cases {
+            let (mut p, div) = page("div { width: 7px }");
+            animate(&mut p, div, &ends, Composite::Replace, &timing);
+            assert_eq!(at(&mut p, div, ms, "width"), want, "{timing:?} at {ms}");
+        }
+        let (mut p, div) = page("");
+        for bad in [
+            TimingChange { delay: Some(f64::NAN), ..Default::default() },
+            TimingChange { duration: Some(-1.0), ..Default::default() },
+            TimingChange { iterations: Some(-1.0), ..Default::default() },
+            TimingChange { iteration_start: Some(-0.1), ..Default::default() },
+            TimingChange { easing: Some("fast".into()), ..Default::default() },
+            TimingChange { easing: Some("ease, linear".into()), ..Default::default() },
+            TimingChange { direction: Some("up".into()), ..Default::default() },
+        ] {
+            let id = p.engine.create_animation();
+            assert!(!p.engine.set_animation(id, (div, None), (&ends, Composite::Replace), &bad, Playback::started(0.0)), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn effects_are_stacked_in_order_on_what_is_below_them() {
+        let (mut p, div) = page("@keyframes k { from, to { margin-left: 100px } } div { margin-left: 5px; animation: k 10s linear; width: 10px }");
+        let on = animate(&mut p, div, &[frame(0.0, &[("margin-left", "10px")]), frame(1.0, &[("margin-left", "30px")])], Composite::Add, &lasting(1000.0));
+        assert_eq!(at(&mut p, div, 500.0, "margin-left"), "120px");
+        let to = animate(&mut p, div, &[frame(1.0, &[("margin-left", "0px")])], Composite::Replace, &lasting(1000.0));
+        assert_eq!(p.value(div, "margin-left"), "120px", "a missing keyframe is what is below");
+        assert_eq!(at(&mut p, div, 750.0, "margin-left"), "93.75px");
+        assert_eq!(p.engine.animated_values(&p.dom, on, (div, None), &["margin-left".into(), "width".into()]), Some(vec!["125px".into(), "10px".into()]));
+        assert_eq!(p.value(div, "margin-left"), "93.75px", "asking changes nothing");
+        assert!(p.engine.remove_animation(on, (div, None)));
+        assert_eq!(p.value(div, "margin-left"), "75px");
+        assert!(p.engine.remove_animation(to, (div, None)));
+        assert_eq!(p.value(div, "margin-left"), "100px");
+        assert!(kinds(&mut p).iter().all(|(kind, _)| *kind == AnimationStart));
+    }
+
+    #[test]
+    fn custom_properties_shorthands_and_important_declarations() {
+        let (mut p, div) = page("div { --x: a; width: var(--w, 3px); height: 9px !important; margin: 1px }");
+        let from = frame(0.0, &[("margin-top", "0px"), ("margin", "10px"), ("--w", "40px"), ("height", "0px"), ("nonsense", "1"), ("color", "10px")]);
+        let to = frame(1.0, &[("margin", "20px"), ("--w", "80px"), ("height", "50px")]);
+        animate(&mut p, div, &[from, to], Composite::Replace, &lasting(1000.0));
+        p.engine.set_time(1500.0);
+        assert_eq!(["margin-top", "margin-left", "width", "height"].map(|name| p.value(div, name)), ["10px", "15px", "80px", "9px"]);
+    }
+
+    #[test]
+    fn its_end_starts_no_transition() {
+        let (mut p, div) = page("div { opacity: 1; transition: all 1s linear } div.on { opacity: 0.5; width: 10px }");
+        let id = animate(&mut p, div, &[frame(0.0, &[("opacity", "0")]), frame(1.0, &[("opacity", "0.4")])], Composite::Replace, &lasting(1000.0));
+        assert_eq!(at(&mut p, div, 500.0, "opacity"), "0.2");
+        assert_eq!(at(&mut p, div, 1500.0, "opacity"), "1");
+        assert!(kinds(&mut p).is_empty());
+        assert!(p.engine.set_playback(id, (div, None), Playback { start: None, hold: Some(500.0), rate: 1.0 }, false));
+        assert_eq!(p.value(div, "opacity"), "0.2");
+        assert!(p.engine.remove_animation(id, (div, None)));
+        assert_eq!(p.value(div, "opacity"), "1");
+        assert!(kinds(&mut p).is_empty());
+        p.set_attr(div, "class", Some("on"));
+        assert_eq!(at(&mut p, div, 2000.0, "opacity"), "1", "a change of the style does");
+        assert_eq!(kinds(&mut p), [(TransitionRun, 0.0), (TransitionStart, 0.0)]);
+        assert_eq!(at(&mut p, div, 2500.0, "opacity"), "0.75");
+    }
+
+    #[test]
+    fn a_transition_below_an_animation_is_not_seen() {
+        let (mut p, div) = page("div { opacity: 1; transition: opacity 2s linear } div.on { opacity: 0 }");
+        p.set_attr(div, "class", Some("on"));
+        assert_eq!(at(&mut p, div, 0.0, "opacity"), "1");
+        animate(&mut p, div, &[frame(0.0, &[("opacity", "0.3")]), frame(1.0, &[("opacity", "0.3")])], Composite::Replace, &lasting(1000.0));
+        assert_eq!(at(&mut p, div, 500.0, "opacity"), "0.3");
+        assert_eq!(at(&mut p, div, 1500.0, "opacity"), "0.25");
+    }
+
+    #[test]
+    fn it_outlives_the_boxes_of_its_element_but_not_the_element() {
+        let (mut p, div) = page("div { width: 7px } div.off { display: none }");
+        animate(&mut p, div, &[frame(0.0, &[("width", "0px")]), frame(1.0, &[("width", "100px")])], Composite::Replace, &lasting(1000.0));
+        assert_eq!(at(&mut p, div, 100.0, "width"), "10px");
+        let body = p.dom.node(div).parent.unwrap();
+        p.detach(div);
+        p.engine.set_time(1200.0);
+        p.engine.restyle(&p.dom);
+        assert!(!p.engine.needs_tick());
+        p.append(body, div);
+        assert_eq!(at(&mut p, div, 300.0, "width"), "30px");
+        p.set_attr(div, "class", Some("off"));
+        assert_eq!(at(&mut p, div, 400.0, "width"), "40px");
+        p.set_attr(div, "class", None);
+        assert_eq!(at(&mut p, div, 500.0, "width"), "50px");
+        p.drop_subtree(div);
+        p.engine.restyle(&p.dom);
+        assert!(!p.engine.needs_tick());
+    }
+
+    #[test]
+    fn a_css_animation_is_known_and_played_by_scripts() {
+        let (mut p, div) = page(
+            "@keyframes k { from { width: 0px } to { width: 100px } } div { width: 7px; animation: k 1s linear 100ms both } div.still { animation-play-state: paused } div.none { animation: none }",
+        );
+        let all = p.engine.animations(Some(div));
+        let [info] = &all[..] else { panic!("{all:?}") };
+        assert_eq!(p.engine.animations(None), all);
+        assert_eq!(info.kind, AnimationKind::Animation { name: "k".into(), composite: Composite::Replace });
+        assert_eq!((info.timing.delay, info.timing.duration, info.timing.fill, &*info.timing.easing), (100.0, 1000.0, "both", "linear"));
+        assert_eq!(info.playback, Playback::started(1000.0));
+        let (id, target) = (info.id, (div, None));
+        assert_eq!(at(&mut p, div, 600.0, "width"), "50px");
+        assert_eq!(kinds(&mut p), [(AnimationStart, 0.0)]);
+        p.set_attr(div, "class", Some("still"));
+        assert_eq!(at(&mut p, div, 700.0, "width"), "60px", "it stops where it is when that is known");
+        assert_eq!(at(&mut p, div, 900.0, "width"), "60px");
+        assert_eq!(p.engine.animation(id, target).unwrap().playback, Playback { start: None, hold: Some(700.0), rate: 1.0 });
+        assert!(p.engine.set_playback(id, target, Playback { start: None, hold: Some(200.0), rate: 1.0 }, false));
+        assert_eq!(p.value(div, "width"), "10px");
+        p.set_attr(div, "class", None);
+        assert_eq!(at(&mut p, div, 1000.0, "width"), "10px");
+        assert_eq!(at(&mut p, div, 1100.0, "width"), "20px", "the style may let it run again");
+        assert!(p.engine.set_playback(id, target, Playback { start: None, hold: Some(300.0), rate: 1.0 }, true));
+        p.set_attr(div, "class", Some("still"));
+        p.value(div, "width");
+        p.set_attr(div, "class", None);
+        assert_eq!(at(&mut p, div, 1200.0, "width"), "20px", "not once a script said play or pause");
+        assert!(p.engine.change_timing(id, target, &TimingChange { duration: Some(2000.0), ..Default::default() }));
+        assert_eq!(p.value(div, "width"), "10px");
+        assert!(p.engine.change_keyframes(id, target, (&[frame(0.0, &[("width", "50px")]), frame(1.0, &[("width", "60px")])], Composite::Replace)));
+        assert_eq!(p.value(div, "width"), "51px");
+        assert!(kinds(&mut p).is_empty());
+        assert!(p.engine.set_playback(id, target, Playback { start: None, hold: Some(2100.0), rate: 1.0 }, true));
+        assert_eq!(p.value(div, "width"), "60px");
+        assert_eq!(kinds(&mut p), [(AnimationEnd, 2.0)]);
+        assert!(p.engine.set_playback(id, target, Playback { start: None, hold: Some(1100.0), rate: 1.0 }, true));
+        assert_eq!(kinds(&mut p), [(AnimationStart, 2.0)]);
+        assert!(p.engine.set_playback(id, target, Playback { start: None, hold: None, rate: 1.0 }, true));
+        assert_eq!(p.value(div, "width"), "7px");
+        assert_eq!(kinds(&mut p), [(AnimationCancel, 1.0)]);
+        assert!(!p.engine.needs_tick());
+        p.set_attr(div, "class", Some("none"));
+        assert!(kinds(&mut p).is_empty());
+        assert!(p.engine.animations(None).is_empty());
+        assert!(!p.engine.set_playback(id, target, Playback::started(0.0), true));
+    }
+
+    #[test]
+    fn a_transition_is_known_and_played_by_scripts() {
+        let (mut p, div) = page("div { width: 0px; transition: width 1s linear -100ms } div.on { width: 100px }");
+        p.set_attr(div, "class", Some("on"));
+        assert_eq!(p.value(div, "width"), "10px");
+        let all = p.engine.animations(Some(div));
+        let [info] = &all[..] else { panic!("{all:?}") };
+        assert_eq!(info.kind, AnimationKind::Transition { property: "width" });
+        assert_eq!((info.timing.delay, info.timing.duration, info.timing.fill, &*info.timing.easing), (-100.0, 1000.0, "backwards", "linear"));
+        let (id, target) = (info.id, (div, None));
+        let frames = p.engine.animation_keyframes(id, target);
+        assert_eq!(frames.iter().map(|f| (f.offset, f.values[0].1.as_str())).collect::<Vec<_>>(), [(0.0, "0px"), (1.0, "100px")]);
+        assert_eq!(kinds(&mut p), [(TransitionRun, 0.1), (TransitionStart, 0.1)]);
+        assert!(p.engine.set_playback(id, target, Playback { start: None, hold: Some(400.0), rate: 1.0 }, false));
+        assert_eq!(at(&mut p, div, 5000.0, "width"), "50px");
+        assert!(!p.engine.needs_tick());
+        let now = p.engine.time();
+        assert!(p.engine.set_playback(id, target, Playback { start: Some(now - 400.0), hold: None, rate: 1.0 }, false));
+        assert_eq!(at(&mut p, div, 5200.0, "width"), "70px");
+        assert!(p.engine.set_playback(id, target, Playback { start: None, hold: Some(900.0), rate: 1.0 }, false));
+        assert_eq!(p.value(div, "width"), "100px");
+        assert_eq!(kinds(&mut p), [(TransitionEnd, 1.0)]);
+        assert!(!p.engine.set_playback(id, target, Playback::started(0.0), false), "it is gone");
+        p.set_attr(div, "class", None);
+        p.value(div, "width");
+        kinds(&mut p);
+        let id = p.engine.animations(Some(div))[0].id;
+        assert!(p.engine.set_playback(id, target, Playback { start: None, hold: None, rate: 1.0 }, false));
+        assert_eq!(p.value(div, "width"), "0px");
+        assert_eq!(kinds(&mut p), [(TransitionCancel, 0.1)]);
+    }
+
+    #[test]
+    fn keyframes_of_a_css_animation_are_whole() {
+        let (mut p, div) = page(
+            "@keyframes k { 50% { margin: 1px 2px; animation-timing-function: linear } to { color: red; --x: 1 } } div { width: 7px; color: blue; margin: 3px; animation: k 1s steps(2) }",
+        );
+        p.value(div, "width");
+        let id = p.engine.animations(Some(div))[0].id;
+        let frames: Vec<String> = p
+            .engine
+            .animation_keyframes(id, (div, None))
+            .into_iter()
+            .map(|f| format!("{} {} {}", f.offset, f.easing.unwrap(), f.values.iter().map(|(n, v)| format!("{n}: {v}")).collect::<Vec<_>>().join("; ")))
+            .collect();
+        assert_eq!(
+            frames,
+            [
+                "0 steps(2) margin-top: 3px; margin-right: 3px; margin-bottom: 3px; margin-left: 3px; color: rgb(0, 0, 255)",
+                "0.5 linear margin-top: 1px; margin-right: 2px; margin-bottom: 1px; margin-left: 2px",
+                "1 steps(2) color: red; --x: 1",
+                "1 steps(2) margin-top: 3px; margin-right: 3px; margin-bottom: 3px; margin-left: 3px",
+            ]
+        );
+    }
+
+    #[test]
+    fn easings_are_checked_and_written_out() {
+        assert_eq!(parse_easing(" STEPS(3, start)").as_deref(), Some("steps(3, start)"));
+        assert_eq!((crate::ease("steps(2)", 0.7, false), crate::ease("fast", 0.7, false)), (Some(0.5), None));
+        assert_eq!(parse_easing("cubic-bezier(0,0,1,1)").as_deref(), Some("cubic-bezier(0, 0, 1, 1)"));
+        for bad in ["", "ease ease", "ease, linear", "inherit", "var(--x)", "cubic-bezier(2, 0, 0, 0)"] {
+            assert_eq!(parse_easing(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_element_takes_a_limited_number() {
+        let (mut p, div) = page("");
+        let ends = [frame(1.0, &[("width", "100px")])];
+        for _ in 0..crate::limits::ANIMATIONS_PER_ELEMENT {
+            animate(&mut p, div, &ends, Composite::Replace, &lasting(1000.0));
+        }
+        let id = p.engine.create_animation();
+        assert!(!p.engine.set_animation(id, (div, None), (&ends, Composite::Replace), &lasting(1000.0), Playback::started(0.0)));
+        p.value(div, "width");
+    }
+}

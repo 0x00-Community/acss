@@ -6,11 +6,14 @@ mod dom;
 mod invalidate;
 mod restyle;
 mod running;
+mod script;
 mod timelines;
+mod timing;
 
 pub use audit::{Audit, Field, Mismatch};
 use compute::CascadeCache;
 use running::Key;
+pub use script::{ease, parse_easing};
 pub use timelines::ScrollGeometry;
 
 use std::collections::{HashMap, VecDeque};
@@ -103,9 +106,12 @@ struct SelectorCache {
 pub struct Engine {
     now: f64,
     running: crate::hash::FastMap<Key, running::Running>,
+    scripted: crate::hash::FastMap<Key, Vec<script::Scripted>>,
+    animation_ids: u64,
+    generation: u64,
     derived: crate::hash::FastMap<NodeId, LonghandSet>,
     before_change: crate::hash::FastMap<Key, Arc<ComputedStyle>>,
-    events: Vec<running::Queued>,
+    events: Vec<crate::animation::AnimationEvent>,
     events_dropped: bool,
     atoms: Atoms,
     ancestor_names: crate::selectors::AncestorAttrs,
@@ -164,6 +170,9 @@ impl Engine {
         Engine {
             now: 0.0,
             running: Default::default(),
+            scripted: Default::default(),
+            animation_ids: 0,
+            generation: 0,
             derived: Default::default(),
             before_change: Default::default(),
             events: Vec::new(),
@@ -260,6 +269,7 @@ impl Prepared {
 enum Eagerness {
     Stored,
     OnDemand,
+    Ungenerated,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

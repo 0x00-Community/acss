@@ -105,6 +105,7 @@ pub(super) fn impact_of(old: Option<&Arc<ComputedStyle>>, new: Option<&Arc<Compu
 impl Engine {
     pub fn restyle(&mut self, host: &impl Host) {
         self.maintain(host);
+        self.generation += 1;
         if self.dirty {
             self.recompute(host);
             self.dirty = false;

@@ -2,9 +2,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::animate::{blend, composite_with};
+use super::script::Scripted;
 use super::timelines::Progress;
+use super::timing::{Converted, Overrides, Phase, Position, Seen, Timing, animation_events, cycle, scroll_timing};
 use super::{AnimationLayer, Around, Eagerness, Engine, Host};
-use crate::animation::{AnimationEvent, Driver, EventKind};
+use crate::animation::{AnimationEvent, AnimationId, Driver, EventKind, Playback};
 use crate::cascade::Animated;
 use crate::limits;
 use crate::properties::custom::Name;
@@ -15,8 +17,8 @@ use crate::stylesheets::keyframes::KeyframesRule;
 use crate::tree::{NodeId, RESTYLE_ANIMATIONS};
 use crate::values::animate::AnimateContext;
 use crate::values::animation::{
-    AnimationName, Composition, ComputedAnimationDuration, ComputedEasing, ComputedIterationCount, ComputedTimeline, Direction, FillMode, PlayState,
-    TimelineOf, TransitionBehavior, TransitionProperties, TransitionProperty,
+    AnimationName, Composition, ComputedAnimationDuration, ComputedEasing, ComputedTimeline, TimelineOf, TransitionBehavior, TransitionProperties,
+    TransitionProperty,
 };
 use crate::values::{ToComputed, Uses};
 
@@ -45,7 +47,7 @@ impl Key {
     }
 
     fn subject(self) -> Option<(Pseudo, Eagerness)> {
-        self.pseudo.map(|p| (p, Eagerness::Stored))
+        self.pseudo.map(|p| (p, Eagerness::Ungenerated))
     }
 
     fn unrendered(self, style: &ComputedStyle) -> bool {
@@ -55,17 +57,28 @@ impl Key {
 
 #[derive(Default)]
 pub(crate) struct Running {
-    css: Vec<CssAnimation>,
-    transitions: Vec<Transition>,
+    pub(super) css: Vec<CssAnimation>,
+    pub(super) transitions: Vec<Transition>,
     after: Option<Arc<ComputedStyle>>,
     base: Option<Arc<ComputedStyle>>,
     important: Option<LonghandSet>,
     customs: Option<Arc<DeclarationBlock>>,
+    scripted: LonghandSet,
 }
+
+type StateOfValues = (Option<LonghandSet>, Option<Arc<DeclarationBlock>>, LonghandSet);
 
 impl Running {
     fn on_document_clock(&self) -> bool {
         !self.transitions.is_empty() || self.css.iter().any(|a| a.scroll.is_none())
+    }
+
+    pub(super) fn state_of_values(&mut self) -> StateOfValues {
+        (self.important, self.customs.clone(), self.scripted)
+    }
+
+    pub(super) fn restore_state_of_values(&mut self, state: StateOfValues) {
+        (self.important, self.customs, self.scripted) = state;
     }
 
     pub(super) fn has_scroll_driven(&self) -> bool {
@@ -94,18 +107,38 @@ impl Running {
     }
 }
 
-struct Transition {
-    seen: Option<Phase>,
+pub(super) struct Transition {
+    pub(super) animation: AnimationId,
+    pub(super) generation: u64,
+    pub(super) playback: Playback,
+    pub(super) seen: Option<Phase>,
+    told_until: f64,
     interval_start: f64,
-    id: LonghandId,
-    from: Arc<ComputedStyle>,
-    to: Arc<ComputedStyle>,
-    start: f64,
-    duration: f64,
-    easing: ComputedEasing,
+    pub(super) id: LonghandId,
+    pub(super) from: Arc<ComputedStyle>,
+    pub(super) to: Arc<ComputedStyle>,
+    pub(super) delay: f64,
+    pub(super) duration: f64,
+    pub(super) easing: ComputedEasing,
     allow_discrete: bool,
     reversing: Arc<ComputedStyle>,
     shortening: f64,
+}
+
+impl Transition {
+    fn active(&self, now: f64) -> f64 {
+        self.playback.local(now).unwrap_or(0.0) - self.delay
+    }
+
+    pub(super) fn is_over(&self, now: f64) -> bool {
+        if self.playback.rate < 0.0 { self.playback.local(now).unwrap_or(0.0) <= 0.0 } else { self.active(now) >= self.duration }
+    }
+
+    fn eased(&self, now: f64) -> f64 {
+        let active = self.active(now);
+        let progress = if self.duration > 0.0 { (active / self.duration).clamp(0.0, 1.0) } else { 1.0 };
+        self.easing.apply(progress, active < 0.0)
+    }
 }
 
 struct Wanted {
@@ -117,9 +150,7 @@ struct Wanted {
 }
 
 fn sample_at(t: &Transition, base: &ComputedStyle, now: f64, cx: &AnimateContext) -> ComputedStyle {
-    let local = now - t.start;
-    let progress = if t.duration > 0.0 { (local / t.duration).clamp(0.0, 1.0) } else { 1.0 };
-    let eased = t.easing.apply(progress, local < 0.0);
+    let eased = t.eased(now);
     let driver = Driver::CssTransition { all: false, allow_discrete: t.allow_discrete };
     let cx = cx.allowing_keywords(super::animate::allows_keywords(&t.to));
     let mut out = base.clone();
@@ -192,62 +223,32 @@ fn transitionable(
     allow_discrete
 }
 
-struct CssAnimation {
-    name: Arc<str>,
-    rule: Arc<KeyframesRule>,
-    start: f64,
-    paused_at: Option<f64>,
+pub(super) struct CssAnimation {
+    pub(super) id: AnimationId,
+    pub(super) generation: u64,
+    pub(super) name: Arc<str>,
+    pub(super) rule: Arc<KeyframesRule>,
+    pub(super) playback: Playback,
+    pub(super) timing: Timing,
+    pub(super) overrides: Overrides,
+    pub(super) own_keyframes: Option<(Arc<KeyframesRule>, Composition)>,
+    pub(super) own_play_state: bool,
+    paused: bool,
     ticking: bool,
     applies: bool,
-    seen: Option<Seen>,
+    pub(super) seen: Option<Seen>,
+    told_until: f64,
     active_span: (f64, f64),
-    keyframe_styles: HashMap<usize, Arc<ComputedStyle>>,
-    scroll: Option<ScrollDriven>,
+    pub(super) keyframe_styles: HashMap<usize, Arc<ComputedStyle>>,
+    pub(super) scroll: Option<ScrollDriven>,
 }
 
-struct ScrollDriven {
+pub(super) struct ScrollDriven {
     timeline: ComputedTimeline,
     index: usize,
     progress: Option<Progress>,
     held: Option<f64>,
     elapsed: f64,
-}
-
-struct Converted {
-    timing: Timing,
-    local: Option<f64>,
-    per_ms: Option<f64>,
-    end_inclusive: bool,
-}
-
-fn scroll_timing(t: &Timing, auto: bool, local: f64, length: f64, end_inclusive: bool) -> Converted {
-    let length = length.max(0.0);
-    let (duration, delay, per_ms) = if auto {
-        let duration = if t.iterations.is_finite() && t.iterations > 0.0 { length / t.iterations } else { 0.0 };
-        (duration, 0.0, None)
-    } else {
-        let total = t.delay + t.duration * t.iterations;
-        if total.is_finite() && total > 0.0 {
-            let per_ms = length / total;
-            (t.duration * per_ms, t.delay * per_ms, Some(per_ms))
-        } else {
-            (0.0, 0.0, None)
-        }
-    };
-    let timing = Timing { duration, delay, ..t.clone() };
-    Converted { timing, local: Some(local), per_ms, end_inclusive }
-}
-
-#[derive(Clone)]
-struct Timing {
-    duration: f64,
-    delay: f64,
-    iterations: f64,
-    direction: Direction,
-    fill: FillMode,
-    easing: ComputedEasing,
-    composition: Composition,
-    paused: bool,
 }
 
 struct Target<'a> {
@@ -267,6 +268,7 @@ type Segment<'a> = (Vec<LonghandId>, Vec<&'a Name>);
 
 struct Stack<'a> {
     out: &'a mut ComputedStyle,
+    below: LonghandSet,
     set: &'a mut LonghandSet,
     budget: usize,
     uses: Uses,
@@ -288,56 +290,6 @@ impl Stack<'_> {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Phase {
-    Before,
-    Active,
-    After,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-struct Seen {
-    phase: Phase,
-    iteration: f64,
-}
-
-pub(super) struct Queued {
-    at: f64,
-    transition: bool,
-    event: AnimationEvent,
-}
-
-struct Observed {
-    at: Option<Position>,
-    ticking: bool,
-    seen: Seen,
-}
-
-fn animation_events(previous: Option<Seen>, now: &Observed, t: &Timing) -> Vec<(EventKind, f64)> {
-    use EventKind::{AnimationEnd as End, AnimationIteration as Iteration, AnimationStart as Start};
-    let duration = t.duration / 1000.0;
-    let end = if t.duration == 0.0 || t.iterations == 0.0 { 0.0 } else { duration * t.iterations };
-    let start = (-t.delay / 1000.0).min(end).max(0.0);
-    let current = now.seen;
-    match (previous.map(|p| p.phase), current.phase) {
-        (None | Some(Phase::Before), Phase::Active) => vec![(Start, start)],
-        (None | Some(Phase::Before), Phase::After) => vec![(Start, start), (End, end)],
-        (Some(Phase::Active), Phase::Before) => vec![(End, start)],
-        (Some(Phase::Active), Phase::After) => vec![(End, end)],
-        (Some(Phase::Active), Phase::Active) if previous.is_some_and(|p| p.iteration != current.iteration) => {
-            vec![(Iteration, (current.iteration * duration).clamp(0.0, end))]
-        }
-        (Some(Phase::After), Phase::Active) => vec![(Start, end)],
-        (Some(Phase::After), Phase::Before) => vec![(Start, end), (End, start)],
-        _ => Vec::new(),
-    }
-}
-
-struct Position {
-    progress: f64,
-    before: bool,
-}
-
 fn with_uses(style: Arc<ComputedStyle>, uses: Uses) -> Arc<ComputedStyle> {
     if style.uses.contains(uses) {
         return style;
@@ -348,76 +300,19 @@ fn with_uses(style: Arc<ComputedStyle>, uses: Uses) -> Arc<ComputedStyle> {
     style
 }
 
+fn is_current(phase: Phase, rate: f64) -> bool {
+    match phase {
+        Phase::Before => rate > 0.0,
+        Phase::Active => true,
+        Phase::After => rate < 0.0,
+    }
+}
+
 fn with_animates(mut style: Arc<ComputedStyle>, animates: Animates) -> Arc<ComputedStyle> {
     if style.animates != animates {
         Arc::make_mut(&mut style).animates = animates;
     }
     style
-}
-
-fn cycle<T: Clone>(list: &[T], index: usize) -> Option<T> {
-    if list.is_empty() { None } else { list.get(index % list.len()).cloned() }
-}
-
-fn timing(style: &ComputedStyle, index: usize) -> Timing {
-    let g = &style.groups;
-    let seconds = |v: Option<f64>| v.unwrap_or(0.0) * 1000.0;
-    Timing {
-        duration: seconds(cycle(&g.animation_duration().0, index).and_then(|d| d.seconds())).max(0.0),
-        delay: seconds(cycle(&g.animation_delay().0, index).map(|s| s.0)),
-        iterations: match cycle(&g.animation_iteration_count().0, index) {
-            Some(ComputedIterationCount::Infinite) => f64::INFINITY,
-            Some(ComputedIterationCount::Number(n)) => f64::from(n).max(0.0),
-            None => 1.0,
-        },
-        direction: cycle(&g.animation_direction().0, index).unwrap_or(Direction::Normal),
-        fill: cycle(&g.animation_fill_mode().0, index).unwrap_or(FillMode::None),
-        easing: cycle(&g.animation_timing_function().0, index).unwrap_or(ComputedEasing::Ease),
-        composition: cycle(&g.animation_composition().0, index).unwrap_or(Composition::Replace),
-        paused: cycle(&g.animation_play_state().0, index) == Some(PlayState::Paused),
-    }
-}
-
-fn position(t: &Timing, local: f64, end_inclusive: bool) -> Observed {
-    let active_duration = if t.duration == 0.0 || t.iterations == 0.0 { 0.0 } else { t.duration * t.iterations };
-    let end = t.delay + active_duration;
-    let phase = if local < t.delay {
-        Phase::Before
-    } else if local > end || (local == end && !end_inclusive) {
-        Phase::After
-    } else {
-        Phase::Active
-    };
-    let ticking = phase != Phase::After;
-    let raw_iteration =
-        if t.duration > 0.0 && phase == Phase::Active { ((local - t.delay) / t.duration).floor().min((t.iterations.ceil() - 1.0).max(0.0)) } else { 0.0 };
-    let seen = Seen { phase, iteration: raw_iteration };
-    let backwards = matches!(t.fill, FillMode::Backwards | FillMode::Both);
-    let forwards = matches!(t.fill, FillMode::Forwards | FillMode::Both);
-    let active_time = match phase {
-        Phase::Before if backwards => 0.0,
-        Phase::Active => local - t.delay,
-        Phase::After if forwards => active_duration,
-        _ => {
-            return Observed { at: None, ticking, seen };
-        }
-    };
-    let overall = if t.duration == 0.0 { if phase == Phase::Before { 0.0 } else { t.iterations } } else { active_time / t.duration };
-    let mut simple = if overall.is_infinite() { 0.0 } else { overall.rem_euclid(1.0) };
-    let mut iteration = if overall.is_infinite() { f64::INFINITY } else { overall.floor() };
-    if simple == 0.0 && phase != Phase::Before && t.iterations != 0.0 && active_time == active_duration {
-        simple = 1.0;
-        iteration -= 1.0;
-    }
-    let odd = iteration.is_finite() && iteration.rem_euclid(2.0) == 1.0;
-    let reversed = match t.direction {
-        Direction::Normal => false,
-        Direction::Reverse => true,
-        Direction::Alternate => odd,
-        Direction::AlternateReverse => !odd,
-    };
-    let progress = if reversed { 1.0 - simple } else { simple };
-    Observed { at: Some(Position { progress, before: phase == Phase::Before }), ticking, seen }
 }
 
 impl Engine {
@@ -429,7 +324,8 @@ impl Engine {
             return;
         }
         self.now = now;
-        let nodes: Vec<NodeId> = self.running.iter().filter(|(_, r)| r.on_document_clock()).map(|(k, _)| k.node).collect();
+        let mut nodes: Vec<NodeId> = self.running.iter().filter(|(_, r)| r.on_document_clock()).map(|(k, _)| k.node).collect();
+        nodes.extend(self.scripted.iter().filter(|(_, list)| list.iter().any(Scripted::advances)).map(|(k, _)| k.node));
         for node in nodes {
             self.mark(node, RESTYLE_ANIMATIONS);
         }
@@ -441,7 +337,9 @@ impl Engine {
 
     pub fn needs_tick(&self) -> bool {
         let now = self.now;
-        self.running.values().any(|r| r.css.iter().any(|a| a.ticking && a.paused_at.is_none()) || r.transitions.iter().any(|t| now - t.start < t.duration))
+        let running =
+            |r: &Running| r.css.iter().any(|a| a.ticking && a.playback.advances()) || r.transitions.iter().any(|t| t.playback.advances() && !t.is_over(now));
+        self.running.values().any(running) || self.scripted.values().flatten().any(|a| a.applied && a.advances())
     }
 
     pub(super) fn forget_unstyled_animations(&mut self) {
@@ -455,6 +353,11 @@ impl Engine {
         };
         let gone: Vec<Key> = self.running.keys().copied().filter(|key| !styled(key)).collect();
         self.derived.retain(|node, _| tree.get(*node).is_some_and(|e| e.in_document && e.style.is_some()));
+        for (key, list) in &mut self.scripted {
+            if !styled(key) {
+                list.iter_mut().for_each(|a| a.applied = false);
+            }
+        }
         for key in gone {
             let Some(state) = self.running.remove(&key) else { continue };
             for a in &state.css {
@@ -467,12 +370,12 @@ impl Engine {
     }
 
     pub fn take_events(&mut self) -> Vec<AnimationEvent> {
-        let mut queued = std::mem::take(&mut self.events);
-        queued.sort_by(|a, b| a.at.total_cmp(&b.at).then(b.transition.cmp(&a.transition)));
-        queued.into_iter().map(|q| q.event).collect()
+        let mut events = std::mem::take(&mut self.events);
+        AnimationEvent::sort(&mut events);
+        events
     }
 
-    fn queue_event(&mut self, key: Key, kind: EventKind, name: Arc<str>, (elapsed, at): (f64, f64)) {
+    fn queue_event(&mut self, key: Key, animation: AnimationId, (kind, name): (EventKind, Arc<str>), (elapsed, at): (f64, f64)) {
         if self.events.len() >= limits::ANIMATION_EVENTS {
             if !self.events_dropped {
                 log::warn!("acss: the animation event queue is full; later events are dropped until the host takes them");
@@ -482,28 +385,27 @@ impl Engine {
         }
         self.events_dropped = false;
         let elapsed = if elapsed.is_finite() { elapsed } else { 0.0 };
-        let transition = matches!(kind, EventKind::TransitionRun | EventKind::TransitionStart | EventKind::TransitionEnd | EventKind::TransitionCancel);
         let at = if at.is_finite() { at } else { self.now };
-        self.events.push(Queued { at, transition, event: AnimationEvent { node: key.node, pseudo: key.pseudo, kind, name, elapsed } });
+        self.events.push(AnimationEvent { node: key.node, pseudo: key.pseudo, animation, kind, name, elapsed, at });
     }
 
-    fn cancel_animation(&mut self, key: Key, animation: &CssAnimation) {
+    pub(super) fn cancel_animation(&mut self, key: Key, animation: &CssAnimation) {
         if matches!(animation.seen.map(|s| s.phase), Some(Phase::Before | Phase::Active)) {
             let now = self.now;
             let (delay, active_duration) = animation.active_span;
             let elapsed = match &animation.scroll {
                 Some(scroll) => scroll.elapsed,
-                None => (animation.paused_at.unwrap_or(now) - animation.start - delay).clamp(0.0, active_duration) / 1000.0,
+                None => (animation.playback.local(now).unwrap_or(0.0) - delay).min(active_duration).max(0.0) / 1000.0,
             };
-            self.queue_event(key, EventKind::AnimationCancel, animation.name.clone(), (elapsed, now));
+            self.queue_event(key, animation.id, (EventKind::AnimationCancel, animation.name.clone()), (elapsed, now));
         }
     }
 
-    fn cancel_transition(&mut self, key: Key, transition: &Transition) {
+    pub(super) fn cancel_transition(&mut self, key: Key, transition: &Transition) {
         let now = self.now;
-        if transition.seen.is_some() && now - transition.start < transition.duration {
-            let elapsed = (now - transition.start).clamp(0.0, transition.duration) / 1000.0;
-            self.queue_event(key, EventKind::TransitionCancel, Arc::from(transition.id.name()), (elapsed, now));
+        if transition.seen.is_some() && !transition.is_over(now) {
+            let elapsed = transition.active(now).min(transition.duration).max(0.0) / 1000.0;
+            self.queue_event(key, transition.animation, (EventKind::TransitionCancel, Arc::from(transition.id.name())), (elapsed, now));
         }
     }
 
@@ -522,7 +424,17 @@ impl Engine {
     }
 
     pub(super) fn animation_base(&self, key: Key) -> Option<Arc<ComputedStyle>> {
-        self.running.get(&key).and_then(|r| r.base.clone())
+        if let Some(running) = self.running.get(&key) {
+            return running.base.clone();
+        }
+        if !self.scripted.contains_key(&key) {
+            return None;
+        }
+        let element = self.tree.get(key.node)?;
+        match key.pseudo {
+            None => element.style.clone(),
+            Some(p) => element.pseudo_styles.as_ref()?.get(p.index())?.clone(),
+        }
     }
 
     pub(super) fn animate_style(&mut self, host: &impl Host, key: Key, around: Around, base: Arc<ComputedStyle>, ticking: bool) -> Arc<ComputedStyle> {
@@ -537,7 +449,8 @@ impl Engine {
         let undisplayed = base.is_display_none() || key.unrendered(&base);
         let names = !undisplayed && base.groups.animation_name().0.iter().any(|n| matches!(n, AnimationName::Name(_)));
         let transitions = before.is_some() && declares_transitions(&base);
-        if !names && !transitions && running.as_ref().is_none_or(|r| r.transitions.is_empty() && r.css.is_empty()) {
+        let scripted = self.scripted.contains_key(&key);
+        if !names && !transitions && !scripted && running.as_ref().is_none_or(|r| r.transitions.is_empty() && r.css.is_empty()) {
             self.record_derived(key, inherited);
             return base;
         }
@@ -551,23 +464,28 @@ impl Engine {
             for a in &mut running.css {
                 a.keyframe_styles.clear();
             }
+            for a in self.scripted.get_mut(&key).into_iter().flatten() {
+                a.keyframe_styles.clear();
+            }
         }
+        let bare = base.clone();
         running.base = Some(base.clone());
-        let (after, animated) = if undisplayed {
+        let scripted_before = std::mem::take(&mut running.scripted);
+        let list = if undisplayed { Vec::new() } else { self.list_css_animations(key, &base, &mut running.css) };
+        if undisplayed {
             for gone in std::mem::take(&mut running.css) {
                 self.cancel_animation(key, &gone);
             }
-            (base, LonghandSet::default())
-        } else {
-            self.run_css_animations(host, (key, around, ticking), base, &mut running)
-        };
-        if undisplayed {
-            running.customs = None;
+        }
+        let mut effects = self.scripted.remove(&key).unwrap_or_default();
+        let (after, animated) = self.run_animations(host, (key, around, ticking), base, &list, (&mut running, &mut effects));
+        if !effects.is_empty() {
+            self.scripted.insert(key, effects);
         }
         match &before {
             Some(before) => {
-                let excluded = animated.union(&inherited);
-                self.update_transitions(key, (before, previous_after.as_ref()), &after, &excluded, &mut running.transitions);
+                let excluded = animated.union(&inherited).union(&scripted_before);
+                self.update_transitions(key, (before, previous_after.as_ref()), (&after, &bare), &excluded, &mut running.transitions);
             }
             None => {
                 for t in std::mem::take(&mut running.transitions) {
@@ -576,7 +494,7 @@ impl Engine {
             }
         }
         let now = self.now;
-        let kept_rendered = running.transitions.iter().any(|t| t.id == LonghandId::Display && now - t.start < t.duration);
+        let kept_rendered = running.transitions.iter().any(|t| t.id == LonghandId::Display && !t.is_over(now));
         if (after.is_display_none() && !kept_rendered) || key.unrendered(&after) {
             for t in std::mem::take(&mut running.transitions) {
                 self.cancel_transition(key, &t);
@@ -587,17 +505,20 @@ impl Engine {
         let customs = running.customs.clone();
         let (style, transitioned) = self.apply_transitions(host, (key, around), (after, animated, customs.as_ref()), &mut running.transitions);
         let style = with_uses(style, uses);
-        let style = with_animates(style, self.animates(&running));
+        let style = with_animates(style, self.animates(key, &running));
         self.record_derived(key, animated.union(&transitioned).union(&inherited));
-        if !running.css.is_empty() || !running.transitions.is_empty() {
+        if scripted || !running.css.is_empty() || !running.transitions.is_empty() {
             self.running.insert(key, running);
         }
         style
     }
 
-    fn animates(&self, running: &Running) -> Animates {
+    fn animates(&self, key: Key, running: &Running) -> Animates {
         let mut out = Animates::default();
         for animation in running.css.iter().filter(|a| a.applies) {
+            out = out.union(animation.rule.animates);
+        }
+        for animation in self.scripted.get(&key).into_iter().flatten().filter(|a| a.applies) {
             out = out.union(animation.rule.animates);
         }
         running.transitions.iter().for_each(|t| out.note(t.id));
@@ -637,15 +558,9 @@ impl Engine {
         }
     }
 
-    fn run_css_animations(
-        &mut self,
-        host: &impl Host,
-        (key, around, ticking): (Key, Around, bool),
-        base: Arc<ComputedStyle>,
-        state: &mut Running,
-    ) -> (Arc<ComputedStyle>, LonghandSet) {
+    pub(super) fn list_css_animations(&mut self, key: Key, base: &Arc<ComputedStyle>, running: &mut Vec<CssAnimation>) -> Vec<Converted> {
         let now = self.now;
-        let running = &mut state.css;
+        let generation = self.generation;
         let mut old = std::mem::take(running);
         let list = base.groups.animation_name().0.clone();
         let mut timings = Vec::new();
@@ -656,41 +571,61 @@ impl Engine {
                 continue;
             }
             let Some(rule) = self.stylist.keyframes(&self.device, name) else { continue };
-            let t = timing(&base, index);
+            let mut t = Timing::of(base, index);
             let mut animation = match old.iter().position(|a| *a.name == **name) {
                 Some(found) => old.remove(found),
                 None => CssAnimation {
+                    id: self.next_animation_id(),
+                    generation,
                     name: name.as_str().into(),
                     rule: rule.clone(),
-                    start: now,
-                    paused_at: None,
+                    playback: Playback::started(now),
+                    timing: Timing::default(),
+                    overrides: Overrides::default(),
+                    own_keyframes: None,
+                    own_play_state: false,
+                    paused: false,
                     ticking: true,
                     applies: true,
                     seen: None,
+                    told_until: f64::NEG_INFINITY,
                     active_span: (0.0, 0.0),
                     keyframe_styles: HashMap::new(),
                     scroll: None,
                 },
             };
+            let rule = match &animation.own_keyframes {
+                Some((own, composition)) => {
+                    t.composition = *composition;
+                    own.clone()
+                }
+                None => rule,
+            };
+            animation.overrides.apply(&mut t);
             if !Arc::ptr_eq(&animation.rule, &rule) {
                 animation.keyframe_styles.clear();
             }
             animation.rule = rule;
+            animation.timing = t.clone();
             let converted = if timeline == TimelineOf::Auto {
                 if animation.scroll.take().is_some() {
-                    animation.start = now;
-                    animation.paused_at = None;
+                    animation.playback = Playback::started(now);
+                    animation.paused = false;
                     animation.seen = None;
                 }
-                match (t.paused, animation.paused_at) {
-                    (true, None) => animation.paused_at = Some(now),
-                    (false, Some(at)) => {
-                        animation.start += now - at;
-                        animation.paused_at = None;
+                if t.paused != animation.paused {
+                    animation.paused = t.paused;
+                    let playback = animation.playback;
+                    match (playback.local(now), animation.own_play_state) {
+                        (None, _) | (_, true) => {}
+                        (Some(local), false) if t.paused => animation.playback = Playback { start: None, hold: Some(local), ..playback },
+                        (Some(local), false) => {
+                            let start = if playback.rate == 0.0 { now } else { now - local / playback.rate };
+                            animation.playback = Playback { start: Some(start), hold: None, ..playback };
+                        }
                     }
-                    _ => {}
                 }
-                Converted { local: Some(animation.paused_at.unwrap_or(now) - animation.start), timing: t, per_ms: None, end_inclusive: false }
+                Converted { local: animation.playback.local(now), rate: animation.playback.rate, timing: t, per_ms: None, end_inclusive: false }
             } else {
                 let scroll =
                     animation.scroll.get_or_insert_with(|| ScrollDriven { timeline: timeline.clone(), index, progress: None, held: None, elapsed: 0.0 });
@@ -713,7 +648,7 @@ impl Engine {
                         let local = if length > 0.0 { held * length } else { p.at - p.start };
                         scroll_timing(&t, auto, local, length, p.at_end && !t.paused)
                     }
-                    None => Converted { local: None, timing: t, per_ms: None, end_inclusive: false },
+                    None => Converted { local: None, rate: 1.0, timing: t, per_ms: None, end_inclusive: false },
                 }
             };
             running.push(animation);
@@ -722,14 +657,33 @@ impl Engine {
         for gone in old {
             self.cancel_animation(key, &gone);
         }
+        timings
+    }
+
+    pub(super) fn run_animations(
+        &mut self,
+        host: &impl Host,
+        (key, around, ticking): (Key, Around, bool),
+        base: Arc<ComputedStyle>,
+        timings: &[Converted],
+        (state, scripted): (&mut Running, &mut Vec<Scripted>),
+    ) -> (Arc<ComputedStyle>, LonghandSet) {
+        let now = self.now;
+        let running = &mut state.css;
         let device = self.device;
         let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(&base)).with_font_size(base.font_size());
         let mut out = (*base).clone();
         let mut set = LonghandSet::default();
-        let mut stack =
-            Stack { out: &mut out, set: &mut set, budget: limits::ANIMATION_WORK, uses: Uses::default(), customs: std::collections::BTreeMap::new() };
-        let mut stopped = None;
-        for (index, (animation, converted)) in running.iter_mut().zip(&timings).enumerate() {
+        let mut stack = Stack {
+            out: &mut out,
+            below: LonghandSet::default(),
+            set: &mut set,
+            budget: limits::ANIMATION_WORK,
+            uses: Uses::default(),
+            customs: std::collections::BTreeMap::new(),
+        };
+        let mut stopped = false;
+        for (animation, converted) in running.iter_mut().zip(timings) {
             let t = &converted.timing;
             let Some(local) = converted.local else {
                 animation.ticking = false;
@@ -737,46 +691,71 @@ impl Engine {
                 animation.keyframe_styles.clear();
                 continue;
             };
-            let observed = position(t, local, converted.end_inclusive);
+            if stopped {
+                animation.keyframe_styles.clear();
+                continue;
+            }
+            let observed = t.position(local, converted.rate, converted.end_inclusive);
             let scroll_driven = animation.scroll.is_some();
             animation.ticking = observed.ticking && !scroll_driven;
             for (kind, elapsed) in animation_events(animation.seen, &observed, t) {
                 let (elapsed, at) = match (scroll_driven, converted.per_ms) {
-                    (false, _) => (elapsed, animation.start + t.delay + elapsed * 1000.0),
+                    (false, _) => {
+                        let turned_back = matches!((animation.seen.map(|s| s.phase), observed.seen.phase), (Some(Phase::After), _) | (_, Phase::Before));
+                        let started = animation.playback.start.filter(|_| animation.playback.rate > 0.0 && !turned_back);
+                        (elapsed, started.map_or(now, |start| start + (t.delay + elapsed * 1000.0) / animation.playback.rate))
+                    }
                     (true, Some(per_ms)) if per_ms > 0.0 => (elapsed / per_ms, now),
                     (true, _) => (0.0, now),
                 };
-                self.queue_event(key, kind, animation.name.clone(), (elapsed, at));
+                animation.told_until = animation.told_until.max(at);
+                self.queue_event(key, animation.id, (kind, animation.name.clone()), (elapsed, animation.told_until));
             }
             if let Some(scroll) = &mut animation.scroll {
-                let active = (local - t.delay).clamp(0.0, if t.duration == 0.0 || t.iterations == 0.0 { 0.0 } else { t.duration * t.iterations });
+                let active = (local - t.delay).min(t.active_duration()).max(0.0);
                 scroll.elapsed = match converted.per_ms {
                     Some(per_ms) if per_ms > 0.0 => active / per_ms / 1000.0,
                     _ => 0.0,
                 };
             }
             animation.seen = Some(observed.seen);
-            animation.applies = observed.at.is_some() || observed.seen.phase == Phase::Before;
-            animation.active_span = (t.delay, if t.duration == 0.0 || t.iterations == 0.0 { 0.0 } else { t.duration * t.iterations });
+            animation.applies = observed.at.is_some() || is_current(observed.seen.phase, converted.rate);
+            animation.active_span = (t.delay, t.active_duration());
             let Some(at) = observed.at else {
                 animation.keyframe_styles.clear();
                 continue;
             };
             let target = Target { key, around, base: &base };
             let mut effect = Effect { rule: &animation.rule, timing: t, at, styles: &mut animation.keyframe_styles };
-            if !self.apply_keyframes(host, &target, &mut effect, &cx, &mut stack) {
+            stopped = !self.apply_keyframes(host, &target, &mut effect, &cx, &mut stack);
+            if stopped {
                 log::warn!("acss: animations on one element ran out of their work budget; the rest of them are not applied this frame");
-                stopped = Some(index);
-                break;
+                animation.keyframe_styles.clear();
             }
         }
-        if let Some(index) = stopped {
-            for animation in running.iter_mut().skip(index) {
+        stack.below = std::mem::take(stack.set);
+        for animation in scripted.iter_mut() {
+            let observed = animation.playback.local(now).map(|local| animation.timing.position(local, animation.playback.rate, false));
+            animation.applied = true;
+            animation.ticking = observed.as_ref().is_some_and(|o| o.ticking);
+            animation.applies = observed.as_ref().is_some_and(|o| o.at.is_some() || is_current(o.seen.phase, animation.playback.rate));
+            let Some(at) = observed.and_then(|o| o.at).filter(|_| !stopped) else {
+                animation.keyframe_styles.clear();
+                continue;
+            };
+            let target = Target { key, around, base: &base };
+            let mut effect = Effect { rule: &animation.rule, timing: &animation.timing, at, styles: &mut animation.keyframe_styles };
+            stopped = !self.apply_keyframes(host, &target, &mut effect, &cx, &mut stack);
+            if stopped {
+                log::warn!("acss: animations on one element ran out of their work budget; the rest of them are not applied this frame");
                 animation.keyframe_styles.clear();
             }
         }
         let uses = stack.uses.union(base.uses);
         let customs = std::mem::take(&mut stack.customs);
+        let below = stack.below;
+        state.scripted = set;
+        let set = below.union(&set);
         state.customs = custom_block(customs);
         if set.is_empty() && state.customs.is_none() {
             return (base, set);
@@ -803,7 +782,7 @@ impl Engine {
         &mut self,
         key: Key,
         (before, previous_after): (&Arc<ComputedStyle>, Option<&Arc<ComputedStyle>>),
-        after: &Arc<ComputedStyle>,
+        (after, bare): (&Arc<ComputedStyle>, &Arc<ComputedStyle>),
         animated: &LonghandSet,
         running: &mut Vec<Transition>,
     ) {
@@ -823,7 +802,9 @@ impl Engine {
         for w in wanted {
             let existing = running.iter().position(|t| t.id == w.id);
             if let Some(i) = existing
-                && running.get(i).is_some_and(|t| crate::properties::same(&t.to.groups, &after.groups, w.id))
+                && running
+                    .get(i)
+                    .is_some_and(|t| crate::properties::same(&t.to.groups, if animated.contains(w.id) { &bare.groups } else { &after.groups }, w.id))
             {
                 continue;
             }
@@ -844,19 +825,18 @@ impl Engine {
             if !transitionable(w.id, (&before, after), w.allow_discrete, &cx, &mut scratch) {
                 continue;
             }
-            let mut start = now + w.delay;
+            let mut delay = w.delay;
             let mut duration = w.duration;
             let mut reversing = before.clone();
             let mut shortening = 1.0;
             if let Some(old) = previous
                 && crate::properties::same(&old.reversing.groups, &after.groups, w.id)
             {
-                let progress = if old.duration > 0.0 { ((now - old.start) / old.duration).clamp(0.0, 1.0) } else { 1.0 };
-                let output = old.easing.apply(progress, false);
+                let output = old.eased(now);
                 shortening = (output * old.shortening + (1.0 - old.shortening)).abs().clamp(0.0, 1.0);
                 duration *= shortening;
                 if w.delay < 0.0 {
-                    start = now + w.delay * shortening;
+                    delay *= shortening;
                 }
                 reversing = old.to.clone();
             }
@@ -864,12 +844,16 @@ impl Engine {
                 continue;
             }
             running.push(Transition {
+                animation: self.next_animation_id(),
+                generation: self.generation,
+                playback: Playback::started(now),
                 seen: None,
-                interval_start: (now - start).clamp(0.0, duration),
+                told_until: f64::NEG_INFINITY,
+                interval_start: (0.0 - delay).min(duration).max(0.0),
                 id: w.id,
                 from: before,
                 to: after.clone(),
-                start,
+                delay,
                 duration,
                 easing: w.easing,
                 allow_discrete: w.allow_discrete,
@@ -888,13 +872,13 @@ impl Engine {
     ) -> (Arc<ComputedStyle>, LonghandSet) {
         let now = self.now;
         for t in running.iter_mut() {
-            let local = now - t.start;
-            let phase = if local < 0.0 {
-                Phase::Before
-            } else if local < t.duration {
-                Phase::Active
-            } else {
+            let local = t.active(now);
+            let phase = if t.is_over(now) {
                 Phase::After
+            } else if local < 0.0 {
+                Phase::Before
+            } else {
+                Phase::Active
             };
             let name = t.id.name();
             let interval_start = t.interval_start;
@@ -912,13 +896,15 @@ impl Engine {
             for kind in events {
                 let (elapsed, at) = match kind {
                     EventKind::TransitionRun => (interval_start, now),
-                    EventKind::TransitionEnd => (t.duration, t.start + t.duration),
-                    _ => (interval_start, t.start + interval_start),
+                    EventKind::TransitionEnd if t.playback.rate < 0.0 => (interval_start, now),
+                    EventKind::TransitionEnd => (t.duration, now - (local - t.duration) / t.playback.rate.max(f64::MIN_POSITIVE)),
+                    _ => (interval_start, if t.playback.rate > 0.0 { now - (local - interval_start) / t.playback.rate } else { now }),
                 };
-                self.queue_event(key, kind, Arc::from(name), (elapsed / 1000.0, at));
+                t.told_until = t.told_until.max(at);
+                self.queue_event(key, t.animation, (kind, Arc::from(name)), (elapsed / 1000.0, t.told_until));
             }
         }
-        running.retain(|t| now - t.start < t.duration);
+        running.retain(|t| !t.is_over(now));
         if running.is_empty() {
             return (after, LonghandSet::default());
         }
@@ -926,13 +912,14 @@ impl Engine {
         let cx = AnimateContext::new(&device).with_font_size(after.font_size());
         let mut out = (*after).clone();
         let mut set = LonghandSet::default();
-        for t in running.iter() {
-            let local = now - t.start;
-            let progress = if t.duration > 0.0 { (local / t.duration).clamp(0.0, 1.0) } else { 1.0 };
-            let eased = t.easing.apply(progress, local < 0.0);
+        for t in running.iter().filter(|t| !animated.contains(t.id)) {
+            let eased = t.eased(now);
             let driver = Driver::CssTransition { all: false, allow_discrete: t.allow_discrete };
             let cx = cx.allowing_keywords(super::animate::allows_keywords(&t.to));
             blend(&t.from, &t.to, std::iter::once(t.id), (eased, driver), &cx, (&mut out, &mut set));
+        }
+        if set.is_empty() {
+            return (after, set);
         }
         let all = set.union(&animated);
         if self.stylist.shortcuts && self.writes_directly(host, key, &out, &all) {
@@ -1020,11 +1007,18 @@ impl Engine {
                 Err(name) => segment.1.push(name),
             }
         }
+        let under = if stack.set.is_empty() && stack.below.is_empty() { base.clone() } else { Arc::new(stack.out.clone()) };
         let mut charged: Vec<usize> = Vec::new();
         for ((from, to), (ids, names)) in segments {
             let offset_of = |i: Option<usize>, end: bool| i.and_then(|i| frames.get(i)).map_or(if end { 1.0 } else { 0.0 }, |f| f.offset);
             let (start, end) = (offset_of(from, false), offset_of(to, true));
-            let local = if end > start { (at.progress - start) / (end - start) } else { 0.0 };
+            let local = if end > start {
+                (at.progress - start) / (end - start)
+            } else if at.progress >= 1.0 {
+                1.0
+            } else {
+                0.0
+            };
             let easing = from.and_then(|i| frames.get(i)).and_then(|f| f.timing.as_ref()).map(|e| e.to_computed(&root)).unwrap_or_else(|| t.easing.clone());
             let progress = easing.apply(local, at.before);
             let fresh: Vec<usize> = [from, to].into_iter().flatten().filter(|i| !charged.contains(i)).collect();
@@ -1033,7 +1027,7 @@ impl Engine {
             }
             charged.extend(fresh);
             let mut style_of = |engine: &mut Engine, i: Option<usize>| -> Arc<ComputedStyle> {
-                let Some(i) = i else { return base.clone() };
+                let Some(i) = i else { return under.clone() };
                 if let Some(s) = styles.get(&i) {
                     return s.clone();
                 }
@@ -1049,11 +1043,12 @@ impl Engine {
             stack.uses = stack.uses.union(from_style.uses).union(to_style.uses);
             let how = |i: Option<usize>| i.and_then(|i| frames.get(i)).and_then(|f| f.composition).unwrap_or(t.composition);
             for name in names {
-                let value = custom_at(base, (&from_style, from.is_none(), how(from)), (&to_style, to.is_none(), how(to)), name, progress, cx);
+                let below = stack.customs.get(name).cloned().unwrap_or_else(|| base.custom_value(name));
+                let value = custom_at(base, below, (&from_style, from.is_none(), how(from)), (&to_style, to.is_none(), how(to)), name, progress, cx);
                 stack.customs.insert(name.clone(), value);
             }
-            let from_style = composite_with(base, from_style, from.is_none(), how(from), &ids, cx);
-            let to_style = composite_with(base, to_style, to.is_none(), how(to), &ids, cx);
+            let from_style = composite_with(&under, from_style, from.is_none(), how(from), &ids, cx);
+            let to_style = composite_with(&under, to_style, to.is_none(), how(to), &ids, cx);
             blend(&from_style, &to_style, ids.iter().copied(), (progress, Driver::CssAnimation), cx, (&mut *stack.out, &mut *stack.set));
         }
         styles.retain(|i, _| charged.contains(i));
@@ -1063,6 +1058,7 @@ impl Engine {
 
 fn custom_at(
     base: &ComputedStyle,
+    below: Option<Arc<str>>,
     (from, from_neutral, from_how): (&ComputedStyle, bool, Composition),
     (to, to_neutral, to_how): (&ComputedStyle, bool, Composition),
     name: &Name,
@@ -1074,12 +1070,12 @@ fn custom_at(
     let side = |keyframe: &ComputedStyle, neutral: bool, how: Composition| {
         let own = keyframe.custom_value(name);
         let procedure = match how {
-            _ if neutral => return own,
+            _ if neutral => return below.clone(),
             Composition::Replace => return own,
             Composition::Add => Procedure::Add,
             Composition::Accumulate => Procedure::Accumulate { count: 1 },
         };
-        custom::animate(registration, base.custom_value(name).as_deref(), own.as_deref(), base.color(), procedure, cx).ok().or(own)
+        custom::animate(registration, below.as_deref(), own.as_deref(), base.color(), procedure, cx).ok().or(own)
     };
     let (a, b) = (side(from, from_neutral, from_how), side(to, to_neutral, to_how));
     match custom::animate(registration, a.as_deref(), b.as_deref(), base.color(), Procedure::Interpolate { progress }, cx) {

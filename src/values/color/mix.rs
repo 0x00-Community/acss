@@ -400,6 +400,8 @@ pub fn add(a: &AbsoluteColor, b: &AbsoluteColor) -> AbsoluteColor {
     let legacy = legacy(a) && legacy(b);
     let space = if legacy { Space::Srgb } else { Space::Oklab };
     let (x, y) = (a.to_space(space), b.to_space(space));
-    let sum = AbsoluteColor { space, c0: x.c0 + y.c0, c1: x.c1 + y.c1, c2: x.c2 + y.c2, alpha: x.alpha + y.alpha, missing: x.missing & y.missing };
-    settle(sum, legacy)
+    let alpha = finite(x.alpha + y.alpha).clamp(0.0, 1.0);
+    let of = |a: f32, b: f32| if alpha > 0.0 { finite((a * x.alpha + b * y.alpha) / alpha) } else { 0.0 };
+    let sum = AbsoluteColor { space, c0: of(x.c0, y.c0), c1: of(x.c1, y.c1), c2: of(x.c2, y.c2), alpha, missing: x.missing & y.missing };
+    if legacy { sum.to_space(Space::Legacy) } else { sum }
 }

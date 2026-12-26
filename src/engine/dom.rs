@@ -201,6 +201,7 @@ impl Engine {
                 }
             }
         }
+        self.drop_scripted_animations(node);
         self.tree.take(node);
         Ok(())
     }

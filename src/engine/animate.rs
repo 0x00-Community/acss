@@ -53,7 +53,7 @@ impl Engine {
         self.compute_with(host, node, around.borrow(), None, None, Some(AnimationLayer::Declarations(&block)))
     }
 
-    fn around(&self, node: NodeId) -> Option<OwnedAround> {
+    pub(super) fn around(&self, node: NodeId) -> Option<OwnedAround> {
         self.tree.get(node)?;
         let parent_id = self.tree.flat_parent(node);
         let parent = parent_id.and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
@@ -62,14 +62,14 @@ impl Engine {
     }
 }
 
-struct OwnedAround {
+pub(super) struct OwnedAround {
     parent: Option<Arc<ComputedStyle>>,
     root: Option<Arc<ComputedStyle>>,
     parent_box: Option<crate::cascade::ParentBox>,
 }
 
 impl OwnedAround {
-    fn borrow(&self) -> Around<'_> {
+    pub(super) fn borrow(&self) -> Around<'_> {
         Around { parent: self.parent.as_ref(), root: self.root.as_ref(), parent_box: self.parent_box, device: None }
     }
 }

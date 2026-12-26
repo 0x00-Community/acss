@@ -45,7 +45,94 @@ pub enum EventKind {
 pub struct AnimationEvent {
     pub node: crate::tree::NodeId,
     pub pseudo: Option<crate::selectors::Pseudo>,
+    pub animation: AnimationId,
     pub kind: EventKind,
     pub name: std::sync::Arc<str>,
     pub elapsed: f64,
+    pub at: f64,
+}
+
+impl AnimationEvent {
+    pub fn sort(events: &mut [AnimationEvent]) {
+        events.sort_by(|a, b| a.at.total_cmp(&b.at).then(b.kind.is_transition().cmp(&a.kind.is_transition())));
+    }
+}
+
+impl EventKind {
+    pub fn is_transition(self) -> bool {
+        matches!(self, EventKind::TransitionRun | EventKind::TransitionStart | EventKind::TransitionEnd | EventKind::TransitionCancel)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct AnimationId(pub u64);
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Playback {
+    pub start: Option<f64>,
+    pub hold: Option<f64>,
+    pub rate: f64,
+}
+
+impl Playback {
+    pub fn started(at: f64) -> Playback {
+        Playback { start: Some(at), hold: None, rate: 1.0 }
+    }
+
+    pub fn local(&self, now: f64) -> Option<f64> {
+        self.hold.or_else(|| self.start.map(|start| (now - start) * self.rate))
+    }
+
+    pub fn advances(&self) -> bool {
+        self.hold.is_none() && self.start.is_some() && self.rate != 0.0
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct TimingChange {
+    pub delay: Option<f64>,
+    pub end_delay: Option<f64>,
+    pub iteration_start: Option<f64>,
+    pub iterations: Option<f64>,
+    pub duration: Option<f64>,
+    pub direction: Option<String>,
+    pub fill: Option<String>,
+    pub easing: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EffectTiming {
+    pub delay: f64,
+    pub end_delay: f64,
+    pub iteration_start: f64,
+    pub iterations: f64,
+    pub duration: f64,
+    pub direction: &'static str,
+    pub fill: &'static str,
+    pub easing: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct KeyframeValues {
+    pub offset: f64,
+    pub easing: Option<String>,
+    pub composite: Option<Composite>,
+    pub values: Vec<(String, String)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum AnimationKind {
+    Animation { name: std::sync::Arc<str>, composite: Composite },
+    Transition { property: &'static str },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AnimationInfo {
+    pub id: AnimationId,
+    pub generation: u64,
+    pub node: crate::tree::NodeId,
+    pub pseudo: Option<crate::selectors::Pseudo>,
+    pub kind: AnimationKind,
+    pub playback: Playback,
+    pub timing: EffectTiming,
 }

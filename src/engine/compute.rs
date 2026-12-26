@@ -403,6 +403,7 @@ impl Engine {
         };
         let Around { parent, root, parent_box, device } = around;
         let eager = matches!(pseudo, Some((_, Eagerness::Stored)));
+        let ungenerated = matches!(pseudo, Some((_, Eagerness::Ungenerated)));
         let pseudo = pseudo.map(|(p, _)| p);
         let initial = self.initial()?;
         let subject = match pseudo {
@@ -431,7 +432,7 @@ impl Engine {
                 self.containers.insert(container, size);
             }
         }
-        if pseudo.is_some() && applied.is_empty() {
+        if pseudo.is_some() && !ungenerated && applied.is_empty() {
             return None;
         }
         if eager && pseudo.is_some_and(Pseudo::generated) && !applied.iter().any(|a| a.block.longhands().contains(crate::properties::LonghandId::Content)) {
@@ -632,6 +633,19 @@ impl Engine {
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
         let parent_box = own_box(&style, || self.parent_box(parent));
         self.compute(host, node, Around { parent: Some(&style), root: root.as_ref(), parent_box, device: None }, Some((pseudo, Eagerness::OnDemand)), None)
+    }
+
+    pub fn style_of_ungenerated(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo) -> Option<Arc<ComputedStyle>> {
+        if let Some(stored) = self.pseudo_style(node, pseudo) {
+            return Some(stored);
+        }
+        let style = self.style_of_undisplayed(host, node)?;
+        self.nth_cache.clear();
+        let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
+        let parent_box = own_box(&style, || self.parent_box(self.tree.flat_parent(node)));
+        let around = Around { parent: Some(&style), root: root.as_ref(), parent_box, device: None };
+        let base = self.compute(host, node, around, Some((pseudo, Eagerness::Ungenerated)), None)?;
+        Some(self.animate_ungenerated(host, Key::pseudo(node, pseudo), around, base))
     }
 
     pub fn anonymous_style(&mut self, parent: &ComputedStyle, display: Display) -> Option<Arc<ComputedStyle>> {

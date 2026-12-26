@@ -16,7 +16,10 @@ mod text;
 mod tree;
 pub mod values;
 
-pub use animation::{AnimationEvent, Composite, Driver, EventKind, Keyframe, Sample};
+pub use animation::{
+    AnimationEvent, AnimationId, AnimationInfo, AnimationKind, Composite, Driver, EffectTiming, EventKind, Keyframe, KeyframeValues, Playback, Sample,
+    TimingChange,
+};
 pub use cssom::{
     CssRuleInfo, CssomError, ImportRequest, css_supports_declaration, declaration_is_valid, parse_color, style_attr_get_property, style_attr_property_names,
     style_attr_property_priority, style_attr_remove_property, style_attr_serialize, style_attr_set_property,
@@ -25,6 +28,7 @@ pub use engine::{
     Audit, CUSTOM_STATES, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Host, InvalidSelector, Mismatch, RestyleStats, ScrollGeometry, Shared,
     SheetSetup, SheetStats, StyleChange, Surroundings,
 };
+pub use engine::{ease, parse_easing};
 pub use selectors::Pseudo;
 pub use source::{RuleCondition, RuleSource, ValueSource};
 pub use style::ComputedStyle;

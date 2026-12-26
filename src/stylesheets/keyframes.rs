@@ -64,6 +64,18 @@ impl KeyframesRule {
                 }
             }
         }
+        KeyframesRule::sorted(name, blocks, frames)
+    }
+
+    pub(crate) fn apart(blocks: Vec<KeyframeBlock>) -> KeyframesRule {
+        let frames = blocks.iter().flat_map(|b| {
+            b.offsets.iter().map(|offset| Frame { offset: *offset, timing: b.timing.clone(), composition: b.composition, block: b.block.clone() })
+        });
+        let frames = frames.collect();
+        KeyframesRule::sorted(Box::from(""), blocks, frames)
+    }
+
+    fn sorted(name: Box<str>, blocks: Vec<KeyframeBlock>, mut frames: Vec<Frame>) -> KeyframesRule {
         frames.sort_by(|a, b| a.offset.total_cmp(&b.offset));
         let mut animates = Animates::default();
         frames.iter().flat_map(|f| f.block.longhands().iter()).for_each(|id| animates.note(id));

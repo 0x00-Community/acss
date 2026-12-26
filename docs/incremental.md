@@ -446,8 +446,8 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
   缓动用在关键帧之间: 每个属性只看声明了它的关键帧 (属性各自的关键帧), 缺 0% / 100% 的补成元素现在的值 (中性), 进度落在哪一段就用那一段起点关键帧的
   `animation-timing-function` (没写就用元素的), 「之前」阶段给缓动的 before flag. 进度在 0 以下 / 1 以上用头两个 / 末两个关键帧外推.
 - **值**: 每段两头的关键帧样式走层叠 (`AnimationLayer::Declarations`, 同一次里按关键帧记住), 合成 (`animation-composition` 或关键帧自己的) 后,
-  用和 `sample_animation` 同一个 `blend` 按属性插值或离散翻转; 几个动画按 `animation-name` 的顺序, 后面的盖前面的 (合成的下层都是基础样式,
-  不是前面动画的结果). 最后用 `AnimationLayer::Computed` 把动画值放进层叠再算一次元素, 孩子照遍历的规则跟着算 (测试 `running_animations`).
+  用和 `sample_animation` 同一个 `blend` 按属性插值或离散翻转; 几个动画按 `animation-name` 的顺序, 后面的盖前面的; 合成 (`add` / `accumulate`) 和缺的 0% / 100% 的
+  下层是前面动画的结果, 没有就是基础样式 (`Stack`). 最后用 `AnimationLayer::Computed` 把动画值放进层叠再算一次元素, 孩子照遍历的规则跟着算 (测试 `running_animations`).
   这样重新层叠出来的样式只记得赢了的声明用到了什么 (`ComputedStyle::uses`: 兄弟个数、视口、字号…), 被动画或过渡盖掉的基础值和关键帧值用到的会丢,
   之后兄弟增删这类改动就不标这个元素, 改之后的样式也就不跟着变; 所以最后的样式的 `uses` 并上基础样式和这次算过的关键帧样式的
   (测试 `a_transitioning_element_still_follows_what_its_values_use`).
@@ -475,16 +475,16 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
     `transitioncancel`. `display: contents` 算在渲染 (它自己没有盒, HTML 的字面定义算「把渲染交给孩子」, 但它的值照样继承给孩子, 所以照常过渡;
     浏览器在这点上怎么做还没核对). 测试 `elements_that_are_not_rendered_do_not_transition` (WPT `non-rendered-element-001.html` 的四条)、
     `a_display_transition_keeps_the_fade_out_running`、`hidden_ancestors_and_display_contents`、`display_none_waits_for_the_end_of_an_allow_discrete_transition`.
-- **事件** (`take_events()` 取走, `AnimationEvent { node, pseudo, kind, name, elapsed }`, `name` 是共享的 `Arc<str>` (同一个动画的事件不各拷一份名字),
+- **事件** (`take_events()` 取走, `AnimationEvent { node, pseudo, animation, kind, name, elapsed, at }`, `name` 是共享的 `Arc<str>` (同一个动画的事件不各拷一份名字),
   `elapsed` 是秒): 每个动画 / 过渡记住上次采样时的阶段 (和迭代), 这次的阶段变了就照 css-animations-1 / css-transitions-1 的表出事件:
   动画 之前 → 进行中 `animationstart`, 跳过进行中直接到之后 start + end, 进行中迭代变了 `animationiteration` (一次采样最多一个), 进行中 → 之后 `animationend`,
   反着走的也照表; 名字没了、元素 `display: none`、离开文档时, 还在之前 / 进行中的出 `animationcancel` (`elapsed` 是取消那一刻的活动时间, 照 css-animations-1, 由动画上次采样时的延迟和活动时长、现在 (暂停了就是暂停时刻) 算出 (WPT `css/css-animations/event-dispatch.tentative.html` 的 cancel 几条也这样要求); Chrome 在负延迟时给的值和规范不一致, 还没弄清它怎么算; 只有 CSS 动画、
   没有过渡的元素也一样, 测试 `an_animation_alone_is_cancelled_when_its_element_stops_being_rendered`). 过渡: 建出来就 `transitionrun`, 过了延迟
   `transitionstart`, 到时长 `transitionend`, 被取消或被新的过渡顶掉 `transitioncancel`. `run` / `start` 的 `elapsed` 是 max(min(−延迟, 时长), 0),
   `end` 是时长. `elapsed` 照 Chrome 在秒上算 (第 n 次迭代是 n × 时长秒数, 结束是时长秒数 × 次数), 时间按写的数存 f64 (测试
-  `elapsed_times_are_the_written_seconds_in_double_precision`). `take_events()` 把队列按预定时间 (scheduled event time: 动画是开始时间 + 延迟 + 经过时间,
-  过渡的 run 和 cancel、动画的 cancel 是出事件的那次重算的「现在」, 过渡的 start / end 是起点 + 经过时间) 排, 同一时刻过渡在动画之前, 再按入队的顺序 (树的顺序),
-  照 css-animations-2 / css-transitions-2 的事件派发 (测试 `events_come_out_by_scheduled_time_with_transitions_first`).
+  `elapsed_times_are_the_written_seconds_in_double_precision`). `take_events()` 把队列按预定时间 `at` (scheduled event time: 动画是开始时间 + 延迟 + 经过时间,
+  过渡的 run 和 cancel、动画的 cancel 是出事件的那次重算的「现在」, 过渡的 start / end 是起点 + 经过时间; 往回跳的是「现在」; 同一个动画的不早于它上一个事件) 排, 同一时刻过渡在动画之前, 再按入队的顺序 (树的顺序),
+  照 css-animations-2 / css-transitions-2 的事件派发 (测试 `events_come_out_by_scheduled_time_with_transitions_first`). 宿主把几次重算取走的攒在一起时用 `AnimationEvent::sort` 再排一次.
   队列最多 `ANIMATION_EVENTS` (4096) 个, 满了丢新的、记一条警告, 宿主取走后恢复 (测试 `animation_events`).
 - **每帧的快路**: `set_time` 给有动画状态的元素标「只是时钟走了」(`RESTYLE_ANIMATIONS`). 遍历到一个只有这个标记、父也没逼它重算的元素时 (`Force::Animations`):
   - 基础样式用状态里存的上一次的 (`Running::base`), 不收集规则、不层叠. 别的改动 (DOM、表、父的值) 都会给它标「重算自己」或由父逼着重算, 那时照常算.
@@ -545,6 +545,25 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
 - **模糊测试**: 增量重算的裁判 (`tests/fuzz_props/incremental.rs`) 有一半输入带动画 (`@keyframes`、`animation-*`、`transition-*`、拨钟, 也有 `::before` /
   `::after` 上的, 事件也比), 参照是收到同样调用和时间、每次都关掉捷径整页重算的第二个引擎, 见 [stability.md](stability.md)「模糊测试」.
 
+### 脚本的动画
+
+Web Animations 的 JS 接口 (`Animation`、`KeyframeEffect`、时间线、promise 和事件) 归宿主, acss 只管「这一刻这个元素是什么样」
+(`src/engine/script.rs`, 调用见 [host-interface.md](host-interface.md)「脚本的动画」). 时间模型是同一份 (`src/engine/timing.rs`), CSS 动画、过渡和脚本的动画都用.
+
+- **播放状态** `Playback { start, hold, rate }` 就是 Web Animations 的 start time、hold time 和 playback rate: 有 `hold` 时停在那里, 否则本地时间 =
+  (现在 − `start`) × `rate`, 两个都没有是 idle (没有效果). CSS 动画和过渡的开始、`animation-play-state` 的暂停和恢复也写在这里面.
+- **脚本建的动画**在 `Engine.scripted`, 键同样是 (元素, 伪元素), 按 id 排 (id 只涨, 就是合成顺序里的「建立的先后」). 每帧由 acss 自己按时钟采样,
+  页面线程停住也照走. 效果有没有结束、`finished`、`onfinish` 由宿主按同样的公式算, acss 不通知. 离开文档的元素的留着 (宿主删), 再进来接着放.
+- **层次**: 基础样式 → CSS 动画 → 脚本的动画 → 过渡. 前两层在 `!important` 之下, 过渡在上. 每一层的下层是前面各层的结果. 过渡开始不开始看「改之后的样式」,
+  其中脚本动画给了值的长写不开始过渡, 脚本动画刚撤掉的那次也不.
+- **脚本接管 CSS 动画**: `set_playback` 的 `own_play_state` 为真以后不再跟 `animation-play-state`; `change_timing` 改过的项 (`Overrides`) 盖住对应的 `animation-*`;
+  `change_keyframes` 给过关键帧以后不再跟 `@keyframes`. 名字从 `animation-name` 里没了照旧取消.
+- **关键帧**: 脚本的关键帧照原样排, 同一个位置的几帧不合并 (0.5 处的前后两帧是跳变); `@keyframes` 里同一位置、同一缓动、同一合成的合成一帧.
+  读 CSS 动画的关键帧 (`animation_keyframes`) 时照 css-animations-2 补 0% 和 100% (合成是 `replace`).
+- **读值**: `animated_values` 给「这个动画和它下面的各层」在元素上的计算值, `commitStyles()` 用; 不动任何状态. `animated_properties` 是它的关键帧设了哪些长写
+  (逻辑的换成物理的) 和自定义属性, 判断「被后面的动画完全盖住」(自动移除) 用.
+- 颜色的 `add` 按预乘相加, 中间不夹到 [0, 1]. 给进来的时间是有限的任意数, 比较和截断都写成遇到 NaN 也不 panic 的样子 (测试 `extreme_numbers_are_taken`).
+
 ## 影响范围
 
 新旧计算值比较的结果, 告诉宿主要重做到哪一步. 一个级别盖住后面的:
@@ -590,17 +609,16 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
     字体装好了、`@font-face` 变了都没有通知 (设计里是让用了字体度量单位的元素重新层叠).
   - 够到锚的子树外面的 `:has()` 精确失效 (像 Blink 那样给这种参数另建失效表); 现在整页重算.
   - `:nth-child(… of S)` 的下标没有缓存: 标了一串兄弟以后每个兄弟各数一遍, 一串 n 个是 O(n²) 次匹配 `S`.
-- **滚动和视图时间线**: JS 的 `ScrollTimeline` / `ViewTimeline` 和 `getAnimations()` 里的 CSS 动画 (WPT `scroll-animations/css` 有一半测试靠它们);
+- **滚动和视图时间线**: JS 的 `ScrollTimeline` / `ViewTimeline`, 按滚动跑的 CSS 动画不在 `animations()` 里 (WPT `scroll-animations/css` 有一半测试靠它们);
   `::before` / `::after` 上的视图时间线用它的元素的盒子; 右到左内容的滚动位置照 blitz 从左量起 (CSSOM 的负数 `scrollLeft` 没有).
 - **遍历**: 设计里是无栈 (靠元素表的链接), 走的时候维护祖先过滤 (进一个元素把它的哈希加进去, 出来时减掉); 现在用栈,
   祖先过滤在匹配时按元素现建 ([cascade.md](cascade.md)「缓存」).
 - **动画**
   - 自定义属性的过渡进层叠 (CSS 动画里的已经进了, 见「插值」的「自定义属性」).
-  - 合成时下层用前面动画的结果 (现在都是基础样式).
   - 「有 `!important` 声明的长写」在正常路上还不知道, 所以 CSS 动画在正常路上 (比如开始的那一帧) 照旧层叠.
   - `@starting-style` (元素第一次有样式时过渡的起点): 解析了, 过渡还不用它.
   - `::marker` 的动画.
-  - Web Animations API (`el.animate()`): 动画多一个来源 (CSS 动画 / 过渡 / 脚本), 进同一份状态. 现在 JS 侧是每帧改内联样式.
+  - 脚本的动画: `iterationComposite: accumulate`; 被改了关键帧的过渡反向时按原来的两端算; 模糊测试还不出脚本的动画.
 
 ## 数字
 
