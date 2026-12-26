@@ -818,7 +818,10 @@ fn css_transition(page: &mut Page, target: NodeId, sample: &Sample, all: bool, a
     }
     page.set(target, &property, &value(&sample.to));
     page.dom.engine.restyle(&page.dom.tree);
-    page.dom.engine.style(target)
+    let style = page.dom.engine.style(target);
+    page.set(target, "transition-property", "none");
+    page.dom.engine.restyle(&page.dom.tree);
+    style
 }
 
 fn sample(page: &mut Page, target: NodeId, sample: &Sample) -> Option<Arc<ComputedStyle>> {
