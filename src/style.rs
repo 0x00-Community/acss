@@ -484,8 +484,20 @@ impl ComputedStyle {
         crate::values::finite(self.parent_zoom * self.groups.zoom().0)
     }
 
+    pub fn containment(&self) -> crate::values::effects::ContainFlags {
+        use crate::properties::keywords::ContentVisibility;
+        let mut flags = self.groups.contain().flags();
+        let skipping = *self.groups.content_visibility();
+        if skipping != ContentVisibility::Visible {
+            (flags.layout, flags.style, flags.paint) = (true, true, true);
+        }
+        if skipping == ContentVisibility::Hidden {
+            (flags.size, flags.inline_size) = (true, false);
+        }
+        flags
+    }
+
     pub fn establishes_fixed_containing_block(&self) -> bool {
-        use crate::values::effects::Contain;
         use crate::values::transform::{ComputedPerspective, ComputedRotate, ComputedScale, ComputedTranslate};
         let g = &self.groups;
         let transformed = !g.transform().0.is_empty()
@@ -494,11 +506,8 @@ impl ComputedStyle {
             || !matches!(g.scale(), ComputedScale::None)
             || !matches!(g.perspective(), ComputedPerspective::None)
             || *g.transform_style() == crate::properties::keywords::TransformStyle::Preserve3d;
-        let contained = match g.contain() {
-            Contain::None => false,
-            Contain::Strict | Contain::Content => true,
-            Contain::Flags(f) => f.layout || f.paint,
-        };
+        let containment = self.containment();
+        let contained = containment.layout || containment.paint;
         transformed
             || self.animates.fixed_containing_block
             || will_change_claims(g.will_change()).0
@@ -525,6 +534,7 @@ fn holds_fixed(id: LonghandId) -> bool {
             | LonghandId::Filter
             | LonghandId::BackdropFilter
             | LonghandId::Contain
+            | LonghandId::ContentVisibility
             | LonghandId::ContainerType
     )
 }

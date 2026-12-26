@@ -2887,7 +2887,7 @@ initial = "visible"
 inherited = false
 group = "box"
 animation = "discrete"
-affects = "layout"
+affects = "rebuild"
 spec = "https://drafts.csswg.org/css-contain-2/#propdef-content-visibility"
 
 [[longhand]]

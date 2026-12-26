@@ -198,6 +198,18 @@ pub enum Contain {
     Flags(ContainFlags),
 }
 
+impl Contain {
+    pub fn flags(self) -> ContainFlags {
+        let both = ContainFlags { layout: true, style: true, paint: true, ..ContainFlags::default() };
+        match self {
+            Contain::None => ContainFlags::default(),
+            Contain::Strict => ContainFlags { size: true, ..both },
+            Contain::Content => both,
+            Contain::Flags(flags) => flags,
+        }
+    }
+}
+
 impl Parse for Contain {
     fn parse(input: &mut Parser) -> PResult<Self> {
         let first = input.expect_ident()?.clone();

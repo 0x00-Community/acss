@@ -6391,6 +6391,38 @@ fn restyles_report_what_changed_and_how_far() {
 }
 
 #[test]
+fn skipped_contents_are_contained_and_rebuild_the_boxes() {
+    use crate::properties::Affects;
+    use crate::values::effects::ContainFlags;
+    let mut page = Page::new();
+    page.sheet(
+        ".auto { content-visibility: auto } .hidden { content-visibility: hidden } .part { contain: inline-size paint } \
+         .part.hidden { contain: inline-size }",
+    );
+    let ids = page.tree(&[("div", None, &[])]);
+    let none = ContainFlags { layout: false, style: false, paint: false, size: false, inline_size: false };
+    let skipped = ContainFlags { layout: true, style: true, paint: true, ..none };
+    for (class, flags, fixed) in [
+        ("", none, false),
+        ("part", ContainFlags { paint: true, inline_size: true, ..none }, true),
+        ("auto", skipped, true),
+        ("hidden", ContainFlags { size: true, ..skipped }, true),
+        ("part hidden", ContainFlags { size: true, ..skipped }, true),
+    ] {
+        page.set_attr(ids[0], "class", Some(class));
+        page.engine.restyle(&page.dom);
+        let style = page.engine.style(ids[0]).unwrap();
+        assert_eq!(style.containment(), flags, "{class}");
+        assert_eq!(style.establishes_fixed_containing_block(), fixed, "{class}");
+    }
+    page.engine.take_changes();
+    page.set_attr(ids[0], "class", Some("part"));
+    page.engine.restyle(&page.dom);
+    let (list, _) = page.engine.take_changes();
+    assert_eq!(list.iter().map(|c| c.impact).max(), Some(Affects::Rebuild));
+}
+
+#[test]
 fn a_full_recompute_that_changes_nothing_keeps_every_style() {
     let mut page = Page::new();
     page.sheet(

@@ -257,6 +257,8 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
 - 读: `style(node)`、`pseudo_style(node, 伪元素)` (只有预先算的 `Pseudo::EAGER`: `::before` / `::after`)、`pseudo_style_of(&host, node, 伪元素)`
   (别的伪元素, 含 `::selection`、`::placeholder`, 要的时候算, 见 [cascade.md](cascade.md)「伪元素」). `display: none` 的子树不算也不存;
   `getComputedStyle` 要的时候 `style_of_undisplayed(&host, node)` 现算 (从最近的有样式的祖先往下), 不存.
+- 包含: `ComputedStyle::containment() -> ContainFlags { layout, style, paint, size, inline_size }` 是 `contain` 加上 `content-visibility` 带来的 (`auto` 有 layout、style、paint,
+  `hidden` 再加 size). 这两个属性管不管用还要看盒子 (表格的行、行内盒没有), 由宿主定.
 - 选中的文字: `highlight_style(&host, node, Pseudo::Selection) -> Option<Highlight>` 只看这个元素自己的规则: 没有规则选中它就是 `None`, 有就给算好的样式,
   和规则有没有写背景色、文字色、文字阴影 (`background` / `color` / `shadow`). 高亮伪元素沿元素继承 (css-pseudo-4), 没写的那几样由宿主到祖先上找, 都没写才用
   自己的默认高亮. `has_rules_for(伪元素)` 先问有没有这种规则, 没有就不用逐个元素问.

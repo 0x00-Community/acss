@@ -390,6 +390,7 @@
   是无效值.
 - `contain` (按 `size`、`layout`、`style`、`paint` 的顺序写; 计算值里 `layout style paint` 并成 `content`, 再加 `size` 并成 `strict`)、`clip`
   (`rect()` 四条边用逗号或全用空格)、`scrollbar-width`、`scrollbar-gutter`、`scrollbar-color`.
+- `content-visibility` 变了要重建盒子: 跳过的内容没有盒子.
 - `cursor` 的热点收任何数学函数, 计算值时求值 (`calc(7 * sign(1em - 18px))`、`calc(4 * sibling-index())`), WPT `css-ui/cursor-calc-hotspot.html`,
   Firefox 和 Safari 都过.
 - **`app-region`** (别名 `-webkit-app-region`; `none` / `drag` / `no-drag`, 不继承, 不可动画, 影响重画): 没有规范, Chrome 和 Electron 用它在窗口控件浮层下
