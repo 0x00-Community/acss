@@ -326,6 +326,14 @@ struct Around<'a> {
     device: Option<&'a Device>,
 }
 
+#[derive(Clone, Debug)]
+pub struct Highlight {
+    pub style: Arc<ComputedStyle>,
+    pub background: bool,
+    pub color: bool,
+    pub shadow: bool,
+}
+
 #[derive(Clone, Copy)]
 pub struct Surroundings<'a> {
     pub root: Option<&'a Arc<ComputedStyle>>,

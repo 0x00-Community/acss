@@ -2,11 +2,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use super::restyle::{impact_of, keep_unchanged_custom, keep_unchanged_pseudos};
 use super::running::Key;
-use super::{AnimationLayer, Around, Eagerness, Engine, HTML_NAMESPACE, Host, MATHML_NAMESPACE, StoredStyles, Surroundings, only_reset_values_differ};
+use super::{
+    AnimationLayer, Around, Eagerness, Engine, HTML_NAMESPACE, Highlight, Host, MATHML_NAMESPACE, StoredStyles, Surroundings, only_reset_values_differ,
+};
 
 use crate::cascade::{Animated, Control, Inputs, ParentBox, cascade};
 use crate::limits;
-use crate::properties::{DeclarationBlock, LonghandSet, ParseMode, PropertyId};
+use crate::properties::{DeclarationBlock, LonghandId, LonghandSet, ParseMode, PropertyId};
 use crate::selectors::Pseudo;
 use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
@@ -628,6 +630,10 @@ impl Engine {
         if let Some(stored) = self.pseudo_style(node, pseudo) {
             return Some(stored);
         }
+        self.pseudo_style_traced(host, node, pseudo, None)
+    }
+
+    fn pseudo_style_traced(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo, trace: Option<&Trace>) -> Option<Arc<ComputedStyle>> {
         let element = self.tree.get(node)?;
         let style = element.style.clone()?;
         let parent = self.tree.flat_parent(node);
@@ -637,7 +643,23 @@ impl Engine {
         self.nth_cache.clear();
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
         let parent_box = own_box(&style, || self.parent_box(parent));
-        self.compute(host, node, Around { parent: Some(&style), root: root.as_ref(), parent_box, device: None }, Some((pseudo, Eagerness::OnDemand)), None)
+        self.compute(host, node, Around { parent: Some(&style), root: root.as_ref(), parent_box, device: None }, Some((pseudo, Eagerness::OnDemand)), trace)
+    }
+
+    pub fn highlight_style(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo) -> Option<Highlight> {
+        let trace = Trace::of_all();
+        let style = self.pseudo_style_traced(host, node, pseudo, Some(&trace))?;
+        let declared = trace.declared.get();
+        Some(Highlight {
+            style,
+            background: declared.contains(LonghandId::BackgroundColor),
+            color: declared.contains(LonghandId::Color),
+            shadow: declared.contains(LonghandId::TextShadow),
+        })
+    }
+
+    pub fn has_rules_for(&mut self, pseudo: Pseudo) -> bool {
+        self.stylist.has_pseudo_rules(&self.device, pseudo)
     }
 
     pub fn style_of_ungenerated(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo) -> Option<Arc<ComputedStyle>> {

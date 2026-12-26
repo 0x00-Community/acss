@@ -1638,6 +1638,21 @@ mod cascade {
     }
 
     #[test]
+    fn a_highlight_tells_what_its_rules_declare() {
+        let css = "p::selection { background: none } p.a::selection { color: red } b::selection { text-shadow: 1px 1px; opacity: 0 } i::selection { background: red; background: revert; color: var(--c, revert) }";
+        let (mut p, ids) = page(css, &[("div", None, &[]), ("p", Some(0), &[]), ("p", Some(0), &[("class", "a")]), ("b", Some(0), &[]), ("i", Some(0), &[])]);
+        p.engine.restyle(&p.dom);
+        use crate::Pseudo;
+        let mut declared = |node: NodeId| p.engine.highlight_style(&p.dom, node, Pseudo::Selection).map(|h| (h.background, h.color, h.shadow));
+        assert_eq!(declared(ids[0]), None);
+        assert_eq!(declared(ids[1]), Some((true, false, false)));
+        assert_eq!(declared(ids[2]), Some((true, true, false)));
+        assert_eq!(declared(ids[3]), Some((false, false, true)));
+        assert_eq!(declared(ids[4]), Some((false, false, false)), "a rolled back declaration is none");
+        assert!(p.engine.has_rules_for(Pseudo::Selection) && !p.engine.has_rules_for(Pseudo::Placeholder));
+    }
+
+    #[test]
     fn pseudo_elements_take_the_properties_that_apply_to_them() {
         use crate::Pseudo;
         let all = "order: 2; margin: 4px; border: 3px solid red; float: right; background: green; color: red; opacity: 0.5; font-size: 30px; \

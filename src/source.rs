@@ -1,6 +1,6 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
-use crate::properties::LonghandId;
+use crate::properties::{LonghandId, LonghandSet};
 use crate::stylesheets::Origin;
 use crate::stylist::SheetId;
 
@@ -74,17 +74,25 @@ pub(crate) struct Won {
 }
 
 pub(crate) struct Trace {
-    pub want: LonghandId,
+    pub want: Option<LonghandId>,
     pub won: RefCell<Option<Won>>,
+    pub declared: Cell<LonghandSet>,
 }
 
 impl Trace {
     pub fn new(want: LonghandId) -> Trace {
-        Trace { want, won: RefCell::new(None) }
+        Trace { want: Some(want), ..Trace::of_all() }
+    }
+
+    pub fn of_all() -> Trace {
+        Trace { want: None, won: RefCell::new(None), declared: Cell::new(LonghandSet::EMPTY) }
     }
 
     pub fn record(&self, target: LonghandId, won: Won) {
-        if target != self.want {
+        let mut declared = self.declared.get();
+        declared.insert(target);
+        self.declared.set(declared);
+        if Some(target) != self.want {
             return;
         }
         if let Ok(mut slot) = self.won.try_borrow_mut() {
