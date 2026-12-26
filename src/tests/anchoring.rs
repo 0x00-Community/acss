@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use super::{Page, Spec};
 use crate::properties::keywords::{Direction, WritingMode};
-use crate::properties::{PhysicalSide, WritingAxes};
+use crate::properties::{Affects, PhysicalSide, WritingAxes};
 use crate::values::Parse;
 use crate::values::anchor::{PositionAnchor, PositionTryFallbacks, Region, Tracks, TryFallback};
 use crate::{AnchorSource, AnchoredBox, ComputedStyle, NodeId, Pseudo};
@@ -175,4 +175,37 @@ fn animated_values_and_generated_boxes_are_kept() {
     let boxed = AnchoredBox { container: ltr(), fallback: None, source: &a.source };
     let style = a.page.engine.anchored_style(&a.page.dom, (a.node, Some(Pseudo::Before)), &boxed).unwrap();
     assert_eq!(style.value("top").unwrap(), "110px");
+}
+
+#[test]
+fn what_an_anchor_places_is_laid_out_again_whatever_its_values_are() {
+    let mut a =
+        Anchored::new("div { position: absolute; width: 50px } .on { width: anchor-size(--a width, 50px) } .off { width: anchor-size(--b width, 50px) }");
+    assert!(!a.page.engine.style(a.node).unwrap().is_anchored());
+    for class in ["on", "off", ""] {
+        a.page.engine.take_changes();
+        a.page.set_attr(a.node, "class", Some(class));
+        a.page.engine.restyle(&a.page.dom);
+        let (changes, _) = a.page.engine.take_changes();
+        assert_eq!(changes.iter().map(|c| (c.node, c.impact)).collect::<Vec<_>>(), [(a.node, Affects::Layout)], "{class}");
+        assert_eq!(a.page.value(a.node, "width"), "50px");
+    }
+}
+
+#[test]
+fn what_makes_a_box_anchored_besides_its_functions() {
+    for (css, anchored) in [
+        ("position-visibility: no-overflow", true),
+        ("position-visibility: anchor-valid", false),
+        ("position-anchor: --a", true),
+        ("position-anchor: auto", true),
+        ("position-anchor: none", false),
+        ("justify-self: safe anchor-center", true),
+        ("align-self: unsafe anchor-center", true),
+        ("align-self: safe center", false),
+        ("align-items: anchor-center", false),
+    ] {
+        let a = Anchored::new(&format!("#t {{ position: absolute; {css} }}"));
+        assert_eq!(a.page.engine.style(a.node).unwrap().is_anchored(), anchored, "{css}");
+    }
 }

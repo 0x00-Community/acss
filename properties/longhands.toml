@@ -4874,7 +4874,7 @@ initial = "anchor-visible"
 inherited = false
 group = "box"
 animation = "discrete"
-affects = "repaint"
+affects = "layout"
 spec = "https://drafts.csswg.org/css-anchor-position-1/#propdef-position-visibility"
 
 [[longhand]]

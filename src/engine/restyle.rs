@@ -95,6 +95,7 @@ pub(super) fn keep_unchanged_pseudos(old: Option<&PseudoStyles>, new: &mut Optio
     for (slot, previous) in new.iter_mut().zip(old.iter()) {
         if let (Some(n), Some(o)) = (slot.as_ref(), previous)
             && !Arc::ptr_eq(n, o)
+            && !n.asks_anchors()
             && n.same_with(o, &mut |a, b| memo.same(a, b))
         {
             *slot = Some(o.clone());
@@ -109,6 +110,7 @@ pub(super) fn impact_of(old: Option<&Arc<ComputedStyle>>, new: Option<&Arc<Compu
         (Some(o), Some(n)) if Arc::ptr_eq(o, n) => None,
         (Some(o), Some(n)) => {
             let affects = o.groups.change_affects(&n.groups);
+            let affects = if o.asks_anchors() || n.asks_anchors() { affects.max(Some(Affects::Layout)) } else { affects };
             if affects.is_none() && o.same_metadata_with(n, &mut |a, b| memo.same(a, b)) {
                 return None;
             }

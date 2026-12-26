@@ -4,7 +4,7 @@ use std::sync::Arc;
 use crate::properties::custom::Name;
 use crate::properties::registry::Registry;
 use crate::properties::{Groups, LonghandId, PropertyId, ShorthandId, WritingAxes, build_initial, keywords, parse_longhand_value, write_computed};
-use crate::values::{AbsoluteColor, Context, Device, ResolveContext, Uses};
+use crate::values::{AbsoluteColor, Context, Device, PositionAnchor, ResolveContext, Uses};
 
 #[derive(Clone, Default)]
 pub struct CustomMap {
@@ -465,13 +465,19 @@ impl ComputedStyle {
         *self.groups.position()
     }
 
+    pub(crate) fn asks_anchors(&self) -> bool {
+        self.uses.contains(Uses::ANCHORS)
+    }
+
     pub fn is_anchored(&self) -> bool {
         let g = &self.groups;
-        self.uses.contains(crate::values::Uses::ANCHORS)
+        self.asks_anchors()
             || g.position_area().area().is_some()
             || !g.position_try_fallbacks().0.is_empty()
             || g.align_self().value == "anchor-center"
             || g.justify_self().value == "anchor-center"
+            || g.position_visibility().no_overflow
+            || matches!(g.position_anchor(), PositionAnchor::Named(_) | PositionAnchor::Auto)
     }
 
     pub fn effective_zoom(&self) -> f32 {

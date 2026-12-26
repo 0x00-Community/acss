@@ -79,6 +79,9 @@ fn parse(input: &mut Parser, g: Grammar) -> PResult<AlignValue> {
             if next == "normal" && g.normal_with_overflow {
                 return Ok(AlignValue { overflow: Some(overflow), value: "normal" });
             }
+            if next == "anchor-center" && g.anchor_center {
+                return Ok(AlignValue { overflow: Some(overflow), value: "anchor-center" });
+            }
             return match position(g, &next) {
                 Some(value) => Ok(AlignValue { overflow: Some(overflow), value }),
                 None => invalid(),

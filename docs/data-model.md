@@ -184,7 +184,7 @@
   `aspect-ratio`.
 - 对齐 (`align-content` / `justify-content` / `align-items` / `align-self` / `justify-items` / `justify-self`, 简写 `place-*`) 照 WPT 的期望:
   `safe` / `unsafe` 能放在 `normal` 前, `flex-start` / `flex-end` 算成 `flow-start` / `flow-end`; `justify-items: legacy` 的计算值看父元素
-  (父元素是 `legacy 某方向` 就用它, 不然是 `normal`). `anchor-center` 只给 `align-self` / `justify-self` (webref 和 WPT `*-items-invalid.html` 都这样).
+  (父元素是 `legacy 某方向` 就用它, 不然是 `normal`). `anchor-center` 只给 `align-self` / `justify-self`, 前面可以有 `safe` / `unsafe` (webref 和 WPT `*-items-invalid.html` 都这样).
 - `opacity` 钳到 0 到 1; `z-index` 是整数或 `auto`.
 - `overflow-x` / `-y` 和逻辑的 `overflow-inline` / `-block` (简写 `overflow`)、`overscroll-behavior-x` / `-y` 和逻辑的 `-inline` / `-block`
   (简写 `overscroll-behavior`) 只有关键字, 逻辑的按轴换.
