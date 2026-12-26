@@ -130,6 +130,17 @@ const USER_AGENT_PARTS: &[&str] = &[
     "-webkit-datetime-edit-text",
     "-webkit-datetime-edit-week-field",
     "-webkit-datetime-edit-year-field",
+    "-webkit-media-controls",
+    "-webkit-media-controls-current-time-display",
+    "-webkit-media-controls-enclosure",
+    "-webkit-media-controls-fullscreen-button",
+    "-webkit-media-controls-mute-button",
+    "-webkit-media-controls-panel",
+    "-webkit-media-controls-play-button",
+    "-webkit-media-controls-time-remaining-display",
+    "-webkit-media-controls-timeline",
+    "-webkit-media-controls-volume-control-container",
+    "-webkit-media-controls-volume-slider",
 ];
 const AFTER_PICKER: &[&str] = &["::before", "::after", "::marker", "::placeholder"];
 
