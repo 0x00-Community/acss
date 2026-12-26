@@ -1701,6 +1701,25 @@ mod cascade {
     }
 
     #[test]
+    fn sizes_of_a_font_follow_when_its_metrics_change() {
+        let css = "div { font: 20px serif; width: 10ch } p { font-size: 2ch; width: 2em } b { height: 1lh; width: 1em } \
+                   i::before { content: ''; width: 5rch } s { font-size-adjust: from-font }";
+        let mut spec: Vec<Spec> =
+            vec![("html", None, &[]), ("div", Some(0), &[]), ("p", Some(1), &[]), ("b", Some(1), &[]), ("i", Some(1), &[]), ("s", Some(1), &[])];
+        spec.extend(std::iter::repeat_n(("u", Some(1), &[] as &[(&str, &str)]), 40));
+        let (mut p, ids) = page(css, &spec);
+        let values = |p: &mut Page| {
+            [(1, "width"), (2, "width"), (3, "height"), (5, "font-size-adjust")].map(|(i, name)| ids.get(i).map(|id| p.value(*id, name)).unwrap_or_default())
+        };
+        assert_eq!(values(&mut p), ["100px", "40px", "24px", "0.5"]);
+        let before = p.engine.restyle_stats().elements;
+        p.dom.font_metrics = true;
+        p.engine.font_metrics_changed();
+        assert_eq!(values(&mut p), ["120px", "48px", "25px", "0.4"]);
+        assert_eq!(p.engine.restyle_stats().elements - before, 5, "only what is measured in a font is computed again");
+    }
+
+    #[test]
     fn font_size_adjust_from_font_computes_to_the_fonts_ratio() {
         let css = "div { font: 20px serif; font-size-adjust: from-font } #c { font-size-adjust: cap-height from-font } \
                    #m { font: bold 10px monospace; font-size-adjust: ch-width from-font } #i { font-weight: 700; font-size-adjust: ic-width from-font } \

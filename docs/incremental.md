@@ -45,6 +45,7 @@
 | 样式表增删、换文字、改 media、禁用, CSSOM 改规则 | 旧规则当时按键标, 新规则重算时确认 (见「规则变了」) |
 | 有 `:has()` 规则时的上面这些 DOM 改动 | 另外按锚标 (见「`:has()`」) |
 | 容器的尺寸 (`containers_changed`) | 尺寸变了的容器「重算子树」 ([host-interface.md](host-interface.md)「`@container`」) |
+| 能用的字体变了 (`font_metrics_changed`) | 用了字体度量的元素「重算声明」, 见下「环境变了」 |
 | 只有视口大小变了 (`set_device`) | 翻转的媒体查询下的规则照「样式表增删」那行失效; 用了视口或容器单位的元素「重算声明」, 见下「环境变了」 |
 | 设备的别的项 (`set_device`)、基础网址、`@property` 注册、`@scope` 的根、文档元素换了、`random()` 的种子 (给的值和现在的一样时什么都不做) | 整页重算 |
 | `:nth-child(… of S)` / `:nth-last-child(… of S)` 的 `S` 用到的东西 | 改动的元素的父的所有孩子, 见「`:nth-child(… of S)`」 |
@@ -197,9 +198,11 @@ stylo 的做法是另建一张「相对选择器的失效表」, 改动时拿改
 宿主的环境变量变了 (`set_environment` 返回 `true`) 时, 样式或存下的伪元素样式带 `Uses::ENV` (层叠时读过 `env()`, 不论读到的是宿主给的还是内置的) 的元素标
 「重算声明」; 替换结果的缓存 (`ParseCache`) 整个清掉, 因为它只按 `var()` 的取值判断能不能复用.
 
-根字号、配色方案、字体度量变了还不按 `ComputedStyle::uses` 挑元素 (配色等走整页重算).
+能用的字体变了 (网页字体到了、换了、撤了) 时宿主调 `Engine::font_metrics_changed()`: 样式或存下的伪元素样式带 `Uses::METRICS`
+(层叠时问过 `Host::font_metrics`: `ex` / `ch` / `cap` / `ic` 和它们的 `r` 版本, `line-height: normal` 时的 `lh` / `rlh`, `font-size-adjust: from-font`)
+的元素标「重算声明」, 别的元素不动. 测试 `sizes_of_a_font_follow_when_its_metrics_change`.
 
-字体: acss 在层叠时向宿主要字体度量 (`Host::font_metrics`), 没有「字体变了」的通知接口.
+根字号、配色方案变了还不按 `ComputedStyle::uses` 挑元素 (配色等走整页重算).
 
 容器的尺寸见 [host-interface.md](host-interface.md)「`@container`」.
 

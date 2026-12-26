@@ -215,6 +215,7 @@ impl Uses {
     pub const PARENT_RESET: Uses = Uses(1 << 7);
     pub const ATTR: Uses = Uses(1 << 8);
     pub const ENV: Uses = Uses(1 << 9);
+    pub const METRICS: Uses = Uses(1 << 10);
 
     pub fn contains(self, other: Uses) -> bool {
         self.0 & other.0 == other.0
@@ -281,7 +282,7 @@ impl Context<'_> {
     fn line_height_px(&self, line_height: font::ComputedLineHeight, font_size: f32, which: font::MetricsOf) -> f32 {
         match line_height {
             font::ComputedLineHeight::Normal => {
-                self.note(if which == font::MetricsOf::Root { Uses::ROOT_FONT } else { Uses::FONT });
+                self.note(Uses::METRICS.union(if which == font::MetricsOf::Root { Uses::ROOT_FONT } else { Uses::FONT }));
                 self.metrics.and_then(|get| get(which).line_spacing).unwrap_or(font_size * font::NORMAL_LINE_HEIGHT)
             }
             other => other.px(font_size),
@@ -289,7 +290,7 @@ impl Context<'_> {
     }
 
     pub fn font_metrics(&self, root: bool) -> font::FontMetrics {
-        self.note(if root { Uses::ROOT_FONT } else { Uses::FONT });
+        self.note(Uses::METRICS.union(if root { Uses::ROOT_FONT } else { Uses::FONT }));
         let which = match (root, self.for_font_size) {
             (true, _) => font::MetricsOf::Root,
             (false, true) => font::MetricsOf::Parent,

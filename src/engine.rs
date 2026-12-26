@@ -422,6 +422,10 @@ impl Engine {
         true
     }
 
+    pub fn font_metrics_changed(&mut self) {
+        self.mark_users(Uses::METRICS);
+    }
+
     fn mark_users(&mut self, uses: Uses) {
         let users: Vec<NodeId> = self
             .tree
