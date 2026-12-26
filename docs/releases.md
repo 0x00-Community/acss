@@ -45,3 +45,4 @@
 | 0.2.4 | 2026-12-26 | `v0.2.4` | `Engine::font_metrics_changed()`: 网页字体到了之后, 用字体尺寸算的长度 (`ch`、`ex`、`lh` 等) 跟着重算, 只动用到的元素; 播放器控制条的部分的厂商伪元素名字补齐 | 否: 多一个方法; 宿主换字体时该调 |
 | 0.2.5 | 2026-12-26 | `v0.2.5` | `transform-style: preserve-3d` 的盒子是固定和绝对定位的后代的包含块 | 否 |
 | 0.2.6 | 2026-12-26 | `v0.2.6` | 动画 (没到终点或停在终点的) 让元素像 `will-change` 一样成为层叠上下文和固定定位的包含块 (`ComputedStyle::animates`), `ComputedTransform::to_matrix` 用 f64 | 是: `to_matrix` 收发 `f64`, `ComputedStyle` 多一个字段 |
+| 0.3.0 | 2026-12-26 | `v0.3.0` | Web Animations: 脚本的动画由引擎按时钟放 (`set_animation` 等), CSS 动画和过渡能被脚本列出、暂停、跳转、改时间和关键帧; 几个动画合成时下层是前面动画的结果; 颜色的 `add` 按预乘相加; 没有盒子的伪元素也能读样式 (`style_of_ungenerated`) | 是: `AnimationEvent` 多两个字段 `animation`、`at`; 新的一组调用 ([host-interface.md](host-interface.md)「脚本的动画」), 不用脚本动画的宿主不用改 |
