@@ -106,6 +106,16 @@ struct Walk<'p> {
     before: usize,
     count: usize,
     edits: Vec<(usize, usize, String)>,
+    room: usize,
+}
+
+impl Walk<'_> {
+    fn edit(&mut self, start: usize, end: usize, text: String) -> PResult<()> {
+        let Some(room) = self.room.checked_sub(text.len()) else { return invalid() };
+        self.room = room;
+        self.edits.push((start, end, text));
+        Ok(())
+    }
 }
 
 fn walk(input: &mut Parser, w: &mut Walk, depth: u8) -> PResult<()> {
@@ -147,13 +157,13 @@ fn arguments(input: &mut Parser, w: &mut Walk, index: usize, depth: u8) -> PResu
     match key {
         Ok((key, end)) => {
             if let Some(text) = simplified(&key, w.property, index) {
-                w.edits.push((start, end, text));
+                w.edit(start, end, text)?;
             }
         }
         Err(_) if !input.is_exhausted() => {
             let mut text = simplified(&KeyForm::<()>::Auto, w.property, index).unwrap_or_default();
             text.push_str(", ");
-            w.edits.push((start, start, text));
+            w.edit(start, start, text)?;
         }
         Err(_) => {}
     }
@@ -161,18 +171,15 @@ fn arguments(input: &mut Parser, w: &mut Walk, index: usize, depth: u8) -> PResu
 }
 
 pub fn simplify_keys(text: &str, property: &str) -> Option<String> {
-    simplify_keys_after(text, property, 0).map(|(text, _)| text)
+    simplify_keys_within(text, property, 0, limits::VAR_VALUE).map(|(text, _)| text)
 }
 
-pub fn simplify_keys_after(text: &str, property: &str, before: usize) -> Option<(String, usize)> {
+pub fn simplify_keys_within(text: &str, property: &str, before: usize, most: usize) -> Option<(String, usize)> {
+    let most = most.min(limits::VAR_VALUE);
     let mut parser = Parser::new(text);
-    let mut w = Walk { property, before, count: 0, edits: Vec::new() };
+    let mut w = Walk { property, before, count: 0, edits: Vec::new(), room: most.checked_sub(text.len())? };
     walk(&mut parser, &mut w, 0).ok()?;
-    let grown: usize = w.edits.iter().map(|(_, _, t)| t.len()).sum();
-    if text.len().saturating_add(grown) > limits::VAR_VALUE {
-        return None;
-    }
-    let mut out = String::with_capacity(text.len() + grown);
+    let mut out = String::with_capacity(most.saturating_sub(w.room));
     let mut at = 0;
     for (start, end, replacement) in &w.edits {
         out.push_str(text.get(at..*start)?);
@@ -250,6 +257,15 @@ mod tests {
 
     fn simplify(text: &str, property: &str) -> String {
         simplify_keys(text, property).unwrap_or_else(|| "<invalid>".to_owned())
+    }
+
+    #[test]
+    fn keys_stop_at_the_room_there_is() {
+        let text = "random(1px, 2px) random(1px, 2px)";
+        let whole = "random(element-scoped ua-width-1, 1px, 2px) random(element-scoped ua-width-2, 1px, 2px)";
+        assert_eq!(simplify_keys_within(text, "width", 0, whole.len()), Some((whole.to_owned(), 2)));
+        assert_eq!(simplify_keys_within(text, "width", 0, whole.len() - 1), None);
+        assert_eq!(simplify_keys_within(text, "width", 0, 3), None);
     }
 
     #[test]

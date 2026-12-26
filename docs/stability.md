@@ -104,7 +104,7 @@
 | 一个 `calc()` 的节点数 (`CALC_NODES`) | 4096 | 这条声明当无效 |
 | `calc-size()` 基准里套 `calc-size()` 的层数 (`CALC_SIZE_NESTING`) | 16 | 这条声明当无效 |
 | 插值前把 `calc-size()` 的基准代进计算式 (`size` 每出现一次就复制一份基准) 和插值的结果: 节点数 (`CALC_NODES`)、树的深度 (`CALC_SIZE_DEPTH`) | 4096、256 | 先量再复制, 超了这一对不能插值 (当离散) |
-| 一条声明里 `random()` 的个数 (`RANDOM_FUNCTIONS`; 解析时给每个 `random()` 补上 `ua-属性-序号` 这样的键, 文字会变长); 补完的文字长度 (`VAR_VALUE`) | 1024; 2 MiB | 这条声明当无效 |
+| 一条声明里 `random()` 的个数 (`RANDOM_FUNCTIONS`; 解析时给每个 `random()` 补上 `ua-属性-序号` 这样的键, 文字会变长); 补完的文字长度 (`VAR_VALUE`, 自定义属性和 `if()` 的条件还不超过元素剩下的 `VAR_ELEMENT`, 补完的长度从里面扣). 边补边算, 放不下就停, 不先分配 | 1024; 2 MiB | 这条声明当无效 |
 | 插值时一个列表展开后的项数 (`ANIMATED_LIST_ITEMS`): 可重复列表补到两边项数的最小公倍数, 间隔装饰列表先展开整数次的 `repeat()` | 10,000 | 这一对值不能插值, 当离散 |
 | 每个元素同时跑的 CSS 动画 (`ANIMATIONS_PER_ELEMENT`; 这一行和下面两行按动画状态算, 元素和它的 `::before`、`::after` 各一份, 所以一个元素连同伪元素最多三倍) | 256 | `animation-name` 里多出来的不跑 |
 | 每个元素上脚本的动画 (`ANIMATIONS_PER_ELEMENT`, 同样按元素和伪元素各一份) | 256 | `set_animation` 返回假, 记一条警告 |

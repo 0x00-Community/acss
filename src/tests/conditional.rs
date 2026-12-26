@@ -170,6 +170,12 @@ fn nested_functions_end_at_the_limits() {
     assert_eq!(value("", &deep), "");
     let conditions = format!("{}--o{}", "(".repeat(400), ")".repeat(400));
     assert_eq!(value("", &format!("if(style({conditions}): a; else: b)")), "");
+    let name = format!("--{}", "n".repeat(100_000));
+    let randoms = "random(property-scoped, 0, 1) ".repeat(1000);
+    let (mut p, ids) = page(&format!("p {{ {name}: if(style(--o: {randoms}): a; else: b); --p: after }}"));
+    assert_eq!((p.value(ids[2], &name).as_str(), p.value(ids[2], "--p").as_str()), ("", "after"));
+    let (mut p, ids) = page(&format!("@property {name} {{ syntax: '<number>+'; inherits: true; initial-value: 7 }} p {{ {name}: {randoms}; --p: after }}"));
+    assert_eq!((p.value(ids[2], &name).as_str(), p.value(ids[2], "--p").as_str()), ("7", "after"));
     let many: String = (0..5000).map(|i| format!("style(--o: {i}{i}): x;")).collect();
     assert_eq!(value("", &format!("if({many} else: b)")), "b");
 }

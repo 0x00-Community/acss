@@ -44,7 +44,12 @@ impl Scope<'_> {
 
     pub fn accepts(&self, name: &Name, value: &str, budget: &mut usize) -> bool {
         let Some(registration) = self.registration(name) else { return true };
-        let simplified = if crate::values::random::may_contain_random(value) { crate::values::random::simplify_keys(value, name.as_str()) } else { None };
+        let mut simplified = None;
+        if !registration.syntax.is_universal() && crate::values::random::may_contain_random(value) {
+            let Some((text, _)) = crate::values::random::simplify_keys_within(value, name.as_str(), 0, *budget) else { return false };
+            *budget -= text.len();
+            simplified = Some(text);
+        }
         let value = simplified.as_deref().unwrap_or(value);
         let cost = registration.syntax.match_cost(value);
         if cost > *budget {
