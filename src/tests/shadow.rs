@@ -446,6 +446,26 @@ fn part_rules_reach_into_the_shadow_tree_of_a_host() {
 }
 
 #[test]
+fn a_vendor_pseudo_element_reaches_the_part_a_browser_made() {
+    let mut s = Shadow::new(
+        "::-webkit-color-swatch { color: rgb(1, 0, 0); width: 5px } x-icon::-webkit-color-swatch:hover { width: 6px }
+         .no::-webkit-color-swatch { color: red } ::part(-webkit-color-swatch) { color: red } x-icon::-webkit-color-swatch::before { content: 'x' }",
+    );
+    let host = s.host;
+    let (own, authors) = (s.shadow_child(host, "i"), s.shadow_child(host, "i"));
+    s.page.set_attr(own, "part", Some("::-webkit-color-swatch"));
+    s.page.set_attr(authors, "part", Some("-webkit-color-swatch-wrapper"));
+    s.shadow_sheet(host, "i { color: green }");
+    assert_eq!(s.value(own, "color"), color(1));
+    assert_eq!(s.value(own, "width"), "5px");
+    assert_eq!(s.value(authors, "color"), GREEN);
+    s.page.engine.set_state(own, crate::State::HOVER, true).unwrap();
+    assert_eq!(s.value(own, "width"), "6px");
+    let before = s.page.engine.pseudo_computed_value(&s.page.dom, own, crate::Pseudo::Before, "content");
+    assert_eq!(before.as_deref(), Some("\"x\""));
+}
+
+#[test]
 fn exportparts_forwards_parts_to_the_trees_around() {
     let mut s = Shadow::new(
         "x-icon::part(in) { color: rgb(1, 0, 0) } x-icon::part(fw) { width: 11px } x-icon::part(self) { height: 12px } x-icon::part(x) { color: red }",

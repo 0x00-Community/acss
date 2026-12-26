@@ -389,6 +389,9 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   `:host { … !important }` 赢宿主 `style` 里的 `!important` (同 Chrome 159). `revert-layer` 退到同一上下文更低的 layer, 或别的上下文. 普通声明外层赢、
   `!important` 内层赢 (css-cascade-5「Context」), 排在 layer 和特异性之前. 内联样式、呈现提示和动画算外层.
 - 特异性: `:host` 是一个伪类, `:host()` / `:host-context()` 再加参数的; `::slotted()` 是一个伪元素再加参数的.
+- 浏览器自己的影子树 (日期框的字段、颜色框的色块) 由宿主搭: 元素的 `part` 写成 `::-webkit-datetime-edit` 这样的整个伪元素名, 样式表里的
+  `::-webkit-datetime-edit` 就是叫这个名字的 `::part()` (`USER_AGENT_PARTS`). 名字带 `::`, 页面写的 `::part(-webkit-datetime-edit)` 叫不出它. 表外的 `::-webkit-` 名字
+  照旧能解析、不匹配.
 - 失效 (`::part()`): `part` 变了重算元素自己, `exportparts` 变了重算宿主的子树; `::part()` 前面的部分在依赖表里算祖先. 加删带 `::part()` 规则的表重算全部.
 - 失效: 带树的表加、删、改文字、换树都只重算那个宿主的子树. `set_assigned` 重算换了 slot 的节点的子树, 后备内容出现或消失时重算或清掉它. 依赖表里 `:host()` /
   `::slotted()` 的参数按所在的位置算, `:host-context()` 的参数还算作祖先 (改祖先的 class 会重算宿主). 

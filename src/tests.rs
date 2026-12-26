@@ -763,6 +763,7 @@ mod selectors {
             ("p:before", "p::before"),
             ("p::AFTER:hover", "p::after:hover"),
             ("::-webkit-scrollbar", "::-webkit-scrollbar"),
+            ("input::-WEBKIT-datetime-edit:hover", "input::-webkit-datetime-edit:hover"),
             (".a\\.b", ".a\\.b"),
             ("#\\31 x", "#\\31 x"),
             ("& > .x", "& > .x"),

@@ -114,6 +114,23 @@ const AFTER_SLOTTED: &[&str] = &[
     "::scroll-marker",
     "::scroll-marker-group",
 ];
+const USER_AGENT_PARTS: &[&str] = &[
+    "-webkit-calendar-picker-indicator",
+    "-webkit-color-swatch",
+    "-webkit-color-swatch-wrapper",
+    "-webkit-datetime-edit",
+    "-webkit-datetime-edit-ampm-field",
+    "-webkit-datetime-edit-day-field",
+    "-webkit-datetime-edit-fields-wrapper",
+    "-webkit-datetime-edit-hour-field",
+    "-webkit-datetime-edit-millisecond-field",
+    "-webkit-datetime-edit-minute-field",
+    "-webkit-datetime-edit-month-field",
+    "-webkit-datetime-edit-second-field",
+    "-webkit-datetime-edit-text",
+    "-webkit-datetime-edit-week-field",
+    "-webkit-datetime-edit-year-field",
+];
 const AFTER_PICKER: &[&str] = &["::before", "::after", "::marker", "::placeholder"];
 
 fn pseudo_kind(text: &str) -> PseudoKind {
@@ -649,6 +666,9 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
     match p.next_including_whitespace()?.clone() {
         Token::Ident(name) => {
             let lower = name.to_ascii_lowercase();
+            if USER_AGENT_PARTS.contains(&lower.as_str()) {
+                return Ok(Simple::Part([format!("::{lower}").into()].into()));
+            }
             if PSEUDO_ELEMENTS.contains(&lower.as_str()) || (lower.starts_with("-webkit-") && !ctx.supports) {
                 let mut text = String::from("::");
                 let _ = serialize_identifier(&lower, &mut text);
