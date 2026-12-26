@@ -7,6 +7,7 @@ use crate::limits;
 use crate::properties::block::{BlockBuilder, parse_declaration};
 use crate::properties::{Animation, CssWide, Declaration, DeclarationBlock, LonghandId, ParseMode, PropertyId};
 use crate::selectors::Namespaces;
+use crate::style::Animates;
 use crate::values::animation::{Composition, Easing};
 use crate::values::calc::{Accept, Unit, is_math_function, parse_math_function};
 use crate::values::{PResult, invalid};
@@ -32,6 +33,7 @@ pub struct KeyframesRule {
     pub name: Box<str>,
     pub blocks: Vec<KeyframeBlock>,
     frames: Vec<Frame>,
+    pub(crate) animates: Animates,
 }
 
 impl KeyframesRule {
@@ -63,7 +65,9 @@ impl KeyframesRule {
             }
         }
         frames.sort_by(|a, b| a.offset.total_cmp(&b.offset));
-        KeyframesRule { name, blocks, frames }
+        let mut animates = Animates::default();
+        frames.iter().flat_map(|f| f.block.longhands().iter()).for_each(|id| animates.note(id));
+        KeyframesRule { name, blocks, frames, animates }
     }
 }
 

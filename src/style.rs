@@ -164,6 +164,43 @@ pub struct ComputedStyle {
     pub original_display: crate::values::display::Display,
     pub(crate) author: AuthorBox,
     pub(crate) dark: bool,
+    pub animates: Animates,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct Animates {
+    pub stacking_context: bool,
+    pub fixed_containing_block: bool,
+}
+
+impl Animates {
+    pub(crate) fn union(self, other: Animates) -> Animates {
+        Animates {
+            stacking_context: self.stacking_context || other.stacking_context,
+            fixed_containing_block: self.fixed_containing_block || other.fixed_containing_block,
+        }
+    }
+
+    pub(crate) fn note(&mut self, id: LonghandId) {
+        self.stacking_context |= matches!(
+            id,
+            LonghandId::Opacity
+                | LonghandId::Transform
+                | LonghandId::Translate
+                | LonghandId::Rotate
+                | LonghandId::Scale
+                | LonghandId::Perspective
+                | LonghandId::TransformStyle
+                | LonghandId::Filter
+                | LonghandId::BackdropFilter
+                | LonghandId::ClipPath
+                | LonghandId::MaskImage
+                | LonghandId::Isolation
+                | LonghandId::MixBlendMode
+                | LonghandId::OffsetPath
+        );
+        self.fixed_containing_block |= holds_fixed(id);
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -242,7 +279,7 @@ impl ComputedStyle {
     }
 
     pub(crate) fn same_metadata_with(&self, other: &ComputedStyle, custom_eq: &mut impl FnMut(&Arc<CustomMap>, &Arc<CustomMap>) -> bool) -> bool {
-        let ComputedStyle { custom, custom_own, custom_taint, registry, axes, uses, parent_zoom, original_display, author, dark, groups: _ } = self;
+        let ComputedStyle { custom, custom_own, custom_taint, registry, axes, uses, parent_zoom, original_display, author, dark, animates, groups: _ } = self;
         let own = match (custom_own, &other.custom_own) {
             (Some(a), Some(b)) => custom_eq(a, b),
             (None, None) => true,
@@ -254,6 +291,7 @@ impl ComputedStyle {
             && *original_display == other.original_display
             && *author == other.author
             && *dark == other.dark
+            && *animates == other.animates
             && same_shared(registry, &other.registry)
             && custom_eq(custom, &other.custom)
             && own
@@ -316,6 +354,7 @@ impl ComputedStyle {
             original_display,
             author: AuthorBox::default(),
             dark: cx.dark,
+            animates: Animates::default(),
         })
     }
 
@@ -437,12 +476,34 @@ impl ComputedStyle {
             Contain::Strict | Contain::Content => true,
             Contain::Flags(f) => f.layout || f.paint,
         };
-        transformed || will_change_claims(g.will_change()).0 || contained || !g.filter().0.is_empty() || !g.backdrop_filter().0.is_empty()
+        transformed
+            || self.animates.fixed_containing_block
+            || will_change_claims(g.will_change()).0
+            || contained
+            || !g.filter().0.is_empty()
+            || !g.backdrop_filter().0.is_empty()
     }
 
     pub fn establishes_absolute_containing_block(&self) -> bool {
         will_change_claims(self.groups.will_change()).1
     }
+}
+
+fn holds_fixed(id: LonghandId) -> bool {
+    matches!(
+        id,
+        LonghandId::Transform
+            | LonghandId::Translate
+            | LonghandId::Rotate
+            | LonghandId::Scale
+            | LonghandId::Perspective
+            | LonghandId::TransformStyle
+            | LonghandId::OffsetPath
+            | LonghandId::Filter
+            | LonghandId::BackdropFilter
+            | LonghandId::Contain
+            | LonghandId::ContainerType
+    )
 }
 
 fn will_change_claims(will_change: &crate::values::ui::WillChange) -> (bool, bool) {
@@ -451,20 +512,9 @@ fn will_change_claims(will_change: &crate::values::ui::WillChange) -> (bool, boo
     };
     let mut fixed = false;
     let mut absolute = false;
-    let mut note = |id: LonghandId| match id {
-        LonghandId::Transform
-        | LonghandId::Translate
-        | LonghandId::Rotate
-        | LonghandId::Scale
-        | LonghandId::Perspective
-        | LonghandId::TransformStyle
-        | LonghandId::OffsetPath
-        | LonghandId::Filter
-        | LonghandId::BackdropFilter
-        | LonghandId::Contain
-        | LonghandId::ContainerType => fixed = true,
-        LonghandId::Position => absolute = true,
-        _ => {}
+    let mut note = |id: LonghandId| {
+        fixed |= holds_fixed(id);
+        absolute |= id == LonghandId::Position;
     };
     for name in names {
         match PropertyId::parse(name) {

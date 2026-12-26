@@ -10,7 +10,7 @@ use crate::limits;
 use crate::properties::custom::Name;
 use crate::properties::{Declaration, DeclarationBlock, Groups, LonghandId, LonghandSet, PropertyId};
 use crate::selectors::Pseudo;
-use crate::style::ComputedStyle;
+use crate::style::{Animates, ComputedStyle};
 use crate::stylesheets::keyframes::KeyframesRule;
 use crate::tree::{NodeId, RESTYLE_ANIMATIONS};
 use crate::values::animate::AnimateContext;
@@ -198,6 +198,7 @@ struct CssAnimation {
     start: f64,
     paused_at: Option<f64>,
     ticking: bool,
+    applies: bool,
     seen: Option<Seen>,
     active_span: (f64, f64),
     keyframe_styles: HashMap<usize, Arc<ComputedStyle>>,
@@ -344,6 +345,13 @@ fn with_uses(style: Arc<ComputedStyle>, uses: Uses) -> Arc<ComputedStyle> {
     let mut style = style;
     let merged = style.uses.union(uses);
     Arc::make_mut(&mut style).uses = merged;
+    style
+}
+
+fn with_animates(mut style: Arc<ComputedStyle>, animates: Animates) -> Arc<ComputedStyle> {
+    if style.animates != animates {
+        Arc::make_mut(&mut style).animates = animates;
+    }
     style
 }
 
@@ -579,11 +587,21 @@ impl Engine {
         let customs = running.customs.clone();
         let (style, transitioned) = self.apply_transitions(host, (key, around), (after, animated, customs.as_ref()), &mut running.transitions);
         let style = with_uses(style, uses);
+        let style = with_animates(style, self.animates(&running));
         self.record_derived(key, animated.union(&transitioned).union(&inherited));
         if !running.css.is_empty() || !running.transitions.is_empty() {
             self.running.insert(key, running);
         }
         style
+    }
+
+    fn animates(&self, running: &Running) -> Animates {
+        let mut out = Animates::default();
+        for animation in running.css.iter().filter(|a| a.applies) {
+            out = out.union(animation.rule.animates);
+        }
+        running.transitions.iter().for_each(|t| out.note(t.id));
+        out
     }
 
     fn writes_directly(&self, host: &impl Host, key: Key, style: &ComputedStyle, set: &LonghandSet) -> bool {
@@ -647,6 +665,7 @@ impl Engine {
                     start: now,
                     paused_at: None,
                     ticking: true,
+                    applies: true,
                     seen: None,
                     active_span: (0.0, 0.0),
                     keyframe_styles: HashMap::new(),
@@ -714,6 +733,7 @@ impl Engine {
             let t = &converted.timing;
             let Some(local) = converted.local else {
                 animation.ticking = false;
+                animation.applies = false;
                 animation.keyframe_styles.clear();
                 continue;
             };
@@ -736,6 +756,7 @@ impl Engine {
                 };
             }
             animation.seen = Some(observed.seen);
+            animation.applies = observed.at.is_some() || observed.seen.phase == Phase::Before;
             animation.active_span = (t.delay, if t.duration == 0.0 || t.iterations == 0.0 { 0.0 } else { t.duration * t.iterations });
             let Some(at) = observed.at else {
                 animation.keyframe_styles.clear();

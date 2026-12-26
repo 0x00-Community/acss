@@ -560,7 +560,7 @@ fn resolved_matrix(t: &ComputedTransform) -> Option<String> {
         return None;
     }
     let flat = [2, 3, 6, 7, 8, 9, 11, 14].iter().all(|&i| m[i] == 0.0) && m[10] == 1.0 && m[15] == 1.0;
-    let list = |at: &[usize]| at.iter().map(|&i| m[i].to_string()).collect::<Vec<_>>().join(", ");
+    let list = |at: &[usize]| at.iter().map(|&i| (m[i] as f32).to_string()).collect::<Vec<_>>().join(", ");
     Some(if flat { format!("matrix({})", list(&[0, 1, 4, 5, 12, 13])) } else { format!("matrix3d({})", list(&(0..16).collect::<Vec<_>>())) })
 }
 

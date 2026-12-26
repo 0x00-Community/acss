@@ -398,6 +398,9 @@ blitz 里每个读样式的地方都读 acss 的 `ComputedStyle`; blitz 的工�
 - 对齐 (`align-*`、`justify-*`): acss 存词 (`AlignValue { overflow, value }`), 转换时一个个对到 taffy 的常量; `flex-start` / `flex-end` acss 算成
   `flow-start` / `flow-end`, 转换当 `FLEX_START` / `FLEX_END`; `justify-items: legacy` acss 在层叠里按父元素解开了.
 - `will-change`: acss 存属性名. 使用方照 css-will-change-1 自己从名字推 (哪些属性的非初始值会让盒子成为包含块、层叠上下文).
+- `ComputedStyle.animates`: 元素上生效的动画和过渡 (等着开始的、跑着的、结束后保留的) 按 web-animations-1 当作 `will-change` 列了它们改的属性:
+  `stacking_context` 是盒子因此成为层叠上下文, `fixed_containing_block` 是因此成为固定定位后代的包含块
+  (`establishes_fixed_containing_block()` 已经算进去). 值没变也一样, 如延迟里的 `scale: 1` → `scale: 1`.
 - 网格: `grid-template-*` 的 `[名字]` 项夹在轨道中间; `grid-template-areas` 存格子的行, 命名区域由转换现算; `grid-auto-*` 的初值是 `[auto]`.
   `grid-template-*: subgrid` 带线名, taffy 没有子网格.
 - 尺寸 (`width` / `height`、`min-*`、`max-*`、`flex-basis`) 多一支 `SizeOf::CalcSize`, 化不掉的 `calc()` 带范围 (上「计算值的类型归谁」).

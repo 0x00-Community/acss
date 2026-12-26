@@ -566,11 +566,11 @@ impl ComputedTransform {
         Some(dest)
     }
 
-    pub fn to_matrix(&self, width: f32, height: f32) -> Option<[f32; 16]> {
-        let m = list_matrix(&self.0, Some((f64::from(width), f64::from(height))))?;
+    pub fn to_matrix(&self, width: f64, height: f64) -> Option<[f64; 16]> {
+        let m = list_matrix(&self.0, Some((width, height)))?;
         let mut out = [0.0; 16];
         for (o, v) in out.iter_mut().zip(m.iter().flatten()) {
-            *o = super::super::finite(*v as f32);
+            *o = if v.is_nan() { 0.0 } else { v.clamp(f64::from(f32::MIN), f64::from(f32::MAX)) };
         }
         Some(out)
     }
@@ -1062,9 +1062,10 @@ mod tests {
         let t = at("translate(50%, 10px) rotate(30deg)", "scale(2) translate(10%)", 0.5);
         assert!(matches!(t.0.as_slice(), [ComputedFunction::Mix(_)]), "{}", css(&t));
         let resolved = at("translate(50px, 10px) rotate(30deg)", "scale(2) translate(10px)", 0.5);
-        assert_eq!(t.to_matrix(100.0, 200.0).unwrap(), resolved.to_matrix(100.0, 200.0).unwrap());
+        let matrix = |t: &ComputedTransform, w: f64| t.to_matrix(w, 200.0).unwrap().map(|v| v as f32);
+        assert_eq!(matrix(&t, 100.0), matrix(&resolved, 100.0));
         let wider = at("translate(150px, 10px) rotate(30deg)", "scale(2) translate(30px)", 0.5);
-        assert_eq!(t.to_matrix(300.0, 200.0).unwrap(), wider.to_matrix(300.0, 200.0).unwrap());
+        assert_eq!(matrix(&t, 300.0), matrix(&wider, 300.0));
         assert_eq!(css(&at("translate(50%) rotate(30deg)", "translate(10%) rotate(60deg)", 0.5)), "translate(30%) rotate(45deg)");
         assert_eq!(css(&at("translate(50%) rotate(30deg)", "scale(2)", 0.0)), css(&at("translate(0px) rotate(30deg)", "scale(2)", 0.0)));
     }
@@ -1170,7 +1171,7 @@ mod tests {
             let (a, e) = (at("skewX(10rad)", "skewX(20rad)", progress).to_matrix(0.0, 0.0).unwrap(), parse_transform(written).to_matrix(0.0, 0.0).unwrap());
             assert!((a[4] - e[4]).abs() <= 1e-5, "{progress}: {} vs {}", a[4], e[4]);
         }
-        assert!((parse_transform("skewX(30rad)").to_matrix(0.0, 0.0).unwrap()[4] - 30f64.tan() as f32).abs() <= 1e-5);
+        assert!((parse_transform("skewX(30rad)").to_matrix(0.0, 0.0).unwrap()[4] - 30f64.tan()).abs() <= 1e-5);
     }
 
     #[test]

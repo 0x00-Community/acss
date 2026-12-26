@@ -6433,6 +6433,41 @@ fn becoming_a_containing_block_is_layout() {
 }
 
 #[test]
+fn an_animation_layers_its_element_from_its_delay_to_its_end() {
+    use crate::properties::Affects;
+    let mut page = Page::new();
+    page.sheet(
+        "@keyframes grow { from, to { scale: 1 } } @keyframes tint { to { color: red } } @keyframes fade { from { opacity: 1 } }
+         .grow { animation: grow 100ms 100ms } .kept { animation: grow 100ms both } .tint { animation: tint 100ms } .fade { animation: fade 100ms }
+         .slow { transition: opacity 100ms 100ms } .slow.on { opacity: 0.5 }",
+    );
+    let ids = page.tree(&[("div", None, &[])]);
+    let div = ids[0];
+    page.engine.set_time(0.0);
+    page.value(div, "color");
+    page.engine.take_changes();
+    let mut at = |class: &str, time: f64| {
+        page.set_attr(div, "class", Some(class));
+        page.engine.set_time(time);
+        page.engine.restyle(&page.dom);
+        let (list, _) = page.engine.take_changes();
+        let impact = list.iter().find(|c| c.node == div && c.pseudo.is_none()).map(|c| c.impact);
+        let style = page.engine.style(div).unwrap();
+        (style.animates.stacking_context, style.establishes_fixed_containing_block(), impact)
+    };
+    assert_eq!(at("grow", 0.0), (true, true, Some(Affects::Layout)));
+    assert_eq!(at("grow", 150.0), (true, true, Some(Affects::Stacking)));
+    assert_eq!(at("grow", 250.0), (false, false, Some(Affects::Layout)));
+    assert_eq!(at("kept", 300.0), (true, true, Some(Affects::Layout)));
+    assert!(at("kept", 900.0).0);
+    assert_eq!((at("tint", 900.0).0, at("fade", 900.0).0), (false, true));
+    assert!(!at("slow", 1000.0).0);
+    assert!(at("slow on", 1000.0).0);
+    assert!(!at("slow on", 1200.0).0);
+    page.assert_clean();
+}
+
+#[test]
 fn a_size_container_is_not_a_containing_block() {
     let mut page = Page::new();
     page.sheet(".s { container-type: size } .i { container-type: inline-size } .l { contain: layout } .p { contain: paint } .t { transform: rotate(1deg) } .d { transform-style: preserve-3d }");

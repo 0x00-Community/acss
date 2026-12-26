@@ -790,6 +790,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         original_display,
         author,
         dark,
+        animates: Default::default(),
     }
 }
 

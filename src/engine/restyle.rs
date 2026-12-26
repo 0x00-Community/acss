@@ -96,6 +96,7 @@ pub(super) fn impact_of(old: Option<&Arc<ComputedStyle>>, new: Option<&Arc<Compu
                 || o.establishes_absolute_containing_block() != n.establishes_absolute_containing_block();
             let affects = if laid_out_again { affects.max(Affects::Layout) } else { affects };
             let affects = if o.author != n.author || o.dark != n.dark { affects.max(Affects::Repaint) } else { affects };
+            let affects = if o.animates != n.animates { affects.max(Affects::Stacking) } else { affects };
             Some(if o.original_display != n.original_display { Affects::Rebuild } else { affects })
         }
         _ => Some(Affects::Rebuild),
