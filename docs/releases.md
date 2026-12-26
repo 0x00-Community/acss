@@ -42,3 +42,4 @@
 | 0.2.1 | 2026-12-25 | `v0.2.1` | `Engine::source_size`: `<img sizes>` 给的来源尺寸 (HTML 的 parse a sizes attribute), 响应式图片用 | 否: 只多一个方法 |
 | 0.2.2 | 2026-12-26 | `v0.2.2` | `font_faces` 只给生效的表里的字体: 停用的表、媒体列表不成立的表 (`<link media=print>`) 一个也没有 | 否 |
 | 0.2.3 | 2026-12-26 | `v0.2.3` | 宿主自己的影子树 (日期框、颜色框、播放器控制条里的) 用 `part="::-webkit-…"` 标出的部分, 页面的 `::-webkit-datetime-edit`、`::-webkit-media-controls-panel` 等厂商伪元素能选中 | 否 |
+| 0.2.4 | 2026-12-26 | `v0.2.4` | `Engine::font_metrics_changed()`: 网页字体到了之后, 用字体尺寸算的长度 (`ch`、`ex`、`lh` 等) 跟着重算, 只动用到的元素; 播放器控制条的部分的厂商伪元素名字补齐 | 否: 多一个方法; 宿主换字体时该调 |
