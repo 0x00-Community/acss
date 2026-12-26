@@ -111,3 +111,29 @@ fn pseudo_elements_have_starting_styles() {
     assert_eq!(p.engine.pseudo_style(ids[1], Pseudo::Before).and_then(|s| s.value("left")).as_deref(), Some("50px"));
     assert!(p.engine.pseudo_style(ids[1], Pseudo::After).is_none(), "a starting rule generates no box");
 }
+
+#[test]
+fn what_a_container_decides_after_layout_is_still_the_first_style() {
+    let css = "body { container-type: inline-size } p { transition: left 10s linear, top 10s linear; left: 1px; top: 100px }
+               @starting-style { p { top: 7px } } @container (width > 300px) { p { left: 100px } @starting-style { p { top: 0px } } }";
+    let mut p = Page::new();
+    p.sheet(css);
+    let ids = p.tree(SPEC);
+    let [body, moved] = [ids[0], ids[2]];
+    p.engine.set_time(0.0);
+    p.engine.restyle(&p.dom);
+    p.dom.sizes.insert(body.as_u64(), (400.0, 10.0));
+    assert!(p.engine.containers_changed(&p.dom));
+    p.engine.restyle(&p.dom);
+    assert!(!p.engine.containers_changed(&p.dom));
+    let started: Vec<_> = p.engine.take_events().into_iter().map(|e| (e.kind, e.name.to_string())).collect();
+    assert_eq!(started, [(crate::EventKind::TransitionRun, "top".to_owned()), (crate::EventKind::TransitionStart, "top".to_owned())]);
+    p.engine.set_time(5000.0);
+    assert_eq!([p.value(moved, "left"), p.value(moved, "top")], ["100px", "50px"]);
+    p.dom.sizes.insert(body.as_u64(), (200.0, 10.0));
+    p.engine.restyle(&p.dom);
+    assert!(p.engine.containers_changed(&p.dom));
+    assert_eq!(p.value(moved, "left"), "100px");
+    p.engine.set_time(10000.0);
+    assert_eq!(p.value(moved, "left"), "50.5px", "a later change of the container is a change");
+}

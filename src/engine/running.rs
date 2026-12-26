@@ -437,6 +437,12 @@ impl Engine {
         }
     }
 
+    fn forget_transitions(&mut self, running: Option<&mut Running>) {
+        for t in running.map(|r| std::mem::take(&mut r.transitions)).unwrap_or_default() {
+            self.events.retain(|e| e.animation != t.animation);
+        }
+    }
+
     fn starting_style(&mut self, host: &impl Host, key: Key, around: Around) -> Option<Arc<ComputedStyle>> {
         if !self.stylist.has_starting_rules(&self.device) {
             return None;
@@ -490,8 +496,19 @@ impl Engine {
             Some(p) => e.pseudo_styles.as_ref().and_then(|s| s.get(p.index())).and_then(Option::clone),
         });
         let before = stored.or_else(|| self.before_change.remove(&key)).filter(|s| !s.is_display_none() && !key.unrendered(s));
-        let running = self.running.remove(&key);
+        let mut running = self.running.remove(&key);
         let undisplayed = base.is_display_none() || key.unrendered(&base);
+        let before = match before {
+            Some(_) if self.settling && self.fresh.contains(&key) => {
+                self.forget_transitions(running.as_mut());
+                None
+            }
+            None if !undisplayed && !self.containers.is_empty() => {
+                self.fresh.insert(key);
+                None
+            }
+            before => before,
+        };
         let starts = before.is_none() && !undisplayed && declares_transitions(&base);
         let starting = if starts { self.starting_style(host, key, around) } else { None };
         let starts = starting.is_some();

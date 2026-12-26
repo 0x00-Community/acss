@@ -106,6 +106,9 @@ impl Engine {
     pub fn restyle(&mut self, host: &impl Host) {
         self.maintain(host);
         self.generation += 1;
+        if !self.settling {
+            self.fresh.clear();
+        }
         if self.dirty {
             self.recompute(host);
             self.dirty = false;
@@ -123,6 +126,7 @@ impl Engine {
         self.pending_sheets.clear();
         self.before_change.clear();
         self.after_change.clear();
+        self.settling = false;
         self.forget_unstyled_animations();
     }
 
@@ -170,7 +174,11 @@ impl Engine {
         for node in &changed {
             self.mark(*node, RESTYLE_SUBTREE);
         }
-        !changed.is_empty()
+        self.settling = !changed.is_empty();
+        if !self.settling {
+            self.fresh.clear();
+        }
+        self.settling
     }
 
     fn restyle_marked(&mut self, host: &impl Host) {

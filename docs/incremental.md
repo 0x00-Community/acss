@@ -471,6 +471,9 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
   - 起始样式 (`starting_style`): 元素没有「改之前的样式」、声明了过渡、又有 `@starting-style` 规则时, 带上这些规则把它再层叠一遍 (不走命中列表的共用和
     动画), 当作「改之前的样式」. 起始样式是 `display: none` 的不过渡. 它继承父元素「改之后的样式」, 不是父元素正在过渡的值: `after_change_style` 沿祖先往上,
     到第一个值里没有动画和过渡的为止, 再往下逐个不带过渡地算, 结果在这一次重算里留着 (`Engine::after_change`), 同一个父元素下的许多元素只算一次. 测试在 `tests/starting.rs`.
+  - 容器查询要等布局才知道尺寸, 所以一次样式变化可能重算几轮 (`containers_changed` 之后的那次重算是同一次变化, `Engine::settling`). 第一轮才有样式的元素
+    (`Engine::fresh`, 只在页面用到容器查询时记) 在后几轮里仍然没有「改之前的样式」: 前一轮给它开的过渡连同排着的事件一起丢掉, 起始样式按新尺寸重算.
+    不然页面一打开, 容器里的元素就会从「还不知道尺寸时的样式」过渡过来.
   - 「不在渲染」照 css-transitions-2 (HTML 的 being rendered, 这里按 `display: none` 算: 自己最后的样式是 `none`, 或者祖先是 `none` 所以没有样式):
     上次不在渲染的元素没有「改之前的样式」, 刚显示出来只从 `@starting-style` 给的起始样式过渡; 这次改之后的样式是 `display: none`、
     又没有还没跑完的 `display` 过渡撑着的, 不开始过渡, 正在跑的都取消 (出 `transitioncancel`, 这次才建的不出 `transitionrun`); `display` 带 `allow-discrete`
