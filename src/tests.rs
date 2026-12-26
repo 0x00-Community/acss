@@ -30,6 +30,7 @@ struct Dom {
     font_metrics: bool,
     xml: std::collections::HashSet<u64>,
     sizes: HashMap<u64, (f32, f32)>,
+    states: HashMap<u64, crate::ScrollState>,
     shadow: HashMap<u64, Vec<NodeId>>,
     assigned: HashMap<u64, Vec<NodeId>>,
     scrolls: HashMap<u64, crate::ScrollGeometry>,
@@ -88,6 +89,10 @@ impl Host for Dom {
 
     fn document_element(&self) -> Option<NodeId> {
         self.document
+    }
+
+    fn scroll_state(&self, node: NodeId) -> crate::ScrollState {
+        self.states.get(&node.as_u64()).copied().unwrap_or_default()
     }
 
     fn container_size(&self, node: NodeId) -> Option<(f32, f32)> {
@@ -6205,6 +6210,61 @@ fn a_flipped_media_block_before_viewport_rules_keeps_their_order() {
         assert_eq!(page.value(plain, "color"), color, "color at {width}");
         assert_eq!(page.value(plain, "margin-left"), margin, "margin at {width}");
     }
+}
+
+#[test]
+fn scroll_state_queries_ask_the_container_how_it_scrolls() {
+    let mut page = Page::new();
+    page.sheet(
+        "div { display: block } .state { container-type: scroll-state; --side: top } .both { container-type: size scroll-state } .rl { writing-mode: vertical-rl; direction: rtl } \
+         @container scroll-state(stuck: top) { span { color: green } } \
+         @container scroll-state(stuck: block-end) { span { top: 1px } } \
+         @container scroll-state((scrollable: inline) and (not (scrollable: x))) { span { left: 1px } } \
+         @container scroll-state(snapped: both) { span { right: 1px } } \
+         @container scroll-state(scrolled) { span { bottom: 1px } } \
+         @container scroll-state(stuck: var(--side)) { span { width: 1px } } \
+         @container (width > 10px) and scroll-state(stuck: none) { span { height: 1px } } \
+         @container scroll-state(not (stuck)) { span::before { content: ''; order: 1 } }",
+    );
+    let ids = page.tree(&[
+        ("div", None, &[]),
+        ("div", Some(0), &[("class", "both")]),
+        ("div", Some(1), &[("class", "state")]),
+        ("div", Some(2), &[]),
+        ("span", Some(3), &[]),
+        ("div", Some(1), &[("class", "state rl")]),
+        ("span", Some(5), &[]),
+        ("span", Some(0), &[]),
+    ]);
+    let styles =
+        |page: &mut Page, span: usize| ["color", "top", "left", "right", "bottom", "width", "height"].map(|name| page.value(ids[span], name)).join(" ");
+    page.dom.sizes.insert(ids[1].as_u64(), (100.0, 50.0));
+    page.engine.containers_changed(&page.dom);
+    let still = "rgb(0, 0, 0) auto auto auto auto auto 1px";
+    assert_eq!([styles(&mut page, 4), styles(&mut page, 6)], [still, still], "the size and the state are those of one container");
+    assert_eq!(styles(&mut page, 7), "rgb(0, 0, 0) auto auto auto auto auto auto", "no container at all");
+
+    let edges = |top, right, bottom, left| crate::Edges { top, right, bottom, left };
+    let state = crate::ScrollState { stuck: edges(true, false, false, false), snapped: [true, true], ..Default::default() };
+    page.dom.states.insert(ids[2].as_u64(), state);
+    assert!(page.engine.containers_changed(&page.dom));
+    assert_eq!(styles(&mut page, 4), "rgb(0, 128, 0) auto auto 1px auto 1px 1px");
+    assert_eq!(styles(&mut page, 6), still);
+    assert!(!page.engine.containers_changed(&page.dom), "nothing moved");
+
+    let state = crate::ScrollState {
+        stuck: edges(false, false, false, true),
+        scrollable: edges(true, false, false, false),
+        scrolled: edges(false, true, false, false),
+        ..Default::default()
+    };
+    page.dom.states.insert(ids[5].as_u64(), state);
+    page.dom.states.insert(ids[2].as_u64(), Default::default());
+    assert!(page.engine.containers_changed(&page.dom));
+    assert_eq!(styles(&mut page, 4), still);
+    assert_eq!(styles(&mut page, 6), "rgb(0, 0, 0) 1px 1px auto 1px auto 1px", "sides are those of the container's writing mode");
+    page.set_attr(ids[5], "class", Some("state"));
+    assert_eq!(styles(&mut page, 6), "rgb(0, 0, 0) auto auto auto 1px auto 1px", "and follow it");
 }
 
 #[test]

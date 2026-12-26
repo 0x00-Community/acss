@@ -21,7 +21,10 @@ enum Force {
 }
 
 fn container_changed(old: &ComputedStyle, new: &ComputedStyle) -> bool {
-    let container = |s: &ComputedStyle| s.groups.container_type().size.is_some() || !s.groups.container_name().0.is_empty();
+    let container = |s: &ComputedStyle| {
+        let kind = s.groups.container_type();
+        kind.size.is_some() || kind.scroll_state || !s.groups.container_name().0.is_empty()
+    };
     old.groups.container_type() != new.groups.container_type()
         || old.groups.container_name() != new.groups.container_name()
         || ((container(old) || container(new))
@@ -183,7 +186,7 @@ impl Engine {
             if self.tree.get(*node).is_none_or(|e| !e.in_document || e.style.is_none()) {
                 return false;
             }
-            let now = host.container_size(*node);
+            let now = last.again(host, *node);
             if now != *last {
                 *last = now;
                 changed.push(*node);

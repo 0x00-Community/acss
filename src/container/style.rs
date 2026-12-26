@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::sync::Arc;
 
@@ -5,14 +6,16 @@ use crate::cascade::{Surroundings, settled};
 use crate::properties::custom::{CustomValue, Name};
 use crate::properties::registry::Registration;
 use crate::properties::substitute::{Scope, Substitution};
+use crate::scroll_state::ScrollState;
 use crate::style::ComputedStyle;
 use crate::style_question::Element;
-use crate::stylesheets::media::{Facts, Kleene, Value};
+use crate::stylesheets::media::{Facts, Kleene, Value, settled_value};
 use crate::stylesheets::style_query::StyleQuery;
 use crate::values::{AbsoluteColor, Context};
 
 pub(super) struct Queried<'a> {
     pub style: &'a ComputedStyle,
+    pub scroll: Option<ScrollState>,
     pub scope: Scope<'a>,
     pub around: Surroundings<'a>,
     pub budget: Cell<usize>,
@@ -38,6 +41,13 @@ impl Queried<'_> {
         };
         self.budget.set(substitution.budget);
         text
+    }
+
+    pub fn settled_value<'v>(&self, value: &'v Value) -> Option<Cow<'v, Value>> {
+        match value {
+            Value::Unparsed(kind, css) => settled_value(&self.substituted(css)?, *kind).map(Cow::Owned),
+            _ => Some(Cow::Borrowed(value)),
+        }
     }
 
     pub fn answer(&self, query: &StyleQuery) -> Kleene {
@@ -66,6 +76,14 @@ impl Facts for Queried<'_> {
 
     fn style(&self, query: &StyleQuery) -> Kleene {
         self.answer(query)
+    }
+
+    fn settled<'v>(&self, value: &'v Value) -> Option<Cow<'v, Value>> {
+        self.settled_value(value)
+    }
+
+    fn scroll_state(&self, feature: &str, asked: Option<&str>) -> Kleene {
+        self.scroll.and_then(|scroll| scroll.answer(feature, asked, self.style.axes)).map_or(Kleene::Unknown, Kleene::from_bool)
     }
 }
 

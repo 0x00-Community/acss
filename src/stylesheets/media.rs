@@ -200,6 +200,7 @@ pub enum Condition {
     And(Vec<Condition>),
     Or(Vec<Condition>),
     Style(Box<StyleQuery>),
+    ScrollState { query: Box<Condition>, bare: bool },
     Unknown(String),
 }
 
@@ -229,14 +230,30 @@ const CONTAINER_FEATURES: &[Feature] = &[
     Feature { name: "orientation", kind: Kind::Keywords(&["portrait", "landscape"]), range: false },
 ];
 
+macro_rules! edges {
+    ($($more:literal),*) => {
+        Kind::Keywords(&["none", "top", "right", "bottom", "left", "block-start", "inline-start", "block-end", "inline-end", $($more),*])
+    };
+}
+
+const SCROLL_FEATURES: &[Feature] = &[
+    Feature { name: "stuck", kind: edges!(), range: false },
+    Feature { name: "snapped", kind: Kind::Keywords(&["none", "x", "y", "block", "inline", "both"]), range: false },
+    Feature { name: "scrollable", kind: edges!("x", "y", "block", "inline"), range: false },
+    Feature { name: "scrolled", kind: edges!("x", "y", "block", "inline"), range: false },
+];
+
 struct Features {
     list: &'static [Feature],
     element: bool,
+    functions: bool,
 }
 
-const MEDIA: Features = Features { list: FEATURES, element: false };
+const MEDIA: Features = Features { list: FEATURES, element: false, functions: false };
 
-const CONTAINER: Features = Features { list: CONTAINER_FEATURES, element: true };
+const CONTAINER: Features = Features { list: CONTAINER_FEATURES, element: true, functions: true };
+
+const SCROLL_STATE: Features = Features { list: SCROLL_FEATURES, element: true, functions: false };
 
 type Table = &'static Features;
 
@@ -402,7 +419,23 @@ fn parse_in_parens(input: &mut Parser, depth: u8, table: Table) -> PResult<Condi
                 Err(_) => Ok(Condition::Unknown(crate::properties::custom::trim_css(input.slice_from(start)).to_owned())),
             }
         }
-        Token::Function(ref name) if table.element && name.eq_ignore_ascii_case("style") => {
+        Token::Function(ref name) if table.functions && name.eq_ignore_ascii_case("scroll-state") => {
+            let inner = input.parse_nested_block(|i| {
+                let query = i
+                    .try_parse(|i| Ok::<_, cssparser::ParseError<()>>(Condition::ScrollState { query: Box::new(parse_feature(i, &SCROLL_STATE)?), bare: true }))
+                    .or_else(|_| {
+                        i.try_parse(|i| {
+                            let query = parse_condition(i, depth.saturating_add(1), true, &SCROLL_STATE)?;
+                            i.expect_exhausted()?;
+                            if query.has_unknown() { invalid() } else { Ok(Condition::ScrollState { query: Box::new(query), bare: false }) }
+                        })
+                    });
+                while i.next().is_ok() {}
+                query
+            });
+            Ok(inner.unwrap_or_else(|_| Condition::Unknown(crate::properties::custom::trim_css(input.slice_from(start)).to_owned())))
+        }
+        Token::Function(ref name) if table.functions && name.eq_ignore_ascii_case("style") => {
             let inner = input.parse_nested_block(|i| {
                 let query = i.try_parse(|i| {
                     let query = parse_style_query(i, depth.saturating_add(1))?;
@@ -777,6 +810,10 @@ pub(crate) trait Facts {
     fn style(&self, _query: &StyleQuery) -> Kleene {
         Kleene::Unknown
     }
+
+    fn scroll_state(&self, _feature: &str, _asked: Option<&str>) -> Kleene {
+        Kleene::Unknown
+    }
 }
 
 struct DeviceFacts<'a> {
@@ -807,6 +844,7 @@ impl Condition {
         match self {
             Condition::Unknown(_) => Kleene::Unknown,
             Condition::Style(query) => facts.style(query),
+            Condition::ScrollState { query, .. } => query.scroll_state(facts),
             Condition::Not(c) => c.evaluate_with(facts).not(),
             Condition::And(items) => items.iter().fold(Kleene::True, |acc, c| acc.and(c.evaluate_with(facts))),
             Condition::Or(items) => items.iter().fold(Kleene::False, |acc, c| acc.or(c.evaluate_with(facts))),
@@ -850,6 +888,29 @@ impl Condition {
         }
     }
 
+    fn scroll_state(&self, facts: &dyn Facts) -> Kleene {
+        match self {
+            Condition::Not(c) => c.scroll_state(facts).not(),
+            Condition::And(items) => items.iter().fold(Kleene::True, |acc, c| acc.and(c.scroll_state(facts))),
+            Condition::Or(items) => items.iter().fold(Kleene::False, |acc, c| acc.or(c.scroll_state(facts))),
+            Condition::Feature { name, value: None, .. } => facts.scroll_state(name, None),
+            Condition::Feature { name, value: Some(value), .. } => match facts.settled(value).as_deref() {
+                Some(Value::Ident(asked)) => facts.scroll_state(name, Some(asked)),
+                _ => Kleene::Unknown,
+            },
+            _ => Kleene::Unknown,
+        }
+    }
+
+    pub(crate) fn asks_scroll_state(&self) -> bool {
+        match self {
+            Condition::ScrollState { .. } => true,
+            Condition::Not(c) => c.asks_scroll_state(),
+            Condition::And(items) | Condition::Or(items) => items.iter().any(Condition::asks_scroll_state),
+            _ => false,
+        }
+    }
+
     pub(crate) fn sized_by_viewport(&self) -> bool {
         match self {
             Condition::Unknown(_) => false,
@@ -858,7 +919,7 @@ impl Condition {
                 query.needs(&mut needs);
                 needs.viewport
             }
-            Condition::Not(c) => c.sized_by_viewport(),
+            Condition::Not(c) | Condition::ScrollState { query: c, .. } => c.sized_by_viewport(),
             Condition::And(items) | Condition::Or(items) => items.iter().any(Condition::sized_by_viewport),
             Condition::Feature { value, .. } => value.as_ref().is_some_and(Value::sized_by_viewport),
             Condition::Range { low, high, .. } => {
@@ -871,7 +932,7 @@ impl Condition {
         match self {
             Condition::Unknown(_) => true,
             Condition::Style(query) => query.has_unknown(),
-            Condition::Not(c) => c.has_unknown(),
+            Condition::Not(c) | Condition::ScrollState { query: c, .. } => c.has_unknown(),
             Condition::And(items) | Condition::Or(items) => items.iter().any(Condition::has_unknown),
             Condition::Feature { .. } | Condition::Range { .. } => false,
         }
@@ -881,7 +942,7 @@ impl Condition {
         match self {
             Condition::Unknown(_) => {}
             Condition::Style(query) => query.needs(needs),
-            Condition::Not(c) => c.needs(needs),
+            Condition::Not(c) | Condition::ScrollState { query: c, .. } => c.needs(needs),
             Condition::And(items) | Condition::Or(items) => items.iter().for_each(|c| c.needs(needs)),
             Condition::Feature { value, .. } => {
                 if let Some(Value::Unparsed(_, css)) = value {
@@ -900,7 +961,7 @@ impl Condition {
 
     pub(crate) fn feature_names(&self, out: &mut Vec<&'static str>) {
         match self {
-            Condition::Unknown(_) | Condition::Style(_) => {}
+            Condition::Unknown(_) | Condition::Style(_) | Condition::ScrollState { .. } => {}
             Condition::Not(c) => c.feature_names(out),
             Condition::And(items) | Condition::Or(items) => items.iter().for_each(|c| c.feature_names(out)),
             Condition::Feature { name, .. } | Condition::Range { name, .. } => out.push(name),
@@ -914,6 +975,13 @@ impl Condition {
                 dest.push_str("style(");
                 query.to_css(dest);
                 dest.push(')');
+            }
+            Condition::ScrollState { query, bare } => {
+                dest.push_str(if *bare { "scroll-state" } else { "scroll-state(" });
+                query.to_css(dest);
+                if !bare {
+                    dest.push(')');
+                }
             }
             Condition::Not(c) => {
                 dest.push_str("not ");

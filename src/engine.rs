@@ -26,6 +26,7 @@ use crate::properties::custom::Name;
 use crate::properties::keywords::Direction;
 use crate::properties::registry::{RegisterError, Registration};
 use crate::properties::{DeclarationBlock, LonghandSet, ParseMode};
+use crate::scroll_state::{Asked, ScrollState};
 use crate::selectors::{Ctx, NthCache, ParseContext, Pseudo, SelectorList, matches_element, parse_list};
 use crate::style::ComputedStyle;
 use crate::stylesheets::keyframes::KeyframesRule;
@@ -86,6 +87,9 @@ pub trait Host {
     fn auto_direction(&self, _node: NodeId) -> Option<Direction> {
         None
     }
+    fn scroll_state(&self, _node: NodeId) -> ScrollState {
+        ScrollState::default()
+    }
     fn scroll_geometry(&self, _scroller: NodeId) -> Option<ScrollGeometry> {
         None
     }
@@ -138,7 +142,7 @@ pub struct Engine {
     key_counts: Option<Arc<KeyCounts>>,
     base: Option<Arc<url::Url>>,
     random_seed: u64,
-    containers: crate::hash::FastMap<NodeId, Option<(f32, f32)>>,
+    containers: crate::hash::FastMap<NodeId, Asked>,
     changes: Vec<StyleChange>,
     changes_complete: bool,
     shared_sheets: Vec<Option<SheetId>>,

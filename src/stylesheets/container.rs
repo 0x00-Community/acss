@@ -11,6 +11,7 @@ pub(crate) struct ContainerCondition {
     pub name: Option<Box<str>>,
     pub query: Option<Condition>,
     pub features: Vec<&'static str>,
+    pub scroll_state: bool,
     pub unknown: bool,
     pub counts_siblings: bool,
 }
@@ -57,8 +58,9 @@ impl ContainerCondition {
             query.needs(&mut needs);
             unknown = query.has_unknown();
         }
+        let scroll_state = query.as_ref().is_some_and(Condition::asks_scroll_state);
         let counts_siblings = !features.is_empty() || needs.siblings;
-        ContainerCondition { name, query, features, unknown, counts_siblings }
+        ContainerCondition { name, query, features, scroll_state, unknown, counts_siblings }
     }
 
     pub fn parts(&self) -> (String, String) {
@@ -141,6 +143,32 @@ mod tests {
         assert_eq!(written("style(--x: 1;)").as_deref(), Some("style(--x: 1;)"));
         assert_eq!(written("Style(1px < --x > 3em)").as_deref(), Some("Style(1px < --x > 3em)"));
         assert_eq!(written("(width > var(--x)) and style(--y)").as_deref(), Some("(width > var(--x)) and style(--y)"));
+        for (text, expected) in [
+            ("scroll-state(scrolled: top)", "scroll-state(scrolled: top)"),
+            ("scroll-STate(scrolled:    )", "scroll-STate(scrolled:    )"),
+            ("SCROLL-state( stuck )", "scroll-state(stuck)"),
+            ("scroll-state((snapped: X) or (stuck: bottom))", "scroll-state((snapped: x) or (stuck: bottom))"),
+            ("scroll-state((stuck: top))", "scroll-state((stuck: top))"),
+            ("scroll-state(not (stuck: top))", "scroll-state(not (stuck: top))"),
+            ("(scroll-state(stuck: top)) and (width > 1px)", "scroll-state(stuck: top) and (width > 1px)"),
+        ] {
+            assert_eq!(written(text).as_deref(), Some(expected), "{text}");
+        }
+        let known = |text: &str| Parser::new(text).parse_entirely(parse_prelude).is_ok_and(|rule| rule.conditions.iter().all(|c| !c.unknown && c.scroll_state));
+        for text in ["scroll-state(scrollable: inline-start)", "scroll-state(snapped: both)", "scroll-state(not ((stuck: top) and (scrolled: y)))"] {
+            assert!(known(text), "{text}");
+        }
+        for text in [
+            "scroll-state(stuck: x)",
+            "scroll-state(snapped: top)",
+            "scroll-state(style(stuck: top))",
+            "style(scroll-state(stuck))",
+            "scroll-state(--a)",
+            "scroll-state(width > 1px)",
+            "(stuck: top)",
+        ] {
+            assert!(!known(text), "{text}");
+        }
         assert_eq!(written("none (width > 1px)"), None);
         let named = |name: &str, query: &str| (name.to_owned(), query.to_owned());
         assert_eq!(

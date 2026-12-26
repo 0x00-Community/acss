@@ -131,7 +131,7 @@
 | 一个 `part` 或 `exportparts` 属性的长度 (`PART_TEXT`) | 65,536 字节 | 当作没写 |
 | 有 `::part()` 规则时一个元素外面的影子树层数 (`PART_TREES`) | 128 | `::part()` 规则不配它 |
 | `@container` 的轮数 (一帧里样式 → 排版的来回, `CONTAINER_ROUNDS`, 对外是 `Engine::CONTAINER_ROUNDS`; 轮是宿主跑的, acss 给这个数) | 8 | 宿主停下, 用最后一轮的结果, 记日志; 下一次重算照样看到新的尺寸 (见下「`@container` 的轮」) |
-| 记下的容器 (`WATCHED_CONTAINERS`: `restyle` 里问过尺寸、`containers_changed` 要重新问的) | 65,536 | 不再记新的容器 (已经记下的照常更新); 没记下的容器的尺寸变了不会让它的内容重算, 直到下一次整页重算 |
+| 记下的容器 (`WATCHED_CONTAINERS`: `restyle` 里问过尺寸或滚动状态、`containers_changed` 要重新问的) | 65,536 | 不再记新的容器 (已经记下的照常更新); 没记下的容器变了不会让它的内容重算, 直到下一次整页重算 |
 | 一次重算攒着等宿主取走的改动 (`STYLE_CHANGES`, `take_changes`) | 1,048,576 | 不再往清单里加, `take_changes` 返回的第二项是 `false`: 宿主当整页都变了 (blitz 把所有盒子标成要重新排版) |
 | 文档层的原子数 (`DOCUMENT_ATOMS`) | 16,777,216 | 新字符串不变成原子 (`Atom::OVERFLOW`), 带它的选择器不匹配, 记一条警告 (每个文档一次) |
 | `audit` 结果里留的差异例子 (`AUDIT_EXAMPLES`) | 64 | 之后的差异只计数 (`mismatches`、`by_field`), 不留例子 |
@@ -225,7 +225,7 @@ blitz-dom 的测试 `a_container_its_contents_size_stops_looping` 钉住这个�
 | `:nth-child()` / `:lang()` / `:heading()` 的缓存 (`NthCache`) | 每次重算、每次选择器 API 调用前清空 |
 | 动画状态、元素继承的动画值记录 | 元素离开文档、元素或伪元素不再渲染 (`display: none`; 伪元素 `content` 是 `none` 或不再生成) 或动画结束时删 |
 | 改之前的样式 (过渡用) | 每次重算结束清空 |
-| 容器的记录 (`containers_changed` 要重新问的容器和上次的尺寸) | 离开文档或没有样式的在 `containers_changed` 里删, 整页重算时清空重记; 总数有上限 (上表 `WATCHED_CONTAINERS`). 元素不再是容器时留到下一次整页重算, 多问一次它的尺寸, 不影响结果 |
+| 容器的记录 (`containers_changed` 要重新问的容器和上次问到的) | 离开文档或没有样式的在 `containers_changed` 里删, 整页重算时清空重记; 总数有上限 (上表 `WATCHED_CONTAINERS`). 元素不再是容器时留到下一次整页重算, 多问一次, 不影响结果 |
 | 改动清单 (`take_changes`) | 宿主每次重算后取走; 不取时到上限 `STYLE_CHANGES` 停止增长 |
 | 动画事件 | 宿主取走; 不取时到上限 `ANIMATION_EVENTS` 停止增长 |
 

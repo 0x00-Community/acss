@@ -9,6 +9,7 @@ use super::{
 use crate::cascade::{Animated, Control, Inputs, ParentBox, cascade};
 use crate::limits;
 use crate::properties::{DeclarationBlock, LonghandId, LonghandSet, ParseMode, PropertyId};
+use crate::scroll_state::Asked;
 use crate::selectors::Pseudo;
 use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
@@ -432,9 +433,9 @@ impl Engine {
         self.record_child_flags(&flags);
         self.stylist.child_flags = flags;
         self.stylist.child_flags.clear();
-        for (container, size) in self.stylist.queried_containers.drain(..) {
+        for (container, asked) in self.stylist.queried_containers.drain(..) {
             if self.containers.len() < limits::WATCHED_CONTAINERS || self.containers.contains_key(&container) {
-                self.containers.insert(container, size);
+                self.containers.entry(container).or_default().merge(asked);
             }
         }
         if pseudo.is_some() && !ungenerated && applied.is_empty() {
@@ -552,7 +553,7 @@ impl Engine {
         let style = Arc::new(style);
         for (container, size) in units.queried.into_inner() {
             if self.containers.len() < limits::WATCHED_CONTAINERS || self.containers.contains_key(&container) {
-                self.containers.insert(container, size);
+                self.containers.entry(container).or_default().merge(Asked::size(size));
             }
         }
         if let Some(key) = key

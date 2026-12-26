@@ -1037,7 +1037,7 @@ pub(crate) struct Stylist {
     pub shortcuts: bool,
     pub has_anchors: Vec<(NodeId, u8, usize)>,
     pub child_flags: Vec<(NodeId, u16)>,
-    pub queried_containers: Vec<(NodeId, Option<(f32, f32)>)>,
+    pub queried_containers: Vec<(NodeId, crate::scroll_state::Asked)>,
     sharing: Option<Sharing>,
     marks: Marks,
     last_registry: Option<Arc<Registry>>,

@@ -58,7 +58,7 @@ pub(crate) struct Ctx<'a, H: Host> {
     pub child_flags: Vec<(NodeId, u16)>,
     pub device: Option<&'a crate::values::Device>,
     pub environment: Option<&'a crate::properties::substitute::Environment>,
-    pub containers: crate::hash::FastMap<NodeId, Option<(f32, f32)>>,
+    pub containers: crate::hash::FastMap<NodeId, crate::scroll_state::Asked>,
 }
 
 impl<'a, H: Host> Ctx<'a, H> {

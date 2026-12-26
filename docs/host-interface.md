@@ -74,6 +74,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | --- | --- |
 | `attr(node, 命名空间, 名字) -> Option<&str>` | 匹配属性选择器 (`[href^=…]`)、`:lang()`、`:dir()`、`:heading()`、`attr()`. 命名空间给 `None` 是「任意命名空间」(`[*\|title]`), acss 只拿它问有没有; 要比值时 (`[*\|title=x]`) acss 照元素表里这个名字的每个命名空间逐个问, 因为同名的属性可以有几个, 宿主只回一个 (WPT `css3-modsel-174a.xml` / `174b.xml`) |
 | `font_metrics(&FontFace, 字号) -> Option<FontMetrics>` (默认 `None`) | 算 `ex`、`ch`、`cap`、`ic`、`r` 开头的那几个单位和 `line-height: normal` 时的 `lh` / `rlh`. 第一次用到时问 (一次层叠里每种「自己的 / 父的 / 根的」字体最多问一次), 宿主自己缓存. `FontFace` 是算好的字体族列表、字重、斜体、宽度、可变轴; `FontMetrics` 是这个字号下的像素值: `x_height`、`zero_advance` (「0」的前进宽度)、`cap_height`、`ic_width` (「水」的前进宽度)、`line_spacing` (首选字体的上升 + 下降 + 行间距, 和排版用的 normal 行高一致). 能用的字体变了时宿主调 `Engine::font_metrics_changed()`. 哪项是 `None` 就用规范的退路: `ex` / `ch` 0.5em、`cap` 0.7em、`ic` 1em、行距是字号的 1.2 倍. 给量度要用到的 `font-style`、`font-weight`、`font-width`、`font-variation-settings` 因此和 `font-family`、`font-size` 一样先算 (属性表里 `early = true`); 字体属性里的 `em` 这类单位照 WPT (`using-font-relative-units-in-font-properties.html`) 按父元素的字号算. blitz 的实现在 `font_metrics.rs` (`acss_font_metrics`) |
+| `scroll_state(node) -> ScrollState` (默认什么都不成立) | `@container scroll-state(…)` 求值: 这个元素往哪几边还能滚 (`scrollable`, 只算用户能滚的)、最近一次相对滚动往哪边 (`scrolled`)、`position: sticky` 贴在哪边 (`stuck`)、它的滚动容器在哪个轴上吸附着它 (`snapped`). 全是物理方向. 一次 `resolve` 里答案要稳定: 宿主排完版取一份, 下次取之前都答这一份 |
 | `container_size(node) -> Option<(宽, 高)>` (默认 `None`) | `@container` 和容器单位 (`cqw`…) 求值: 这个元素上一次排版的内容框 (去掉滚动条, 没取整), 用排版的像素 (带着容器自己的 `zoom`, acss 除以容器的有效缩放). 还没排过是 `None` |
 | `document_element()`、`elements()`、`element(node) -> Option<ElementFacts>`、`children(node)` | 只在对账和重建时调 (见「对账和重建」) |
 | `in_xml_document(node) -> bool` (默认 `false`) | 同上, 只在对账和重建时调: 对账时和 `set_xml_document` 报的不一样算 `Name` 不一致, 重建时照它设 |
@@ -311,9 +312,9 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
    (WPT `query-evaluation.html`: `((width) or (unknown))` 不成立). 匹配的预算见 [stability.md](stability.md)「匹配的步数怎么数」.
 2. 容器单位 (`cqw`、`cqh`、`cqi`、`cqb`、`cqmin`、`cqmax`) 照同一个规则按轴找最近的尺寸容器 (不看名字; 尺寸包含对它不起作用的跳过), 找不到或尺寸是「不知道」时用小视口 (就是视口) 的那一边.
    一个元素一次层叠里每个轴只找一次.
-3. 上面问过尺寸的每个容器记下问到的尺寸 (每个元素按容器去重; 总数上限 `WATCHED_CONTAINERS`).
+3. 上面问过尺寸或滚动状态的每个容器记下问到的 (每个元素按容器去重; 总数上限 `WATCHED_CONTAINERS`).
 4. 宿主排版.
-5. 宿主调 `containers_changed(&host) -> bool`: acss 对每个记下的容器重新问尺寸, 尺寸变了的把它的子树标成重新匹配 (条件翻没翻都标, 简单、保守), 离开文档的删掉. 返回有没有东西要重算.
+5. 宿主调 `containers_changed(&host) -> bool`: acss 对每个记下的容器重新问当时问过的 (尺寸、滚动状态), 变了的把它的子树标成重新匹配 (条件翻没翻都标, 简单、保守), 离开文档的删掉. 返回有没有东西要重算.
 6. 返回真就再 `restyle`、再排版, 最多 `Engine::CONTAINER_ROUNDS` (8) 轮. 容器自己的 `container-type`、`container-name`、书写方向、字号、行高、`display` 或有效缩放变了时,
    它的孩子在同一次重算里重新匹配, 不用等宿主.
 
@@ -325,6 +326,11 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
 - `style(--a)`: 有值而且不是初始值.
 - `style(--a > 10px)` 这类范围: 两头各是自定义属性名或值, 读成一个数和它的类型 (数、百分比、长度、角度、时间、频率、分辨率), 类型一样才能比 (数字 0 和长度可以).
 - 标准属性 (`style(color: red)`)、认不出的写法是「不知道」. 里面的 `not`、`and`、`or` 和外面一样是三值逻辑.
+
+**滚动状态查询** (`scroll-state(…)`, 求值在 `scroll_state.rs`) 只有 `container-type` 里有 `scroll-state` 的祖先能答, 问 `Host::scroll_state`. 特性是 `scrollable`、`scrolled`、`stuck`、`snapped`,
+值是 `none`、某一边、某个轴 (`snapped` 还有 `both`), 流相对的边和轴按容器自己的书写方向换算; 不带值问的是「有没有」. 值里可以写 `var()`, 换出认不出的词是「不知道」.
+只有写在 `scroll-state()` 里才算, `(stuck: top)` 单写是认不出的部分, 和 Chrome 一样. 宿主的取法见 acdom 的 `scrolling/state.rs`: 每次 `resolve` 开头取一份, 第一轮排完版变了就再算一轮样式和排版,
+还有变的留给下一帧, 不连着两帧追 (样式可能把自己问的状态改掉).
 
 `acss::container_conditions(条件文字)` 把 `@container` 后面的文字拆成 `(名字, 查询)` 的规范写法, 宿主的 `CSSContainerRule` 用; 不合法是 `None`.
 

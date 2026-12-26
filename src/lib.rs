@@ -7,6 +7,7 @@ mod engine;
 mod hash;
 mod limits;
 pub mod properties;
+mod scroll_state;
 mod selectors;
 mod source;
 pub mod style;
@@ -31,6 +32,7 @@ pub use engine::{
     SheetSetup, SheetStats, StyleChange, Surroundings,
 };
 pub use engine::{ease, parse_easing};
+pub use scroll_state::{Edges, ScrollState};
 pub use selectors::Pseudo;
 pub use source::{RuleCondition, RuleSource, ValueSource};
 pub use style::ComputedStyle;

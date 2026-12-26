@@ -138,7 +138,7 @@ AGENTS.md 的硬规矩 (不写 `unsafe`、不 panic、不许下标访问、输�
 
 | 范围 | 做 | 不做 (解析成合法但不生效, 或不解析) |
 | --- | --- | --- |
-| at 规则 | `@media` (含范围写法、`prefers-reduced-motion`、`prefers-reduced-transparency`、`prefers-color-scheme`、`prefers-contrast`)、`@supports`、`@layer`、`@import`、`@font-face`、`@keyframes`、`@property`、`@container` (尺寸查询和样式查询 `style(…)`; `scroll-state(…)` 还没做)、`@namespace`、`@counter-style`、`@scope`; `@starting-style` | `@page`、`@position-try`、`@view-transition`、`@font-feature-values`、`@font-palette-values`: 解析后忽略 |
+| at 规则 | `@media` (含范围写法、`prefers-reduced-motion`、`prefers-reduced-transparency`、`prefers-color-scheme`、`prefers-contrast`)、`@supports`、`@layer`、`@import`、`@font-face`、`@keyframes`、`@property`、`@container` (尺寸查询、样式查询 `style(…)`、滚动状态查询 `scroll-state(…)`)、`@namespace`、`@counter-style`、`@scope`; `@starting-style` | `@page`、`@position-try`、`@view-transition`、`@font-feature-values`、`@font-palette-values`: 解析后忽略 |
 | 嵌套 | CSS Nesting (`&`、嵌套的 at 规则) | |
 | 选择器 | Selectors 4: `:is()`、`:where()`、`:not()`、`:has()`、`:nth-child(of)`、结构类、状态类 (宿主给状态位)、`:lang()`、`:dir()`、`:focus-visible`、`:focus-within`、`:target`、表单状态; 伪元素 `::before`、`::after`、`::marker`、`::placeholder`、`::selection`、`::first-letter`、`::first-line`、`::backdrop`、`::file-selector-button`; 影子树里的 `:host`、`:host()`、`:host-context()`、`::slotted()`、`::part()` (带 `exportparts`) | `:visited` 永不命中 (链接都是 `:link`) |
 | 值 | `var()`、`env()`、`attr()` (字符串)、`calc()` 和全部数学函数、Color 4 / 5 (`color()`、`lab`、`oklch`、`color-mix()`、`light-dark()`、相对颜色)、逻辑属性和书写模式、`anchor()` / `anchor-size()` 和 `position-area` 这类锚点定位的值 (只到计算值, 宿主不按它们排版; `anchor-name`、`position-anchor` 还没有) | 带类型的 `attr()` |

@@ -8,22 +8,23 @@ use crate::cascade::Surroundings;
 use crate::engine::Host;
 use crate::limits;
 use crate::properties::substitute::Scope;
+use crate::scroll_state::Asked;
 use crate::selectors::Ctx;
 use crate::style::ComputedStyle;
 use crate::stylesheets::container::{ContainerChain, ContainerCondition};
-use crate::stylesheets::media::{Facts, Kleene, Value, numeric, settled_value};
+use crate::stylesheets::media::{Facts, Kleene, Value, numeric};
 use crate::stylesheets::style_query::StyleQuery;
 use crate::tree::{NodeId, Tree};
 use crate::values::Context;
 use crate::values::font::FontFace;
 
-type Asked = std::cell::RefCell<Vec<(NodeId, Option<(f32, f32)>)>>;
+type UnitsAsked = std::cell::RefCell<Vec<(NodeId, Option<(f32, f32)>)>>;
 
 #[derive(Default)]
 pub(crate) struct UnitSizes {
     width: std::cell::OnceCell<Option<f32>>,
     height: std::cell::OnceCell<Option<f32>>,
-    pub queried: Asked,
+    pub queried: UnitsAsked,
 }
 
 impl UnitSizes {
@@ -33,7 +34,7 @@ impl UnitSizes {
     }
 }
 
-fn unit_size(tree: &Tree, host: &impl Host, node: NodeId, pseudo: bool, width: bool, queried: &Asked) -> Option<f32> {
+fn unit_size(tree: &Tree, host: &impl Host, node: NodeId, pseudo: bool, width: bool, queried: &UnitsAsked) -> Option<f32> {
     let mut current = if pseudo { Some(node) } else { tree.flat_parent(node) };
     let mut steps = 0usize;
     while let Some(id) = current {
@@ -92,7 +93,11 @@ fn measured(style: &ComputedStyle, size: Option<(f32, f32)>) -> Option<(f32, f32
     size.map(|(width, height)| (width / zoom, height / zoom))
 }
 
-fn eligible(style: &ComputedStyle, names: &[&str]) -> bool {
+fn eligible(style: &ComputedStyle, condition: &ContainerCondition) -> bool {
+    if condition.scroll_state && !style.groups.container_type().scroll_state {
+        return false;
+    }
+    let names = &condition.features;
     let Some(inline_only) = style.groups.container_type().size else { return names.is_empty() };
     if !inline_only {
         return true;
@@ -120,7 +125,7 @@ fn find<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &C
             return None;
         }
         let style = tree.get(id)?.style.as_deref();
-        if style.is_some_and(|style| named(style, condition.name.as_deref()) && eligible(style, &condition.features)) {
+        if style.is_some_and(|style| named(style, condition.name.as_deref()) && eligible(style, condition)) {
             return Some(id);
         }
         current = tree.flat_parent(id);
@@ -132,8 +137,9 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
     let Some(id) = find(ctx, node, pseudo, condition) else { return Kleene::Unknown };
     let sized = !condition.features.is_empty();
     let size = if sized { ctx.host.container_size(id) } else { None };
-    if sized {
-        ctx.containers.insert(id, size);
+    let scroll = condition.scroll_state.then(|| ctx.host.scroll_state(id));
+    if sized || scroll.is_some() {
+        ctx.containers.entry(id).or_default().merge(Asked { size: sized.then_some(size), scroll });
     }
     let Some(query) = &condition.query else { return Kleene::True };
     let (tree, host, environment) = (ctx.tree, ctx.host, ctx.environment);
@@ -155,6 +161,7 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
     let env = |name: &str| environment.and_then(|e| e.get(name));
     let element = Queried {
         style,
+        scroll,
         scope: Scope {
             parent: parent.map(|p| &*p.custom),
             parent_own: parent.and_then(|p| p.custom_own.as_deref()),
@@ -181,7 +188,9 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
         None => query.evaluate_with(&element),
     };
     let spent = (limits::STYLE_QUERY - element.budget.get()) / limits::STYLE_QUERY_STEP;
-    ctx.containers.extend(units.queried.take());
+    for (id, size) in units.queried.take() {
+        ctx.containers.entry(id).or_default().merge(Asked::size(size));
+    }
     if ctx.charge(spent) { result } else { Kleene::Unknown }
 }
 
@@ -216,13 +225,14 @@ impl Facts for Measured<'_, '_, '_> {
     }
 
     fn settled<'v>(&self, value: &'v Value) -> Option<Cow<'v, Value>> {
-        match value {
-            Value::Unparsed(kind, css) => settled_value(&self.element.substituted(css)?, *kind).map(Cow::Owned),
-            _ => Some(Cow::Borrowed(value)),
-        }
+        self.element.settled_value(value)
     }
 
     fn style(&self, query: &StyleQuery) -> Kleene {
         self.element.answer(query)
+    }
+
+    fn scroll_state(&self, feature: &str, asked: Option<&str>) -> Kleene {
+        self.element.scroll_state(feature, asked)
     }
 }
