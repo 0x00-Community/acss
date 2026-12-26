@@ -48,9 +48,10 @@ impl AppliedSource {
     pub const HINTS: AppliedSource = AppliedSource(u32::MAX);
     pub const INLINE: AppliedSource = AppliedSource(u32::MAX - 1);
     pub const ANIMATION: AppliedSource = AppliedSource(u32::MAX - 2);
+    pub const POSITION_TRY: AppliedSource = AppliedSource(u32::MAX - 3);
 
     pub fn rule(id: u32) -> AppliedSource {
-        AppliedSource(id.min(u32::MAX - 3))
+        AppliedSource(id.min(u32::MAX - 4))
     }
 
     pub fn raw(self) -> u32 {
@@ -61,7 +62,7 @@ impl AppliedSource {
         match self {
             AppliedSource::HINTS => SourceKind::Hints,
             AppliedSource::INLINE => SourceKind::Inline,
-            AppliedSource::ANIMATION => SourceKind::Animation,
+            AppliedSource::ANIMATION | AppliedSource::POSITION_TRY => SourceKind::Animation,
             AppliedSource(id) => SourceKind::Rule(id),
         }
     }

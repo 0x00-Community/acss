@@ -180,6 +180,7 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
             siblings: Some(&siblings),
             random: None,
             container: Some(&container),
+            anchors: None,
         },
         budget: std::cell::Cell::new(limits::STYLE_QUERY),
     };

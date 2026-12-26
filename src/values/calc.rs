@@ -1085,26 +1085,43 @@ pub(crate) fn has_anchor(node: &Node) -> bool {
     }
 }
 
-pub(crate) fn anchor_unresolvable(node: &Node) -> bool {
+fn anchor_unresolvable(node: &Node, cx: &Context) -> bool {
+    let unresolvable = |n: &Node| anchor_unresolvable(n, cx);
     match node {
-        Node::Anchor(a) => a.fallback.as_ref().is_none_or(anchor_unresolvable),
-        Node::Sum(items) | Node::Product(items) | Node::Func(_, items) => items.iter().any(anchor_unresolvable),
-        Node::Negate(n) | Node::Invert(n) => anchor_unresolvable(n),
-        Node::Random(r) => r.any(&anchor_unresolvable),
+        Node::Anchor(a) => resolved_anchor(a, cx).is_none() && a.fallback.as_ref().is_none_or(unresolvable),
+        Node::Sum(items) | Node::Product(items) | Node::Func(_, items) => items.iter().any(unresolvable),
+        Node::Negate(n) | Node::Invert(n) => unresolvable(n),
+        Node::Random(r) => r.any(&unresolvable),
         Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => false,
     }
 }
 
-fn without_anchors(node: &Node) -> Node {
-    let each = |items: &[Node]| items.iter().map(without_anchors).collect();
+fn resolved_anchor(anchor: &Anchor, cx: &Context) -> Option<f32> {
+    cx.note(Uses::ANCHORS);
+    let percent = |query: &AnchorQuery| {
+        let AnchorQuery::SideMath(node) = query else { return None };
+        match compute_length_sum(node, cx) {
+            Node::Leaf(leaf) if leaf.unit == Unit::Percent => Some(leaf.value),
+            _ => None,
+        }
+    };
+    cx.anchors.and_then(|anchors| anchors.resolve(anchor, cx.axes, percent))
+}
+
+fn with_anchors(node: &Node, cx: &Context) -> Node {
+    let replace = |n: &Node| with_anchors(n, cx);
+    let each = |items: &[Node]| items.iter().map(replace).collect();
     match node {
-        Node::Anchor(a) => a.fallback.as_ref().map_or(Node::Leaf(Leaf { value: 0.0, unit: Unit::Px }), without_anchors),
+        Node::Anchor(a) => match resolved_anchor(a, cx) {
+            Some(px) => Node::Leaf(Leaf { value: px, unit: Unit::Px }),
+            None => a.fallback.as_ref().map_or(Node::Leaf(Leaf { value: 0.0, unit: Unit::Px }), replace),
+        },
         Node::Sum(items) => Node::Sum(each(items)),
         Node::Product(items) => Node::Product(each(items)),
         Node::Func(f, items) => Node::Func(*f, each(items)),
-        Node::Negate(n) => Node::Negate(Box::new(without_anchors(n))),
-        Node::Invert(n) => Node::Invert(Box::new(without_anchors(n))),
-        Node::Random(r) => Node::Random(Box::new(r.map(&without_anchors))),
+        Node::Negate(n) => Node::Negate(Box::new(replace(n))),
+        Node::Invert(n) => Node::Invert(Box::new(replace(n))),
+        Node::Random(r) => Node::Random(Box::new(r.map(&replace))),
         Node::Leaf(_) | Node::NoneArg | Node::Channel(_) | Node::Size => node.clone(),
     }
 }
@@ -1763,19 +1780,19 @@ impl LengthResolver<'_, '_> {
 }
 
 impl Calc {
-    fn resolved_node(&self) -> std::borrow::Cow<'_, Node> {
-        if has_anchor(&self.node) { std::borrow::Cow::Owned(without_anchors(&self.node)) } else { std::borrow::Cow::Borrowed(&self.node) }
+    fn resolved_node(&self, cx: &Context) -> std::borrow::Cow<'_, Node> {
+        if has_anchor(&self.node) { std::borrow::Cow::Owned(with_anchors(&self.node, cx)) } else { std::borrow::Cow::Borrowed(&self.node) }
     }
 
-    pub fn anchor_unresolvable(&self) -> bool {
-        anchor_unresolvable(&self.node)
+    pub fn anchor_unresolvable(&self, cx: &Context) -> bool {
+        has_anchor(&self.node) && anchor_unresolvable(&self.node, cx)
     }
 
     pub fn compute(&self, cx: &Context) -> Node {
         let resolver = LengthResolver { cx };
         let percent_as_number = self.accept == Accept::NumberOrPercentage;
         simplify_computed(
-            with_random_bases(with_tree_counts(&self.resolved_node(), cx), cx),
+            with_random_bases(with_tree_counts(&self.resolved_node(cx), cx), cx),
             &|l| resolver.resolve_leaf(l, percent_as_number),
             self.accept.percent_comparable(),
         )
@@ -1784,7 +1801,7 @@ impl Calc {
     pub fn compute_keeping_percentages(&self, cx: &Context) -> Node {
         let resolver = LengthResolver { cx };
         simplify_computed(
-            with_random_bases(with_tree_counts(&self.resolved_node(), cx), cx),
+            with_random_bases(with_tree_counts(&self.resolved_node(cx), cx), cx),
             &|l| resolver.resolve_leaf(l, false),
             self.accept.percent_comparable(),
         )
@@ -1802,7 +1819,7 @@ impl Calc {
         let resolve = |l: Leaf| {
             if l.unit == Unit::Percent { Leaf { value: l.value / 100.0 * percent_basis, unit: Unit::Px } } else { resolver.resolve_leaf(l, false) }
         };
-        match simplify_computed(with_random_bases(with_tree_counts(&self.resolved_node(), cx), cx), &resolve, false) {
+        match simplify_computed(with_random_bases(with_tree_counts(&self.resolved_node(cx), cx), cx), &resolve, false) {
             Node::Leaf(l) if l.unit == Unit::Number => l.value,
             _ => f32::NAN,
         }

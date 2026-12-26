@@ -736,6 +736,7 @@ pub(crate) fn media_context(device: &Device) -> Context<'_> {
         random: None,
         axes: Default::default(),
         container: None,
+        anchors: None,
     }
 }
 

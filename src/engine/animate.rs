@@ -63,9 +63,9 @@ impl Engine {
 }
 
 pub(super) struct OwnedAround {
-    parent: Option<Arc<ComputedStyle>>,
-    root: Option<Arc<ComputedStyle>>,
-    parent_box: Option<crate::cascade::ParentBox>,
+    pub(super) parent: Option<Arc<ComputedStyle>>,
+    pub(super) root: Option<Arc<ComputedStyle>>,
+    pub(super) parent_box: Option<crate::cascade::ParentBox>,
 }
 
 impl OwnedAround {

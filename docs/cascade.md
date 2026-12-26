@@ -445,7 +445,7 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
 
 `src/cascade.rs` (自定义属性的求值在 `cascade/custom.rs`, 按元素的调整在 `cascade/fixups.rs`). 输入: 命中列表、内联样式、呈现提示、父的计算值、根的计算值、设备、宿主的字体度量; 可选的动画值. 输出: 计算值 (`ComputedStyle`).
 
-**级别**, 从低到高 (`LEVEL_*`): UA 普通、用户普通、呈现提示、作者普通、内联普通、动画、作者 important、内联 important、用户 important、UA important.
+**级别**, 从低到高 (`LEVEL_*`): UA 普通、用户普通、呈现提示、作者普通、内联普通、`@position-try` (只在给锚点定位的盒子换位置时有, 见下「锚点函数」)、动画、作者 important、内联 important、用户 important、UA important.
 同级内比 layer (important 时 layer 反过来)、特异性、`@scope` 远近、出现顺序. 内联样式排在所有 layer 之上, 呈现提示在所有 layer 之下.
 
 **顺序.**
@@ -520,8 +520,20 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
 `anchor()`、`anchor-size()`: 解析和序列化照 css-anchor-position-1 (名字和边 / 尺寸关键字顺序不限, 写回时名字在前; 前面什么都不写时后备值前面没有逗号;
 后备值是 `<length-percentage>`, 光一个 `0` 当 `0px`, `calc(0)` 这类算出纯数的不行; 边可以是算成百分比的数学函数, 写回成 `calc(…)`), 在 `calc()` 树里是
 `Node::Anchor`, 化简时和 `size` 一样当一个不能合并的长度项. 哪些属性认它们见 [data-model.md](data-model.md)「属性表」的锚点函数一列.
-blitz 没有锚点定位的排版, 所以 acss 当「这个元素没有可用的锚点」: 层叠时带锚点函数的值, 后备值链能走到底的就用后备值算 (计算值里没有锚点函数, 宿主不用认它),
-走不到底的 (没给后备值) 是计算值时无效, 当 `unset` (照规范「anchor-valid」那一节). WPT 的 `anchor-parse-valid`、`anchor-size-parse-valid` 这些 4440 个子测试靠它过.
+锚点在哪是排完版才知道的, 所以平常的重算当「这个元素没有可用的锚点」: 层叠时带锚点函数的值, 后备值链能走到底的就用后备值算 (计算值里没有锚点函数, 宿主不用认它),
+走不到底的 (没给后备值) 是计算值时无效, 当 `unset` (照规范「anchor-valid」那一节).
+
+宿主排绝对定位的盒子时再要一份**按锚点算的样式** (`Engine::anchored_style`, 怎么调见 [host-interface.md](host-interface.md)「锚点定位」), 整个层叠重走一遍, 不同的是:
+
+- `position-anchor` 和 `position-area` 最先算好, 交给宿主 (`AnchorSource::settle`): 宿主据此定默认锚点和 `position-area` 占的那块, 后面的锚点函数才有得问.
+- 锚点函数逐个问宿主: `anchor()` 先换成物理的边 (`start` / `end` 按包含块的书写模式, `self-*` 按盒子自己的, `inside` / `outside` 看写在哪个内缩上), 轴对不上的、
+  写在内缩以外的 `anchor()` 无效; 宿主答「从包含块的那条边到锚点那个位置多远」, 答不出就走后备值.
+- 试 `@position-try` 的规则时, 它的声明进 `@position-try` 那一级: 压过内联样式, 让给动画和 `!important`.
+- `flip-*` 在层叠之后做: 内缩、外边距 (`flip-start` 还有尺寸和 `align-self` / `justify-self`) 换到翻过去的那边, 要翻到中间的 `align-self` / `justify-self` 首尾对调.
+  锚点函数问的已经是翻过去的边, 所以 `left: anchor(right)` 翻过来就是 `right: anchor(left)`.
+- 正在动画的属性保持动画的值. 结果不进缓存, 也不写回元素: 元素存的一直是没有锚点的那份.
+
+`@position-try` 按名字收进索引 (同名的后一条赢, 也比 layer), 规则变了 `Engine::position_tries_version` 加一. 测试在 `src/tests/anchoring.rs`. WPT 的 `anchor-parse-valid`、`anchor-size-parse-valid` 这些 4440 个子测试靠它过.
 
 ### 修正
 

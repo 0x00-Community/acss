@@ -352,6 +352,20 @@ blitz 的做法 (`acss_sync/relayout.rs` 的 `acss_settle_containers`, 规则见
 排完版再调一次, 返回真就当场再重算、再排一次版 (只多一轮), 免得新动画或刚变了的几何差一帧. 滚动本身已经让宿主出帧 (`write_scroll_offset` 要重画),
 所以按滚动跑的动画不要 `needs_tick`, `set_time` 也不标它们.
 
+### 锚点定位
+
+绝对定位的盒子用了锚点函数、`position-area`、`anchor-center` 或 `position-try-fallbacks` 时 `ComputedStyle::is_anchored()` 为真. 宿主排到它时:
+
+1. 对每个要试的位置 (先是样式本身, 再是 `position-try-fallbacks` 里的每一项, 顺序照 `position-try-order`) 调
+   `anchored_style(&host, (元素, 伪元素), &AnchoredBox { container, fallback, source })`. `container` 是包含块的书写模式, `fallback` 是正在试的那一项 (`None` 是样式本身).
+   返回 `None` 是没有这个名字的 `@position-try` 规则, 跳过这一项.
+2. 引擎在里面先调 `source.settle(position-anchor, position-area 占的那块)`, 再按需调 `side(名字, 内缩, 从, 百分比)` 和 `size(名字, 是不是宽)`.
+   名字是 `None` 时问的是默认锚点. `side` 的两条边都已经是物理的、翻过的: 答从包含块的 `内缩` 那条边量到锚点上那个位置的距离 (CSS 像素), 那个位置从锚点的 `从` 那条边起占百分比 (0 到 100).
+   没有合格的锚点就返回 `None`, 引擎用后备值. 这些调用里不能再调引擎.
+3. 用返回的样式排这个盒子, 放得下就停. 样式里的内缩已经是长度; 没有写的内缩留着 `auto`, 有 `position-area` 时由宿主当 0.
+
+`@position-try` 规则变了元素的样式不变, 宿主比 `position_tries_version()` 决定要不要重排.
+
 ## 查询
 
 | 调用 | 用在 |

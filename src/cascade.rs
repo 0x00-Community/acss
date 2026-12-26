@@ -5,6 +5,7 @@ use custom::{Customs, compute_typed, customs, font_referenced, scope};
 pub(crate) use fixups::control_resets;
 use fixups::fixup;
 
+use crate::anchoring::Anchoring;
 use crate::hash::FastMap;
 use std::cell::Cell;
 use std::sync::Arc;
@@ -19,8 +20,8 @@ use crate::source::{AppliedSource, Trace, Won};
 use crate::style::{AuthorBox, ComputedStyle};
 use crate::stylesheets::Origin;
 use crate::stylist::{
-    Applied, CONTEXT_OWN, LEVEL_ANIMATION, LEVEL_AUTHOR_IMPORTANT, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, LEVEL_UA_IMPORTANT,
-    LEVEL_USER_IMPORTANT, Priority, context_important, declared_by_author, origin_of,
+    Applied, CONTEXT_OWN, LEVEL_ANIMATION, LEVEL_AUTHOR_IMPORTANT, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, LEVEL_POSITION_TRY,
+    LEVEL_UA_IMPORTANT, LEVEL_USER_IMPORTANT, Priority, context_important, declared_by_author, origin_of,
 };
 use crate::values::color::canvas_text;
 use crate::values::font::{ComputedFontSize, ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
@@ -54,6 +55,7 @@ pub(crate) struct Inputs<'a> {
     pub trace: Option<&'a Trace>,
     pub parsed: Option<&'a std::cell::RefCell<ParseCache>>,
     pub container: Option<&'a dyn Fn(bool) -> Option<f32>>,
+    pub anchored: Option<(&'a Anchoring<'a>, Option<&'a Arc<DeclarationBlock>>)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -222,7 +224,8 @@ fn layer_rank(p: &Priority) -> (u8, u32) {
     match p.level {
         LEVEL_HINTS => (0, 0),
         LEVEL_INLINE_NORMAL | LEVEL_INLINE_IMPORTANT => (2, 0),
-        LEVEL_ANIMATION => (3, 0),
+        LEVEL_POSITION_TRY => (3, 0),
+        LEVEL_ANIMATION => (4, 0),
         LEVEL_AUTHOR_IMPORTANT | LEVEL_USER_IMPORTANT | LEVEL_UA_IMPORTANT => (1, u32::MAX - p.layer),
         _ => (1, p.layer),
     }
@@ -321,6 +324,7 @@ pub(crate) struct Surroundings<'a> {
     pub siblings: Option<&'a dyn Fn() -> (u32, u32)>,
     pub random: Option<&'a dyn Fn(crate::values::random::RandomName) -> f64>,
     pub container: Option<&'a dyn Fn(bool) -> Option<f32>>,
+    pub anchors: Option<&'a Anchoring<'a>>,
 }
 
 impl<'a> Inputs<'a> {
@@ -335,6 +339,7 @@ impl<'a> Inputs<'a> {
             siblings: self.siblings,
             random: self.random,
             container: self.container,
+            anchors: self.anchored.map(|(anchors, _)| anchors),
         }
     }
 }
@@ -440,6 +445,7 @@ fn context<'a>(inputs: &Surroundings<'a>, groups: &Groups, metrics: &'a dyn Fn(M
         random: inputs.random,
         axes: WritingAxes::new(*groups.writing_mode(), *groups.direction()),
         container: inputs.container,
+        anchors: inputs.anchors,
     }
 }
 
@@ -569,12 +575,12 @@ impl Applier<'_> {
                     Some(Declaration::Wide(_, w @ (CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule))) => return Some(*w),
                     Some(Declaration::Wide(_, w)) => self.wide(groups, target, *w),
                     Some(Declaration::Unparsed(..)) | None => self.wide(groups, target, CssWide::Unset),
-                    Some(d) if d.anchor_unresolvable() => self.wide(groups, target, CssWide::Unset),
+                    Some(d) if d.anchor_unresolvable(cx) => self.wide(groups, target, CssWide::Unset),
                     Some(d) => apply(groups, target, d, cx),
                 }
             }
             Declaration::Custom(..) => {}
-            typed if typed.anchor_unresolvable() => self.wide(groups, target, CssWide::Unset),
+            typed if typed.anchor_unresolvable(cx) => self.wide(groups, target, CssWide::Unset),
             typed => apply(groups, target, typed, cx),
         }
         self.uses = self.uses.union(cx.uses.get());
@@ -665,6 +671,15 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             block: a.clone(),
             base: None,
             source: AppliedSource::ANIMATION,
+        });
+    }
+    if let Some((_, Some(block))) = inputs.anchored {
+        inputs.applied.push(Applied {
+            priority: Priority { context: CONTEXT_OWN, level: LEVEL_POSITION_TRY, layer: 0, specificity: 0, proximity: 0, order: 0 },
+            important: false,
+            block: block.clone(),
+            base: None,
+            source: AppliedSource::POSITION_TRY,
         });
     }
     let mut applied = std::mem::take(&mut inputs.applied);
@@ -818,9 +833,20 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     let cx = context(&around, &groups, &metrics);
     let mut font_cx = context(&around, &groups, &metrics);
     font_cx.for_font_size = true;
-    for id in touched.iter() {
+    let first = [LonghandId::PositionAnchor, LonghandId::PositionArea];
+    let anchors = inputs.anchored.map(|(anchors, _)| anchors);
+    let in_order = first.into_iter().filter(|id| touched.contains(*id)).chain(touched.iter().filter(|id| !first.contains(id)));
+    let mut placed = false;
+    for id in in_order {
         if LonghandSet::EARLY.contains(id) || LonghandSet::LOGICAL.contains(id) {
             continue;
+        }
+        if let Some(anchors) = anchors {
+            if !placed && !first.contains(&id) {
+                placed = true;
+                anchors.settle(&groups, axes);
+            }
+            anchors.aim(id);
         }
         let pick = rest.get(id.index()).copied().unwrap_or(Pick::Unset);
         let animated = inputs.animated.filter(|a| a.wins(id, &pick));
@@ -836,6 +862,9 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     }
     let (uses, author) = (applier.uses, applier.author);
 
+    if let Some(anchors) = anchors {
+        anchors.flip(&mut groups);
+    }
     let original_display = fixup(&mut groups, &inputs);
     let dark = inputs.device.is_dark(groups.color_scheme());
     let parent_zoom = inputs.parent.map_or(1.0, ComputedStyle::effective_zoom);

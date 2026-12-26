@@ -45,7 +45,7 @@
 | 一条 `@container` 里逗号分开的条件个数 (`PARSE_NESTING`); 求值时套着的 `@container` 层数 (同) | 64; 64 | 这条 `@container` 当无效; 更深的当不成立 |
 | `@import` 的深度 (`IMPORT_DEPTH`) | 16; 链上已有的网址 (表自己的、上面每层 `@import` 的) 不列进 `pending_imports`, 环因此断开 | 更深的 / 成环的不列出、不加载, 这条 `@import` 不生效 |
 | 每个文档的样式表数 (`SHEETS`) | 65,535 | 新的表不加: `add_sheet` 返回 `None` |
-| 每个文档进规则索引的样式规则数, 共享的 UA 规则也算 (`RULES`); 每个文档的 `@keyframes` 数 (同) | 1,048,576 | 超出的规则不进索引, 不生效 (CSSOM 里照样在); 超出的 `@keyframes` 不生效 |
+| 每个文档进规则索引的样式规则数, 共享的 UA 规则也算 (`RULES`); 每个文档的 `@keyframes` 数、`@position-try` 数 (同) | 1,048,576 | 超出的规则不进索引, 不生效 (CSSOM 里照样在); 超出的 `@keyframes`、`@position-try` 不生效 |
 | 每个文档样式表源码的总字节 (`SHEET_BYTES`): `add_sheet` 记原文长度, `insert_rule` 和 `@import` 记加进来的; CSSOM 就地改 (`setProperty`、`cssText`、`selectorText`、`keyText`、`name`) 先按给的文字长度查放不放得下, 改完按规则序列化的前后差记账 | 256 MiB | `add_sheet` 返回 `None`、`set_sheet_text` 返回 `false`、`@import` 来的表当加载失败; CSSOM 的插入和就地改返回 `CssomError::Limit` |
 | layer 名的个数 (`LAYERS`) | 65,535 | 不再建新的 layer, 超出的 layer 块里的规则算进它的父 layer |
 | 进程共享的 UA 样式表里的 `@media` 块 (每块占一位, 位图是一个 `u64`, 没有常量; 见 [cascade.md](cascade.md)「UA 样式表」) | 64 | 不共享: 每个文档自己解析、自己建索引, 结果一样, 只是慢; 建 `Shared` 时记一条警告. UA 表里有 `@import`、`@media` 里有 `@property` / `@keyframes`、表数或字节超了上面每个文档的上限时也一样 |

@@ -107,7 +107,7 @@ pub trait Parse: Sized {
 
 pub trait ParseAnchored: Sized {
     fn parse_anchored(input: &mut Parser, anchors: calc::Anchors) -> PResult<Self>;
-    fn anchor_unresolvable(&self) -> bool;
+    fn anchor_unresolvable(&self, cx: &Context) -> bool;
 }
 
 pub trait ToCss {
@@ -217,6 +217,7 @@ impl Uses {
     pub const ENV: Uses = Uses(1 << 9);
     pub const METRICS: Uses = Uses(1 << 10);
     pub const MEDIA: Uses = Uses(1 << 11);
+    pub const ANCHORS: Uses = Uses(1 << 12);
 
     pub fn contains(self, other: Uses) -> bool {
         self.0 & other.0 == other.0
@@ -254,6 +255,7 @@ pub struct Context<'a> {
     pub random: Option<&'a dyn Fn(random::RandomName) -> f64>,
     pub axes: crate::properties::WritingAxes,
     pub container: Option<&'a dyn Fn(bool) -> Option<f32>>,
+    pub anchors: Option<&'a crate::anchoring::Anchoring<'a>>,
 }
 
 impl Context<'_> {

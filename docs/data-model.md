@@ -480,7 +480,8 @@
   `--foo flip-y`), 名字只能在这一串的头或尾, 不能夹在中间. 项里的 `position-area` 指定值和计算值都照上面的规矩 (本机 Chrome 158: `block-start inline-end`
   的计算值是 `start end`). 项数上限 `POSITION_TRY_FALLBACKS` ([stability.md](stability.md)「上限」). 名字可以用 `ident()` 拼 (WPT
   `position-try-ident-function.html`), 走的是 `ident()` 在计算值时的通用替换.
-- 这些只有值, 宿主还不按它们排版; 表里还没有 `anchor-name`、`position-anchor`. 锚点函数见上表「锚点函数」.
+- `position-area` 占的那块由 `Area::region(包含块的轴, 盒子的轴)` 换成横竖两个方向各从第几条线到第几条线 (`Tracks`, 0 到 3: 包含块的边、锚点的两条边、包含块的边).
+  锚点函数见上表「锚点函数」, 按锚点算的样式见 [cascade.md](cascade.md)「锚点函数」.
 - **容器**: `container-type`、`container-name` 和简写 `container` (`名字 / 类型`). `@container` 和容器单位怎么求值见
   [host-interface.md](host-interface.md)「`@container`」和 [incremental.md](incremental.md).
 

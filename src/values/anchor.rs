@@ -1,7 +1,9 @@
 use cssparser::Parser;
 
 use super::{Context, PResult, Parse, ToComputed, ToCss, invalid, resolved_as_computed, write_ident};
+use crate::anchoring::{Flip, is_horizontal, opposite};
 use crate::limits;
+use crate::properties::{LogicalSide, PhysicalSide, WritingAxes};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Class {
@@ -172,6 +174,103 @@ impl Area {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Tracks {
+    pub from: u8,
+    pub to: u8,
+}
+
+impl Tracks {
+    pub const ALL: Tracks = Tracks { from: 0, to: 3 };
+    const MIDDLE: Tracks = Tracks { from: 1, to: 2 };
+
+    fn towards(side: PhysicalSide, span: bool) -> Tracks {
+        match (matches!(side, PhysicalSide::Left | PhysicalSide::Top), span) {
+            (true, false) => Tracks { from: 0, to: 1 },
+            (true, true) => Tracks { from: 0, to: 2 },
+            (false, false) => Tracks { from: 2, to: 3 },
+            (false, true) => Tracks { from: 1, to: 3 },
+        }
+    }
+
+    fn mirrored(self) -> Tracks {
+        Tracks { from: 3 - self.to.min(3), to: 3 - self.from.min(3) }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Region {
+    pub x: Tracks,
+    pub y: Tracks,
+}
+
+impl Region {
+    pub fn flipped(self, flip: Flip) -> Region {
+        let moved = |tracks: Tracks, start: PhysicalSide| {
+            let to = flip.side(start);
+            let same = matches!(to, PhysicalSide::Left | PhysicalSide::Top);
+            (is_horizontal(to), if same { tracks } else { tracks.mirrored() })
+        };
+        let mut out = self;
+        for (horizontal, tracks) in [moved(self.x, PhysicalSide::Left), moved(self.y, PhysicalSide::Top)] {
+            if horizontal {
+                out.x = tracks;
+            } else {
+                out.y = tracks;
+            }
+        }
+        out
+    }
+}
+
+fn side_of(word: &str, first: bool, container: WritingAxes, own: WritingAxes) -> Option<PhysicalSide> {
+    let (axes, word) = match word.strip_prefix("self-") {
+        Some(rest) => (own, rest),
+        None => (container, word),
+    };
+    let (axis, end) = match word {
+        "left" => return Some(PhysicalSide::Left),
+        "right" => return Some(PhysicalSide::Right),
+        "top" => return Some(PhysicalSide::Top),
+        "bottom" => return Some(PhysicalSide::Bottom),
+        "start" => ("", false),
+        "end" => ("", true),
+        _ => match (word.strip_suffix("-start"), word.strip_suffix("-end")) {
+            (Some(axis), _) => (axis, false),
+            (None, Some(axis)) => (axis, true),
+            (None, None) => return None,
+        },
+    };
+    let block = match axis {
+        "x" => axes.vertical,
+        "y" => !axes.vertical,
+        "block" => true,
+        "inline" => false,
+        _ => first,
+    };
+    let start = axes.physical(if block { LogicalSide::BlockStart } else { LogicalSide::InlineStart });
+    Some(if end { opposite(start) } else { start })
+}
+
+impl Area {
+    pub fn region(self, container: WritingAxes, own: WritingAxes) -> Region {
+        let part = |word: &'static str, first: bool| {
+            let (span, side) = match word.strip_prefix("span-") {
+                Some(rest) => (true, rest),
+                None => (false, word),
+            };
+            match side_of(side, first, container, own) {
+                Some(side) => (Some(is_horizontal(side)), Tracks::towards(side, span)),
+                None if word == SPAN_ALL => (None, Tracks::ALL),
+                None => (None, Tracks::MIDDLE),
+            }
+        };
+        let (first, second) = (part(self.first, true), part(self.second, false));
+        let first_is_x = first.0.or(second.0.map(|x| !x)).unwrap_or(container.vertical);
+        if first_is_x { Region { x: first.1, y: second.1 } } else { Region { x: second.1, y: first.1 } }
+    }
+}
+
 impl Parse for Area {
     fn parse(input: &mut Parser) -> PResult<Self> {
         let a = area_keyword(input)?;
@@ -199,6 +298,15 @@ impl ToCss for Area {
 pub enum PositionArea {
     None,
     Area(Area),
+}
+
+impl PositionArea {
+    pub fn area(&self) -> Option<Area> {
+        match self {
+            PositionArea::None => None,
+            PositionArea::Area(area) => Some(*area),
+        }
+    }
 }
 
 impl Parse for PositionArea {

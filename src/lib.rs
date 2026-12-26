@@ -1,3 +1,4 @@
+mod anchoring;
 pub mod animation;
 mod atom;
 mod cascade;
@@ -18,6 +19,7 @@ mod text;
 mod tree;
 pub mod values;
 
+pub use anchoring::{AnchorSource, AnchoredBox, Anchoring, Flip};
 pub use animation::{
     AnimationEvent, AnimationId, AnimationInfo, AnimationKind, Composite, Driver, EffectTiming, EventKind, Keyframe, KeyframeValues, Playback, Sample,
     TimingChange,

@@ -48,8 +48,8 @@ impl LengthPercentage {
         }
     }
 
-    pub fn anchor_unresolvable(&self) -> bool {
-        matches!(self, LengthPercentage::Calc(c) if c.anchor_unresolvable())
+    pub fn anchor_unresolvable(&self, cx: &Context) -> bool {
+        matches!(self, LengthPercentage::Calc(c) if c.anchor_unresolvable(cx))
     }
 
     pub fn compute(&self, cx: &Context, range: Range) -> ComputedLp {
@@ -112,8 +112,8 @@ impl ParseAnchored for Margin {
         Ok(Margin::Lp(LengthPercentage::parse_anchored(input, Range::All, true, anchors)?))
     }
 
-    fn anchor_unresolvable(&self) -> bool {
-        matches!(self, Margin::Lp(lp) if lp.anchor_unresolvable())
+    fn anchor_unresolvable(&self, cx: &Context) -> bool {
+        matches!(self, Margin::Lp(lp) if lp.anchor_unresolvable(cx))
     }
 }
 
@@ -240,9 +240,9 @@ macro_rules! size_type {
                 Ok($name(parse_size(input, $empty, anchors)?))
             }
 
-            fn anchor_unresolvable(&self) -> bool {
+            fn anchor_unresolvable(&self, cx: &Context) -> bool {
                 match &self.0 {
-                    SizeOf::Lp(lp) | SizeOf::FitContentFn(lp) => lp.anchor_unresolvable(),
+                    SizeOf::Lp(lp) | SizeOf::FitContentFn(lp) => lp.anchor_unresolvable(cx),
                     _ => false,
                 }
             }

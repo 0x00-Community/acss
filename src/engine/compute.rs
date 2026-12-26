@@ -1,11 +1,13 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
+use super::animate::OwnedAround;
 use super::restyle::{impact_of, keep_unchanged_custom, keep_unchanged_pseudos};
 use super::running::Key;
 use super::{
     AnimationLayer, Around, Eagerness, Engine, HTML_NAMESPACE, Highlight, Host, MATHML_NAMESPACE, StoredStyles, Surroundings, only_reset_values_differ,
 };
 
+use crate::anchoring::{AnchoredBox, Anchoring};
 use crate::cascade::{Animated, Control, Inputs, ParentBox, cascade};
 use crate::limits;
 use crate::properties::{DeclarationBlock, LonghandId, LonghandSet, ParseMode, PropertyId};
@@ -15,6 +17,7 @@ use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylist::Subject;
 use crate::tree::{CHILD_ANCHORS, CHILD_SIBLING_USES, HasAnchors, NodeId, PseudoStyles};
+use crate::values::anchor::TryFallback;
 use crate::values::font::{FontFace, FontFamily};
 use crate::values::{Device, Display, Uses};
 
@@ -159,6 +162,39 @@ impl Engine {
             parent = Some(style);
         }
         parent
+    }
+
+    pub fn position_tries_version(&mut self) -> u64 {
+        self.stylist.position_tries_version(&self.device)
+    }
+
+    pub fn anchored_style(&mut self, host: &impl Host, (node, pseudo): (NodeId, Option<Pseudo>), anchored: &AnchoredBox) -> Option<Arc<ComputedStyle>> {
+        let block = match anchored.fallback {
+            Some(TryFallback::Rule { name: Some(name), .. }) => Some(self.stylist.position_try(&self.device, name)?),
+            Some(TryFallback::Area(area)) => {
+                let mut block = DeclarationBlock::default();
+                block.set_property("position-area", &crate::values::ToCss::css(area), "");
+                Some(Arc::new(block))
+            }
+            Some(TryFallback::Rule { name: None, .. }) | None => None,
+        };
+        self.nth_cache.clear();
+        let element = self.tree.get(node)?;
+        let own = element.style.clone()?;
+        let (current, around) = match pseudo {
+            None => (own, self.around(node)?),
+            Some(pseudo) => {
+                let current = element.pseudo_styles.as_ref()?.get(pseudo.index())?.clone()?;
+                let parent_box = own_box(&own, || self.parent_box(self.tree.flat_parent(node)));
+                (current, OwnedAround { parent: Some(own), parent_box, ..self.around(node)? })
+            }
+        };
+        let set = if pseudo.is_none() { self.derived.get(&node).copied().unwrap_or_default() } else { LonghandSet::default() };
+        let animated = Animated { set, groups: &current.groups, over_important: LonghandSet::default() };
+        let anchoring = Anchoring::new(anchored);
+        let layer = AnimationLayer::Anchored { animated, anchoring: &anchoring, block: block.as_ref() };
+        let subject = (pseudo.map(|p| (p, Eagerness::Stored)), None);
+        self.compute_inner(host, node, around.borrow(), subject, (Some(layer), None), true)
     }
 
     pub fn style_under(&mut self, host: &impl Host, node: NodeId, parent: &Arc<ComputedStyle>, top: NodeId) -> Option<Arc<ComputedStyle>> {
@@ -403,7 +439,12 @@ impl Engine {
             Some(AnimationLayer::Declarations(block)) => (Some(block), None),
             Some(AnimationLayer::Computed(values)) => (None, Some(values)),
             Some(AnimationLayer::Both(block, values)) => (Some(block), Some(values)),
+            Some(AnimationLayer::Anchored { animated, .. }) => (None, Some(animated)),
             Some(AnimationLayer::Starting) | None => (None, None),
+        };
+        let anchored = match layer {
+            Some(AnimationLayer::Anchored { anchoring, block, .. }) => Some((anchoring, block)),
+            _ => None,
         };
         let Around { parent, root, parent_box, device } = around;
         let eager = matches!(pseudo, Some((_, Eagerness::Stored)));
@@ -543,6 +584,7 @@ impl Engine {
             trace,
             parsed: if self.cache.on { Some(&self.cache.parsed) } else { None },
             container: Some(&container),
+            anchored,
         });
         if attr_read.get() {
             style.uses = style.uses.union(Uses::ATTR);
@@ -712,6 +754,7 @@ impl Engine {
             trace: None,
             parsed: None,
             container: None,
+            anchored: None,
         });
         Some(Arc::new(style))
     }

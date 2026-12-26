@@ -70,11 +70,12 @@ pub(crate) const LEVEL_USER_NORMAL: u8 = 1;
 pub(crate) const LEVEL_HINTS: u8 = 2;
 pub(crate) const LEVEL_AUTHOR_NORMAL: u8 = 3;
 pub(crate) const LEVEL_INLINE_NORMAL: u8 = 4;
-pub(crate) const LEVEL_ANIMATION: u8 = 5;
-pub(crate) const LEVEL_AUTHOR_IMPORTANT: u8 = 6;
-pub(crate) const LEVEL_INLINE_IMPORTANT: u8 = 7;
-pub(crate) const LEVEL_USER_IMPORTANT: u8 = 8;
-pub(crate) const LEVEL_UA_IMPORTANT: u8 = 9;
+pub(crate) const LEVEL_POSITION_TRY: u8 = 5;
+pub(crate) const LEVEL_ANIMATION: u8 = 6;
+pub(crate) const LEVEL_AUTHOR_IMPORTANT: u8 = 7;
+pub(crate) const LEVEL_INLINE_IMPORTANT: u8 = 8;
+pub(crate) const LEVEL_USER_IMPORTANT: u8 = 9;
+pub(crate) const LEVEL_UA_IMPORTANT: u8 = 10;
 
 pub(crate) fn origin_of(level: u8) -> Origin {
     match level {
@@ -492,6 +493,13 @@ struct Index {
     author_root: u32,
     author_keyframes: usize,
     pending: Vec<(SheetId, usize)>,
+}
+
+type PositionTries = crate::hash::FastMap<Box<str>, Arc<DeclarationBlock>>;
+
+struct PositionTryRule {
+    name: Box<str>,
+    block: Arc<DeclarationBlock>,
 }
 
 struct RuleAt {
@@ -1041,6 +1049,8 @@ pub(crate) struct Stylist {
     sharing: Option<Sharing>,
     marks: Marks,
     last_registry: Option<Arc<Registry>>,
+    position_tries: PositionTries,
+    position_tries_version: u64,
     generation: u64,
     pub environment: Environment,
 }
@@ -1064,6 +1074,8 @@ impl Default for Stylist {
             sharing: None,
             marks: Marks::default(),
             last_registry: None,
+            position_tries: PositionTries::default(),
+            position_tries_version: 0,
             generation: 0,
         }
     }
@@ -1115,6 +1127,7 @@ struct Walk<'a> {
     layer_of_node: Vec<u32>,
     properties: Vec<(Name, Arc<Registration>, usize)>,
     keyframes: Vec<(Arc<KeyframesRule>, usize)>,
+    position_tries: Vec<(PositionTryRule, usize)>,
     conditions: Option<Arc<Conditions>>,
     containers: Option<Arc<ContainerChain>>,
     starting: bool,
@@ -1239,6 +1252,16 @@ impl Stylist {
     pub fn keyframes(&mut self, device: &Device, name: &str) -> Option<Arc<KeyframesRule>> {
         self.ensure_index(device);
         self.index.as_ref().and_then(|i| i.keyframes.get(name).cloned())
+    }
+
+    pub fn position_try(&mut self, device: &Device, name: &str) -> Option<Arc<DeclarationBlock>> {
+        self.ensure_index(device);
+        self.position_tries.get(name).cloned()
+    }
+
+    pub fn position_tries_version(&mut self, device: &Device) -> u64 {
+        self.ensure_index(device);
+        self.position_tries_version
     }
 
     pub fn register(&mut self, name: Name, registration: Registration) -> Result<(), RegisterError> {
@@ -1522,7 +1545,7 @@ impl Stylist {
     }
 
     fn ensure_index(&mut self, device: &Device) {
-        let Stylist { index, sheets, .. } = self;
+        let Stylist { index, sheets, position_tries, position_tries_version, .. } = self;
         if let Some(index) = index {
             for (id, from) in std::mem::take(&mut index.pending) {
                 let Some(sheet) = sheets.iter().find(|s| s.id == id && !s.disabled && s.media.matches(device)) else { continue };
@@ -1537,11 +1560,18 @@ impl Stylist {
                     index.author_keyframes += 1;
                     index.keyframes.insert(rule.name.clone(), rule);
                 }
+                for (rule, _) in named.position_tries {
+                    if position_tries.len() < limits::RULES {
+                        *position_tries_version += 1;
+                        position_tries.insert(rule.name, rule.block);
+                    }
+                }
             }
             return;
         }
         let mut index = Index::default();
         let mut skipped_imports = 0;
+        let mut tries = PositionTries::default();
         let active = |origin: Origin| -> Vec<&Sheet> { self.sheets.iter().filter(|s| s.origin == origin && !s.disabled && s.media.matches(device)).collect() };
         let ua = self.shared.as_ref().filter(|shared| {
             let sheets = active(Origin::UserAgent);
@@ -1574,11 +1604,16 @@ impl Stylist {
                 index.author_root = walked.root;
                 index.author_keyframes = walked.keyframes.len();
             }
+            tries.extend(walked.position_tries.into_iter().map(|rule| (rule.name, rule.block)));
             for rule in walked.keyframes {
                 index.keyframes.insert(rule.name.clone(), rule);
             }
         }
         self.skipped_imports = skipped_imports;
+        if tries != self.position_tries {
+            self.position_tries = tries;
+            self.position_tries_version += 1;
+        }
         for (name, registration) in &self.registered {
             index.registry.insert(name.clone(), registration.clone());
         }
@@ -2353,6 +2388,7 @@ impl Buckets {
 struct Walked {
     properties: Vec<(Name, Arc<Registration>)>,
     keyframes: Vec<Arc<KeyframesRule>>,
+    position_tries: Vec<PositionTryRule>,
     root: u32,
     skipped_imports: usize,
     unshareable: bool,
@@ -2372,6 +2408,8 @@ fn walk_origin(device: Option<&Device>, sheets: &[(&Stylesheet, RuleAt)], emit: 
     properties.sort_by_key(|(_, _, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
     let mut keyframes = std::mem::take(&mut walk.keyframes);
     keyframes.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
+    let mut position_tries = std::mem::take(&mut walk.position_tries);
+    position_tries.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
     walk.registering = false;
     walk.layers.anonymous = 0;
     walk.next_bit = 0;
@@ -2382,6 +2420,7 @@ fn walk_origin(device: Option<&Device>, sheets: &[(&Stylesheet, RuleAt)], emit: 
     Walked {
         properties: properties.into_iter().map(|(name, registration, _)| (name, registration)).collect(),
         keyframes: keyframes.into_iter().map(|(rule, _)| rule).collect(),
+        position_tries: position_tries.into_iter().map(|(rule, _)| rule).collect(),
         root,
         skipped_imports,
         unshareable: walk.unshareable,
@@ -2434,6 +2473,7 @@ impl<'a> Walk<'a> {
             layer_of_node: Vec::new(),
             properties: Vec::new(),
             keyframes: Vec::new(),
+            position_tries: Vec::new(),
             conditions: None,
             containers: None,
             starting: false,
@@ -2593,7 +2633,13 @@ impl Walk<'_> {
                     self.rules(rules, layer, emit, skipped_imports);
                     self.starting = outer;
                 }
-                Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) => {}
+                Rule::PositionTry { name, block } => {
+                    self.unshareable |= self.requires != 0;
+                    if self.registering && self.position_tries.len() < limits::RULES {
+                        self.position_tries.push((PositionTryRule { name: name.clone(), block: block.clone() }, layer));
+                    }
+                }
+                Rule::Namespace { .. } | Rule::FontFace(_) | Rule::Margin { .. } | Rule::Other(_) => {}
             }
         }
     }

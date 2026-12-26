@@ -30,6 +30,7 @@ fn cx(device: &Device) -> Context<'_> {
         random: None,
         axes: Default::default(),
         container: None,
+        anchors: None,
     }
 }
 

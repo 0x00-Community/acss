@@ -331,6 +331,7 @@ pub(crate) fn root_context(device: &Device) -> Context<'_> {
         random: None,
         axes: Default::default(),
         container: None,
+        anchors: None,
     }
 }
 
@@ -462,6 +463,15 @@ impl ComputedStyle {
 
     pub fn position(&self) -> keywords::Position {
         *self.groups.position()
+    }
+
+    pub fn is_anchored(&self) -> bool {
+        let g = &self.groups;
+        self.uses.contains(crate::values::Uses::ANCHORS)
+            || g.position_area().area().is_some()
+            || !g.position_try_fallbacks().0.is_empty()
+            || g.align_self().value == "anchor-center"
+            || g.justify_self().value == "anchor-center"
     }
 
     pub fn effective_zoom(&self) -> f32 {

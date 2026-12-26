@@ -481,9 +481,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     writeln!(s, "    }}\n}}\n")?;
 
-    writeln!(s, "impl Declaration {{\n    pub fn anchor_unresolvable(&self) -> bool {{\n        match self {{")?;
+    writeln!(s, "impl Declaration {{\n    pub fn anchor_unresolvable(&self, cx: &crate::values::Context) -> bool {{\n        match self {{")?;
     for p in props.iter().filter(|p| !p.l.anchor_functions.is_empty()) {
-        writeln!(s, "            Declaration::{}(v) => crate::values::ParseAnchored::anchor_unresolvable(v),", p.variant)?;
+        writeln!(s, "            Declaration::{}(v) => crate::values::ParseAnchored::anchor_unresolvable(v, cx),", p.variant)?;
     }
     writeln!(s, "            _ => false,\n        }}\n    }}\n}}\n")?;
 
@@ -628,6 +628,28 @@ fn main() -> Result<(), Box<dyn Error>> {
             "        LonghandId::{} if !std::sync::Arc::ptr_eq(&groups.{gf}, &from.{gf}) && groups.{gf}.{pf} != from.{gf}.{pf} => {{ std::sync::Arc::make_mut(&mut groups.{gf}).{pf} = duplicate(&from.{gf}.{pf}); }}",
             p.variant
         )?;
+    }
+    writeln!(s, "        _ => {{}}\n    }}\n}}\n")?;
+
+    writeln!(s, "pub(crate) fn place(groups: &mut Groups, target: LonghandId, from: &Groups, source: LonghandId) {{\n    match (target, source) {{")?;
+    for p in &props {
+        let (Some(g), Some(side)) = (&p.l.group, &p.l.physical) else { continue };
+        if !["inset", "margin", "size", "min-size", "max-size"].contains(&side.group.as_str()) {
+            continue;
+        }
+        for q in &props {
+            if q.l.physical.as_ref().is_some_and(|other| other.group == side.group) {
+                writeln!(
+                    s,
+                    "        (LonghandId::{}, LonghandId::{}) => {{ std::sync::Arc::make_mut(&mut groups.{gf}).{} = duplicate(&from.{gf}.{}); }}",
+                    p.variant,
+                    q.variant,
+                    field(&p.l.name),
+                    field(&q.l.name),
+                    gf = field(g)
+                )?;
+            }
+        }
     }
     writeln!(s, "        _ => {{}}\n    }}\n}}\n")?;
 
