@@ -257,6 +257,10 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
 - 读: `style(node)`、`pseudo_style(node, 伪元素)` (只有预先算的 `Pseudo::EAGER`: `::before` / `::after`)、`pseudo_style_of(&host, node, 伪元素)`
   (别的伪元素, 含 `::selection`、`::placeholder`, 要的时候算, 见 [cascade.md](cascade.md)「伪元素」). `display: none` 的子树不算也不存;
   `getComputedStyle` 要的时候 `style_of_undisplayed(&host, node)` 现算 (从最近的有样式的祖先往下), 不存.
+- 列表的标记: 有规则选中 `::marker` 时, 列表项 (`Display::is_list_item`) 的 `pseudo_style(node, Pseudo::Marker)` 也存着, 变了照样进改动清单; 没有这种规则就没有,
+  宿主用列表项自己的样式画.
+- 计数器的文字: `counter_text(node, &ListStyleType, 值) -> CounterText { prefix, text, suffix }`, 按 `node` 所在的树找 `@counter-style`. 标记写三段, `counter()` 只写 `text`.
+  `node` 是用这个样式的元素. `counter_styles_version()` 在哪条 `@counter-style` 变了时变, 宿主据此重写已经写好的.
 - 包含: `ComputedStyle::containment() -> ContainFlags { layout, style, paint, size, inline_size }` 是 `contain` 加上 `content-visibility` 带来的 (`auto` 有 layout、style、paint,
   `hidden` 再加 size). 这两个属性管不管用还要看盒子 (表格的行、行内盒没有), 由宿主定.
 - 选中的文字: `highlight_style(&host, node, Pseudo::Selection) -> Option<Highlight>` 只看这个元素自己的规则: 没有规则选中它就是 `None`, 有就给算好的样式,

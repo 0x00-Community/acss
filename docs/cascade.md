@@ -160,6 +160,16 @@ CSSOM 看得见的规则都在 `Rule` 里, 层叠的遍历跳过不管的那些;
 - 符号是字符串 (写回成双引号)、自定义标识符或图像 (借 `list-style-image` 的解析和序列化, `url()` 写成带引号的). 整数可以是 `calc()`, 这时不查范围和先后.
 - 描述符不收 `!important`. 有没有必需的描述符 (`symbols` 个数这些) 不影响规则留在 CSSOM 里.
 
+用规则写数字在 `src/counters.rs` (`Engine::counter_text`, 接口见 [host-interface.md](host-interface.md)「计数器的文字」):
+
+- 名字从元素所在的树往外找, 每棵树里最后一条生效的规则赢, 都没有才用预定义的. 名字先照原样找, 预定义的不分大小写.
+- 定义不完整的规则 (`symbolic` 没有符号、`alphabetic` / `numeric` 不到两个、`additive` 没有加法符号、`extends` 又写了 `symbols` 或 `additive-symbols`) 当没有.
+  `extends` 一层层并上去; 没有那个名字时当 `decimal`, 绕成环的每一条都当 `extends decimal`.
+- 写不出来 (不在 `range` 里, `additive` 凑不齐, 太长) 就用 `fallback`, 绕成环或到头时用 `decimal`; 前后缀还是原来那个样式的.
+- 预定义的照 css-counter-styles-3 §6 写在 `src/counters/predefined.css`, `cjk-*`、`japanese-*`、`korean-*`、`*-chinese-*` 和 `ethiopic-numeric` 是算出来的.
+  规范只要求前几种到 9999, 这里照 §7.2 按万分组写到 `i32` 的头 (万、亿); 中文补零, 韩文组间空一格, 「一」省不省按各自的习惯. Chrome 的日文到 9999 为止.
+- `pad` 按码点数, 规范要按字素簇数: 只有符号里带组合字符时不同.
+
 ### 嵌套规则
 
 样式规则的规则体里可以再写样式规则和 `@media` / `@supports` / `@layer` 这类条件块. 做法:

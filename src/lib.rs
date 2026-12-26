@@ -3,6 +3,7 @@ pub mod animation;
 mod atom;
 mod cascade;
 mod container;
+mod counters;
 pub mod cssom;
 mod engine;
 mod hash;
@@ -24,6 +25,7 @@ pub use animation::{
     AnimationEvent, AnimationId, AnimationInfo, AnimationKind, Composite, Driver, EffectTiming, EventKind, Keyframe, KeyframeValues, Playback, Sample,
     TimingChange,
 };
+pub use counters::CounterText;
 pub use cssom::{
     CssRuleInfo, CssomError, ImportRequest, css_supports_declaration, declaration_is_valid, media_queries, parse_color, property_names,
     style_attr_get_property, style_attr_property_names, style_attr_property_priority, style_attr_remove_property, style_attr_serialize,

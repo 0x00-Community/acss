@@ -502,6 +502,12 @@ struct PositionTryRule {
     block: Arc<DeclarationBlock>,
 }
 
+struct CounterStyleRule {
+    tree: Option<NodeId>,
+    name: Box<str>,
+    rule: Arc<crate::counters::CounterRule>,
+}
+
 struct RuleAt {
     sheet: SheetId,
     base: Option<Arc<url::Url>>,
@@ -1051,6 +1057,7 @@ pub(crate) struct Stylist {
     last_registry: Option<Arc<Registry>>,
     position_tries: PositionTries,
     position_tries_version: u64,
+    counters: crate::counters::CounterStyles,
     generation: u64,
     pub environment: Environment,
 }
@@ -1076,6 +1083,7 @@ impl Default for Stylist {
             last_registry: None,
             position_tries: PositionTries::default(),
             position_tries_version: 0,
+            counters: crate::counters::CounterStyles::default(),
             generation: 0,
         }
     }
@@ -1128,6 +1136,8 @@ struct Walk<'a> {
     properties: Vec<(Name, Arc<Registration>, usize)>,
     keyframes: Vec<(Arc<KeyframesRule>, usize)>,
     position_tries: Vec<(PositionTryRule, usize)>,
+    counter_styles: Vec<(CounterStyleRule, usize)>,
+    tree: Option<NodeId>,
     conditions: Option<Arc<Conditions>>,
     containers: Option<Arc<ContainerChain>>,
     starting: bool,
@@ -1257,6 +1267,11 @@ impl Stylist {
     pub fn position_try(&mut self, device: &Device, name: &str) -> Option<Arc<DeclarationBlock>> {
         self.ensure_index(device);
         self.position_tries.get(name).cloned()
+    }
+
+    pub fn counter_styles(&mut self, device: &Device) -> &mut crate::counters::CounterStyles {
+        self.ensure_index(device);
+        &mut self.counters
     }
 
     pub fn position_tries_version(&mut self, device: &Device) -> u64 {
@@ -1545,7 +1560,7 @@ impl Stylist {
     }
 
     fn ensure_index(&mut self, device: &Device) {
-        let Stylist { index, sheets, position_tries, position_tries_version, .. } = self;
+        let Stylist { index, sheets, position_tries, position_tries_version, counters, .. } = self;
         if let Some(index) = index {
             for (id, from) in std::mem::take(&mut index.pending) {
                 let Some(sheet) = sheets.iter().find(|s| s.id == id && !s.disabled && s.media.matches(device)) else { continue };
@@ -1555,6 +1570,7 @@ impl Stylist {
                 let rules = sheet.sheet.rules.get(from..).unwrap_or_default();
                 walk.rules(rules, 0, &mut |rule, layer, context, _| index.add_rule(rule, layer, context, &at), &mut 0);
                 let mut named = Walk::new(Some(device), true);
+                named.tree = sheet.tree;
                 named.rules(rules, 0, &mut |_, _, _, _| {}, &mut 0);
                 for (rule, _) in named.keyframes.into_iter().take(limits::RULES.saturating_sub(index.author_keyframes)) {
                     index.author_keyframes += 1;
@@ -1566,12 +1582,16 @@ impl Stylist {
                         position_tries.insert(rule.name, rule.block);
                     }
                 }
+                for (style, _) in named.counter_styles {
+                    counters.add(style.tree, &style.name, style.rule);
+                }
             }
             return;
         }
         let mut index = Index::default();
         let mut skipped_imports = 0;
         let mut tries = PositionTries::default();
+        let mut styles = crate::counters::CounterRules::default();
         let active = |origin: Origin| -> Vec<&Sheet> { self.sheets.iter().filter(|s| s.origin == origin && !s.disabled && s.media.matches(device)).collect() };
         let ua = self.shared.as_ref().filter(|shared| {
             let sheets = active(Origin::UserAgent);
@@ -1605,11 +1625,13 @@ impl Stylist {
                 index.author_keyframes = walked.keyframes.len();
             }
             tries.extend(walked.position_tries.into_iter().map(|rule| (rule.name, rule.block)));
+            styles.extend(walked.counter_styles.into_iter().map(|style| ((style.tree, style.name), style.rule)));
             for rule in walked.keyframes {
                 index.keyframes.insert(rule.name.clone(), rule);
             }
         }
         self.skipped_imports = skipped_imports;
+        self.counters.set(styles);
         if tries != self.position_tries {
             self.position_tries = tries;
             self.position_tries_version += 1;
@@ -1949,6 +1971,11 @@ impl Stylist {
         self.filters = None;
         self.hosts = None;
         self.sharing = None;
+    }
+
+    pub fn page_styles(&mut self, device: &Device, pseudo: Pseudo) -> bool {
+        self.ensure_index(device);
+        self.index.as_ref().is_some_and(|i| i.own.has_pseudo(pseudo, false))
     }
 
     pub fn has_pseudo_rules(&mut self, device: &Device, pseudo: Pseudo) -> bool {
@@ -2389,6 +2416,7 @@ struct Walked {
     properties: Vec<(Name, Arc<Registration>)>,
     keyframes: Vec<Arc<KeyframesRule>>,
     position_tries: Vec<PositionTryRule>,
+    counter_styles: Vec<CounterStyleRule>,
     root: u32,
     skipped_imports: usize,
     unshareable: bool,
@@ -2400,7 +2428,8 @@ type EmitAt<'e> = dyn FnMut(&StyleRule, u32, RuleContext<'_>, &RuleAt, u64) + 'e
 fn walk_origin(device: Option<&Device>, sheets: &[(&Stylesheet, RuleAt)], emit: &mut EmitAt<'_>) -> Walked {
     let mut walk = Walk::new(device, true);
     let mut skipped_imports = 0;
-    for (sheet, _) in sheets {
+    for (sheet, at) in sheets {
+        walk.tree = at.tree;
         walk.rules(&sheet.rules, 0, &mut |_, _, _, _| {}, &mut skipped_imports);
     }
     walk.layer_of_node = walk.layers.ranks();
@@ -2410,6 +2439,8 @@ fn walk_origin(device: Option<&Device>, sheets: &[(&Stylesheet, RuleAt)], emit: 
     keyframes.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
     let mut position_tries = std::mem::take(&mut walk.position_tries);
     position_tries.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
+    let mut counter_styles = std::mem::take(&mut walk.counter_styles);
+    counter_styles.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
     walk.registering = false;
     walk.layers.anonymous = 0;
     walk.next_bit = 0;
@@ -2421,6 +2452,7 @@ fn walk_origin(device: Option<&Device>, sheets: &[(&Stylesheet, RuleAt)], emit: 
         properties: properties.into_iter().map(|(name, registration, _)| (name, registration)).collect(),
         keyframes: keyframes.into_iter().map(|(rule, _)| rule).collect(),
         position_tries: position_tries.into_iter().map(|(rule, _)| rule).collect(),
+        counter_styles: counter_styles.into_iter().map(|(rule, _)| rule).collect(),
         root,
         skipped_imports,
         unshareable: walk.unshareable,
@@ -2474,6 +2506,8 @@ impl<'a> Walk<'a> {
             properties: Vec::new(),
             keyframes: Vec::new(),
             position_tries: Vec::new(),
+            counter_styles: Vec::new(),
+            tree: None,
             conditions: None,
             containers: None,
             starting: false,
@@ -2637,6 +2671,17 @@ impl Walk<'_> {
                     self.unshareable |= self.requires != 0;
                     if self.registering && self.position_tries.len() < limits::RULES {
                         self.position_tries.push((PositionTryRule { name: name.clone(), block: block.clone() }, layer));
+                    }
+                }
+                Rule::Other(other) if other.kind == crate::stylesheets::OtherKind::CounterStyle => {
+                    self.unshareable |= self.requires != 0;
+                    if self.registering
+                        && self.counter_styles.len() < limits::RULES
+                        && let Some(device) = self.device
+                        && let Some(rule) = crate::counters::CounterRule::of(&other.descriptors, &crate::style::root_context(device))
+                    {
+                        let style = CounterStyleRule { tree: self.tree, name: crate::counters::style_name(&other.prelude), rule: Arc::new(rule) };
+                        self.counter_styles.push((style, layer));
                     }
                 }
                 Rule::Namespace { .. } | Rule::FontFace(_) | Rule::Margin { .. } | Rule::Other(_) => {}

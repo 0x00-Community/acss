@@ -9,6 +9,7 @@ use super::{
 
 use crate::anchoring::{AnchoredBox, Anchoring};
 use crate::cascade::{Animated, Control, Inputs, ParentBox, cascade};
+use crate::counters::CounterText;
 use crate::limits;
 use crate::properties::{DeclarationBlock, LonghandId, LonghandSet, ParseMode, PropertyId};
 use crate::scroll_state::Asked;
@@ -19,6 +20,7 @@ use crate::stylist::Subject;
 use crate::tree::{CHILD_ANCHORS, CHILD_SIBLING_USES, HasAnchors, NodeId, PseudoStyles};
 use crate::values::anchor::TryFallback;
 use crate::values::font::{FontFace, FontFamily};
+use crate::values::list::ListStyleType;
 use crate::values::{Device, Display, Uses};
 
 #[derive(PartialEq, Eq, Hash)]
@@ -162,6 +164,20 @@ impl Engine {
             parent = Some(style);
         }
         parent
+    }
+
+    pub fn counter_styles_version(&mut self) -> u64 {
+        self.stylist.counter_styles(&self.device).version()
+    }
+
+    pub fn counter_text(&mut self, node: NodeId, style: &ListStyleType, value: i32) -> CounterText {
+        let mut scopes = Vec::new();
+        let mut at = Some(node);
+        while let Some(current) = at {
+            at = self.tree.shadow_host_of(current, None);
+            scopes.push(at);
+        }
+        self.stylist.counter_styles(&self.device).text(style, value, &scopes)
     }
 
     pub fn position_tries_version(&mut self) -> u64 {
@@ -631,7 +647,8 @@ impl Engine {
             return None;
         }
         let mut out: Option<Box<PseudoStyles>> = None;
-        for pseudo in Pseudo::EAGER {
+        let marker = style.groups.display().is_list_item() && self.stylist.page_styles(&self.device, Pseudo::Marker);
+        for pseudo in Pseudo::EAGER.into_iter().chain(marker.then_some(Pseudo::Marker)) {
             if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
                 continue;
             }

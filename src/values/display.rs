@@ -85,6 +85,10 @@ impl Display {
         self == Display::None
     }
 
+    pub fn is_list_item(self) -> bool {
+        matches!(self, Display::Pair { list_item: true, .. })
+    }
+
     pub fn blockified(self, root: bool) -> Display {
         match self {
             Display::Pair { outside: Outside::Inline, inside: Inside::FlowRoot, list_item: false } => Display::BLOCK,

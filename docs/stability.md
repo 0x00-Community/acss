@@ -87,6 +87,8 @@
 | 一个网格轨道列表的项数 (轨道、线名组、`repeat()` 里的都算)、`grid-template-areas` 的行数和格数 (`GRID_TRACKS`) | 4096 | 这条声明当无效 |
 | 一组网格线名的个数 (`GRID_LINE_NAMES`) | 1024 | 这条声明当无效 |
 | 网格 `repeat()` 的次数 (`GRID_REPEAT`) | 10,000 | 钳到上限 |
+| 计数器写出来的字数 (`COUNTER_TEXT`; `symbolic` 和 `additive` 的字数随数值线性长, `pad` 由页面写) | 120 | 用 `fallback` 的样式写 |
+| `@counter-style` 的 `extends` 和 `fallback` 链 (`COUNTER_STYLE_CHAIN`) | 256 | 到头用 `decimal` |
 | 整数值 (`z-index`、`order`…; `i32`, 没有常量) | `i32` 的范围 | 饱和 |
 | 一条 `@keyframes` 的关键帧数 (`KEYFRAMES`, 每个关键帧块的每个偏移算一个) | 4096 | 放不下的关键帧块忽略 (整块不要); CSSOM `appendRule` 返回 `CssomError::Limit` |
 | 一个关键帧块的选择器数 (`KEYFRAME_SELECTORS`) | 1024 | 这个关键帧块当无效 |

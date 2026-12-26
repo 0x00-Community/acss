@@ -351,6 +351,7 @@ impl Page {
 mod anchoring;
 mod conditional;
 mod controls;
+mod counters;
 mod cssom;
 mod document_settings;
 pub(crate) mod growth;
