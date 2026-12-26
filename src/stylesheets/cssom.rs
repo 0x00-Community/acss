@@ -402,7 +402,11 @@ pub(crate) fn rule_summary(node: &NodeRef) -> crate::cssom::CssRuleInfo {
             let mut attributes = vec![("conditionText", rule.text.to_string())];
             if let [only] = rule.conditions.as_slice() {
                 let (name, query) = only.parts();
-                attributes.push(("containerName", name));
+                let mut ident = String::new();
+                if !name.is_empty() {
+                    write_ident(&mut ident, &name);
+                }
+                attributes.push(("containerName", ident));
                 attributes.push(("containerQuery", query));
             }
             ("CSSContainerRule", 0, attributes)

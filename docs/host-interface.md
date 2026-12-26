@@ -173,7 +173,7 @@ blitz `cssom.rs` 里的 `stylesheet_*` 方法 (按 `<style>` / `<link>` 节点�
 | `rule_style_set_css_text(表, 路径, 文字) -> Result<(), CssomError>` | 整个换; 文字里的嵌套规则不收 (WPT `css-nesting/cssom.html`). 文字原样给, `-webkit-line-clamp` 简写、`-webkit-box` 这些 acss 自己认 |
 | `rule_set_selector_text(表, 路径, 文字) -> Result<(), CssomError>` | 按规则所在的上下文解析 (嵌套规则是相对选择器); 不合法不改、返回 `Ok`; `@page` 按页面选择器解析; 别的规则 (含 `CSSNestedDeclarations`) 返回 NotSupported. 嵌套规则跟着新的父选择器重建 |
 | `rule_set_media_text(表, 路径, 文字) -> Result<(), CssomError>` | `@media` 和 `@import` 的 `media.mediaText` 的写: 解析不了的查询成 `not all`, 空的是空列表 (都成立); 别的规则返回 NotSupported |
-| `MediaList::parse_text(文字).queries()` | 媒体列表的每条查询序列化后的文字, 宿主做 `MediaList` 用 |
+| `acss::media_queries(文字) -> Vec<String>` | 媒体列表的每条查询序列化后的文字, 宿主做 `MediaList` 用 |
 | `keyframe_set_key_text(表, 路径, 文字) -> Result<(), CssomError>` | `CSSKeyframeRule.keyText` 的写; 不合法 Syntax (WPT `CSSKeyframeRule-keyText.html`) |
 | `keyframes_set_name(表, 路径, 名字) -> Result<(), CssomError>` | `CSSKeyframesRule.name` 的写; 序列化时不是合法标识符的名字 (`none`、`initial`…) 写成字符串 |
 | `keyframes_find_rule(表, 路径, 键) -> Option<usize>` | `findRule`: 键和关键帧的偏移列表完全一样的最后一个 |

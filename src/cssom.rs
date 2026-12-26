@@ -54,6 +54,10 @@ pub fn declaration_is_valid(property: &str, value: &str) -> bool {
     known_property(property) && crate::properties::DeclarationBlock::default().set_property(property, value, "")
 }
 
+pub fn media_queries(text: &str) -> Vec<String> {
+    crate::stylesheets::media::MediaList::parse_text(text).queries()
+}
+
 pub fn css_supports_declaration(property: &str, value: &str) -> bool {
     if property.trim_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0c')) != property {
         return false;
