@@ -4,6 +4,7 @@ pub(crate) mod cssom;
 pub mod font_face;
 pub mod keyframes;
 pub mod media;
+pub(crate) mod page_selector;
 pub(crate) mod sizes;
 pub(crate) mod style_query;
 pub mod supports;
@@ -460,12 +461,6 @@ fn descriptor_block(input: &mut Parser, body: DescriptorBody) -> DescriptorParse
     parser
 }
 
-fn prelude_text(input: &mut Parser) -> Box<str> {
-    let start = input.position();
-    while input.next_including_whitespace_and_comments().is_ok() {}
-    Box::from(crate::text::collapse_whitespace(crate::properties::custom::trim_css(input.slice_from(start))))
-}
-
 fn dashed_ident(input: &mut Parser) -> PResult<Box<str>> {
     let name = input.expect_ident()?.clone();
     input.expect_exhausted()?;
@@ -852,7 +847,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 input.expect_exhausted()?;
                 Ok(Prelude::Other(OtherKind::ViewTransition, Box::from("")))
             }
-            "page" if !self.in_style_rule() => Ok(Prelude::Other(OtherKind::Page, prelude_text(input))),
+            "page" if !self.in_style_rule() => Ok(Prelude::Other(OtherKind::Page, page_selector::page_selectors(input)?)),
             "font-feature-values" if !self.in_style_rule() => {
                 let families = <crate::values::font::FontFamily as crate::values::Parse>::parse(input)?;
                 input.expect_exhausted()?;

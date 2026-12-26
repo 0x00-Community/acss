@@ -1472,3 +1472,46 @@ fn tree_counting_functions_need_an_element() {
     let (e, s) = sheet("@container (width = calc(100px * sibling-index())) { p { color: red } }");
     assert!(e.rule_css_text(s, &[0]).is_some_and(|t| t.contains("sibling-index()")));
 }
+
+#[test]
+fn a_summary_is_the_information_without_the_text() {
+    let (e, s) = sheet("@media print { a { b: c } } @keyframes k { from { top: 1px } }");
+    for path in [&[0][..], &[1], &[1, 0]] {
+        let whole = info(&e, s, path);
+        assert!(!whole.css_text.is_empty());
+        assert_eq!(e.rule_summary(s, path), Some(CssRuleInfo { css_text: String::new(), ..whole }));
+    }
+    assert_eq!(e.rule_summary(s, &[2]), None);
+}
+
+#[test]
+fn page_selectors_are_checked_and_set() {
+    let (mut e, s) = sheet("@page a, { size: a4 } @page a b { size: a4 } @page A:First , :LEFT { size: a4 }");
+    assert_eq!(e.rule_count(s, &[]), Some(1));
+    assert_eq!(info(&e, s, &[0]).attribute("selectorText"), Some("A:first, :left"));
+    e.rule_set_selector_text(s, &[0], "b :left").unwrap();
+    assert_eq!(info(&e, s, &[0]).attribute("selectorText"), Some("A:first, :left"));
+    e.rule_set_selector_text(s, &[0], " b:blank ").unwrap();
+    assert_eq!(text(&e, s, &[0]), "@page b:blank { size: a4; }");
+    e.rule_set_selector_text(s, &[0], "").unwrap();
+    assert_eq!(text(&e, s, &[0]), "@page { size: a4; }");
+}
+
+#[test]
+fn the_media_of_a_rule_can_be_set() {
+    let mut p = super::Page::new();
+    let s = p.sheet("@import 'a.css' print; @media print { p { width: 1px } } p { height: 1px }");
+    let ids = p.tree(&[("html", None, &[]), ("p", Some(0), &[])]);
+    assert_eq!(p.value(ids[1], "width"), "auto");
+    p.engine.rule_set_media_text(s, &[1], "screen , (width > 1px").unwrap();
+    assert_eq!(p.value(ids[1], "width"), "1px");
+    assert_eq!(info(&p.engine, s, &[1]).attribute("conditionText"), Some("screen, (width > 1px)"));
+    p.engine.rule_set_media_text(s, &[1], "&").unwrap();
+    assert_eq!((p.value(ids[1], "width").as_str(), info(&p.engine, s, &[1]).attribute("conditionText")), ("auto", Some("not all")));
+    p.engine.rule_set_media_text(s, &[1], "").unwrap();
+    assert_eq!((p.value(ids[1], "width").as_str(), info(&p.engine, s, &[1]).attribute("conditionText")), ("1px", Some("")));
+    p.engine.rule_set_media_text(s, &[0], "tv").unwrap();
+    assert_eq!(text(&p.engine, s, &[0]), "@import url(\"a.css\") tv;");
+    assert_eq!(p.engine.rule_set_media_text(s, &[2], "tv"), Err(CssomError::NotSupported));
+    assert_eq!(p.engine.rule_set_media_text(s, &[9], "tv"), Err(CssomError::NotFound));
+}

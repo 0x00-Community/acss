@@ -608,13 +608,16 @@ impl MediaList {
     }
 
     pub fn to_css(&self) -> String {
-        let mut out = Vec::new();
-        for q in &self.0 {
+        self.queries().join(", ")
+    }
+
+    pub fn queries(&self) -> Vec<String> {
+        let css = |q: &MediaQuery| {
             let mut s = String::new();
             q.to_css(&mut s);
-            out.push(s);
-        }
-        out.join(", ")
+            s
+        };
+        self.0.iter().map(css).collect()
     }
 }
 

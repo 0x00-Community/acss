@@ -363,12 +363,16 @@ const PALETTE_ATTRIBUTES: &[(&str, &str)] = &[("fontFamily", "font-family"), ("b
 const VIEW_TRANSITION_ATTRIBUTES: &[(&str, &str)] = &[("navigation", "navigation"), ("types", "types")];
 
 pub(crate) fn rule_info(node: &NodeRef) -> crate::cssom::CssRuleInfo {
+    crate::cssom::CssRuleInfo { css_text: node_css_text(node), ..rule_summary(node) }
+}
+
+pub(crate) fn rule_summary(node: &NodeRef) -> crate::cssom::CssRuleInfo {
     let rule = match node {
         NodeRef::Keyframe(block) => {
             return crate::cssom::CssRuleInfo {
                 interface: "CSSKeyframeRule",
                 rule_type: KEYFRAME_RULE,
-                css_text: keyframe_css(block),
+                css_text: String::new(),
                 has_child_rules: false,
                 has_style: true,
                 has_style_sheet: false,
@@ -455,7 +459,7 @@ pub(crate) fn rule_info(node: &NodeRef) -> crate::cssom::CssRuleInfo {
     crate::cssom::CssRuleInfo {
         interface,
         rule_type,
-        css_text: rule_css_text(rule),
+        css_text: String::new(),
         has_child_rules: !is_import && children(rule).is_some(),
         has_style,
         has_style_sheet: matches!(rule, Rule::Import(import) if import.loaded().is_some()),

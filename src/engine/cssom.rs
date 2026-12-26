@@ -7,10 +7,11 @@ use crate::properties::{Animation, DeclarationBlock};
 use crate::stylesheets::Renest;
 use crate::stylesheets::cssom::{
     ListKind, ListMut, ListRef, NodeRef, insert_context, keyframe_block_css, keyframe_css, node_css_text, owner_mut, resolve, resolve_list, resolve_list_mut,
-    resolve_rule_mut, rule_css_text, rule_info, sheet_css_text,
+    resolve_rule_mut, rule_css_text, rule_info, rule_summary, sheet_css_text,
 };
 use crate::stylesheets::font_face::{self, FontFaceRule};
 use crate::stylesheets::keyframes::{KeyframeBlock, KeyframesRule, parse_keyframe, parse_keyframe_declarations};
+use crate::stylesheets::media::MediaList;
 use crate::stylesheets::{
     Descriptor, DescriptorBody, Descriptors, FontFaceBody, ImportState, ImportedSheet, InsertError, OtherKind, Rule, SourceChange, Stylesheet, add_stats,
     descriptor_name, descriptor_value, imported_bytes, page_descriptor_allowed, parse_descriptors, parse_margin_rule, parse_rule_for_insert, parse_selector_in,
@@ -78,6 +79,10 @@ impl Engine {
 
     pub fn rule_info(&self, sheet: SheetId, path: &[usize]) -> Option<CssRuleInfo> {
         resolve(self.stylist.sheet(sheet)?, path).map(|node| rule_info(&node))
+    }
+
+    pub fn rule_summary(&self, sheet: SheetId, path: &[usize]) -> Option<CssRuleInfo> {
+        resolve(self.stylist.sheet(sheet)?, path).map(|node| rule_summary(&node))
     }
 
     pub fn rule_css_text(&self, sheet: SheetId, path: &[usize]) -> Option<String> {
@@ -562,6 +567,9 @@ impl Engine {
         let parent = path.split_last().map(|(_, parent)| parent).ok_or(CssomError::NotFound)?;
         let current = self.stylist.sheet(sheet).ok_or(CssomError::NotFound)?;
         let Some(NodeRef::Rule(rule)) = resolve(current, path) else { return Err(CssomError::NotFound) };
+        if matches!(rule, Rule::Other(other) if other.kind == OtherKind::Page) {
+            return self.set_page_selectors(sheet, path, selectors);
+        }
         let Rule::Style(style) = rule else { return Err(CssomError::NotSupported) };
         if style.declarations_only {
             return Err(CssomError::NotSupported);
@@ -576,6 +584,42 @@ impl Engine {
         Renest { atoms, namespaces: &ctx.namespaces }.style_rule(style, list);
         let index = path.last().copied().unwrap_or_default();
         self.after_edit(sheet, path, index, SourceChange::Changed, None);
+        self.invalidate_targets(before, SheetRules::Old);
+        let after = match self.stylist.sheet(sheet).and_then(|s| resolve(s, path)) {
+            Some(NodeRef::Rule(rule)) => self.edited_rule_targets(sheet, rule),
+            _ => None,
+        };
+        self.invalidate_targets(after, SheetRules::New);
+        Ok(())
+    }
+
+    fn set_page_selectors(&mut self, sheet: SheetId, path: &[usize], selectors: &str) -> Result<(), CssomError> {
+        let mut parser = cssparser::Parser::new(selectors);
+        let Ok(parsed) = crate::stylesheets::page_selector::page_selectors(&mut parser) else { return Ok(()) };
+        let Some(Rule::Other(other)) = self.stylist.sheet_mut(sheet).and_then(|s| resolve_rule_mut(s, path)) else {
+            return Err(CssomError::NotFound);
+        };
+        other.prelude = parsed;
+        self.after_edit(sheet, path, path.last().copied().unwrap_or_default(), SourceChange::Changed, None);
+        Ok(())
+    }
+
+    pub fn rule_set_media_text(&mut self, sheet: SheetId, path: &[usize], text: &str) -> Result<(), CssomError> {
+        self.charged_edit(sheet, path, text.len(), |engine| engine.set_media_text(sheet, path, text))
+    }
+
+    fn set_media_text(&mut self, sheet: SheetId, path: &[usize], text: &str) -> Result<(), CssomError> {
+        let current = self.stylist.sheet(sheet).ok_or(CssomError::NotFound)?;
+        let Some(NodeRef::Rule(rule)) = resolve(current, path) else { return Err(CssomError::NotFound) };
+        let before = self.edited_rule_targets(sheet, rule);
+        let list = MediaList::parse_text(text);
+        match self.stylist.sheet_mut(sheet).and_then(|s| resolve_rule_mut(s, path)) {
+            Some(Rule::Media { media, .. }) => *media = Arc::new(list),
+            Some(Rule::Import(import)) => import.media = Arc::new(list),
+            Some(_) => return Err(CssomError::NotSupported),
+            None => return Err(CssomError::NotFound),
+        }
+        self.after_edit(sheet, path, path.last().copied().unwrap_or_default(), SourceChange::Changed, None);
         self.invalidate_targets(before, SheetRules::Old);
         let after = match self.stylist.sheet(sheet).and_then(|s| resolve(s, path)) {
             Some(NodeRef::Rule(rule)) => self.edited_rule_targets(sheet, rule),
