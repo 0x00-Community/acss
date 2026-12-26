@@ -113,6 +113,8 @@ pub struct Substitution<'a> {
     attribute_cycle: Option<(String, String)>,
     pub(crate) resolve: Option<CalcResolver<'a>>,
     pub(crate) measure: Option<Measure<'a>>,
+    pub(crate) property: Option<&'a str>,
+    condition_randoms: usize,
     keeps_style_queries: bool,
     within: u8,
     at: usize,
@@ -151,6 +153,8 @@ impl<'a> Substitution<'a> {
             attribute_cycle: None,
             resolve: None,
             measure: None,
+            property: None,
+            condition_randoms: limits::RANDOM_FUNCTIONS,
             keeps_style_queries: false,
             within: 0,
             at: 0,
@@ -230,6 +234,11 @@ impl<'a> Substitution<'a> {
 
     pub(crate) fn measured_by(mut self, measure: Measure<'a>) -> Self {
         self.measure = Some(measure);
+        self
+    }
+
+    pub(crate) fn declared_by(mut self, property: &'a str) -> Self {
+        self.property = Some(property);
         self
     }
 

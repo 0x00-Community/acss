@@ -73,6 +73,7 @@ struct Asked<'q, 'a>(&'q Queried<'a>);
 
 impl Element for Asked<'_, '_> {
     const INVALID_IS_INITIAL: bool = true;
+    const RANDOM: bool = false;
 
     fn spend(&mut self, amount: usize) -> bool {
         self.0.spend(amount)

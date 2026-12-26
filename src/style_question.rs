@@ -29,7 +29,7 @@ impl Quantity {
         (self.base == other.base || zero(self, other) || zero(other, self)) && cmp.holds(self.value, other.value)
     }
 
-    fn read(text: &str, cx: &Context) -> Option<Quantity> {
+    fn read(text: &str, random: bool, cx: &Context) -> Option<Quantity> {
         let mut parser = Parser::new(text);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
         let start = parser.state();
@@ -61,7 +61,7 @@ impl Quantity {
                 KINDS.into_iter().find_map(|(accept, base)| {
                     parser.reset(&start);
                     parser.next().ok()?;
-                    let calc = parse_math_function(&mut parser, name, accept).ok().filter(|c| !c.random)?;
+                    let calc = parse_math_function(&mut parser, name, accept).ok().filter(|c| random || !c.random)?;
                     let Node::Leaf(leaf) = calc.compute(cx) else { return None };
                     Some(Quantity { base, value: f64::from(leaf.value * leaf.unit.canonical_factor().unwrap_or(1.0)) })
                 })?
@@ -74,6 +74,7 @@ impl Quantity {
 
 pub(crate) trait Element {
     const INVALID_IS_INITIAL: bool;
+    const RANDOM: bool;
 
     fn spend(&mut self, amount: usize) -> bool;
     fn value(&mut self, name: &Name) -> Option<Arc<str>>;
@@ -143,7 +144,7 @@ pub(crate) trait Element {
         if !self.spend(text.len()) {
             return None;
         }
-        self.measure(|cx, _| Quantity::read(trim_css(&text), cx)).flatten()
+        self.measure(|cx, _| Quantity::read(trim_css(&text), Self::RANDOM, cx)).flatten()
     }
 
     fn fold(&mut self, items: &[StyleQuery], decided: Kleene, join: impl Fn(Kleene, Kleene) -> Kleene) -> Kleene {

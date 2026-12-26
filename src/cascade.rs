@@ -500,6 +500,7 @@ impl Applier<'_> {
         let measure = |then: &mut dyn FnMut(&Context, &AbsoluteColor)| then(cx, color);
         let mut sub = Substitution::new(&self.customs.inherited, self.customs.own.as_deref(), &scope, self.budget, self.customs.taint.as_deref())
             .with_namespaces(unparsed.namespaces.as_deref())
+            .declared_by(unparsed.shorthand.map_or(declared.name(), |s| s.name()))
             .with_resolver(&resolve)
             .measured_by(&measure)
             .recording();

@@ -272,7 +272,25 @@ struct Stack<'a> {
     set: &'a mut LonghandSet,
     budget: usize,
     uses: Uses,
-    customs: std::collections::BTreeMap<Name, Option<Arc<str>>>,
+    customs: MovingCustoms,
+}
+
+type MovingCustoms = std::collections::BTreeMap<Name, MovingCustom>;
+
+#[derive(Clone, Default)]
+struct MovingCustom {
+    value: Option<Arc<str>>,
+    tainted: bool,
+}
+
+impl MovingCustom {
+    fn of(style: &ComputedStyle, name: &Name) -> MovingCustom {
+        MovingCustom { value: style.custom_value(name), tainted: style.custom_taint.as_ref().is_some_and(|t| t.contains(name)) }
+    }
+
+    fn joined(value: Option<Arc<str>>, a: &MovingCustom, b: &MovingCustom) -> MovingCustom {
+        MovingCustom { value, tainted: a.tainted || b.tainted }
+    }
 }
 
 impl Stack<'_> {
@@ -1109,7 +1127,7 @@ impl Engine {
             stack.uses = stack.uses.union(from_style.uses).union(to_style.uses);
             let how = |i: Option<usize>| i.and_then(|i| frames.get(i)).and_then(|f| f.composition).unwrap_or(t.composition);
             for name in names {
-                let below = stack.customs.get(name).cloned().unwrap_or_else(|| base.custom_value(name));
+                let below = stack.customs.get(name).cloned().unwrap_or_else(|| MovingCustom::of(base, name));
                 let value = custom_at(base, below, (&from_style, from.is_none(), how(from)), (&to_style, to.is_none(), how(to)), name, progress, cx);
                 stack.customs.insert(name.clone(), value);
             }
@@ -1124,41 +1142,47 @@ impl Engine {
 
 fn custom_at(
     base: &ComputedStyle,
-    below: Option<Arc<str>>,
+    below: MovingCustom,
     (from, from_neutral, from_how): (&ComputedStyle, bool, Composition),
     (to, to_neutral, to_how): (&ComputedStyle, bool, Composition),
     name: &Name,
     progress: f64,
     cx: &AnimateContext,
-) -> Option<Arc<str>> {
+) -> MovingCustom {
     use crate::values::animate::{Procedure, custom};
     let registration = base.registry.as_ref().and_then(|r| r.get(name)).map(|r| &**r);
     let side = |keyframe: &ComputedStyle, neutral: bool, how: Composition| {
-        let own = keyframe.custom_value(name);
+        let own = MovingCustom::of(keyframe, name);
         let procedure = match how {
             _ if neutral => return below.clone(),
             Composition::Replace => return own,
             Composition::Add => Procedure::Add,
             Composition::Accumulate => Procedure::Accumulate { count: 1 },
         };
-        custom::animate(registration, below.as_deref(), own.as_deref(), base.color(), procedure, cx).ok().or(own)
+        match custom::animate(registration, below.value.as_deref(), own.value.as_deref(), base.color(), procedure, cx) {
+            Ok(value) => MovingCustom::joined(Some(value), &below, &own),
+            Err(_) => own,
+        }
     };
     let (a, b) = (side(from, from_neutral, from_how), side(to, to_neutral, to_how));
-    match custom::animate(registration, a.as_deref(), b.as_deref(), base.color(), Procedure::Interpolate { progress }, cx) {
-        Ok(value) => Some(value),
+    match custom::animate(registration, a.value.as_deref(), b.value.as_deref(), base.color(), Procedure::Interpolate { progress }, cx) {
+        Ok(value) => MovingCustom::joined(Some(value), &a, &b),
         Err(_) if progress >= 0.5 => b,
         Err(_) => a,
     }
 }
 
-fn custom_block(customs: std::collections::BTreeMap<Name, Option<Arc<str>>>) -> Option<Arc<DeclarationBlock>> {
+fn custom_block(customs: MovingCustoms) -> Option<Arc<DeclarationBlock>> {
     if customs.is_empty() {
         return None;
     }
     let mut block = DeclarationBlock::default();
-    for (name, value) in &customs {
-        let text = value.as_deref().filter(|v| !v.trim().is_empty()).unwrap_or("initial");
+    for (name, moving) in &customs {
+        let text = moving.value.as_deref().filter(|v| !v.trim().is_empty()).unwrap_or("initial");
         block.set_property(name.as_str(), text, "");
+        if moving.tainted {
+            block.taint_custom(name);
+        }
     }
     (!block.is_empty()).then(|| Arc::new(block))
 }

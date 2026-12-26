@@ -275,6 +275,9 @@ pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut u
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => {
                     if scope.accepts(name, &v.css, budget) {
                         map.insert((*name).clone(), Some(v.css.clone()));
+                        if v.tainted {
+                            taint.insert((*name).clone());
+                        }
                     } else {
                         scope.invalid_at_computed_value_time(&mut map, name);
                     }

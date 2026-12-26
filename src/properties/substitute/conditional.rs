@@ -11,6 +11,7 @@ use crate::style_question::Element;
 use crate::stylesheets::media::{Kleene, media_holds};
 use crate::stylesheets::style_query::parse_style_query;
 use crate::stylesheets::supports::{function_holds, supports_plain_selector};
+use crate::values::random::{may_contain_random, simplify_keys_after};
 use crate::values::{AbsoluteColor, Context, PResult, Uses, invalid};
 
 pub(crate) fn split_condition<'i>(input: &mut Parser<'i>) -> Option<&'i str> {
@@ -81,6 +82,7 @@ impl Substitution<'_> {
         if is_else(&text) {
             return Ok(true);
         }
+        let text = self.with_random_keys(text)?;
         let mut parser = Parser::new(&text);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
         let answer = parser.parse_entirely(|i| self.condition(i, depth));
@@ -88,6 +90,14 @@ impl Substitution<'_> {
             return Err(());
         }
         Ok(answer.is_ok_and(|answer| answer == Kleene::True))
+    }
+
+    fn with_random_keys(&mut self, text: String) -> Result<String, ()> {
+        let Some(property) = self.property.filter(|_| may_contain_random(&text)) else { return Ok(text) };
+        self.budget = self.budget.checked_sub(text.len()).ok_or(())?;
+        let Some((text, count)) = simplify_keys_after(&text, property, self.condition_randoms) else { return Ok(text) };
+        self.condition_randoms = self.condition_randoms.saturating_add(count);
+        Ok(text)
     }
 
     fn walk_text(&mut self, text: &str, depth: u8) -> Result<String, ()> {
@@ -193,6 +203,7 @@ impl Substitution<'_> {
 
 impl Element for Substitution<'_> {
     const INVALID_IS_INITIAL: bool = false;
+    const RANDOM: bool = true;
 
     fn spend(&mut self, amount: usize) -> bool {
         match self.budget.checked_sub(amount) {
@@ -229,14 +240,13 @@ impl Element for Substitution<'_> {
             return None;
         }
         let depth = self.within;
-        self.separately(|sub| {
+        let text = self.separately(|sub| {
             let keeps = std::mem::replace(&mut sub.keeps_style_queries, false);
             let text = sub.walk_text(&value.css, depth);
             sub.keeps_style_queries = keeps;
             text
-        })
-        .ok()
-        .flatten()
+        });
+        self.with_random_keys(text.ok()??).ok()
     }
 
     fn registration(&self, name: &Name) -> Option<Arc<Registration>> {

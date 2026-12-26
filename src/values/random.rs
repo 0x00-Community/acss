@@ -103,6 +103,7 @@ fn skip_fixed(input: &mut Parser) -> PResult<()> {
 
 struct Walk<'p> {
     property: &'p str,
+    before: usize,
     count: usize,
     edits: Vec<(usize, usize, String)>,
 }
@@ -118,7 +119,7 @@ fn walk(input: &mut Parser, w: &mut Walk, depth: u8) -> PResult<()> {
                 if w.count > limits::RANDOM_FUNCTIONS {
                     return invalid();
                 }
-                let index = w.count;
+                let index = w.before.saturating_add(w.count);
                 input.parse_nested_block(|i| arguments(i, w, index, depth.saturating_add(1)))?;
             }
             Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock => {
@@ -160,8 +161,12 @@ fn arguments(input: &mut Parser, w: &mut Walk, index: usize, depth: u8) -> PResu
 }
 
 pub fn simplify_keys(text: &str, property: &str) -> Option<String> {
+    simplify_keys_after(text, property, 0).map(|(text, _)| text)
+}
+
+pub fn simplify_keys_after(text: &str, property: &str, before: usize) -> Option<(String, usize)> {
     let mut parser = Parser::new(text);
-    let mut w = Walk { property, count: 0, edits: Vec::new() };
+    let mut w = Walk { property, before, count: 0, edits: Vec::new() };
     walk(&mut parser, &mut w, 0).ok()?;
     let grown: usize = w.edits.iter().map(|(_, _, t)| t.len()).sum();
     if text.len().saturating_add(grown) > limits::VAR_VALUE {
@@ -175,7 +180,7 @@ pub fn simplify_keys(text: &str, property: &str) -> Option<String> {
         at = *end;
     }
     out.push_str(text.get(at..)?);
-    Some(out)
+    Some((out, w.count))
 }
 
 pub fn may_contain_random(text: &str) -> bool {

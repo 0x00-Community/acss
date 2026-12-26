@@ -567,7 +567,9 @@
   - 自定义属性不是地址的位置, 带污染的值照样存下 (`--x: image-set(attr(data-u))` 读出来是 `image-set("...")`), 只把名字记进元素的污染名单
     (`ComputedStyle::custom_taint`, 随继承走, 重新声明成普通值就摘掉), 之后被引用时这一段带污染; 注册成非 `*` 语法的自定义属性, 带污染的值里有上面那些
     函数时在计算值时无效 (取初始值).
-  - 没做: 过渡和动画里自定义属性的值不带污染 (WPT `attr-security-transition-2.html` 1 条不过).
+  - 动画给自定义属性的值也带污染: 插值和相加的结果只要有一头带就带, 翻过去的值照那一头 (`running.rs` 的 `MovingCustom`), 做成声明块时记在
+    `CustomValue::tainted`, 层叠取到这条声明就把名字记进名单.
+  - 没做: 自定义属性的过渡还没进层叠, 也就没有污染可带 (WPT `attr-security-transition-2.html` 1 条不过).
 
 ## 值类型
 
@@ -651,6 +653,8 @@ css-values-5「Generating Random Values」, `values/random.rs` 和 calc 的 `Nod
   再解析) 扫值时看到 `random(` 就先把值的文字里的键改写好 (`random::simplify_keys`, 只改写合法的键; 不合法的原样留下, calc 再拒), 再解析改写后的文字.
   注册的自定义属性在算计算值和验语法时 (`cascade::custom::compute_typed`、`substitute::Scope::accepts`) 用自定义属性的名字做同样的改写; 没注册的自定义属性
   不求值, 原样留着.
+- `if()` 的条件替换完以后按写 `if()` 的那条声明的名字化简 (`Substitution::with_random_keys`; `style()` 里的 `var()` 换进来的文字同样), 序号从
+  `RANDOM_FUNCTIONS` + 1 接着数, 所以条件和选中的值里的 `random()` 各是各的. `@container style()` 没有声明, 里面的 `random()` 一律不收.
 - calc 只认化简后的键 (`fixed`、名字、`element-scoped`、`ua-…`), 所以不在声明里的地方 (媒体查询、容器查询、关键帧选择器) 写省掉键的 `random()` 自然无效;
   写了显式键的, 媒体查询和关键帧选择器看 `Calc::random` (解析时碰到过 `random()`, 化掉了也记着) 拒掉. 一条声明里最多 `RANDOM_FUNCTIONS` (1024) 个
   `random()`, 改写后的文字不超过 `VAR_VALUE`, 超了这条声明无效 ([stability.md](stability.md)「上限」).

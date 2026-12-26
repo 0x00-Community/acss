@@ -173,3 +173,74 @@ fn nested_functions_end_at_the_limits() {
     let many: String = (0..5000).map(|i| format!("style(--o: {i}{i}): x;")).collect();
     assert_eq!(value("", &format!("if({many} else: b)")), "b");
 }
+
+#[test]
+fn random_values_in_conditions_have_keys_of_their_own() {
+    let (mut p, ids) = page(
+        "div, p {
+            --less: if(style(random(1, 10) < random(11, 30)): a; else: b);
+            --r1: random(1, 10); --r2: random(11, 30);
+            --names: if(style(var(--r1) < var(--r2)): a; else: b);
+            --same: if(style(random(0, 1) = random(0, 1)): a; else: b);
+            --scoped: if(style(random(property-scoped, 0, 1) = random(property-scoped, 0, 1)): a; else: b);
+            --one: if(style(random(--k, 0, 1) = random(--k, 0, 1)): a; else: b);
+            --in-order: if(style(random(--k property-index-scoped, 0, 1) = random(--k ua---in-order-1025, 0, 1)): a; else: b);
+            --left: if(else: random(1, 10));
+            width: if(style(random(0px, 100px) < 0px): 1px; else: random(0px, 100px)); height: random(0px, 100px) }",
+    );
+    for id in [ids[1], ids[2]] {
+        for (name, want) in
+            [("--less", "a"), ("--names", "a"), ("--same", "b"), ("--scoped", "a"), ("--one", "a"), ("--in-order", "a"), ("--left", "random(1, 10)")]
+        {
+            assert_eq!(p.value(id, name), want, "{name}");
+        }
+    }
+    assert_ne!(p.value(ids[1], "width"), p.value(ids[2], "width"));
+    assert_ne!(p.value(ids[1], "width"), p.value(ids[1], "height"));
+}
+
+#[test]
+fn a_style_query_of_a_container_takes_no_random_values() {
+    let (mut p, ids) = page("@container style(random(--k, 1, 10) > 0) { p { width: 1px } } @container style(10 > 0) { p { height: 1px } }");
+    assert_eq!((p.value(ids[2], "width").as_str(), p.value(ids[2], "height").as_str()), ("auto", "1px"));
+}
+
+#[test]
+fn animated_custom_properties_stay_tainted_by_attributes() {
+    let css = "@property --n { syntax: '<length>'; inherits: false; initial-value: 0px }
+        @property --s { syntax: '<string>'; inherits: true; initial-value: 'x' }
+        @keyframes neutral-start { to { --n: 0px } }
+        @keyframes neutral-end { from { --n: 0px } }
+        @keyframes own { from { --n: attr(data-foo type(<length>)) } to { --n: 40px } }
+        @keyframes plain { from { --n: 40px } to { --n: 50px } }
+        @keyframes add { from, to { --n: 0px } }
+        @keyframes text { from { --s: 'y' } to { --s: attr(id) } }
+        p { animation: 100s linear }";
+    let moving = "background-image: if(style(--n >= 10px): url(a.png); else: none)";
+    let cases = [
+        ("--n: attr(data-foo type(<length>)); animation-name: neutral-start", "none"),
+        ("--n: attr(data-foo type(<length>)); animation-name: neutral-end", "none"),
+        ("animation-name: own", "none"),
+        ("--n: attr(data-foo type(<length>)); animation-name: add; animation-composition: add", "none"),
+        ("--n: attr(data-foo type(<length>)); animation-name: plain", "url"),
+        ("--n: 20px; animation-name: neutral-start", "url"),
+        ("--n: attr(data-foo type(<length>)); animation-name: add, plain; animation-composition: add, replace", "url"),
+        ("--n: 1px; animation-name: own, add; animation-composition: replace, add", "none"),
+    ];
+    for (declarations, want) in cases {
+        let (mut p, ids) = page(css);
+        p.engine.set_inline_style(ids[2], Some(&format!("{declarations}; {moving}"))).unwrap();
+        p.value(ids[2], "background-image");
+        for time in [0.0, 40_000.0] {
+            p.engine.set_time(time);
+            let got = p.value(ids[2], "background-image");
+            assert!(got.starts_with(want), "{declarations} at {time}: {got}, --n {}", p.value(ids[2], "--n"));
+        }
+    }
+    let (mut p, ids) = page(css);
+    p.engine.set_inline_style(ids[1], Some("animation: text 100s linear")).unwrap();
+    p.engine.set_inline_style(ids[2], Some("background-image: image-set(var(--s) 1x)")).unwrap();
+    assert_ne!(p.value(ids[2], "background-image"), "none");
+    p.engine.set_time(60_000.0);
+    assert_eq!((p.value(ids[2], "--s").as_str(), p.value(ids[2], "background-image").as_str()), ("\"outer\"", "none"), "children inherit the taint");
+}

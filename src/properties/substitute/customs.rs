@@ -55,7 +55,8 @@ pub(crate) fn resolve_customs(
                     Some(Resolution::InProgress) => Readiness::InProgress,
                     _ => Readiness::Ready,
                 };
-                let mut sub = Substitution::new(map, None, scope, *budget, Some(&*taint)).with_namespaces(value.namespaces.as_deref());
+                let mut sub =
+                    Substitution::new(map, None, scope, *budget, Some(&*taint)).with_namespaces(value.namespaces.as_deref()).declared_by(name.as_str());
                 sub.readiness = Some(&readiness);
                 sub.measure = measure;
                 sub.cyclic = cyclic.get(v) == Some(&true);

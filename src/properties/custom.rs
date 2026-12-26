@@ -23,6 +23,7 @@ impl Name {
 pub struct CustomValue {
     pub css: Arc<str>,
     pub references: bool,
+    pub(crate) tainted: bool,
     pub(crate) namespaces: Option<Arc<crate::selectors::Namespaces>>,
     pub(crate) names: Arc<[Name]>,
     pub(crate) plan: Option<Arc<super::substitute::Plan>>,
@@ -32,7 +33,7 @@ impl CustomValue {
     pub(crate) fn new(css: Arc<str>, references: bool) -> CustomValue {
         let names = if references { super::substitute::references(&css).into() } else { Arc::from([]) };
         let plan = if references { super::substitute::plan(&css).map(Arc::new) } else { None };
-        CustomValue { css, references, namespaces: None, names, plan }
+        CustomValue { css, references, tainted: false, namespaces: None, names, plan }
     }
 }
 

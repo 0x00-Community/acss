@@ -3,7 +3,7 @@ use std::sync::{Arc, OnceLock};
 
 use cssparser::{CowRcStr, DeclarationParser, Parser, ParserState, RuleBodyItemParser, RuleBodyParser, parse_important};
 
-use super::custom::{self, CustomDeclaration, Scan, trim_css};
+use super::custom::{self, CustomDeclaration, Name, Scan, trim_css};
 use super::shorthand;
 use super::{CssWide, Declaration, LonghandId, LonghandSet, ParseMode, PropertyId, ShorthandId, Unparsed, parse_longhand_value, parse_ua_longhand_value};
 use crate::limits;
@@ -551,6 +551,13 @@ impl DeclarationBlock {
 
     pub fn set_property(&mut self, name: &str, value: &str, priority: &str) -> bool {
         self.set_property_in(name, value, priority, ParseMode::Author)
+    }
+
+    pub(crate) fn taint_custom(&mut self, name: &Name) {
+        let at = self.entries.iter().position(|e| matches!(&e.decl, Declaration::Custom(n, _) if n == name));
+        if let Some(Entry { decl: Declaration::Custom(_, CustomDeclaration::Value(value)), .. }) = at.and_then(|at| self.entries.get_mut(at)) {
+            Arc::make_mut(value).tainted = true;
+        }
     }
 
     pub(crate) fn set_property_in(&mut self, name: &str, value: &str, priority: &str, mode: ParseMode) -> bool {
