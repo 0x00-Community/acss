@@ -430,7 +430,8 @@ impl ComputedStyle {
             || !matches!(g.translate(), ComputedTranslate::None)
             || !matches!(g.rotate(), ComputedRotate::None)
             || !matches!(g.scale(), ComputedScale::None)
-            || !matches!(g.perspective(), ComputedPerspective::None);
+            || !matches!(g.perspective(), ComputedPerspective::None)
+            || *g.transform_style() == crate::properties::keywords::TransformStyle::Preserve3d;
         let contained = match g.contain() {
             Contain::None => false,
             Contain::Strict | Contain::Content => true,

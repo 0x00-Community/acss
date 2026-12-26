@@ -562,7 +562,7 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
 另外几条:
 
 - 只有有效缩放变了 (祖先的 `zoom` 变了, 自己的值都没变) 至少是「排版」: 排版用的长度是计算值乘有效缩放.
-- 元素开始或不再给定位的后代当包含块 (`transform`、`filter`、`perspective`、`will-change` 这类从 `none` 变成别的或反过来,
+- 元素开始或不再给定位的后代当包含块 (`transform`、`filter`、`perspective`、`transform-style`、`will-change` 这类从初始值变成别的或反过来,
   `ComputedStyle::establishes_fixed_containing_block` / `establishes_absolute_containing_block`) 至少是「排版」(WPT `transform-containing-block-dynamic-1a.html`).
   `transform` 这类本身是「层叠上下文」, 包含块变了的那种情况升成「排版」.
 - 块化之前的 `display` (`ComputedStyle::original_display`, 绝对定位、浮动、弹性和网格的项、根元素的 `display` 在计算值里都块化了) 变了是「重建盒」:

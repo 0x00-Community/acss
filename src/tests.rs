@@ -6435,7 +6435,7 @@ fn becoming_a_containing_block_is_layout() {
 #[test]
 fn a_size_container_is_not_a_containing_block() {
     let mut page = Page::new();
-    page.sheet(".s { container-type: size } .i { container-type: inline-size } .l { contain: layout } .p { contain: paint } .t { transform: rotate(1deg) }");
+    page.sheet(".s { container-type: size } .i { container-type: inline-size } .l { contain: layout } .p { contain: paint } .t { transform: rotate(1deg) } .d { transform-style: preserve-3d }");
     let ids = page.tree(&[("div", None, &[])]);
     let div = ids[0];
     let mut claims = |class: &str| {
@@ -6448,6 +6448,7 @@ fn a_size_container_is_not_a_containing_block() {
     assert_eq!(claims("l"), Some(true));
     assert_eq!(claims("p"), Some(true));
     assert_eq!(claims("t"), Some(true));
+    assert_eq!(claims("d"), Some(true));
 }
 
 #[test]
