@@ -148,7 +148,10 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
     let units = UnitSizes::default();
     let container = |width: bool| units.get(tree, host, id, false, width);
     let metrics = |face: &FontFace, size: f32| host.font_metrics(face, size);
-    let attr = |namespace: &str, name: &str| host.attr(id, Some(namespace), name).map(str::to_owned);
+    let attr = |namespace: &str, name: &str| {
+        let name = tree.get(id)?.attribute_name(namespace, name);
+        host.attr(id, Some(namespace), &name).map(str::to_owned)
+    };
     let env = |name: &str| environment.and_then(|e| e.get(name));
     let element = Queried {
         style,

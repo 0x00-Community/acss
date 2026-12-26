@@ -123,6 +123,29 @@ fn a_query_that_grows_ends_at_its_budget() {
 }
 
 #[test]
+fn an_attribute_name_of_an_html_element_is_read_in_lower_case() {
+    let css = "#c { --a: \"x\" } p { --own: attr(data-Own) } @container style(--a: attr(data-Name)) { p { color: green } }";
+    let (mut p, ids) = page(css);
+    p.set_attr(ids[2], "data-name", Some("x"));
+    p.set_attr(ids[3], "data-own", Some("y"));
+    assert_eq!(p.value(ids[3], "color"), GREEN);
+    assert_eq!(p.value(ids[3], "--own"), "\"y\"");
+}
+
+#[test]
+fn values_too_long_to_read_again_and_again_are_not() {
+    let long = "x".repeat(1_500_000);
+    let list = |item: &str, times: usize| vec![item; times].join(" or ");
+    let started = std::time::Instant::now();
+    assert!(!answer(&format!("#c {{ --n: 1; --big: {long} }}"), &format!("style({})", list("(--n: var(--big))", 20_000))));
+    assert!(!answer(&format!("#outer {{ --big: {long} }} #c {{ --big: {long}y }}"), &format!("style({})", list("(--big: inherit)", 20_000))));
+    let (mut p, ids) = page(&format!("#c {{ --n: 1 }} @container style({}) {{ p {{ color: green }} }}", list("(--n: attr(data-big type(<number>)))", 20_000)));
+    p.set_attr(ids[2], "data-big", Some(&long));
+    assert_eq!(p.value(ids[3], "color"), BLACK);
+    assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
+}
+
+#[test]
 fn queries_nest_with_sizes_and_selectors() {
     let (mut p, ids) = page(
         "#c { container-type: inline-size; --a: 1 } \

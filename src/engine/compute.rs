@@ -469,10 +469,12 @@ impl Engine {
         }
         let element_read = std::cell::Cell::new(false);
         let attr_read = std::cell::Cell::new(false);
+        let tree = &self.tree;
         let attr = |namespace: &str, name: &str| {
             element_read.set(true);
             attr_read.set(true);
-            host.attr(node, Some(namespace), name).map(str::to_owned)
+            let name = tree.get(node)?.attribute_name(namespace, name);
+            host.attr(node, Some(namespace), &name).map(str::to_owned)
         };
         let registry = self.stylist.registry(&self.device);
         let env_read = std::cell::Cell::new(false);

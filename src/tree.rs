@@ -192,6 +192,14 @@ impl Element {
     pub fn folds_case(&self) -> bool {
         self.html && !self.xml
     }
+
+    pub fn attribute_name<'n>(&self, namespace: &str, name: &'n str) -> std::borrow::Cow<'n, str> {
+        if self.folds_case() && namespace.is_empty() && name.bytes().any(|b| b.is_ascii_uppercase()) {
+            std::borrow::Cow::Owned(name.to_ascii_lowercase())
+        } else {
+            std::borrow::Cow::Borrowed(name)
+        }
+    }
 }
 
 pub const RESTYLE_SELF: u8 = 1;

@@ -112,6 +112,15 @@ impl Queried<'_> {
         }
     }
 
+    fn same(&self, a: Option<&Arc<str>>, b: Option<&Arc<str>>) -> Option<bool> {
+        Some(match (a, b) {
+            (Some(a), Some(b)) if Arc::ptr_eq(a, b) => true,
+            (Some(a), Some(b)) if a.len() == b.len() => self.spend(a.len()).then(|| a == b)?,
+            (None, None) => true,
+            _ => false,
+        })
+    }
+
     fn text(&self, value: &CustomValue) -> Option<Arc<str>> {
         if !value.references {
             return self.spend(value.css.len()).then(|| value.css.clone());
@@ -189,18 +198,22 @@ impl Queried<'_> {
             StyleQuery::Has(name) => {
                 let value = self.style.custom_value(name);
                 let initial = self.scope.registration(name).and_then(|r| r.initial.as_ref());
-                Kleene::from_bool(value.is_some() && value.as_ref() != initial)
+                match self.same(value.as_ref(), initial) {
+                    Some(same) => Kleene::from_bool(value.is_some() && !same),
+                    None => Kleene::Unknown,
+                }
             }
             StyleQuery::Is(name, value) => {
                 let actual = self.style.custom_value(name);
-                Kleene::from_bool(match self.wanted(name, value) {
-                    Ok(wanted) => match (&actual, &wanted) {
-                        (Some(a), Some(b)) => a == b || same_color(self.scope.registration(name), a, b),
-                        (None, None) => true,
+                let Ok(wanted) = self.wanted(name, value) else { return Kleene::False };
+                match self.same(actual.as_ref(), wanted.as_ref()) {
+                    None => Kleene::Unknown,
+                    Some(true) => Kleene::True,
+                    Some(false) => Kleene::from_bool(match (&actual, &wanted) {
+                        (Some(a), Some(b)) => same_color(self.scope.registration(name), a, b),
                         _ => false,
-                    },
-                    Err(Mismatch) => false,
-                })
+                    }),
+                }
             }
             StyleQuery::Range { first, second, third } => {
                 let holds = || {

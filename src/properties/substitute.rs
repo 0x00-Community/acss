@@ -250,10 +250,22 @@ fn env_value(name: &str) -> Option<&'static str> {
 }
 
 impl Substitution<'_> {
-    fn insert(&mut self, out: &mut Out, value: &str) -> Result<(), ()> {
-        if value.len() > limits::VAR_VALUE || self.budget < value.len() {
+    fn fits(&self, value: &str) -> Result<(), ()> {
+        if value.len() > limits::VAR_VALUE || self.budget < value.len() { Err(()) } else { Ok(()) }
+    }
+
+    fn read_attribute(&mut self, namespace: &str, name: &str) -> Result<Option<String>, ()> {
+        let Some(value) = (self.scope.attr)(namespace, name) else { return Ok(None) };
+        let Some(left) = self.budget.checked_sub(value.len()) else {
+            self.budget = 0;
             return Err(());
-        }
+        };
+        self.budget = left;
+        Ok(Some(value).filter(|v| v.len() <= limits::VAR_VALUE))
+    }
+
+    fn insert(&mut self, out: &mut Out, value: &str) -> Result<(), ()> {
+        self.fits(value)?;
         self.budget -= value.len();
         if let Some((first, last)) = token_types(value) {
             out.push_token_text(value, first, last);
@@ -368,12 +380,24 @@ impl Substitution<'_> {
                     None => (None, false),
                 };
                 found_tainted |= found.is_some() && tainted;
-                found.map(|v| v.to_string())
+                match found {
+                    Some(v) => {
+                        self.fits(v)?;
+                        Some(v.to_string())
+                    }
+                    None => None,
+                }
             }
             "inherit" => {
                 self.element_dependent = true;
                 let custom = custom_name(name)?;
-                let found = custom.as_ref().and_then(|custom| self.scope.parent_value(custom).map(|v| v.to_string()));
+                let found = match custom.as_ref().and_then(|custom| self.scope.parent_value(custom)) {
+                    Some(v) => {
+                        self.fits(&v)?;
+                        Some(v.to_string())
+                    }
+                    None => None,
+                };
                 found_tainted |= found.is_some() && custom.as_ref().is_some_and(|c| self.scope.parent_taint.is_some_and(|t| t.contains(c)));
                 found
             }
@@ -396,7 +420,10 @@ impl Substitution<'_> {
                     self.attribute_cycle = Some(key);
                     return Err(());
                 }
-                let value = namespace.and_then(|ns| (self.scope.attr)(ns, &attribute)).filter(|v| v.len() <= limits::VAR_VALUE);
+                let value = match namespace {
+                    Some(ns) => self.read_attribute(ns, &attribute)?,
+                    None => None,
+                };
                 let substituted = match (kind, value) {
                     (AttrKind::Raw { .. }, Some(v)) => Some(quoted(&v)),
                     (AttrKind::Raw { explicit: false }, None) if !has_fallback => Some(quoted("")),
