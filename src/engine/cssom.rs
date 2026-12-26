@@ -755,7 +755,11 @@ impl FaceWalk<'_> {
             match rule {
                 Rule::FontFace(face) => self.out.push(font_face::typed(&face.descriptors, self.path.clone(), base)),
                 Rule::Media { media, rules } if media.matches(self.device) => self.collect(rules, base, imports),
-                Rule::Supports { enabled: true, rules, .. } | Rule::LayerBlock { rules, .. } => self.collect(rules, base, imports),
+                Rule::Supports { enabled: true, rules, .. }
+                | Rule::LayerBlock { rules, .. }
+                | Rule::Container { rules, .. }
+                | Rule::Scope { rules, .. }
+                | Rule::StartingStyle { rules } => self.collect(rules, base, imports),
                 Rule::Import(import) if import.enabled() && import.media.matches(self.device) && imports < crate::limits::IMPORT_DEPTH => {
                     if let Some(loaded) = import.loaded() {
                         self.collect(&loaded.sheet.rules, loaded.url.as_deref().or(base), imports + 1);

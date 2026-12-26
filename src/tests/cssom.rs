@@ -952,6 +952,14 @@ mod font_faces {
     }
 
     #[test]
+    fn font_faces_count_in_every_conditional_rule_of_elements() {
+        for around in ["@starting-style", "@container (width > 1px)", "@scope (p)", "@layer a", "@supports (top: 0)"] {
+            let (e, s) = sheet(&format!("{around} {{ @font-face {{ font-family: F; src: url(f.ttf) }} }}"));
+            assert_eq!(e.font_faces(s).len(), 1, "{around}");
+        }
+    }
+
+    #[test]
     fn a_sheet_that_does_not_apply_has_no_font_faces() {
         let (mut e, s) = sheet("@font-face { font-family: F; src: url(f.ttf) }");
         assert_eq!(e.font_faces(s).len(), 1);
