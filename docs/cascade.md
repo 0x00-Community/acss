@@ -450,7 +450,7 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
 **顺序.**
 
 1. **摊平.** 命中的块按优先级从高到低, 每块里的条目从后往前, 摊成一串声明 (只取和这一项 important 一致的条目). 后面每个属性都是「先见到的赢」.
-   `::marker` 在这里丢掉它不适用的属性 (见下「伪元素」).
+   `::first-line`、`::first-letter`、`::selection`、`::marker` 在这里丢掉它们不适用的属性 (见下「伪元素」).
 2. **自定义属性**, 见下「自定义属性和 `var()`」.
 3. **先算的属性.** 别的属性的计算要用的那 13 个 (属性表里 `early = true`: `writing-mode`、`direction`、字体族 / 风格 / 粗细 / 宽度、`math-style`、`math-depth`、
    `font-size`、`line-height`、`color-scheme`、`color`、`font-variation-settings`), 按属性表的顺序算 (表里的顺序就是依赖顺序). 没有声明 (也没有动画值) 的直接跳过;
@@ -580,9 +580,14 @@ blitz 没有锚点定位的排版, 所以 acss 当「这个元素没有可用的
   (和 Chrome、Gecko 一样; blitz 不读它). 原因和数字: Tailwind 的重置规则是 `*, ::after, ::before, ::backdrop, ::file-selector-button { … }`, 全都预先算的话
   每个元素多 4 到 5 次层叠. 5001 个元素、这条重置规则加一条 `::selection` 规则, 整页重算 (Mac, release,
   `cargo test --release` 里计时): 只有元素规则 24.8 ms; 七种伪元素全预先算 81.2 ms (存 25005 份伪元素样式).
-- `::marker` 只收适用的属性 (字体、`line-height`、`white-space` 的长写、`color`、`content`、`quotes`、`direction`、`unicode-bidi`、动画和过渡、一组文字属性和
-  `cursor`; 清单照 css-lists 和 WPT `css-pseudo/parsing/marker-supported-properties.html`, 代码里的 `MARKER_PROPERTIES`), 别的声明在层叠前丢掉.
-- 还没做的: 其余伪元素的适用属性清单 (现在全收)、高亮类伪元素 (`::selection`) 从父元素的同名伪元素继承 (现在从元素继承)、`::first-line` / `::first-letter`
+- 四种伪元素只收适用的属性, 别的声明在层叠前丢掉, 所以 `getComputedStyle` 读到的是初始值或继承值; 清单在 `selectors/accepted.rs`, 自定义属性都收.
+  - `::first-line` (css-pseudo-4「Styling the ::first-line」): 字体、颜色、`opacity`、背景、行高、字距词距、`text-transform` / `text-justify`、文字装饰和
+    阴影、行内对齐 (`vertical-align` 的长写)、`ruby-position`、动画. 不收过渡、外边距、边框、`word-break`.
+  - `::first-letter`: 上面那些, 加外边距、内边距、边框、`box-shadow`、`float`、`initial-letter`.
+  - `::selection`: `color`、`background-color`、文字装饰、`text-shadow`、`-webkit-text-fill-color` / `-webkit-text-stroke`.
+- `::marker` 收的是 (字体、`line-height`、`white-space` 的长写、`color`、`content`、`quotes`、`direction`、`unicode-bidi`、动画和过渡、一组文字属性和
+  `cursor`; 清单照 css-lists 和 WPT `css-pseudo/parsing/marker-supported-properties.html`, 代码里的 `MARKER`).
+- 还没做的: `::placeholder` 的适用属性清单 (现在全收, Chrome 也是)、高亮类伪元素 (`::selection`) 从父元素的同名伪元素继承 (现在从元素继承)、`::first-line` / `::first-letter`
   的样式谁来用 (blitz 不排首行首字)、带参数的和 `::part()` / `::slotted()` 这类.
 
 ## 缓存

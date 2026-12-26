@@ -1637,6 +1637,25 @@ mod cascade {
     }
 
     #[test]
+    fn pseudo_elements_take_the_properties_that_apply_to_them() {
+        use crate::Pseudo;
+        let all = "order: 2; margin: 4px; border: 3px solid red; float: right; background: green; color: red; opacity: 0.5; font-size: 30px; \
+                   word-break: break-all; text-decoration: underline; position: absolute; --own: 1";
+        let css = format!("p::first-line {{ {all} }} p::first-letter {{ {all} }} p::selection {{ {all} }} p::placeholder {{ {all} }}");
+        let (mut p, ids) = page(&css, &[("p", None, &[])]);
+        p.engine.restyle(&p.dom);
+        let names = ["order", "margin-top", "border-top-width", "float", "word-break", "position", "opacity", "font-size", "background-color", "color"];
+        let mut values = |pseudo: Pseudo| names.map(|name| p.engine.pseudo_computed_value(&p.dom, ids[0], pseudo, name).unwrap_or_default());
+        let (green, red) = ("rgb(0, 128, 0)", "rgb(255, 0, 0)");
+        assert_eq!(values(Pseudo::FirstLine), ["0", "0px", "0px", "none", "normal", "static", "0.5", "30px", green, red]);
+        assert_eq!(values(Pseudo::FirstLetter), ["0", "4px", "3px", "right", "normal", "static", "0.5", "30px", green, red]);
+        assert_eq!(values(Pseudo::Selection), ["0", "0px", "0px", "none", "normal", "static", "1", "16px", green, red]);
+        assert_eq!(values(Pseudo::Placeholder), ["2", "4px", "3px", "none", "break-all", "absolute", "0.5", "30px", green, red]);
+        let own = |p: &mut Page, pseudo| p.engine.pseudo_computed_value(&p.dom, ids[0], pseudo, "--own");
+        assert_eq!(own(&mut p, Pseudo::Selection).as_deref(), Some("1"));
+    }
+
+    #[test]
     fn font_shorthand_resets_the_feature_longhands() {
         let css = "div { font-kerning: none; font-feature-settings: 'liga' 0; font-variant: historical-forms jis78 slashed-zero; font-size-adjust: 0.5; font: 12px serif }";
         let (mut p, ids) = page(css, &[("div", None, &[])]);

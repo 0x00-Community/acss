@@ -1,3 +1,4 @@
+mod accepted;
 mod matching;
 mod parse;
 mod serialize;
@@ -257,31 +258,6 @@ pub enum Pseudo {
     Backdrop,
 }
 
-const MARKER_PROPERTIES: &[&str] = &[
-    "line-height",
-    "white-space-collapse",
-    "text-wrap-mode",
-    "text-wrap-style",
-    "color",
-    "text-combine-upright",
-    "unicode-bidi",
-    "direction",
-    "content",
-    "quotes",
-    "hyphens",
-    "letter-spacing",
-    "line-break",
-    "overflow-wrap",
-    "tab-size",
-    "text-transform",
-    "word-break",
-    "word-spacing",
-    "text-decoration-skip-ink",
-    "text-shadow",
-    "cursor",
-];
-const MARKER_PREFIXES: &[&str] = &["font-", "animation-", "transition-", "text-emphasis-"];
-
 impl Pseudo {
     pub const COUNT: usize = 9;
     pub const ALL: [Pseudo; Pseudo::COUNT] = [
@@ -333,23 +309,6 @@ impl Pseudo {
 
     pub fn generated(self) -> bool {
         matches!(self, Pseudo::Before | Pseudo::After)
-    }
-
-    pub(crate) fn accepted(self) -> Option<&'static crate::properties::LonghandSet> {
-        static MARKER: std::sync::LazyLock<crate::properties::LonghandSet> = std::sync::LazyLock::new(|| {
-            let mut set = crate::properties::LonghandSet::EMPTY;
-            for id in crate::properties::LonghandId::ALL {
-                let name = id.name();
-                if MARKER_PROPERTIES.contains(&name) || MARKER_PREFIXES.iter().any(|p| name.starts_with(p)) {
-                    set.insert(id);
-                }
-            }
-            set
-        });
-        match self {
-            Pseudo::Marker => Some(&MARKER),
-            _ => None,
-        }
     }
 }
 
