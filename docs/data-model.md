@@ -337,7 +337,7 @@
   `stop-color`、`stop-opacity`、`flood-color`、`flood-opacity`、`lighting-color`; 几何属性 `cx`、`cy`、`r`、`rx`、`ry`、`x`、`y`、`path-length`.
 - 路径 `d` (`path("…")`): 指定值把数字和空白规整、保留相对命令, 计算值全换成绝对命令; 路径数据不合语法时整条声明无效.
 - `vertical-align` 照 css-inline-3 是简写 (`baseline-source`、`alignment-baseline`、`baseline-shift`, 任意顺序各一次; 序列化省掉初始值,
-  全是初始值写 `baseline`).
+  全是初始值写 `baseline`). `-webkit-baseline-middle` (盒子的中线在父盒子的基线上, `<img align=middle>` 是它, 照 Chrome) 归 `alignment-baseline`.
 - `pointer-events` 含 SVG 的取值 (序列化成小写). 关键字里带大写的 (`optimizeSpeed`) 表里写小写, 解析不分大小写.
 
 #### 变换和运动路径

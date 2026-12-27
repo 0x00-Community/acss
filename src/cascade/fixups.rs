@@ -194,7 +194,7 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
             Arc::make_mut(&mut groups.flow).display = new;
         }
     }
-    if !inputs.is_root && !out_of_flow && inputs.parent_box.is_some_and(|b| b.display.holds_ruby()) {
+    if !inputs.is_root && !out_of_flow && inputs.parent_box.is_some_and(|b| b.in_ruby) {
         if float != Float::None {
             Arc::make_mut(&mut groups.flow).r#float = Float::None;
         }

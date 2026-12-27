@@ -111,6 +111,15 @@ impl Display {
         matches!(self, Display::Pair { inside: Inside::Ruby, .. } | Display::Internal(Internal::RubyText))
     }
 
+    pub fn goes_on_with_ruby(self, around: bool) -> bool {
+        let inline = match self {
+            Display::Pair { outside: Outside::Inline, inside: Inside::Flow, .. } => true,
+            Display::Internal(internal) => internal.is_ruby(),
+            _ => false,
+        };
+        self.holds_ruby() || (around && inline)
+    }
+
     pub fn is_block_container(self) -> bool {
         match self {
             Display::Pair { outside, inside, .. } => inside == Inside::FlowRoot || (inside == Inside::Flow && outside == Outside::Block),

@@ -165,6 +165,7 @@ pub struct ComputedStyle {
     pub(crate) author: AuthorBox,
     pub(crate) dark: bool,
     pub(crate) base_select: bool,
+    pub(crate) in_ruby: bool,
     pub(crate) is_root: bool,
     pub animates: Animates,
 }
@@ -296,6 +297,7 @@ impl ComputedStyle {
             author,
             dark,
             base_select,
+            in_ruby,
             is_root,
             animates,
             groups: _,
@@ -313,6 +315,7 @@ impl ComputedStyle {
             && *author == other.author
             && *dark == other.dark
             && *base_select == other.base_select
+            && *in_ruby == other.in_ruby
             && *animates == other.animates
             && same_shared(registry, &other.registry)
             && custom_eq(custom, &other.custom)
@@ -379,6 +382,7 @@ impl ComputedStyle {
             author: AuthorBox::default(),
             dark: cx.dark,
             base_select: false,
+            in_ruby: false,
             animates: Animates::default(),
         })
     }

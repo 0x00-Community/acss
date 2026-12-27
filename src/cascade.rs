@@ -908,6 +908,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
     let original_display = fixup(&mut groups, &inputs);
     let dark = inputs.device.is_dark(groups.color_scheme());
     let base_select = inputs.select_part.is_base(inputs.parent, &groups);
+    let in_ruby = groups.display().goes_on_with_ruby(inputs.parent_box.is_some_and(|b| b.in_ruby));
     let parent_zoom = inputs.parent.map_or(1.0, ComputedStyle::effective_zoom);
     ComputedStyle {
         groups,
@@ -923,6 +924,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
         author,
         dark,
         base_select,
+        in_ruby,
         animates: Default::default(),
     }
 }
@@ -931,10 +933,11 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
 pub struct ParentBox {
     pub display: Display,
     pub writing_mode: crate::properties::keywords::WritingMode,
+    pub in_ruby: bool,
 }
 
 impl ParentBox {
     pub fn of(style: &ComputedStyle) -> ParentBox {
-        ParentBox { display: *style.groups.display(), writing_mode: *style.groups.writing_mode() }
+        ParentBox { display: *style.groups.display(), writing_mode: *style.groups.writing_mode(), in_ruby: style.in_ruby }
     }
 }

@@ -3592,6 +3592,33 @@ mod cascade {
     }
 
     #[test]
+    fn boxes_deep_in_the_inlines_of_ruby_are_inline() {
+        let (mut p, ids) = page(
+            "section { display: ruby } section.off { display: inline } p { display: block; float: left } div { display: block }
+             b { display: contents } u { display: inline-block }",
+            &[
+                ("main", None, &[]),
+                ("section", Some(0), &[]),
+                ("span", Some(1), &[]),
+                ("span", Some(2), &[]),
+                ("div", Some(3), &[]),
+                ("b", Some(3), &[]),
+                ("p", Some(5), &[]),
+                ("u", Some(3), &[]),
+                ("div", Some(7), &[]),
+                ("div", Some(4), &[]),
+            ],
+        );
+        let shown = |p: &mut Page| [4, 6, 8, 9].map(|at: usize| p.value(ids[at], "display"));
+        assert_eq!(shown(&mut p), ["inline-block", "inline-block", "block", "block"]);
+        assert_eq!(p.value(ids[6], "float"), "none");
+        p.set_attr(ids[1], "class", Some("off"));
+        p.engine.restyle(&p.dom);
+        assert_eq!(shown(&mut p), ["block", "block", "block", "block"]);
+        assert_eq!(p.value(ids[6], "float"), "left");
+    }
+
+    #[test]
     fn text_box_takes_its_parts_in_any_order() {
         let (mut p, ids) = page(
             ".a { text-box: ideographic none } .b { text-box: trim-both cap alphabetic } .c { text-box-edge: cap over }",
@@ -7008,6 +7035,20 @@ fn svg1_baseline_keywords_are_aliases() {
     let mut got = |id| ["dominant-baseline", "alignment-baseline"].map(|name| page.value(id, name));
     assert_eq!(got(ids[1]), ["text-top", "text-top"]);
     assert_eq!(got(ids[2]), ["text-bottom", "text-bottom"]);
+}
+
+#[test]
+fn the_middle_of_a_box_can_be_on_the_baseline() {
+    let mut page = Page::new();
+    page.sheet(
+        ".a { vertical-align: -webkit-baseline-middle } \
+         .b { vertical-align: super; vertical-align: -webkit-Baseline-Middle 3px }",
+    );
+    let ids = page.tree(&[("body", None, &[]), ("i", Some(0), &[("class", "a")]), ("i", Some(0), &[("class", "b")])]);
+    let mut got = |id| ["vertical-align", "alignment-baseline"].map(|name| page.value(id, name));
+    assert_eq!(got(ids[0]), ["baseline", "baseline"]);
+    assert_eq!(got(ids[1]), ["-webkit-baseline-middle", "-webkit-baseline-middle"]);
+    assert_eq!(got(ids[2]), ["-webkit-baseline-middle 3px", "-webkit-baseline-middle"]);
 }
 
 #[test]

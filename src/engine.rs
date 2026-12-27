@@ -311,6 +311,7 @@ fn only_reset_values_differ(old: &ComputedStyle, new: &ComputedStyle, memo: &mut
         && old.axes == new.axes
         && old.effective_zoom() == new.effective_zoom()
         && old.base_select == new.base_select
+        && old.in_ruby == new.in_ruby
         && old.groups.same_inherited(&new.groups)
         && memo.same(&old.custom, &new.custom)
         && crate::style::same_shared(&old.custom_own, &new.custom_own)
