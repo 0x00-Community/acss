@@ -877,6 +877,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         axes,
         uses,
         parent_zoom,
+        is_root: inputs.is_root,
         original_display,
         author,
         dark,

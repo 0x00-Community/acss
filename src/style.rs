@@ -164,6 +164,7 @@ pub struct ComputedStyle {
     pub original_display: crate::values::display::Display,
     pub(crate) author: AuthorBox,
     pub(crate) dark: bool,
+    pub(crate) is_root: bool,
     pub animates: Animates,
 }
 
@@ -171,6 +172,7 @@ pub struct ComputedStyle {
 pub struct Animates {
     pub stacking_context: bool,
     pub fixed_containing_block: bool,
+    pub filters: bool,
 }
 
 impl Animates {
@@ -178,6 +180,7 @@ impl Animates {
         Animates {
             stacking_context: self.stacking_context || other.stacking_context,
             fixed_containing_block: self.fixed_containing_block || other.fixed_containing_block,
+            filters: self.filters || other.filters,
         }
     }
 
@@ -200,6 +203,7 @@ impl Animates {
                 | LonghandId::OffsetPath
         );
         self.fixed_containing_block |= holds_fixed(id);
+        self.filters |= is_filter(id);
     }
 }
 
@@ -279,7 +283,8 @@ impl ComputedStyle {
     }
 
     pub(crate) fn same_metadata_with(&self, other: &ComputedStyle, custom_eq: &mut impl FnMut(&Arc<CustomMap>, &Arc<CustomMap>) -> bool) -> bool {
-        let ComputedStyle { custom, custom_own, custom_taint, registry, axes, uses, parent_zoom, original_display, author, dark, animates, groups: _ } = self;
+        let ComputedStyle { custom, custom_own, custom_taint, registry, axes, uses, parent_zoom, original_display, author, dark, is_root, animates, groups: _ } =
+            self;
         let own = match (custom_own, &other.custom_own) {
             (Some(a), Some(b)) => custom_eq(a, b),
             (None, None) => true,
@@ -288,6 +293,7 @@ impl ComputedStyle {
         *axes == other.axes
             && *uses == other.uses
             && *parent_zoom == other.parent_zoom
+            && *is_root == other.is_root
             && *original_display == other.original_display
             && *author == other.author
             && *dark == other.dark
@@ -352,6 +358,7 @@ impl ComputedStyle {
             axes,
             uses: Uses::default(),
             parent_zoom: 1.0,
+            is_root: false,
             original_display,
             author: AuthorBox::default(),
             dark: cx.dark,
@@ -510,15 +517,18 @@ impl ComputedStyle {
         let contained = containment.layout || containment.paint;
         transformed
             || self.animates.fixed_containing_block
-            || will_change_claims(g.will_change()).0
+            || will_change_claims(g.will_change(), self.is_root).0
             || contained
-            || !g.filter().0.is_empty()
-            || !g.backdrop_filter().0.is_empty()
+            || (!self.is_root && (self.animates.filters || !g.filter().0.is_empty() || !g.backdrop_filter().0.is_empty()))
     }
 
     pub fn establishes_absolute_containing_block(&self) -> bool {
-        will_change_claims(self.groups.will_change()).1
+        will_change_claims(self.groups.will_change(), self.is_root).1
     }
+}
+
+fn is_filter(id: LonghandId) -> bool {
+    matches!(id, LonghandId::Filter | LonghandId::BackdropFilter)
 }
 
 fn holds_fixed(id: LonghandId) -> bool {
@@ -531,22 +541,20 @@ fn holds_fixed(id: LonghandId) -> bool {
             | LonghandId::Perspective
             | LonghandId::TransformStyle
             | LonghandId::OffsetPath
-            | LonghandId::Filter
-            | LonghandId::BackdropFilter
             | LonghandId::Contain
             | LonghandId::ContentVisibility
             | LonghandId::ContainerType
     )
 }
 
-fn will_change_claims(will_change: &crate::values::ui::WillChange) -> (bool, bool) {
+fn will_change_claims(will_change: &crate::values::ui::WillChange, is_root: bool) -> (bool, bool) {
     let crate::values::ui::WillChange::Features(names) = will_change else {
         return (false, false);
     };
     let mut fixed = false;
     let mut absolute = false;
     let mut note = |id: LonghandId| {
-        fixed |= holds_fixed(id);
+        fixed |= holds_fixed(id) || (!is_root && is_filter(id));
         absolute |= id == LonghandId::Position;
     };
     for name in names {

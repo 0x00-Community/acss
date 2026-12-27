@@ -249,7 +249,7 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
 
 - **影响范围** (`impact: Affects`, [incremental.md](incremental.md)「影响范围」) 是 acss 按属性表给的通用的那部分 (`Rebuild` / `Layout` / `Overflow` /
   `Stacking` / `Repaint` / `Nothing`). 属性表之外另算的: 有效缩放变了 (祖先的 `zoom` 变了, 自己的值没变)、开始或不再给定位的后代当包含块
-  (`establishes_fixed_containing_block` / `establishes_absolute_containing_block` 变了, 例如 `transform` 从 `none` 变成别的) 至少是 `Layout`;
+  (`establishes_fixed_containing_block` / `establishes_absolute_containing_block` 变了, 例如 `transform` 从 `none` 变成别的; `filter` 和 `backdrop-filter` 在根元素上不算) 至少是 `Layout`;
   块化之前的 `display` (`ComputedStyle::original_display`) 变了是 `Rebuild` (绝对定位的元素从 `inline` 变成 `block` 时计算值不变, 静态位置却要按块算);
   第一次有样式的元素是 `Rebuild`. 宿主自己的更细的判断在新旧 `ComputedStyle` 上自己算 (blitz 的 `layout/damage.rs`), 标记存在宿主的节点上, 不在 acss 里.
   宿主只关心画出来的东西时用 `same_with(&旧, &mut |_, _| true)` 比 (自定义属性表不比: 表只影响 `var()`, 用到它的值已经在别的字段里); 整份 `==` 在表的指针不同时要展开两条表链.
@@ -470,7 +470,8 @@ blitz 里每个读样式的地方都读 acss 的 `ComputedStyle`; blitz 的工�
 - `will-change`: acss 存属性名. 使用方照 css-will-change-1 自己从名字推 (哪些属性的非初始值会让盒子成为包含块、层叠上下文).
 - `ComputedStyle.animates`: 元素上生效的动画和过渡 (等着开始的、跑着的、结束后保留的) 按 web-animations-1 当作 `will-change` 列了它们改的属性:
   `stacking_context` 是盒子因此成为层叠上下文, `fixed_containing_block` 是因此成为固定定位后代的包含块
-  (`establishes_fixed_containing_block()` 已经算进去). 值没变也一样, 如延迟里的 `scale: 1` → `scale: 1`.
+  (`establishes_fixed_containing_block()` 已经算进去), `filters` 是动画里有 `filter` 或 `backdrop-filter`
+  (根元素不因此成为包含块, 也已经算进去). 值没变也一样, 如延迟里的 `scale: 1` → `scale: 1`.
 - 网格: `grid-template-*` 的 `[名字]` 项夹在轨道中间; `grid-template-areas` 存格子的行, 命名区域由转换现算; `grid-auto-*` 的初值是 `[auto]`.
   `grid-template-*: subgrid` 带线名, taffy 没有子网格.
 - 尺寸 (`width` / `height`、`min-*`、`max-*`、`flex-basis`) 多一支 `SizeOf::CalcSize`, 化不掉的 `calc()` 带范围 (上「计算值的类型归谁」).

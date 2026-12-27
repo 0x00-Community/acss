@@ -6432,6 +6432,29 @@ fn restyles_report_what_changed_and_how_far() {
 }
 
 #[test]
+fn a_filter_makes_every_element_but_the_root_the_containing_block_of_fixed_boxes() {
+    let mut page = Page::new();
+    page.sheet(
+        ".filter { filter: blur(1px) } .backdrop { backdrop-filter: blur(1px) } .will { will-change: filter } \
+         .turned { rotate: 1deg } .moves { will-change: transform } \
+         @keyframes blur { to { filter: blur(1px) } } @keyframes grow { to { scale: 2 } } \
+         .blurs { animation: blur 9s } .grows { animation: grow 9s }",
+    );
+    let ids = page.tree(&[("html", None, &[]), ("div", Some(0), &[])]);
+    page.engine.set_time(0.0);
+    let filters = ["filter", "backdrop", "will", "blurs"].map(|class| (class, false));
+    let others = ["turned", "moves", "grows"].map(|class| (class, true));
+    for (class, on_the_root) in filters.into_iter().chain(others).chain([("", false)]) {
+        for &id in &ids {
+            page.set_attr(id, "class", Some(class));
+        }
+        page.engine.restyle(&page.dom);
+        let holds = ids.iter().map(|&id| page.engine.style(id).unwrap().establishes_fixed_containing_block()).collect::<Vec<_>>();
+        assert_eq!(holds, [on_the_root, !class.is_empty()], "{class}");
+    }
+}
+
+#[test]
 fn skipped_contents_are_contained_and_rebuild_the_boxes() {
     use crate::properties::Affects;
     use crate::values::effects::ContainFlags;
@@ -6586,8 +6609,8 @@ fn becoming_a_containing_block_is_layout() {
     use crate::properties::Affects;
     let mut page = Page::new();
     page.sheet(".t { transform: rotate(1deg) } .t2 { transform: rotate(2deg) } .f { filter: blur(1px) } .w { will-change: position } .o { opacity: 0.5 }");
-    let ids = page.tree(&[("div", None, &[])]);
-    let div = ids[0];
+    let ids = page.tree(&[("html", None, &[]), ("div", Some(0), &[])]);
+    let div = ids[1];
     page.value(div, "color");
     let impact = |page: &mut Page, class: &str| {
         page.set_attr(div, "class", Some(class));
