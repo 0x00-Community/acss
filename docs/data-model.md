@@ -229,6 +229,7 @@
     不然是 `oklab`) 时也省掉. 渐变的计算值把有两个位置的色标拆成两个色标 (WPT `list-style-image-computed.sub.html`). 不收 `-webkit-` 旧式渐变.
   - `image-set()` (`-webkit-image-set()` 是同一个): 每项是「图或字符串, 分辨率和 `type()` 任意顺序」; 指定值里没写分辨率的写 `1x`, 字符串写成 `url()`;
     计算值的分辨率换成 `dppx` (负的 `calc()` 夹到 0). 项数上限用背景层数那个 (`BACKGROUND_LAYERS`).
+    `ComputedImage::used(dppx, 能不能显示某种 type)` 选出要画的那一项和它的密度: 不低于屏幕密度的里面最小的, 没有就取最大的, 一样时取前面的; 选中的密度是 0 或者一项都不能用时是 `none`. 图的自然尺寸由宿主除以这个密度.
   - `light-dark(图, 图)`: 按 `color-scheme` 选, 选中的是 `none` 时算成 `image(rgba(0, 0, 0, 0))`; `cursor` 里只收两边都是网址或 `image-set()` 的.
   - `image()` 只有单色 `image(<颜色>)` 和 `image(<网址>)` 两种写法 (颜色的计算值照颜色算). 方向标记 `ltr` / `rtl`、网址加后备颜色没做: WPT 不测, 浏览器也都没做.
   - `cross-fade()` (css-images-4): 逗号分隔的若干项, 每项是图或颜色, 前后可带一个 0% 到 100% 的百分比 (写成「图 百分比」); 没写的百分比不补

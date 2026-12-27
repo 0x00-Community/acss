@@ -408,6 +408,27 @@ impl ToComputed for Image {
 }
 
 impl ComputedImage {
+    pub fn used(&self, dppx: f32, can_show: impl Fn(&str) -> bool) -> (&ComputedImage, f32) {
+        let ImageOf::Set(options) = self else {
+            return (self, 1.0);
+        };
+        let mut best: Option<(&ComputedImage, f32)> = None;
+        for option in options.iter().filter(|o| o.mime.as_deref().is_none_or(&can_show)) {
+            let SetResolution::Dppx(density) = option.resolution else {
+                continue;
+            };
+            let is_better = best.is_none_or(|(_, chosen)| match (density >= dppx, chosen >= dppx) {
+                (true, true) => density < chosen,
+                (false, false) => density > chosen,
+                (enough, _) => enough,
+            });
+            if is_better {
+                best = Some((&option.image, density));
+            }
+        }
+        best.filter(|(_, density)| *density > 0.0).unwrap_or((&ImageOf::None, 1.0))
+    }
+
     fn resolved(&self, cx: &super::ResolveContext) -> ComputedImage {
         let absolute = |color: &ComputedColor| ComputedColor::Absolute(color.resolve(cx.color));
         match self {
@@ -445,3 +466,27 @@ impl super::ToResolved for ComputedImage {
 }
 
 pub type Images = super::background::List<Image>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_set_gives_the_least_dense_image_that_is_dense_enough() {
+        let option = |href: &str, dppx, mime: Option<&str>| SetOption {
+            image: ImageOf::Url(Url::plain(href.to_owned())),
+            resolution: SetResolution::Dppx(dppx),
+            mime: mime.map(Into::into),
+        };
+        let set = ComputedImage::Set(vec![option("a", 2.0, None), option("b", 1.0, None), option("c", 1.0, None), option("d", 1.5, Some("image/nope"))]);
+        let used = |image: &ComputedImage, dppx| match image.used(dppx, |mime| mime != "image/nope") {
+            (ImageOf::Url(url), density) => (url.href.clone(), density),
+            _ => (String::new(), 0.0),
+        };
+        assert_eq!(used(&set, 1.0), ("b".to_owned(), 1.0));
+        assert_eq!(used(&set, 1.25), ("a".to_owned(), 2.0));
+        assert_eq!(used(&set, 3.0), ("a".to_owned(), 2.0));
+        assert_eq!(used(&ComputedImage::Set(vec![option("a", 0.0, None)]), 1.0), (String::new(), 0.0));
+        assert_eq!(used(&ImageOf::Url(Url::plain("e".to_owned())), 2.0), ("e".to_owned(), 1.0));
+    }
+}
