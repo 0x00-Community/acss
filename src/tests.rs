@@ -6456,6 +6456,28 @@ fn a_filter_makes_every_element_but_the_root_the_containing_block_of_fixed_boxes
 }
 
 #[test]
+fn an_offset_path_with_a_url_takes_a_box() {
+    let mut page = Page::new();
+    let cases = [
+        ("url(\"#a\")", "url(\"#a\")"),
+        ("url(\"#a\") padding-box", "url(\"#a\") padding-box"),
+        ("view-box url(\"#a\")", "url(\"#a\") view-box"),
+        ("url(\"#a\") border-box", "url(\"#a\")"),
+        ("url(\"#a\") margin-box", "none"),
+        ("url(\"#a\") url(\"#b\")", "none"),
+        ("content-box url(\"#a\") fill-box", "none"),
+    ];
+    let sheet = cases.iter().enumerate().map(|(n, (given, _))| format!(".c{n} {{ offset-path: {given} }}"));
+    page.sheet(&sheet.collect::<String>());
+    let ids = page.tree(&[("div", None, &[])]);
+    for (n, (given, expected)) in cases.into_iter().enumerate() {
+        page.set_attr(ids[0], "class", Some(&format!("c{n}")));
+        page.engine.restyle(&page.dom);
+        assert_eq!(page.engine.style(ids[0]).unwrap().value("offset-path").as_deref(), Some(expected), "{given}");
+    }
+}
+
+#[test]
 fn skipped_contents_are_contained_and_rebuild_the_boxes() {
     use crate::properties::Affects;
     use crate::values::effects::ContainFlags;

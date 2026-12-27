@@ -895,6 +895,7 @@ pub enum RaySize {
 pub enum OffsetShapeOf<S, P, A> {
     Ray { angle: A, size: RaySize, contain: bool, at: Option<P> },
     Basic(S),
+    Url(super::image::Url),
 }
 
 pub type OffsetShape = OffsetShapeOf<BasicShape, PositionPair, AnglePercentage>;
@@ -962,6 +963,7 @@ impl<S: ToCss, P: ToCss, A: ToCss> ToCss for OffsetShapeOf<S, P, A> {
     fn to_css(&self, dest: &mut String) {
         match self {
             OffsetShapeOf::Basic(shape) => shape.to_css(dest),
+            OffsetShapeOf::Url(url) => write_url(dest, url),
             OffsetShapeOf::Ray { angle, size, contain, at } => {
                 dest.push_str("ray(");
                 angle.to_css(dest);
@@ -990,14 +992,11 @@ impl Parse for OffsetPath {
         if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
             return Ok(ClipPathOf::None);
         }
-        if let Ok(url) = input.try_parse(parse_url) {
-            return Ok(ClipPathOf::Url(url));
-        }
         let mut shape = None;
         let mut reference = None;
         for _ in 0..2 {
             if shape.is_none()
-                && let Ok(s) = input.try_parse(offset_shape)
+                && let Ok(s) = input.try_parse(|i| i.try_parse(parse_url).map(OffsetShapeOf::Url).or_else(|_| offset_shape(i)))
             {
                 shape = Some(Box::new(s));
                 continue;
@@ -1031,6 +1030,7 @@ impl ToComputed for OffsetPath {
                 shape.as_ref().map(|s| {
                     Box::new(match &**s {
                         OffsetShapeOf::Basic(basic) => OffsetShapeOf::Basic(basic.compute(cx)),
+                        OffsetShapeOf::Url(url) => OffsetShapeOf::Url(resolve_url(cx, url)),
                         OffsetShapeOf::Ray { angle, size, contain, at } => {
                             OffsetShapeOf::Ray { angle: angle.compute(cx), size: *size, contain: *contain, at: at.as_ref().map(|p| p.to_computed(cx)) }
                         }
