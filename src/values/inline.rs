@@ -78,9 +78,9 @@ impl Parse for TextBoxEdge {
             return Ok(TextBoxEdge::Auto);
         }
         let Some(first) = TextEdge::from_keyword(&first) else { return invalid() };
-        let second = input.try_parse(|i| keyword(i).map(|w| TextEdge::from_keyword(&w)));
+        let second = input.try_parse(|i| keyword(i).and_then(|w| TextEdge::from_keyword(&w).map_or_else(invalid, Ok)));
         match second {
-            Ok(Some(second)) if first.over() && second.under() => Ok(TextBoxEdge::Edges(first, second)),
+            Ok(second) if first.over() && second.under() => Ok(TextBoxEdge::Edges(first, second)),
             Ok(_) => invalid(),
             Err(_) => match first {
                 TextEdge::Alphabetic => Ok(TextBoxEdge::Edges(TextEdge::Text, TextEdge::Alphabetic)),

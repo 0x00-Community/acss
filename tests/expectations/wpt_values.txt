@@ -1,4 +1,4 @@
-passed 29190
+passed 29191
 css/css-borders/corner-shape/corner-top-left-valid.html	test_shorthand_value	corner-top-left	"10px / 5px notch -> border-top-left-radius"	fail
 css/css-borders/corner-shape/corner-top-left-valid.html	test_shorthand_value	corner-top-left	"10px / 5px notch -> corner-top-left-shape"	fail
 css/css-borders/corner-shape/corner-top-left-valid.html	test_shorthand_value	corner-top-left	"10px / 5px notch"	fail
@@ -188,7 +188,6 @@ css/css-display/reading-flow/reading-flow-grid-lanes-valid.tentative.html	test_v
 css/css-display/reading-flow/reading-flow-grid-lanes-valid.tentative.html	test_valid_value	reading-flow	"grid-lanes-track"	fail
 css/css-easing/linear-timing-functions-syntax.html	test_valid_value	animation-timing-function	"linear(calc(0/0), 1)"	fail
 css/css-images/parsing/image-resolution-valid.html	test_valid_value	image-resolution	"snap -8dpcm from-image"	fail
-css/css-inline/text-box-trim/parsing/text-box-valid.html	test_valid_value	text-box	"ideographic none"	fail
 css/css-link-params/url-modifier-param-typed.html	test_valid_value	background-image	"url(\"icon.svg\" param(--c <color>: green))"	fail
 css/css-link-params/url-modifier-param-typed.html	test_valid_value	background-image	"url(\"icon.svg\" param(--c type(<color>): green))"	fail
 css/css-overflow/parsing/line-clamp-valid.html	test_valid_value	line-clamp	"3 ellipsis auto -webkit-legacy"	fail

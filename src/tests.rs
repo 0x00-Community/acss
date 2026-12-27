@@ -3568,6 +3568,18 @@ mod cascade {
     }
 
     #[test]
+    fn text_box_takes_its_parts_in_any_order() {
+        let (mut p, ids) = page(
+            ".a { text-box: ideographic none } .b { text-box: trim-both cap alphabetic } .c { text-box-edge: cap over }",
+            &[("p", None, &[("class", "a")]), ("p", Some(0), &[("class", "b")]), ("p", Some(0), &[("class", "c")])],
+        );
+        let mut both = |id| (p.value(id, "text-box-trim"), p.value(id, "text-box-edge"));
+        assert_eq!(both(ids[0]), ("none".into(), "ideographic".into()));
+        assert_eq!(both(ids[1]), ("trim-both".into(), "cap alphabetic".into()));
+        assert_eq!(both(ids[2]), ("none".into(), "ideographic".into()));
+    }
+
+    #[test]
     fn a_box_of_the_top_layer_is_out_of_flow() {
         let (mut p, ids) = page(
             "div { position: relative; display: contents } p { position: fixed } p::backdrop { color: red; position: sticky }",

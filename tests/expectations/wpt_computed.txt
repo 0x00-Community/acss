@@ -1,4 +1,4 @@
-passed 15603
+passed 15604
 css/css-anchor-position/anchor-ident-function.html	10		not judged: resolved value needs layout (not judged)
 css/css-anchor-position/anchor-ident-function.html	11		not judged: resolved value needs layout (not judged)
 css/css-anchor-position/anchor-ident-function.html	12		not judged: resolved value needs layout (not judged)
@@ -854,7 +854,6 @@ css/css-inline/inheritance.html	6		not judged: property not in our table
 css/css-inline/parsing/line-height-computed.html	12	test_computed_value	fail
 css/css-inline/parsing/line-height-computed.html	13	test_computed_value	fail
 css/css-inline/parsing/line-height-computed.html	14	test_computed_value	fail
-css/css-inline/text-box-trim/parsing/text-box-computed.html	19	test_computed_value	fail
 css/css-link-params/inheritance.html	0		not judged: property not in our table
 css/css-link-params/link-parameters-computed.html	0		not judged: property not in our table
 css/css-link-params/link-parameters-computed.html	1		not judged: property not in our table

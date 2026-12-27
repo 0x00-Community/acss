@@ -106,7 +106,7 @@
 所以循环、模板字符串、数组表驱动的调用都录得到 (字面量提取只能拿到约三分之一). 算的、继承的 (`test_computed_value`、`assert_inherited` …) 也录了, 由下面的计算值裁判判.
 「判了」只算表里有的属性的解析类调用; 计算值类、表里没有的属性、自定义比较、值不是字符串的各进「不判」的一个桶, 单独计数.
 
-现在的数 (`results/stage3/wpt-values.json`, `judge.sh update` 时更新): 录到 45596 次调用, 判了 29418, 过 29190. 没过的按功能: `color-layers()` 153、相对颜色 17、
+现在的数 (`results/stage3/wpt-values.json`, `judge.sh update` 时更新): 录到 45596 次调用, 判了 29418, 过 29191. 没过的按功能: `color-layers()` 153、相对颜色 17、
 `display: grid-lanes` (试验中) 9、其余 49. 不判: 计算值类的调用 16874 (归下一个裁判)、表里没有的属性 752 (多半是试验中的 `animation-trigger`、`timeline-trigger-*`)、脚本出错的文件 1 个.
 
 #### 计算值: `wpt_computed.rs`
