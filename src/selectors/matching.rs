@@ -569,6 +569,7 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
         }
         Simple::Lang(ranges) => matches_lang(ctx, ranges, node),
         Simple::Dir(wanted) => direction_of(ctx, node) == Some(*wanted),
+        Simple::BaseSelect => true,
         Simple::Heading(levels) => {
             if !ctx.charge(levels.len()) {
                 return false;

@@ -292,6 +292,7 @@ struct IndexEntry {
     shadow: u8,
     revalidate: u8,
     starting: bool,
+    base_select: bool,
 }
 
 const SHADOW_INNER: u8 = 1;
@@ -320,7 +321,7 @@ fn applied(entry: &IndexEntry, id: u32, proximity: u32, important: bool) -> Appl
     } else {
         Priority { level: entry.normal, context, layer: entry.layer, specificity: entry.specificity, proximity, order: entry.order }
     };
-    Applied { priority, important, block: entry.block.clone(), base: entry.base.clone(), source: AppliedSource::rule(id) }
+    Applied { priority, important, block: entry.block.clone(), base: entry.base.clone(), base_select: entry.base_select, source: AppliedSource::rule(id) }
 }
 
 fn signature(e: &crate::tree::Element) -> u64 {
@@ -629,6 +630,7 @@ impl Rules {
                     0
                 },
                 starting,
+                base_select: complex.asks_base_select(),
             };
             let id = first.saturating_add(self.entries.len() as u32);
             let slot = Slot { id, revalidate: entry.revalidate, starting, ancestors: entry.ancestors };
@@ -976,6 +978,7 @@ pub(crate) struct Applied {
     pub important: bool,
     pub block: Arc<DeclarationBlock>,
     pub base: Option<Arc<url::Url>>,
+    pub base_select: bool,
     pub source: AppliedSource,
 }
 

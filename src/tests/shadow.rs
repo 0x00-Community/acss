@@ -481,6 +481,59 @@ fn details_content_is_the_part_a_browser_made_for_it() {
 }
 
 #[test]
+fn rules_for_a_select_with_base_appearance() {
+    let mut page = Page::new();
+    let ua = "select { appearance: auto; height: 1px; color: rgb(9, 0, 0) } select:-acss-base-select { height: 2px } select:-acss-base-select::picker(select) { width: 3px }
+              option:-acss-base-select { width: 4px } select:-acss-base-select::picker-icon { width: 5px } option:-acss-base-select::checkmark { width: 6px }
+              button:-acss-base-select { width: 7px }";
+    page.engine.add_sheet(ua, Origin::UserAgent, "", None).unwrap();
+    let ids = page.tree(&[("html", None, &[]), ("select", Some(0), &[]), ("select", Some(0), &[]), ("button", Some(0), &[])]);
+    let mut s = Shadow { page, body: ids[0], host: ids[1] };
+    let (host, plain) = (ids[1], ids[2]);
+    let button = s.shadow_child(host, "button");
+    let icon = s.shadow_child(host, "i");
+    let picker = s.shadow_child(host, "div");
+    let slot = s.child(picker, "slot", &[]);
+    let option = s.child(host, "option", &[]);
+    s.page.assign(slot, Some(&[option]));
+    let mark = s.shadow_child(option, "i");
+    s.page.set_attr(icon, "part", Some("::picker-icon"));
+    s.page.set_attr(picker, "part", Some("::picker(select)"));
+    s.page.set_attr(mark, "part", Some("::checkmark"));
+    let read = |s: &mut Shadow| {
+        [(host, "height"), (button, "width"), (icon, "width"), (picker, "width"), (option, "width"), (mark, "width"), (plain, "height"), (ids[3], "width")]
+            .map(|(node, name)| s.value(node, name))
+    };
+    let auto = "auto".to_owned();
+    let px = |n: u8| format!("{n}px");
+    let none = [px(1), auto.clone(), auto.clone(), auto.clone(), auto.clone(), auto.clone(), px(1), auto.clone()];
+    assert_eq!(read(&mut s), none);
+    let of_select = s.page.sheet("select { appearance: base-select }");
+    let select = [px(2), px(7), px(5), auto.clone(), auto.clone(), auto.clone(), px(2), auto.clone()];
+    assert_eq!(read(&mut s), select);
+    let of_picker = s.page.sheet("::picker(select) { appearance: base-select }");
+    assert_eq!(read(&mut s), [px(2), px(7), px(5), px(3), px(4), px(6), px(2), auto.clone()]);
+    s.page.engine.set_inline_style(host, Some("--none: none; appearance: var(--none)")).unwrap();
+    assert_eq!(read(&mut s), [px(1), auto.clone(), auto.clone(), auto.clone(), auto.clone(), auto.clone(), px(2), auto.clone()]);
+    s.page.engine.set_inline_style(host, Some("height: 8px")).unwrap();
+    assert_eq!(read(&mut s)[..2], [px(8), px(7)]);
+    s.page.engine.remove_sheet(of_picker);
+    assert_eq!(read(&mut s)[2..5], [px(5), auto.clone(), auto.clone()]);
+    s.page.engine.remove_sheet(of_select);
+    assert_eq!(read(&mut s)[1..], none[1..]);
+}
+
+#[test]
+fn only_the_browsers_sheets_ask_for_base_appearance() {
+    let mut p = Page::new();
+    let author = p.sheet("select:-acss-base-select { height: 2px } select::picker(select), option::checkmark, select::picker-icon { height: 3px }");
+    assert_eq!(p.engine.sheet_stats(author).map(|s| s.style_rules), Some(1));
+    for (selector, known) in [("::picker(select)", true), ("::checkmark", true), ("::picker-icon", true), ("::picker(foo)", false), ("::picker", false)] {
+        assert_eq!(p.engine.supports(&format!("selector({selector})")), known, "{selector}");
+    }
+}
+
+#[test]
 fn exportparts_forwards_parts_to_the_trees_around() {
     let mut s = Shadow::new(
         "x-icon::part(in) { color: rgb(1, 0, 0) } x-icon::part(fw) { width: 11px } x-icon::part(self) { height: 12px } x-icon::part(x) { color: red }",

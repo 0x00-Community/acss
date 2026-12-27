@@ -164,6 +164,7 @@ pub struct ComputedStyle {
     pub original_display: crate::values::display::Display,
     pub(crate) author: AuthorBox,
     pub(crate) dark: bool,
+    pub(crate) base_select: bool,
     pub(crate) is_root: bool,
     pub animates: Animates,
 }
@@ -283,8 +284,22 @@ impl ComputedStyle {
     }
 
     pub(crate) fn same_metadata_with(&self, other: &ComputedStyle, custom_eq: &mut impl FnMut(&Arc<CustomMap>, &Arc<CustomMap>) -> bool) -> bool {
-        let ComputedStyle { custom, custom_own, custom_taint, registry, axes, uses, parent_zoom, original_display, author, dark, is_root, animates, groups: _ } =
-            self;
+        let ComputedStyle {
+            custom,
+            custom_own,
+            custom_taint,
+            registry,
+            axes,
+            uses,
+            parent_zoom,
+            original_display,
+            author,
+            dark,
+            base_select,
+            is_root,
+            animates,
+            groups: _,
+        } = self;
         let own = match (custom_own, &other.custom_own) {
             (Some(a), Some(b)) => custom_eq(a, b),
             (None, None) => true,
@@ -297,6 +312,7 @@ impl ComputedStyle {
             && *original_display == other.original_display
             && *author == other.author
             && *dark == other.dark
+            && *base_select == other.base_select
             && *animates == other.animates
             && same_shared(registry, &other.registry)
             && custom_eq(custom, &other.custom)
@@ -362,6 +378,7 @@ impl ComputedStyle {
             original_display,
             author: AuthorBox::default(),
             dark: cx.dark,
+            base_select: false,
             animates: Animates::default(),
         })
     }
@@ -462,6 +479,10 @@ impl ComputedStyle {
         let texts: Vec<String> = id.longhands().iter().map(|l| self.longhand_css(*l)).collect();
         let current = crate::values::ToCss::css(self.color());
         crate::properties::shorthand::join_computed(id, &texts, &current)
+    }
+
+    pub fn has_base_select_appearance(&self) -> bool {
+        self.base_select
     }
 
     pub fn is_display_none(&self) -> bool {

@@ -310,6 +310,7 @@ fn only_reset_values_differ(old: &ComputedStyle, new: &ComputedStyle, memo: &mut
         && old.groups.justify_items() == new.groups.justify_items()
         && old.axes == new.axes
         && old.effective_zoom() == new.effective_zoom()
+        && old.base_select == new.base_select
         && old.groups.same_inherited(&new.groups)
         && memo.same(&old.custom, &new.custom)
         && crate::style::same_shared(&old.custom_own, &new.custom_own)

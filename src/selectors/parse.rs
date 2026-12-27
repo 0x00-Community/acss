@@ -141,8 +141,11 @@ const USER_AGENT_PARTS: &[&str] = &[
     "-webkit-media-controls-timeline",
     "-webkit-media-controls-volume-control-container",
     "-webkit-media-controls-volume-slider",
+    "checkmark",
     "details-content",
+    "picker-icon",
 ];
+pub(crate) const PICKER: &str = "::picker(select)";
 const AFTER_PICKER: &[&str] = &["::before", "::after", "::marker", "::placeholder"];
 
 fn pseudo_kind(text: &str) -> PseudoKind {
@@ -159,6 +162,10 @@ fn pseudo_kind(text: &str) -> PseudoKind {
     } else {
         PseudoKind::Other
     }
+}
+
+fn part_text(name: &str) -> &str {
+    if matches!(name, PICKER | "::picker-icon" | "::checkmark") { name } else { "::part(" }
 }
 
 fn pseudo_element_may_follow(last: Option<PseudoKind>, next: &str) -> bool {
@@ -381,7 +388,7 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
             Token::Colon => {
                 let context = match last_pseudo {
                     None => flags.context,
-                    Some(PseudoKind::Part | PseudoKind::ElementBacked) => Context::Part,
+                    Some(PseudoKind::Part | PseudoKind::ElementBacked | PseudoKind::Picker) => Context::Part,
                     Some(PseudoKind::Slotted) => Context::Nothing,
                     Some(_) => Context::UserAction,
                 };
@@ -394,7 +401,7 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                 let element_text = match &simple {
                     Simple::PseudoElement(text) => Some(&**text),
                     Simple::Slotted(_) => Some("::slotted("),
-                    Simple::Part(_) => Some("::part("),
+                    Simple::Part(names) => Some(names.first().map_or("::part(", |name| part_text(name))),
                     _ => None,
                 };
                 if let Some(text) = element_text {
@@ -586,6 +593,9 @@ fn pseudo<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> R
                 let border = ctx.name("border");
                 return Ok(Simple::Attr(Box::new(Attr::new(NsMatch::Unspecified, border, AttrOp::HtmlNonzero, "".into(), CaseFlag::Default))));
             }
+            if ctx.user_agent && lower == "-acss-base-select" {
+                return Ok(Simple::BaseSelect);
+            }
             if lower == "host" {
                 return Ok(Simple::Host(None));
             }
@@ -750,6 +760,9 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
             if args.is_empty() {
                 return Err(invalid(p));
             }
+            if lower == "picker" {
+                return Ok(Simple::Part([PICKER.into()].into()));
+            }
             Ok(Simple::PseudoElement(format!("::{lower}({args})").into()))
         }
         _ => Err(invalid(p)),
@@ -771,7 +784,7 @@ fn specificity(simple: &Simple) -> Specificity {
         Simple::Id(..) => ID,
         Simple::Class(..) | Simple::Attr(_) | Simple::State(..) | Simple::Structural(_) | Simple::Lang(_) | Simple::Dir(_) => CLASS,
         Simple::Unmatchable | Simple::Unparsed(_) => Specificity::default(),
-        Simple::Heading(_) => CLASS,
+        Simple::Heading(_) | Simple::BaseSelect => CLASS,
         Simple::Never(_) => CLASS,
         Simple::Host(inner) => CLASS.add(inner.as_deref().map(compound_specificity).unwrap_or_default()),
         Simple::HostContext(inner) => CLASS.add(compound_specificity(inner)),

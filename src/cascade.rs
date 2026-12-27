@@ -13,6 +13,7 @@ use std::sync::Arc;
 use crate::limits;
 use crate::properties::block::parse_property_value;
 use crate::properties::custom::CustomDeclaration;
+use crate::properties::keywords::Appearance;
 use crate::properties::registry::Registry;
 use crate::properties::substitute::Substitution;
 use crate::properties::{CssWide, Declaration, DeclarationBlock, Groups, LonghandId, LonghandSet, PropertyId, Unparsed, WritingAxes, apply, copy};
@@ -27,6 +28,7 @@ use crate::values::color::canvas_text;
 use crate::values::font::{ComputedFontSize, ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
 use crate::values::{AbsoluteColor, Context, Device, Display, Uses};
 
+#[derive(Clone)]
 pub(crate) struct Inputs<'a> {
     pub applied: Vec<Applied>,
     pub inline: Option<&'a Arc<DeclarationBlock>>,
@@ -42,6 +44,7 @@ pub(crate) struct Inputs<'a> {
     pub mathml: bool,
     pub top_layer: bool,
     pub control: Option<Control>,
+    pub select_part: SelectPart,
     pub quirks: bool,
     pub parent_box: Option<ParentBox>,
     pub attr: &'a dyn Fn(&str, &str) -> Option<String>,
@@ -63,6 +66,25 @@ pub(crate) enum Control {
     Checkbox,
     Radio,
     Other,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum SelectPart {
+    Select,
+    Picker,
+    Inside,
+}
+
+impl SelectPart {
+    fn is_base(self, parent: Option<&ComputedStyle>, groups: &Groups) -> bool {
+        let parent = parent.is_some_and(|p| p.base_select);
+        let asked = *groups.appearance() == Appearance::BaseSelect;
+        match self {
+            SelectPart::Select => asked,
+            SelectPart::Picker => parent && asked,
+            SelectPart::Inside => parent,
+        }
+    }
 }
 
 impl Control {
@@ -637,12 +659,26 @@ impl Applier<'_> {
 }
 
 pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
+    if inputs.applied.iter().any(|a| a.base_select) {
+        let applied = std::mem::take(&mut inputs.applied);
+        let others = applied.iter().filter(|a| !a.base_select).cloned().collect();
+        let is_base = match inputs.select_part {
+            SelectPart::Inside => inputs.parent.is_some_and(|p| p.base_select),
+            SelectPart::Select | SelectPart::Picker => cascade_applied(Inputs { applied: Vec::clone(&others), trace: None, ..inputs.clone() }).base_select,
+        };
+        inputs.applied = if is_base { applied } else { others };
+    }
+    cascade_applied(inputs)
+}
+
+fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
     if let Some(h) = inputs.hints {
         inputs.applied.push(Applied {
             priority: Priority { context: CONTEXT_OWN, level: LEVEL_HINTS, layer: 0, specificity: 0, proximity: 0, order: 0 },
             important: false,
             block: h.clone(),
             base: None,
+            base_select: false,
             source: AppliedSource::HINTS,
         });
     }
@@ -652,6 +688,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             important: false,
             block: i.clone(),
             base: None,
+            base_select: false,
             source: AppliedSource::INLINE,
         });
         if i.has_important() {
@@ -660,6 +697,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
                 important: true,
                 block: i.clone(),
                 base: None,
+                base_select: false,
                 source: AppliedSource::INLINE,
             });
         }
@@ -670,6 +708,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             important: false,
             block: a.clone(),
             base: None,
+            base_select: false,
             source: AppliedSource::ANIMATION,
         });
     }
@@ -679,6 +718,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
             important: false,
             block: block.clone(),
             base: None,
+            base_select: false,
             source: AppliedSource::POSITION_TRY,
         });
     }
@@ -867,6 +907,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
     }
     let original_display = fixup(&mut groups, &inputs);
     let dark = inputs.device.is_dark(groups.color_scheme());
+    let base_select = inputs.select_part.is_base(inputs.parent, &groups);
     let parent_zoom = inputs.parent.map_or(1.0, ComputedStyle::effective_zoom);
     ComputedStyle {
         groups,
@@ -881,6 +922,7 @@ pub(crate) fn cascade(mut inputs: Inputs) -> ComputedStyle {
         original_display,
         author,
         dark,
+        base_select,
         animates: Default::default(),
     }
 }

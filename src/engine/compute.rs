@@ -8,12 +8,12 @@ use super::{
 };
 
 use crate::anchoring::{AnchoredBox, Anchoring};
-use crate::cascade::{Animated, Control, Inputs, ParentBox, cascade};
+use crate::cascade::{Animated, Control, Inputs, ParentBox, SelectPart, cascade};
 use crate::counters::CounterText;
 use crate::limits;
 use crate::properties::{DeclarationBlock, LonghandId, LonghandSet, ParseMode, PropertyId};
 use crate::scroll_state::Asked;
-use crate::selectors::Pseudo;
+use crate::selectors::{PICKER, Pseudo};
 use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylist::Subject;
@@ -35,6 +35,7 @@ struct CacheKey {
     mathml: bool,
     top_layer: bool,
     control: Option<Control>,
+    select_part: SelectPart,
 }
 
 struct CacheEntry {
@@ -522,6 +523,11 @@ impl Engine {
             None => !is_root && element.is_some_and(|e| e.state.intersects(crate::tree::State::TOP_LAYER)),
         };
         let control = element.and_then(|_| self.control(host, node));
+        let select_part = match element {
+            Some(e) if e.html && self.atoms.name(e.local) == Some("select") => SelectPart::Select,
+            Some(_) if parent.is_some_and(|p| p.base_select) && host.attr(node, Some(""), "part") == Some(PICKER) => SelectPart::Picker,
+            _ => SelectPart::Inside,
+        };
         let key = (self.cache.on && trace.is_none() && inline.is_none() && hints.is_none() && animation.is_none() && animated.is_none()).then(|| CacheKey {
             parent: parent.map_or(0, |p| Arc::as_ptr(p) as usize),
             root: if is_root { 0 } else { root.map_or(0, |r| Arc::as_ptr(r) as usize) },
@@ -533,6 +539,7 @@ impl Engine {
             mathml,
             top_layer,
             control,
+            select_part,
         });
         if let Some(found) = key.as_ref().and_then(|k| self.cache.map.get(k)) {
             return Some(found.style.clone());
@@ -597,6 +604,7 @@ impl Engine {
             mathml,
             top_layer,
             control,
+            select_part,
             quirks: self.atoms.quirks(),
             parent_box,
             attr: &attr,
@@ -783,6 +791,7 @@ impl Engine {
             mathml: false,
             top_layer: false,
             control: None,
+            select_part: SelectPart::Inside,
             quirks: self.atoms.quirks(),
             parent_box: None,
             attr: &attr,

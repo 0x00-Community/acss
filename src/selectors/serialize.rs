@@ -162,6 +162,7 @@ fn compound(c: &Compound, out: &mut String) {
             }
             Simple::Dir(Direction::Ltr) => out.push_str(":dir(ltr)"),
             Simple::Dir(Direction::Rtl) => out.push_str(":dir(rtl)"),
+            Simple::BaseSelect => out.push_str(":-acss-base-select"),
             Simple::Heading(levels) => {
                 out.push_str(":heading");
                 if !levels.is_empty() {
