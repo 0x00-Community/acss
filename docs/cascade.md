@@ -550,6 +550,7 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
 
 规范要求的按元素的调整 (`fixup`):
 
+- `display: ruby` 和 `ruby-text` 的子项反过来变成行内的 (`block` 变 `inline-block`, `flex` 变 `inline-flex`), `float` 变 `none` (照 Chrome 159, 只看直接的孩子).
 - 根元素、绝对 / 固定定位、浮动、弹性和网格的子项 blockify (`inline-block` 变 `block`; `-webkit-box` 的孩子不, 照 Chrome); 绝对定位时 `float` 变 `none`.
   所以引擎往下传的是「父盒子」(`ParentBox`: display 和 `writing-mode`), 不只是 display; 层叠结果缓存的键里也有它.
 - 顶层里的元素 (宿主给了 `State::MODAL`、`POPOVER_OPEN` 或 `FULLSCREEN`, 根元素除外) 和 `::backdrop`: `position` 不是 `absolute` / `fixed` 的变 `absolute`,

@@ -99,6 +99,18 @@ impl Display {
         }
     }
 
+    pub fn inlinized(self) -> Display {
+        match self {
+            Display::Pair { outside: Outside::Block, inside: Inside::Flow, list_item: false } => Display::INLINE_BLOCK,
+            Display::Pair { outside: Outside::Block, inside, list_item } => Display::Pair { outside: Outside::Inline, inside, list_item },
+            other => other,
+        }
+    }
+
+    pub fn holds_ruby(self) -> bool {
+        matches!(self, Display::Pair { inside: Inside::Ruby, .. } | Display::Internal(Internal::RubyText))
+    }
+
     pub fn is_block_container(self) -> bool {
         match self {
             Display::Pair { outside, inside, .. } => inside == Inside::FlowRoot || (inside == Inside::Flow && outside == Outside::Block),

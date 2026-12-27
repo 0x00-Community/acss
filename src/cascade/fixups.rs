@@ -193,6 +193,15 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
             Arc::make_mut(&mut groups.flow).display = new;
         }
     }
+    if !inputs.is_root && !out_of_flow && inputs.parent_box.is_some_and(|b| b.display.holds_ruby()) {
+        if float != Float::None {
+            Arc::make_mut(&mut groups.flow).r#float = Float::None;
+        }
+        let new = groups.display().inlinized();
+        if new != *groups.display() {
+            Arc::make_mut(&mut groups.flow).display = new;
+        }
+    }
     let own = *groups.writing_mode();
     if *groups.display() == Display::INLINE && inputs.parent_box.is_some_and(|b| b.writing_mode != own) {
         Arc::make_mut(&mut groups.flow).display = Display::INLINE_BLOCK;

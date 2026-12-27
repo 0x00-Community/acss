@@ -1,4 +1,4 @@
-passed 29191
+passed 29192
 css/css-borders/corner-shape/corner-top-left-valid.html	test_shorthand_value	corner-top-left	"10px / 5px notch -> border-top-left-radius"	fail
 css/css-borders/corner-shape/corner-top-left-valid.html	test_shorthand_value	corner-top-left	"10px / 5px notch -> corner-top-left-shape"	fail
 css/css-borders/corner-shape/corner-top-left-valid.html	test_shorthand_value	corner-top-left	"10px / 5px notch"	fail
@@ -194,7 +194,6 @@ css/css-overflow/parsing/line-clamp-valid.html	test_valid_value	line-clamp	"3 el
 css/css-overflow/parsing/line-clamp-valid.html	test_valid_value	line-clamp	"3 ellipsis auto"	fail
 css/css-overflow/parsing/scroll-markers-invalid.tentative.html	test_invalid_value	scroll-marker-group	"links after"	fail
 css/css-overflow/parsing/scroll-markers-invalid.tentative.html	test_invalid_value	scroll-marker-group	"tabs before"	fail
-css/css-ruby/parsing/ruby-overhang-valid.html	test_valid_value	ruby-overhang	"none"	fail
 css/css-scroll-snap/parsing/scroll-snap-stop-before.html	test_valid_value	scroll-snap-stop	"before"	fail
 css/css-shapes/shape-functions/ellipse-function-invalid.html	test_invalid_value	shape-outside	"ellipse(10px)"	fail
 css/css-shapes/shape-functions/ellipse-function-invalid.html	test_invalid_value	shape-outside	"ellipse(3% at 100% 0%)"	fail

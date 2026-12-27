@@ -307,7 +307,7 @@
 - **关键字和小值**: `ruby-position` (`alternate` 单独写等于 `alternate over`, 序列化成 `alternate`)、`ruby-merge`、`ruby-overhang`、`caret-animation`、
   `caret-shape` 和简写 `caret` (`any-order-short`)、`text-align-all` (含字符串)、`hyphenate-limit-lines`、`word-space-transform` (按文法顺序写
   `space auto-phrase`)、`text-combine-upright` (计算值里 `digits` 补上默认的 2). `continue` 是 Rust 关键字, build.rs 给字段和读值的方法加 `r#`.
-  WPT 和 webref 不一致、照 webref 的: `ruby-overhang: none`.
+  `ruby-overhang: none` 是 `spaces` 的旧写法 (和 WPT、Chrome 一致).
 - **行数截断**: 长写 `max-lines` (`<integer> || auto`, 序列化整数在前)、`block-ellipsis`、`continue`, 简写 `line-clamp` 和 `-webkit-line-clamp`
   (写法 `line-clamp` / `webkit-line-clamp`): `none` 是 `auto` / `no-ellipsis` / `normal`; 别的值里没写整数也没写 `auto` 时补 `auto`, 没写省略号补
   `ellipsis`, `continue` 是 `collapse`, 结尾有 `-webkit-legacy` 时是它. 序列化按文法顺序, 省略号是 `ellipsis` 时不写; 长写的组合简写表达不了时是空串.

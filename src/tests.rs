@@ -3568,6 +3568,30 @@ mod cascade {
     }
 
     #[test]
+    fn boxes_in_ruby_are_inline() {
+        let (mut p, ids) = page(
+            "section { display: ruby } div { display: block } i { display: ruby-text } .flex { display: flex } .list { display: list-item }
+             .abs { position: absolute } .fl { float: left } .contents { display: contents }",
+            &[
+                ("section", None, &[]),
+                ("section", Some(0), &[]),
+                ("div", Some(1), &[]),
+                ("i", Some(1), &[]),
+                ("div", Some(3), &[]),
+                ("div", Some(4), &[]),
+                ("div", Some(1), &[("class", "flex")]),
+                ("div", Some(1), &[("class", "list")]),
+                ("div", Some(1), &[("class", "abs")]),
+                ("div", Some(1), &[("class", "fl")]),
+                ("div", Some(1), &[("class", "contents")]),
+            ],
+        );
+        let mut displays = |from: usize| ids[from..].iter().map(|id| p.value(*id, "display")).collect::<Vec<_>>();
+        assert_eq!(displays(2), ["inline-block", "ruby-text", "inline-block", "block", "inline-flex", "inline list-item", "block", "inline-block", "contents"]);
+        assert_eq!(p.value(ids[9], "float"), "none");
+    }
+
+    #[test]
     fn text_box_takes_its_parts_in_any_order() {
         let (mut p, ids) = page(
             ".a { text-box: ideographic none } .b { text-box: trim-both cap alphabetic } .c { text-box-edge: cap over }",

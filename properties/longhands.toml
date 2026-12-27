@@ -4536,6 +4536,7 @@ spec = "https://drafts.csswg.org/css-ruby-1/#propdef-ruby-merge"
 [[longhand]]
 name = "ruby-overhang"
 keywords = ["auto", "spaces"]
+keyword_aliases = { none = "spaces" }
 initial = "auto"
 inherited = true
 group = "inherited_text"
