@@ -17,7 +17,7 @@ use crate::scroll_state::Asked;
 use crate::selectors::{PICKER, Pseudo};
 use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
-use crate::stylist::Subject;
+use crate::stylist::{Subject, origin_of};
 use crate::tree::{CHILD_ANCHORS, CHILD_SIBLING_USES, HasAnchors, NodeId, PseudoStyles};
 use crate::values::anchor::TryFallback;
 use crate::values::font::{FontFace, FontFamily};
@@ -488,12 +488,15 @@ impl Engine {
             Some(p) if eager && p.generated() => self.stylist.may_generate(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, (node, p)),
             _ => true,
         };
-        let applied = match (generates, pseudo) {
+        let mut applied = match (generates, pseudo) {
             (false, _) => Vec::new(),
             (true, _) if starting => self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, subject),
             (true, Some(_)) => self.stylist.collect(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, subject),
             (true, None) => self.collect_element(host, node, reuse && self.stylist.shortcuts),
         };
+        if ungenerated && pseudo == Some(Pseudo::Backdrop) && parent.is_some_and(|p| *p.groups.overlay() != Overlay::Auto) {
+            applied.retain(|a| origin_of(a.priority.level) != crate::Origin::UserAgent);
+        }
         let anchors = std::mem::take(&mut self.stylist.has_anchors);
         self.record_has_anchors(&anchors);
         self.stylist.has_anchors = anchors;

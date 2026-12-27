@@ -197,3 +197,20 @@ fn a_backdrop_comes_with_its_box() {
     p.engine.replace_state(ids[2], State::empty()).unwrap();
     assert_eq!([2000.0, 2500.0, 3500.0].map(|t| look(&mut p, t)), [Some("1".into()), Some("0.5".into()), None]);
 }
+
+#[test]
+fn a_backdrop_that_is_not_shown_has_only_the_styles_of_the_page() {
+    let mut p = Page::new();
+    p.engine.add_sheet("::backdrop { display: block; position: fixed; top: 0; background: gray }", crate::Origin::UserAgent, "", None).unwrap();
+    p.sheet("p::backdrop { color: red; left: 3px }");
+    let ids = p.tree(SPEC);
+    p.engine.set_time(0.0);
+    let look = |p: &mut Page| {
+        p.engine.restyle(&p.dom);
+        let style = p.engine.style_of_ungenerated(&p.dom, ids[2], Pseudo::Backdrop).unwrap();
+        ["position", "top", "left", "background-color", "color"].map(|name| style.value(name).unwrap()).join(" ")
+    };
+    assert_eq!(look(&mut p), "absolute auto 3px rgba(0, 0, 0, 0) rgb(255, 0, 0)");
+    p.engine.replace_state(ids[2], State::MODAL).unwrap();
+    assert_eq!(look(&mut p), "fixed 0px 3px rgb(128, 128, 128) rgb(255, 0, 0)");
+}

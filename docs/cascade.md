@@ -612,7 +612,7 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
 选择器最右边的复合选择器以伪元素结尾时, 规则归这个伪元素 (后面再跟伪类的, 比如 `::before:hover`, 不支持, 当不匹配并计数). 认的 9 种 (`Pseudo`):
 `::before`、`::after`、`::marker`、`::placeholder`、`::selection`、`::first-line`、`::first-letter`、`::file-selector-button`、`::backdrop`; 别的伪元素的规则不进索引.
 伪元素的规则在索引里各有一套桶 (见上「规则索引」). 伪元素的样式是拿它的规则对这个元素匹配 (伪元素那一段当匹配), 有命中的就以元素的样式为父做一次层叠
-(没有内联样式和呈现提示); 没有规则命中就没有这个伪元素的样式. 伪元素不进元素表 (宿主建的伪元素节点不报给 acss).
+(没有内联样式和呈现提示); 没有规则命中就没有这个伪元素的样式. `overlay` 不是 `auto` 的元素问 `::backdrop` (`style_of_ungenerated`), UA 样式表的规则不算: Chrome 159 那时只认页面写的. 伪元素不进元素表 (宿主建的伪元素节点不报给 acss).
 
 - **预先算并存下来的只有 `::before` / `::after`** (`Pseudo::EAGER`), 而且只在命中的声明块里有 `content` 时 (没有的话 `content` 是 `none`, 不生成盒子, 不用层叠).
   先在只含声明了 `content` 的规则的那套桶里匹配 (`Stylist::may_generate`), 一条都不中就不生成, 不收集全部规则; 中了再照常收集
