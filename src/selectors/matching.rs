@@ -32,6 +32,7 @@ impl NthCache {
 pub(crate) struct PartHost {
     pub host: NodeId,
     pub names: std::sync::Arc<[Box<str>]>,
+    pub slotted: Vec<(NodeId, NodeId)>,
 }
 
 pub(crate) struct Ctx<'a, H: Host> {
@@ -334,6 +335,17 @@ pub(crate) fn matches_part<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, nod
     ctx.shadow_host = tree;
     if !part {
         return false;
+    }
+    if let Some(Simple::Slotted(inner)) = parted.host.iter().find(|s| matches!(s, Simple::Slotted(_))) {
+        ctx.shadow_host = None;
+        let slotted = matches_compound(ctx, inner, at.host);
+        ctx.shadow_host = tree;
+        let slot = at.slotted.iter().find(|(of, _)| Some(*of) == tree).map(|(_, slot)| *slot);
+        let Some(slot) = slot.filter(|_| slotted) else { return false };
+        let outer = std::mem::replace(&mut ctx.role, ROLE_SUBTREE);
+        let matched = parted.host.iter().all(|s| matches_simple(ctx, s, slot)) && matches_around(ctx, complex, slot, None, ROLE_SUBTREE);
+        ctx.role = outer;
+        return matched && !ctx.over_budget;
     }
     let outer = std::mem::replace(&mut ctx.role, ROLE_SUBTREE);
     let host = if tree == Some(at.host) { matches_featureless(ctx, parted.host, at.host) } else { parted.host.iter().all(|s| matches_simple(ctx, s, at.host)) };

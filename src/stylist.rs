@@ -465,6 +465,7 @@ struct Rules {
     doc: Kinds,
     doc_parts: Kinds,
     parts: bool,
+    slotted_parts: bool,
     lower_origins: bool,
     trees: FastMap<NodeId, TreeRules>,
     tree_entries: Vec<(u32, NodeId)>,
@@ -642,6 +643,7 @@ impl Rules {
             let content = !starting && complex.pseudo.is_some() && block.longhands().contains(LonghandId::Content);
             self.lower_origins |= at.tree.is_none() && at.normal < LEVEL_AUTHOR_NORMAL;
             self.parts |= part;
+            self.slotted_parts |= part && slotted;
             match at.tree {
                 None if part => self.doc_parts.add(complex, slot, content, false),
                 None => self.doc.add(complex, slot, content, true),
@@ -703,6 +705,11 @@ impl Rules {
                     buckets.each_list(e, false, visit);
                 }
             }
+            for (tree, _) in reach.parts.iter().flat_map(|at| &at.slotted) {
+                if let Some(buckets) = self.trees.get(tree).and_then(|t| t.parts.pick(pseudo, content)) {
+                    buckets.each_list(e, false, visit);
+                }
+            }
         }
     }
 
@@ -712,10 +719,16 @@ impl Rules {
     }
 }
 
+impl PartHost {
+    fn is_slotted_in(&self, tree: NodeId) -> bool {
+        !self.names.is_empty() && self.slotted.iter().any(|(of, _)| *of == tree)
+    }
+}
+
 impl Reach {
     fn part_depth(&self, tree: Option<NodeId>) -> Option<usize> {
         match tree {
-            Some(tree) => self.parts.iter().position(|at| at.host == tree),
+            Some(tree) => self.parts.iter().position(|at| at.host == tree || at.is_slotted_in(tree)),
             None => (!self.parts.is_empty()).then_some(self.parts.len()),
         }
     }
@@ -825,6 +838,7 @@ impl Index {
         if !self.layers().any(|rules| rules.parts) {
             return;
         }
+        let slotted = self.layers().any(|rules| rules.slotted_parts);
         let attr = |node: NodeId, name: &str| host.attr(node, Some(""), name).filter(|text| text.len() <= limits::PART_TEXT);
         let mut at = reach.scope;
         let mut left = limits::PART_NAMES;
@@ -836,7 +850,8 @@ impl Index {
                 return;
             }
             let forwarded = attr(current, "exportparts").map(|text| exported(text, &names, &mut left)).unwrap_or_default();
-            reach.parts.push(PartHost { host: current, names: std::mem::replace(&mut names, forwarded) });
+            let slotted = if slotted { self.slots_around(tree, current, hosts.as_deref_mut()) } else { Vec::new() };
+            reach.parts.push(PartHost { host: current, names: std::mem::replace(&mut names, forwarded), slotted });
             at = tree.shadow_host_of(current, hosts.as_deref_mut());
         }
         while let Some(current) = at {
@@ -844,7 +859,7 @@ impl Index {
                 reach.parts.clear();
                 return;
             }
-            reach.parts.push(PartHost { host: current, names: Arc::clone(&names) });
+            reach.parts.push(PartHost { host: current, names: Arc::clone(&names), slotted: Vec::new() });
             at = tree.shadow_host_of(current, hosts.as_deref_mut());
         }
     }
@@ -853,6 +868,11 @@ impl Index {
         if !tree.has_shadow() && !self.shadowed() {
             return Reach { node, scope: None, host: false, slotted: Vec::new(), parts: Vec::new() };
         }
+        let slotted = self.slots_around(tree, node, hosts.as_deref_mut());
+        Reach { node, scope: tree.shadow_host_of(node, hosts), host: self.own.trees.contains_key(&node), slotted, parts: Vec::new() }
+    }
+
+    fn slots_around(&self, tree: &Tree, node: NodeId, mut hosts: Option<&mut FastMap<NodeId, Option<NodeId>>>) -> Vec<(NodeId, NodeId)> {
         let mut slotted = Vec::new();
         let mut nested = 0;
         let mut slot = tree.slot_of(node);
@@ -863,7 +883,7 @@ impl Index {
             nested += 1;
             slot = tree.slot_of(current).filter(|_| nested < crate::limits::NESTED_SLOTS);
         }
-        Reach { node, scope: tree.shadow_host_of(node, hosts), host: self.own.trees.contains_key(&node), slotted, parts: Vec::new() }
+        slotted
     }
 
     fn visit(
@@ -2030,11 +2050,14 @@ fn matches_subject<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node: NodeI
 }
 
 fn match_part<'a, H: Host>(entry: &'a IndexEntry, ctx: &mut Ctx<'a, H>, complex: &Complex, node: NodeId, pseudo: Option<Pseudo>) -> Option<u32> {
+    let slotted = |tree: NodeId| complex.slotted().and_then(|_| ctx.parts.iter().find(|at| at.is_slotted_in(tree)).cloned());
+    let slotted = ctx.shadow_host.and_then(slotted);
     let depth = match ctx.shadow_host {
-        Some(tree) => ctx.parts.iter().position(|at| at.host == tree)?,
+        Some(tree) => ctx.parts.iter().position(|at| at.host == tree || slotted.is_some() && at.is_slotted_in(tree))?,
+        None if entry.normal < LEVEL_AUTHOR_NORMAL => 1,
         None => ctx.parts.len(),
     };
-    let of_host = depth.checked_sub(1).and_then(|at| ctx.parts.get(at)).cloned();
+    let of_host = slotted.or_else(|| depth.checked_sub(1).and_then(|at| ctx.parts.get(at)).cloned());
     let of_tree = ctx.shadow_host.and_then(|_| ctx.parts.get(depth)).cloned();
     let near = [of_host, of_tree].into_iter().flatten().find_map(|at| match &entry.scope {
         Some(scope) => matches_scoped(ctx, scope, entry.owner, at.host, |ctx| matches_part(ctx, complex, node, pseudo, &at))

@@ -524,11 +524,52 @@ fn rules_for_a_select_with_base_appearance() {
 }
 
 #[test]
+fn parts_of_a_select_in_a_shadow_tree_or_slotted_in_one() {
+    let mut page = Page::new();
+    let ua = "select::picker-icon { width: 5px; color: blue } select:-acss-base-select::picker-icon { height: 6px }";
+    page.engine.add_sheet(ua, Origin::UserAgent, "", None).unwrap();
+    let ids = page.tree(&[("html", None, &[]), ("div", Some(0), &[]), ("select", Some(1), &[("class", "a")]), ("div", Some(0), &[])]);
+    let mut s = Shadow { page, body: ids[0], host: ids[1] };
+    let around = s.shadow_child(ids[1], "section");
+    let slot = s.child(around, "slot", &[]);
+    s.page.assign(slot, Some(&[ids[2]]));
+    let nested = s.shadow_child(ids[3], "select");
+    let icons = [ids[2], nested].map(|select| {
+        let icon = s.shadow_child(select, "i");
+        s.page.set_attr(icon, "part", Some("::picker-icon"));
+        icon
+    });
+    let read = |s: &mut Shadow| icons.map(|icon| [s.value(icon, "width"), s.value(icon, "height"), s.value(icon, "color")]);
+    let blue = "rgb(0, 0, 255)";
+    assert_eq!(read(&mut s), [["5px", "auto", blue]; 2]);
+    s.shadow_sheet(
+        ids[1],
+        "::slotted(select) { appearance: base-select } section ::slotted(.a)::picker-icon { color: green } ::slotted(.b)::picker-icon { width: 1px }
+         p ::slotted(select)::picker-icon { width: 2px }",
+    );
+    s.shadow_sheet(ids[3], "select { appearance: base-select } select::picker-icon { width: 7px }");
+    assert_eq!(read(&mut s), [["5px", "6px", GREEN], ["7px", "6px", blue]]);
+    s.page.set_attr(ids[2], "class", Some("b"));
+    assert_eq!(read(&mut s), [["1px", "6px", blue], ["7px", "6px", blue]]);
+    s.page.sheet("select::picker-icon { width: 9px }");
+    assert_eq!(read(&mut s), [["9px", "6px", blue], ["7px", "6px", blue]]);
+}
+
+#[test]
 fn only_the_browsers_sheets_ask_for_base_appearance() {
     let mut p = Page::new();
     let author = p.sheet("select:-acss-base-select { height: 2px } select::picker(select), option::checkmark, select::picker-icon { height: 3px }");
     assert_eq!(p.engine.sheet_stats(author).map(|s| s.style_rules), Some(1));
-    for (selector, known) in [("::picker(select)", true), ("::checkmark", true), ("::picker-icon", true), ("::picker(foo)", false), ("::picker", false)] {
+    for (selector, known) in [
+        ("::picker(select)", true),
+        ("::checkmark", true),
+        ("::picker-icon", true),
+        ("::picker(foo)", false),
+        ("::picker", false),
+        ("::picker(select):hover", true),
+        ("::picker(select):popover-open", false),
+        ("::picker(select):is(:popover-open)", false),
+    ] {
         assert_eq!(p.engine.supports(&format!("selector({selector})")), known, "{selector}");
     }
 }

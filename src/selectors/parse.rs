@@ -68,6 +68,7 @@ enum Context {
     Normal,
     UserAction,
     Part,
+    Picker,
     Nothing,
 }
 
@@ -146,7 +147,8 @@ const USER_AGENT_PARTS: &[&str] = &[
     "picker-icon",
 ];
 pub(crate) const PICKER: &str = "::picker(select)";
-const AFTER_PICKER: &[&str] = &["::before", "::after", "::marker", "::placeholder"];
+const AFTER_PICKER: &[&str] =
+    &["::before", "::after", "::marker", "::placeholder", "::backdrop", "::first-letter", "::first-line", "::selection", "::target-text"];
 
 fn pseudo_kind(text: &str) -> PseudoKind {
     if text == "::before" || text == "::after" {
@@ -190,6 +192,7 @@ fn pseudo_class_allowed(context: Context, simple: &Simple) -> bool {
             Simple::Is(_) | Simple::Where(_) | Simple::Not(_) => true,
             _ => false,
         },
+        Context::Picker => !matches!(simple, Simple::State("popover-open", _)) && pseudo_class_allowed(Context::Part, simple),
         Context::Part => !matches!(simple, Simple::Structural(_) | Simple::Nth(_) | Simple::Has(_) | Simple::Host(_) | Simple::HostContext(_)),
     }
 }
@@ -388,12 +391,13 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
             Token::Colon => {
                 let context = match last_pseudo {
                     None => flags.context,
+                    Some(PseudoKind::Picker) if !ctx.user_agent => Context::Picker,
                     Some(PseudoKind::Part | PseudoKind::ElementBacked | PseudoKind::Picker) => Context::Part,
                     Some(PseudoKind::Slotted) => Context::Nothing,
                     Some(_) => Context::UserAction,
                 };
                 let simple = match (pseudo(ctx, p, Flags { context, ..flags })?, last_pseudo) {
-                    (Simple::Part(names), Some(PseudoKind::Part | PseudoKind::Slotted)) if names.iter().all(|name| name.starts_with("::")) => {
+                    (Simple::Part(names), Some(PseudoKind::Part)) if names.iter().all(|name| name.starts_with("::")) => {
                         Simple::PseudoElement(names.concat().into())
                     }
                     (simple, _) => simple,
@@ -401,7 +405,9 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                 let element_text = match &simple {
                     Simple::PseudoElement(text) => Some(&**text),
                     Simple::Slotted(_) => Some("::slotted("),
-                    Simple::Part(names) => Some(names.first().map_or("::part(", |name| part_text(name))),
+                    Simple::Part(names) => {
+                        names.first().map(|name| if last_pseudo == Some(PseudoKind::Slotted) && name.starts_with("::") { &**name } else { part_text(name) })
+                    }
                     _ => None,
                 };
                 if let Some(text) = element_text {
