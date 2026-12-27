@@ -53,3 +53,4 @@
 | 0.8.0 | 2026-12-27 | `v0.8.0` | 计数器样式: `Engine::counter_text` 用预定义样式或页面的 `@counter-style` 把一个数写成文字, `counter_styles_version()` 说规则变没变; 有规则选中 `::marker` 时列表项的标记有自己的样式; `ComputedStyle::containment()` 是 `contain` 加上 `content-visibility` 带来的包含, `content-visibility` 变了重建盒子; `::details-content` 选中宿主给 `<details>` 搭的影子树里的 slot | 否: 只加接口; 宿主跳过 `content-visibility: hidden` 的内容、写标记和 `counter()` 时用 |
 | 0.9.0 | 2026-12-27 | `v0.9.0` | `::first-letter`: 有规则选中时块容器带着它的样式, `Engine::pseudo_style_in` 按那个字所在的元素重算 (字在行内元素里时从它继承); 它和别的生成盒子一样参加动画、变化和损伤的回报; `Display::is_block_container` | 否: 只加接口; 宿主排首字时用 |
 | 0.10.0 | 2026-12-27 | `v0.10.0` | `::first-line`: 有规则选中时块容器带着它的样式; `Engine::style_in` 按给定的父样式重算一个元素, 首行里的行内元素从首行继承时用 | 否: 只加接口; 宿主排首行时用 |
+| 0.11.0 | 2026-12-27 | `v0.11.0` | 根元素上的 `filter` / `backdrop-filter` (写着的、`will-change` 的、动画里的) 不让它成为固定定位盒子的包含块; `Animates` 分出 `filters`, `ComputedStyle::is_root` | 是: `Animates` 和 `ComputedStyle` 各多一个公开字段 |
