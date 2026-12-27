@@ -1646,6 +1646,25 @@ mod cascade {
     }
 
     #[test]
+    fn block_containers_keep_the_style_of_their_first_letter() {
+        use crate::Pseudo;
+        let css = "p { display: block; font-size: 10px } span { display: inline } b { font-size: 30px } .on::first-letter { font-size: 2em; float: left; position: fixed }";
+        let (mut p, ids) = page(css, &[("p", None, &[]), ("span", Some(0), &[("class", "on")]), ("b", Some(0), &[])]);
+        p.engine.restyle(&p.dom);
+        assert!(ids.iter().all(|&id| p.engine.pseudo_style(id, Pseudo::FirstLetter).is_none()), "an inline has none");
+        p.engine.take_changes();
+        p.set_attr(ids[0], "class", Some("on"));
+        p.engine.restyle(&p.dom);
+        let style = p.engine.pseudo_style(ids[0], Pseudo::FirstLetter).unwrap();
+        let of = |name: &str| style.value(name).unwrap();
+        assert_eq!([of("font-size"), of("display"), of("position")], ["20px", "block", "static"]);
+        assert!(p.engine.take_changes().0.iter().any(|c| c.node == ids[0] && c.pseudo == Some(Pseudo::FirstLetter)));
+        let inner = p.engine.style(ids[2]).unwrap();
+        let style = p.engine.pseudo_style_in(&p.dom, ids[0], Pseudo::FirstLetter, &inner).unwrap();
+        assert_eq!(style.value("font-size").as_deref(), Some("60px"), "of the element the letter is in");
+    }
+
+    #[test]
     fn a_highlight_tells_what_its_rules_declare() {
         let css = "p::selection { background: none } p.a::selection { color: red } b::selection { text-shadow: 1px 1px; opacity: 0 } i::selection { background: red; background: revert; color: var(--c, revert) }";
         let (mut p, ids) = page(css, &[("div", None, &[]), ("p", Some(0), &[]), ("p", Some(0), &[("class", "a")]), ("b", Some(0), &[]), ("i", Some(0), &[])]);

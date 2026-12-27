@@ -273,6 +273,7 @@ impl Pseudo {
     ];
 
     pub const EAGER: [Pseudo; 2] = [Pseudo::Before, Pseudo::After];
+    pub(crate) const ANIMATED: [Pseudo; 3] = [Pseudo::Before, Pseudo::After, Pseudo::FirstLetter];
 
     pub fn index(self) -> usize {
         match self {

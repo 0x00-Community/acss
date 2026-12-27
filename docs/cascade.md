@@ -605,7 +605,8 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   没有伪元素样式的元素只占一个指针.
 - **别的伪元素, 以及没声明 `content` 的 `::before` / `::after`, 要的时候算、不存**: `Engine::pseudo_style_of(&host, node, 伪元素)`
   (`getComputedStyle(el, "::marker")`、blitz 要的 `::placeholder` 走这里); `pseudo_style(node, 伪元素)` 只读存下来的. `::selection` 也是要的时候算
-  (和 Chrome、Gecko 一样; blitz 不读它). 原因和数字: Tailwind 的重置规则是 `*, ::after, ::before, ::backdrop, ::file-selector-button { … }`, 全都预先算的话
+  (和 Chrome、Gecko 一样; blitz 不读它). 例外是列表项的 `::marker` 和块容器 (`Display::is_block_container`) 的 `::first-letter`: 页面自己的样式表里有这种规则时预先算并存,
+  变了也报 (`StyleChange::pseudo`), 因为宿主按它建盒子. 首字从它所在的那个元素继承, 不一定是写规则的那个块: `pseudo_style_in(&host, node, 伪元素, 父样式)`. 原因和数字: Tailwind 的重置规则是 `*, ::after, ::before, ::backdrop, ::file-selector-button { … }`, 全都预先算的话
   每个元素多 4 到 5 次层叠. 5001 个元素、这条重置规则加一条 `::selection` 规则, 整页重算 (Mac, release,
   `cargo test --release` 里计时): 只有元素规则 24.8 ms; 七种伪元素全预先算 81.2 ms (存 25005 份伪元素样式).
 - 四种伪元素只收适用的属性, 别的声明在层叠前丢掉, 所以 `getComputedStyle` 读到的是初始值或继承值; 清单在 `selectors/accepted.rs`, 自定义属性都收.
@@ -615,8 +616,8 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   - `::selection`: `color`、`background-color`、文字装饰、`text-shadow`、`-webkit-text-fill-color` / `-webkit-text-stroke`.
 - `::marker` 收的是 (字体、`line-height`、`white-space` 的长写、`color`、`content`、`quotes`、`direction`、`unicode-bidi`、动画和过渡、一组文字属性和
   `cursor`; 清单照 css-lists 和 WPT `css-pseudo/parsing/marker-supported-properties.html`, 代码里的 `MARKER`).
-- 还没做的: `::placeholder` 的适用属性清单 (现在全收, Chrome 也是)、高亮类伪元素 (`::selection`) 从父元素的同名伪元素继承 (现在从元素继承)、`::first-line` / `::first-letter`
-  的样式谁来用 (blitz 不排首行首字)、带参数的和 `::part()` / `::slotted()` 这类.
+- 还没做的: `::placeholder` 的适用属性清单 (现在全收, Chrome 也是)、高亮类伪元素 (`::selection`) 从父元素的同名伪元素继承 (现在从元素继承)、`::first-line`
+  的样式谁来用 (acdom 不排首行)、带参数的和 `::part()` / `::slotted()` 这类.
 
 ## 缓存
 

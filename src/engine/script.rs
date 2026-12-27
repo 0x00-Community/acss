@@ -272,7 +272,7 @@ impl Engine {
         match node {
             None => self.running.iter().for_each(|(key, running)| add(*key, running)),
             Some(node) => {
-                let generated = Pseudo::EAGER.into_iter().filter(|p| p.generated()).map(|p| Key::pseudo(node, p));
+                let generated = Pseudo::ANIMATED.into_iter().map(|p| Key::pseudo(node, p));
                 for key in std::iter::once(Key::element(node)).chain(generated) {
                     if let Some(running) = self.running.get(&key) {
                         add(key, running);

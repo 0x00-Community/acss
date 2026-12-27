@@ -647,13 +647,16 @@ impl Engine {
             return None;
         }
         let mut out: Option<Box<PseudoStyles>> = None;
-        let marker = style.groups.display().is_list_item() && self.stylist.page_styles(&self.device, Pseudo::Marker);
-        for pseudo in Pseudo::EAGER.into_iter().chain(marker.then_some(Pseudo::Marker)) {
+        let display = *style.groups.display();
+        let marker = display.is_list_item() && self.stylist.page_styles(&self.device, Pseudo::Marker);
+        let letter = display.is_block_container() && self.stylist.page_styles(&self.device, Pseudo::FirstLetter);
+        let of_page = [marker.then_some(Pseudo::Marker), letter.then_some(Pseudo::FirstLetter)];
+        for pseudo in Pseudo::EAGER.into_iter().chain(of_page.into_iter().flatten()) {
             if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
                 continue;
             }
             let key = Key::pseudo(node, pseudo);
-            let animates = pseudo.generated();
+            let animates = Pseudo::ANIMATED.contains(&pseudo);
             let kept = match tick {
                 Some(old) => {
                     let Some(previous) = self.pseudo_style(node, pseudo) else { continue };
@@ -690,10 +693,20 @@ impl Engine {
         if let Some(stored) = self.pseudo_style(node, pseudo) {
             return Some(stored);
         }
-        self.pseudo_style_traced(host, node, pseudo, None)
+        self.pseudo_style_traced(host, node, pseudo, (None, None))
     }
 
-    fn pseudo_style_traced(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo, trace: Option<&Trace>) -> Option<Arc<ComputedStyle>> {
+    pub fn pseudo_style_in(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo, parent: &Arc<ComputedStyle>) -> Option<Arc<ComputedStyle>> {
+        self.pseudo_style_traced(host, node, pseudo, (Some(parent), None))
+    }
+
+    fn pseudo_style_traced(
+        &mut self,
+        host: &impl Host,
+        node: NodeId,
+        pseudo: Pseudo,
+        (inherited, trace): (Option<&Arc<ComputedStyle>>, Option<&Trace>),
+    ) -> Option<Arc<ComputedStyle>> {
         let element = self.tree.get(node)?;
         let style = element.style.clone()?;
         let parent = self.tree.flat_parent(node);
@@ -703,12 +716,13 @@ impl Engine {
         self.nth_cache.clear();
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
         let parent_box = own_box(&style, || self.parent_box(parent));
-        self.compute(host, node, Around { parent: Some(&style), root: root.as_ref(), parent_box, device: None }, Some((pseudo, Eagerness::OnDemand)), trace)
+        let parent = Some(inherited.unwrap_or(&style));
+        self.compute(host, node, Around { parent, root: root.as_ref(), parent_box, device: None }, Some((pseudo, Eagerness::OnDemand)), trace)
     }
 
     pub fn highlight_style(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo) -> Option<Highlight> {
         let trace = Trace::of_all();
-        let style = self.pseudo_style_traced(host, node, pseudo, Some(&trace))?;
+        let style = self.pseudo_style_traced(host, node, pseudo, (None, Some(&trace)))?;
         let declared = trace.declared.get();
         Some(Highlight {
             style,

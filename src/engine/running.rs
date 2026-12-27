@@ -432,7 +432,7 @@ impl Engine {
         for e in self.tree.iter() {
             let Some(style) = &e.style else { continue };
             kept.insert(Key::element(e.id), style.clone());
-            for pseudo in Pseudo::EAGER.into_iter().filter(|p| p.generated()) {
+            for pseudo in Pseudo::ANIMATED {
                 if let Some(s) = e.pseudo_styles.as_ref().and_then(|s| s.get(pseudo.index())).and_then(Option::clone) {
                     kept.insert(Key::pseudo(e.id, pseudo), s);
                 }

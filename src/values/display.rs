@@ -99,6 +99,14 @@ impl Display {
         }
     }
 
+    pub fn is_block_container(self) -> bool {
+        match self {
+            Display::Pair { outside, inside, .. } => inside == Inside::FlowRoot || (inside == Inside::Flow && outside == Outside::Block),
+            Display::Internal(internal) => matches!(internal, Internal::TableCell | Internal::TableCaption),
+            Display::Contents | Display::None => false,
+        }
+    }
+
     pub fn is_block_level(self) -> bool {
         matches!(self, Display::Pair { outside: Outside::Block, .. })
     }
