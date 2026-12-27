@@ -314,6 +314,7 @@ stylo 的做法是另建一张「相对选择器的失效表」, 改动时拿改
   进度在 0 和 1 之间都是 `visible`, 到 0 以下 / 1 以上是起值 / 终值; 两边都不是 `visible` (`collapse` ↔ `hidden`) 照离散. `display` 和 `content-visibility`
   有一边是 `none` / `hidden` 时, 效果进行中 (0 和 1 之间) 取不是 `none` / `hidden` 的那边; 过渡要 `allow-discrete` 才开始, `display` 的过渡更进一步:
   `none` → `block` 一开始就是 `block`, `block` → `none` 到 1 才变 `none`.
+  `overlay` 照 `display` 的规矩, `none` 那边让 `auto` (css-position-4).
 - **阴影、滤镜、虚线** (`src/values/animate/shadows.rs`): `box-shadow` / `text-shadow` 逐个阴影插 (颜色照上面, 偏移和 `spread` 不限, 模糊不小于 0),
   短的一边补透明、长度全 0 的阴影, `inset` 和有没有 `spread` 照另一边那个; 同一位置一边 `inset` 一边不是就整个离散. `add` 是把两个列表接起来 (底下的在前),
   `accumulate` 和插值一样逐个配对相加. `filter` / `backdrop-filter` 照 filter-effects-1: 一样位置的函数要同种, 短的一边用另一边函数的初始值
@@ -535,6 +536,7 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
   预先算伪元素样式 (`compute_pseudos`) 时, 层叠出来的就是伪元素的基础样式, 照元素的那一套 (`animate_style`, 键换成 (元素, 伪元素)) 盖动画值,
   存进元素的 `pseudo_styles`, 所以 `pseudo_style` / `pseudo_style_of` / `pseudo_computed_value` 读到的是动画后的值. 关键帧样式、过渡和「不能直接盖」时的层叠
   都对伪元素做 (父是元素自己这次的样式, 所以关键帧里的 `1em`、`100%`、`inherit` 照元素算, WPT `css-animations/inheritance-pseudo-element.html`).
+  `::first-letter` 和 `::backdrop` 也这样; `::backdrop` 的样式只在元素的 `overlay` 是 `auto` 时算 (动画帧里 `overlay` 刚变成 `auto` 的也算), 宿主按它决定有没有衬底.
   元素一帧没有伪元素样式时直接跳过 (`compute_pseudos` 开头); `running` 和 `before_change` 用 `FastMap` (键是一两个字).
   - 改之前的样式是上次存的伪元素样式; 整页重算前和元素的一起另存 (`before_change` 的键也是 (元素, 伪元素)).
   - 「值因为从正在过渡的元素继承而变时不开始过渡」: 伪元素的父就是元素, 用元素这次记的 `derived` 和元素这次的样式比. 伪元素没有孩子, 自己不记 `derived`.

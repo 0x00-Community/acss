@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::{Control, Inputs};
 
-use crate::properties::keywords::{Appearance, Float, Position};
+use crate::properties::keywords::{Appearance, Float, Overlay, Position};
 use crate::properties::{Groups, LonghandId, LonghandSet, copy, same};
 use crate::values::Display;
 use crate::values::calc::ComputedLp;
@@ -175,7 +175,8 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
         Arc::make_mut(&mut groups.flow).display = Display::Pair { outside, inside: Inside::Flow, list_item };
     }
     fixup_control_display(groups, inputs);
-    if inputs.top_layer {
+    fixup_overlay(groups, inputs);
+    if *groups.overlay() == Overlay::Auto || inputs.pseudo == Some(crate::selectors::Pseudo::Backdrop) {
         fixup_top_layer(groups);
     }
     let display = *groups.display();
@@ -210,6 +211,16 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
         fixup_table_text_align(groups);
     }
     display
+}
+
+fn fixup_overlay(groups: &mut Groups, inputs: &Inputs) {
+    if inputs.animated.is_some_and(|a| a.over_important.contains(LonghandId::Overlay)) {
+        return;
+    }
+    let overlay = if inputs.top_layer { Overlay::Auto } else { Overlay::None };
+    if *groups.overlay() != overlay {
+        Arc::make_mut(&mut groups.r#box).overlay = overlay;
+    }
 }
 
 fn fixup_top_layer(groups: &mut Groups) {

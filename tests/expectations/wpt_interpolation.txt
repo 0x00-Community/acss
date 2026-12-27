@@ -1,4 +1,4 @@
-passed 53950
+passed 53960
 css/css-animations/text-decoration-inset-auto.html	0	CSS Animations: property <text-decoration-inset> from [auto] to [10px -20px] at (-1) should be [NaNpx NaNpx]	fail
 css/css-animations/text-decoration-inset-auto.html	0	CSS Animations: property <text-decoration-inset> from [auto] to [10px -20px] at (0) should be [NaNpx]	fail
 css/css-animations/text-decoration-inset-auto.html	0	CSS Animations: property <text-decoration-inset> from [auto] to [10px -20px] at (0.125) should be [NaNpx NaNpx]	fail
@@ -268,16 +268,6 @@ css/css-lists/animations/list-style-image-interpolation.html	8	CSS Transitions w
 css/css-lists/animations/list-style-image-interpolation.html	8	CSS Transitions: property <list-style-image> from [linear-gradient(-45deg, red, yellow)] to [linear-gradient(45deg, blue, orange)] at (-0.3) should be [linear-gradient(-45deg, red, yellow)]	fail
 css/css-lists/animations/list-style-image-interpolation.html	8	CSS Transitions: property <list-style-image> from [linear-gradient(-45deg, red, yellow)] to [linear-gradient(45deg, blue, orange)] at (0) should be [linear-gradient(-45deg, red, yellow)]	fail
 css/css-lists/animations/list-style-image-interpolation.html	8	CSS Transitions: property <list-style-image> from [linear-gradient(-45deg, red, yellow)] to [linear-gradient(45deg, blue, orange)] at (0.3) should be [linear-gradient(-45deg, red, yellow)]	fail
-css/css-position/overlay/animation/overlay-interpolation.html	0	CSS Animations: property <overlay> from [auto] to [none] at (0.9) should be [auto]	fail
-css/css-position/overlay/animation/overlay-interpolation.html	0	CSS Transitions: property <overlay> from [auto] to [none] at (-1) should be [auto]	fail
-css/css-position/overlay/animation/overlay-interpolation.html	0	CSS Transitions: property <overlay> from [auto] to [none] at (0) should be [auto]	fail
-css/css-position/overlay/animation/overlay-interpolation.html	0	CSS Transitions: property <overlay> from [auto] to [none] at (0.1) should be [auto]	fail
-css/css-position/overlay/animation/overlay-interpolation.html	0	CSS Transitions: property <overlay> from [auto] to [none] at (0.9) should be [auto]	fail
-css/css-position/overlay/animation/overlay-interpolation.html	0	Web Animations: property <overlay> from [auto] to [none] at (0.9) should be [auto]	fail
-css/css-position/overlay/animation/overlay-interpolation.html	1	CSS Animations: property <overlay> from [none] to [auto] at (0.1) should be [auto]	fail
-css/css-position/overlay/animation/overlay-interpolation.html	1	CSS Transitions: property <overlay> from [none] to [auto] at (-1) should be [none]	fail
-css/css-position/overlay/animation/overlay-interpolation.html	1	CSS Transitions: property <overlay> from [none] to [auto] at (0) should be [none]	fail
-css/css-position/overlay/animation/overlay-interpolation.html	1	Web Animations: property <overlay> from [none] to [auto] at (0.1) should be [auto]	fail
 css/css-sizing/animation/height-interpolation.html	12		not judged (42 subtests): script changed the page before the call (not replayed)
 css/css-sizing/animation/width-composition.html	5		not judged (1 subtests): computed values differ where only the laid-out used values could be compared (not judged)
 css/css-sizing/animation/width-composition.html	5		not judged (1 subtests): computed values differ where only the laid-out used values could be compared (not judged)

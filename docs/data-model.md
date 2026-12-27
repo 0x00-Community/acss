@@ -407,8 +407,7 @@
   [host-interface.md](host-interface.md)「计算值的类型归谁」.
 - 没做:
   - `box-shadow` 拆成五个长写: webref 有, 但 WPT 的简写测试要分清「没写模糊」和「写了 0」, 拆开后长写存的是 0, 现在过的这些会不过.
-  - `link-parameters` (值里的 `var()` 要在计算值时替换)、`shape-inside` (WPT 的写法和 webref 的文法对不上)、`overlay` (只有 UA 能设,
-    作者写的 `auto` 算成 `none`).
+  - `link-parameters` (值里的 `var()` 要在计算值时替换)、`shape-inside` (WPT 的写法和 webref 的文法对不上).
 
 #### 网格
 

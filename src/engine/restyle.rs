@@ -170,7 +170,7 @@ impl Engine {
             styles.and_then(|s| s.get(p.index())).and_then(|s| s.as_ref())
         }
         let element = own.unwrap_or_else(|| impact_of(old.0, new.0, &mut self.custom_memo));
-        let stored = [Pseudo::Before, Pseudo::After, Pseudo::Marker, Pseudo::FirstLine, Pseudo::FirstLetter];
+        let stored = [Pseudo::Before, Pseudo::After, Pseudo::Marker, Pseudo::FirstLine, Pseudo::FirstLetter, Pseudo::Backdrop];
         let impacts = stored.map(|p| (Some(p), impact_of(pseudo(old.1, p), pseudo(new.1, p), &mut self.custom_memo)));
         for (pseudo, impact) in std::iter::once((None, element)).chain(impacts) {
             let Some(impact) = impact else { continue };

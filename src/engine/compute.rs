@@ -11,6 +11,7 @@ use crate::anchoring::{AnchoredBox, Anchoring};
 use crate::cascade::{Animated, Control, Inputs, ParentBox, SelectPart, cascade};
 use crate::counters::CounterText;
 use crate::limits;
+use crate::properties::keywords::Overlay;
 use crate::properties::{DeclarationBlock, LonghandId, LonghandSet, ParseMode, PropertyId};
 use crate::scroll_state::Asked;
 use crate::selectors::{PICKER, Pseudo};
@@ -518,10 +519,7 @@ impl Engine {
         let is_root = pseudo.is_none() && self.tree.document_element == Some(node);
         let html_table = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(HTML_NAMESPACE) && self.atoms.name(e.local) == Some("table"));
         let mathml = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(MATHML_NAMESPACE));
-        let top_layer = match pseudo {
-            Some(pseudo) => pseudo == Pseudo::Backdrop,
-            None => !is_root && element.is_some_and(|e| e.state.intersects(crate::tree::State::TOP_LAYER)),
-        };
+        let top_layer = !is_root && element.is_some_and(|e| e.state.intersects(crate::tree::State::TOP_LAYER));
         let control = element.and_then(|_| self.control(host, node));
         let select_part = match element {
             Some(e) if e.html && self.atoms.name(e.local) == Some("select") => SelectPart::Select,
@@ -660,8 +658,10 @@ impl Engine {
         }
         let parent_box = own_box(style, || self.parent_box(self.tree.flat_parent(node)));
         let around = Around { parent: Some(style), root, parent_box, device: None };
+        let backdrop = *style.groups.overlay() == Overlay::Auto;
         let tick = tick.filter(|old| !old.is_display_none());
-        if tick.is_some() && self.tree.get(node).is_some_and(|e| e.pseudo_styles.is_none()) {
+        let rises = backdrop && tick.is_some_and(|old| *old.groups.overlay() != Overlay::Auto);
+        if tick.is_some() && !rises && self.tree.get(node).is_some_and(|e| e.pseudo_styles.is_none()) {
             return None;
         }
         let mut out: Option<Box<PseudoStyles>> = None;
@@ -669,14 +669,14 @@ impl Engine {
         let marker = display.is_list_item() && self.stylist.page_styles(&self.device, Pseudo::Marker);
         let block = display.is_block_container();
         let mut of_block = |pseudo| (block && self.stylist.page_styles(&self.device, pseudo)).then_some(pseudo);
-        let of_page = [marker.then_some(Pseudo::Marker), of_block(Pseudo::FirstLine), of_block(Pseudo::FirstLetter)];
+        let of_page = [marker.then_some(Pseudo::Marker), of_block(Pseudo::FirstLine), of_block(Pseudo::FirstLetter), backdrop.then_some(Pseudo::Backdrop)];
         for pseudo in Pseudo::EAGER.into_iter().chain(of_page.into_iter().flatten()) {
             if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
                 continue;
             }
             let key = Key::pseudo(node, pseudo);
             let animates = Pseudo::ANIMATED.contains(&pseudo);
-            let kept = match tick {
+            let kept = match tick.filter(|_| pseudo != Pseudo::Backdrop || !rises) {
                 Some(old) => {
                     let Some(previous) = self.pseudo_style(node, pseudo) else { continue };
                     let same_inputs =

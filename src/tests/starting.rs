@@ -1,6 +1,7 @@
 use super::{Page, Spec};
 use crate::NodeId;
 use crate::Pseudo;
+use crate::tree::State;
 
 const SPEC: &[Spec] = &[("body", None, &[]), ("div", Some(0), &[("id", "t"), ("class", "gone")]), ("p", Some(1), &[]), ("q", Some(2), &[])];
 
@@ -136,4 +137,63 @@ fn what_a_container_decides_after_layout_is_still_the_first_style() {
     assert_eq!(p.value(moved, "left"), "100px");
     p.engine.set_time(10000.0);
     assert_eq!(p.value(moved, "left"), "50.5px", "a later change of the container is a change");
+}
+
+const DIALOG: &str = "p { display: none; opacity: 0; transition: opacity 1s linear, display 1s allow-discrete, overlay 1s allow-discrete }
+    p:popover-open { display: block; opacity: 1 } @starting-style { p:popover-open { opacity: 0 } }
+    ::backdrop { background-color: rgb(0 0 0 / 0); transition: background-color 1s linear }
+    p:popover-open::backdrop { background-color: rgb(0 0 0 / 1) }
+    @starting-style { p:popover-open::backdrop { background-color: rgb(0 0 0 / 0) } }";
+
+#[test]
+fn a_box_leaves_the_top_layer_when_its_overlay_has_ended() {
+    let (mut p, ids) = page(DIALOG);
+    let look = |p: &mut Page| {
+        p.engine.restyle(&p.dom);
+        let backdrop = p.engine.pseudo_style(ids[2], Pseudo::Backdrop).and_then(|s| s.value("background-color"));
+        let own = ["overlay", "display", "position", "opacity"].map(|name| p.value(ids[2], name));
+        (own.join(" "), backdrop)
+    };
+    p.set_attr(ids[1], "class", None);
+    assert_eq!(look(&mut p), ("none none static 0".into(), None));
+    p.engine.replace_state(ids[2], State::POPOVER_OPEN).unwrap();
+    assert_eq!(look(&mut p), ("auto block absolute 0".into(), Some("rgba(0, 0, 0, 0)".into())));
+    p.engine.set_time(500.0);
+    assert_eq!(look(&mut p), ("auto block absolute 0.5".into(), Some("rgba(0, 0, 0, 0.5)".into())));
+    p.engine.set_time(2000.0);
+    assert_eq!(look(&mut p).1.as_deref(), Some("rgb(0, 0, 0)"));
+    p.engine.replace_state(ids[2], State::empty()).unwrap();
+    assert_eq!(look(&mut p), ("auto block absolute 1".into(), Some("rgb(0, 0, 0)".into())));
+    p.engine.set_time(2500.0);
+    assert_eq!(look(&mut p), ("auto block absolute 0.5".into(), Some("rgba(0, 0, 0, 0.5)".into())));
+    p.engine.set_time(3000.0);
+    assert_eq!(look(&mut p), ("none none static 0".into(), None));
+}
+
+#[test]
+fn a_page_does_not_say_what_is_over_it() {
+    let (mut p, ids) = page("body { overlay: auto } p { overlay: none !important } ::backdrop { overlay: auto }");
+    p.set_attr(ids[1], "class", None);
+    p.engine.replace_state(ids[2], State::MODAL).unwrap();
+    assert_eq!((p.value(ids[0], "overlay"), p.value(ids[2], "overlay")), ("none".into(), "auto".into()));
+    assert_eq!(p.engine.pseudo_style(ids[2], Pseudo::Backdrop).unwrap().value("overlay").as_deref(), Some("none"));
+}
+
+#[test]
+fn a_backdrop_comes_with_its_box() {
+    let (mut p, ids) = page(
+        "p, p::backdrop { opacity: .5; transition: overlay 1s step-end allow-discrete, opacity 1s linear } p::backdrop { opacity: 0 }
+         p:popover-open, p:popover-open::backdrop { opacity: 1 }",
+    );
+    let look = |p: &mut Page, time: f64| {
+        p.engine.set_time(time);
+        p.engine.restyle(&p.dom);
+        p.engine.pseudo_style(ids[2], Pseudo::Backdrop).and_then(|s| s.value("opacity"))
+    };
+    p.set_attr(ids[1], "class", None);
+    p.engine.restyle(&p.dom);
+    p.engine.replace_state(ids[2], State::POPOVER_OPEN).unwrap();
+    assert_eq!([0.0, 500.0, 1500.0].map(|t| look(&mut p, t)), [None, None, Some("1".into())]);
+    p.engine.replace_state(ids[2], State::empty()).unwrap();
+    assert_eq!([2000.0, 2500.0, 3500.0].map(|t| look(&mut p, t)), [Some("1".into()), Some("0.5".into()), None]);
 }

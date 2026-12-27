@@ -1,4 +1,4 @@
-passed 15604
+passed 15605
 css/css-anchor-position/anchor-ident-function.html	10		not judged: resolved value needs layout (not judged)
 css/css-anchor-position/anchor-ident-function.html	11		not judged: resolved value needs layout (not judged)
 css/css-anchor-position/anchor-ident-function.html	12		not judged: resolved value needs layout (not judged)
@@ -992,7 +992,6 @@ css/css-position/inheritance.html	1		not judged: resolved value needs layout (no
 css/css-position/inheritance.html	2		not judged: resolved value needs layout (not judged)
 css/css-position/inheritance.html	3		not judged: resolved value needs layout (not judged)
 css/css-position/inheritance.html	4		not judged: resolved value needs layout (not judged)
-css/css-position/overlay/overlay-computed.html	1	test_computed_value	fail
 css/css-position/parsing/bottom-computed.html	0		not judged: resolved value needs layout (not judged)
 css/css-position/parsing/bottom-computed.html	1		not judged: resolved value needs layout (not judged)
 css/css-position/parsing/bottom-computed.html	2		not judged: resolved value needs layout (not judged)

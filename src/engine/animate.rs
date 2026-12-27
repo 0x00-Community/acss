@@ -162,6 +162,7 @@ fn special(id: LonghandId, from: &ComputedStyle, to: &ComputedStyle, progress: f
         LonghandId::Visibility => (Some("visible"), None),
         LonghandId::Display => (None, Some("none")),
         LonghandId::ContentVisibility => (None, Some("hidden")),
+        LonghandId::Overlay => (None, Some("none")),
         _ => return None,
     };
     let (a, b) = (from.longhand_css(id), to.longhand_css(id));
