@@ -14,6 +14,7 @@ use super::text::{SpacingOf, TextIndentOf};
 use super::transform::ComputedPerspective;
 use super::ui::{ComputedZoom, TabSizeOf};
 use super::{Device, ToComputed};
+use crate::limits;
 
 pub(crate) mod custom;
 mod fonts;
@@ -177,6 +178,8 @@ impl Lerp for ComputedColor {
     fn lerp(&self, other: &Self, procedure: Procedure, cx: &AnimateContext) -> Animation<Self> {
         match (self, other) {
             (ComputedColor::Absolute(a), ComputedColor::Absolute(b)) => Ok(ComputedColor::Absolute(a.lerp(b, procedure, cx)?)),
+            (a, b) if matches!(procedure, Procedure::Interpolate { .. }) && a == b => Ok(a.clone()),
+            (a, b) if a.interpolations().saturating_add(b.interpolations()) >= limits::COLOR_INTERPOLATIONS => Err(NotAnimatable),
             _ => match procedure {
                 Procedure::Interpolate { progress } => {
                     Ok(ComputedColor::Interpolated(Box::new(super::color::Interpolation { from: self.clone(), to: other.clone(), progress: progress as f32 })))

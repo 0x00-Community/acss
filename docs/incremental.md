@@ -262,6 +262,7 @@ stylo 的做法是另建一张「相对选择器的失效表」, 改动时拿改
 入口是 `Engine::sample_animation` (`src/engine/animate.rs`): 在元素现在的样式上采样一个效果 (属性、起止关键帧、各自的合成方式、是 CSS 动画 / Web Animations /
 过渡、进度), 返回要读的属性的计算值. `@keyframes` 的规则和名字表见 [cascade.md](cascade.md) (`Engine::keyframes(name)`).
 
+- **SVG 动画的效果** (`src/engine/svg_effects.rs`): 每次采样最先做, 结果是 CSS 动画的下层; 每个值的样式按 (属性, 文字) 存着, 基础样式重算时清掉, 每次采样后只留用到的.
 - **层叠里的动画层**: CSS 动画在作者和行内的普通声明之上、所有 `!important` 之下 (`LEVEL_ANIMATION`); 来源算作者, `revert` 照作者的退, `revert-layer` 退到它下面的
   行内和作者层. 过渡在最上面, 连 `!important` 也盖 (`cascade::Animated` 的 `over_important`).
 - **关键帧的值走真正的层叠**: 关键帧 `属性: 值` 做成一个声明块, 放进动画层, 对这个元素整个重新层叠一次 (`AnimationLayer::Declarations`, 不进层叠结果缓存).

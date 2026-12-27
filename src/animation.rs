@@ -29,6 +29,16 @@ pub struct Sample {
     pub progress: f64,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct SvgEffect {
+    pub property: String,
+    pub from: Keyframe,
+    pub to: Keyframe,
+    pub progress: f64,
+    pub additive: bool,
+    pub repeats: Option<(String, u32)>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventKind {
     AnimationStart,

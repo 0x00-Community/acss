@@ -7,6 +7,7 @@ mod invalidate;
 mod restyle;
 mod running;
 mod script;
+mod svg_effects;
 mod timelines;
 mod timing;
 
@@ -111,6 +112,7 @@ pub struct Engine {
     now: f64,
     running: crate::hash::FastMap<Key, running::Running>,
     scripted: crate::hash::FastMap<Key, Vec<script::Scripted>>,
+    svg_effects: crate::hash::FastMap<NodeId, svg_effects::SvgEffects>,
     animation_ids: u64,
     generation: u64,
     derived: crate::hash::FastMap<NodeId, LonghandSet>,
@@ -177,6 +179,7 @@ impl Engine {
             now: 0.0,
             running: Default::default(),
             scripted: Default::default(),
+            svg_effects: Default::default(),
             animation_ids: 0,
             generation: 0,
             derived: Default::default(),

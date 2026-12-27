@@ -266,10 +266,10 @@ struct Effect<'a> {
 
 type Segment<'a> = (Vec<LonghandId>, Vec<&'a Name>);
 
-struct Stack<'a> {
-    out: &'a mut ComputedStyle,
+pub(super) struct Stack<'a> {
+    pub(super) out: &'a mut ComputedStyle,
     below: LonghandSet,
-    set: &'a mut LonghandSet,
+    pub(super) set: &'a mut LonghandSet,
     budget: usize,
     uses: Uses,
     customs: MovingCustoms,
@@ -294,7 +294,7 @@ impl MovingCustom {
 }
 
 impl Stack<'_> {
-    fn charge(&mut self, cost: usize) -> bool {
+    pub(super) fn charge(&mut self, cost: usize) -> bool {
         match self.budget.checked_sub(cost) {
             Some(left) => {
                 self.budget = left;
@@ -445,7 +445,7 @@ impl Engine {
         if let Some(running) = self.running.get(&key) {
             return running.base.clone();
         }
-        if !self.scripted.contains_key(&key) {
+        if !self.scripted.contains_key(&key) && !self.has_svg_effects(key) {
             return None;
         }
         let element = self.tree.get(key.node)?;
@@ -533,7 +533,7 @@ impl Engine {
         let before = before.or(starting);
         let names = !undisplayed && base.groups.animation_name().0.iter().any(|n| matches!(n, AnimationName::Name(_)));
         let transitions = before.is_some() && declares_transitions(&base);
-        let scripted = self.scripted.contains_key(&key);
+        let scripted = self.scripted.contains_key(&key) || self.has_svg_effects(key);
         if !names && !transitions && !scripted && running.as_ref().is_none_or(|r| r.transitions.is_empty() && r.css.is_empty()) {
             self.record_derived(key, inherited);
             return base;
@@ -551,6 +551,7 @@ impl Engine {
             for a in self.scripted.get_mut(&key).into_iter().flatten() {
                 a.keyframe_styles.clear();
             }
+            self.forget_svg_styles(key);
         }
         let bare = base.clone();
         running.base = Some(base.clone());
@@ -766,7 +767,10 @@ impl Engine {
             uses: Uses::default(),
             customs: std::collections::BTreeMap::new(),
         };
-        let mut stopped = false;
+        let mut stopped = !self.apply_svg_effects(host, (key, around), &base, &cx, &mut stack);
+        if stopped {
+            log::warn!("acss: the SVG animations of one element ran out of its work budget; the rest of its animations are not applied this frame");
+        }
         for (animation, converted) in running.iter_mut().zip(timings) {
             let t = &converted.timing;
             let Some(local) = converted.local else {

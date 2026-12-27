@@ -365,6 +365,7 @@ mod shadow;
 mod sheets;
 mod starting;
 mod style_queries;
+mod svg_effects;
 mod timelines;
 mod values;
 

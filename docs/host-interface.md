@@ -302,6 +302,16 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
 | `animated_properties` / `animated_values(…)` | 见 [incremental.md](incremental.md)「脚本的动画」; 伪元素上的值是 `None` |
 | `parse_easing(文字) -> Option<String>`、`ease(文字, 进度, before) -> Option<f64>` | `acss::` 下的函数: `easing` 的规范写法 (不合法是 `None`), 和它在某个进度的值 |
 
+### SVG 的动画
+
+`<animate>`、`<set>` 动一个 CSS 属性时 (SMIL), 什么时候开始、到哪一段由宿主算, 值由引擎算: `set_svg_effects(节点, Vec<SvgEffect>) -> bool` 换掉这个元素上的全部效果
+(下层在前), 和上次一样时什么也不做、返回假. `SvgEffect { property, from, to, progress, additive, repeats }`:
+
+- `from` 到 `to` 之间按 `progress` 插值 (插不了就翻转); 值是文字, 照 SVG 的表现属性解析 (长度可以不带单位). `Keyframe::Neutral` 是下层的值.
+- `additive`: 值加在下层的值上. `repeats: Some((最后一个值, n))`: 再加上 n 份最后一个值 (`accumulate="sum"` 的第 n 次重复).
+- 它们盖住作者样式和内联样式, 在 CSS 动画、脚本的动画和 `!important` 之下, 照常继承. 不开始过渡, 不出事件, 也不让 `needs_tick` 成立.
+- 解析不了的值, 这一项就不起作用. 每个元素最多 `ANIMATIONS_PER_ELEMENT` 项.
+
 ### `@container`
 
 样式要排版的结果, 排版要样式, 所以分轮:

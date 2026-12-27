@@ -202,6 +202,7 @@ impl Engine {
             }
         }
         self.drop_scripted_animations(node);
+        self.svg_effects.remove(&node);
         self.tree.take(node);
         Ok(())
     }

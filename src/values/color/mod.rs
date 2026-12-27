@@ -736,6 +736,15 @@ pub enum ComputedColor {
     Interpolated(Box<Interpolation>),
 }
 
+impl ComputedColor {
+    pub(crate) fn interpolations(&self) -> usize {
+        match self {
+            ComputedColor::Interpolated(of) => of.from.interpolations().saturating_add(of.to.interpolations()).saturating_add(1),
+            _ => 0,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Interpolation {
     pub from: ComputedColor,
