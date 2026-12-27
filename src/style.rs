@@ -512,6 +512,7 @@ impl ComputedStyle {
             || !matches!(g.rotate(), ComputedRotate::None)
             || !matches!(g.scale(), ComputedScale::None)
             || !matches!(g.perspective(), ComputedPerspective::None)
+            || !matches!(g.offset_path(), crate::values::shape::ClipPathOf::None)
             || *g.transform_style() == crate::properties::keywords::TransformStyle::Preserve3d;
         let containment = self.containment();
         let contained = containment.layout || containment.paint;

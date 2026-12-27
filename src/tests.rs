@@ -6437,14 +6437,14 @@ fn a_filter_makes_every_element_but_the_root_the_containing_block_of_fixed_boxes
     let mut page = Page::new();
     page.sheet(
         ".filter { filter: blur(1px) } .backdrop { backdrop-filter: blur(1px) } .will { will-change: filter } \
-         .turned { rotate: 1deg } .moves { will-change: transform } \
+         .turned { rotate: 1deg } .moves { will-change: transform } .goes { offset-path: ray(0deg) } \
          @keyframes blur { to { filter: blur(1px) } } @keyframes grow { to { scale: 2 } } \
          .blurs { animation: blur 9s } .grows { animation: grow 9s }",
     );
     let ids = page.tree(&[("html", None, &[]), ("div", Some(0), &[])]);
     page.engine.set_time(0.0);
     let filters = ["filter", "backdrop", "will", "blurs"].map(|class| (class, false));
-    let others = ["turned", "moves", "grows"].map(|class| (class, true));
+    let others = ["turned", "moves", "goes", "grows"].map(|class| (class, true));
     for (class, on_the_root) in filters.into_iter().chain(others).chain([("", false)]) {
         for &id in &ids {
             page.set_attr(id, "class", Some(class));
