@@ -553,12 +553,12 @@ impl PathScanner<'_> {
             text.push(sign);
         }
         let whole = self.digits(&mut text);
-        let mut fraction = false;
-        if self.rest.next_if_eq(&'.').is_some() {
+        let has_point = self.rest.next_if_eq(&'.').is_some();
+        if has_point {
             text.push('.');
-            fraction = self.digits(&mut text);
         }
-        if !whole && !fraction {
+        let complete = if has_point { self.digits(&mut text) } else { whole };
+        if !complete {
             return None;
         }
         let mut ahead = self.rest.clone();
@@ -870,7 +870,7 @@ mod tests {
 
     #[test]
     fn bad_path_data_is_refused() {
-        for bad in ["L 1 2", "M 1", "M 1 2 Z 3 4", "M 1 2 X", "M 1 2 a 1 1 0 2 0 3 3", "M 1e400 0", "M 1 2,"] {
+        for bad in ["L 1 2", "M 1", "M 1 2 Z 3 4", "M 1 2 X", "M 1 2 a 1 1 0 2 0 3 3", "M 1e400 0", "M 1 2,", "M 1. 2", "M 1 2."] {
             assert_eq!(path(bad), None, "{bad}");
         }
     }
@@ -889,6 +889,7 @@ mod tests {
     fn a_broken_path_attribute_is_drawn_up_to_the_error() {
         let up_to = |text: &str| PathData::Path(path_up_to_an_error(text)).css();
         assert_eq!(up_to("M 1 2 L 3 4 L 5"), "path(\"M 1 2 L 3 4\")");
+        assert_eq!(up_to("M 0 0 L 10,10 L 20.,30."), "path(\"M 0 0 L 10 10\")");
         assert_eq!(path_up_to_an_error("L 1 2").len(), 0);
         let long = format!("M 0 0 {}", "Z".repeat(2 * limits::PATH_COMMANDS));
         assert!(path_up_to_an_error(&long).len() <= limits::PATH_COMMANDS);
