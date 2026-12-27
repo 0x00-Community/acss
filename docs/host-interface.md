@@ -254,7 +254,7 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
   第一次有样式的元素是 `Rebuild`. 宿主自己的更细的判断在新旧 `ComputedStyle` 上自己算 (blitz 的 `layout/damage.rs`), 标记存在宿主的节点上, 不在 acss 里.
   宿主只关心画出来的东西时用 `same_with(&旧, &mut |_, _| true)` 比 (自定义属性表不比: 表只影响 `var()`, 用到它的值已经在别的字段里); 整份 `==` 在表的指针不同时要展开两条表链.
 - **样式的身份**: 重算出的值和旧值相等时, 元素留着旧的那个 `Arc`. 所以 `Arc::ptr_eq` 为真一定没变, 绘制缓存可以拿它当键.
-- 读: `style(node)`、`pseudo_style(node, 伪元素)` (只有预先算的: `::before` / `::after`, 页面有规则时还有列表项的 `::marker` 和块容器的 `::first-letter`)、`pseudo_style_in(&host, node, 伪元素, 父样式)`、`pseudo_style_of(&host, node, 伪元素)`
+- 读: `style(node)`、`pseudo_style(node, 伪元素)` (只有预先算的: `::before` / `::after`, 页面有规则时还有列表项的 `::marker` 和块容器的 `::first-line`、`::first-letter`)、`pseudo_style_in(&host, node, 伪元素, 父样式)`、`style_in(&host, node, 父样式)`、`pseudo_style_of(&host, node, 伪元素)`
   (别的伪元素, 含 `::selection`、`::placeholder`, 要的时候算, 见 [cascade.md](cascade.md)「伪元素」). `display: none` 的子树不算也不存;
   `getComputedStyle` 要的时候 `style_of_undisplayed(&host, node)` 现算 (从最近的有样式的祖先往下), 不存.
 - 列表的标记: 有规则选中 `::marker` 时, 列表项 (`Display::is_list_item`) 的 `pseudo_style(node, Pseudo::Marker)` 也存着, 变了照样进改动清单; 没有这种规则就没有,

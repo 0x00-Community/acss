@@ -1646,6 +1646,27 @@ mod cascade {
     }
 
     #[test]
+    fn block_containers_keep_the_style_of_their_first_line() {
+        use crate::Pseudo;
+        let css = "p { display: block; font-size: 10px } span { display: inline } .on > span > b { font-size: .5em } .on::first-line { font-size: 2em; color: red; margin: 5px }";
+        let (mut p, ids) = page(css, &[("p", None, &[]), ("span", Some(0), &[("class", "on")]), ("b", Some(1), &[])]);
+        p.engine.restyle(&p.dom);
+        assert!(ids.iter().all(|&id| p.engine.pseudo_style(id, Pseudo::FirstLine).is_none()), "an inline has none");
+        p.engine.take_changes();
+        p.set_attr(ids[0], "class", Some("on"));
+        p.engine.restyle(&p.dom);
+        let line = p.engine.pseudo_style(ids[0], Pseudo::FirstLine).unwrap();
+        assert_eq!(["font-size", "margin-left"].map(|name| line.value(name).unwrap()), ["20px", "0px"]);
+        assert!(p.engine.take_changes().0.iter().any(|c| c.node == ids[0] && c.pseudo == Some(Pseudo::FirstLine)));
+        let span = p.engine.style_in(&p.dom, ids[1], &line).unwrap();
+        let bold = p.engine.style_in(&p.dom, ids[2], &span).unwrap();
+        assert_eq!(["font-size", "color"].map(|name| bold.value(name).unwrap()), ["10px", "rgb(255, 0, 0)"], "what is in the line inherits from it");
+        p.set_attr(ids[0], "class", None);
+        p.engine.restyle(&p.dom);
+        assert!(p.engine.take_changes().0.iter().any(|c| c.pseudo == Some(Pseudo::FirstLine)));
+    }
+
+    #[test]
     fn block_containers_keep_the_style_of_their_first_letter() {
         use crate::Pseudo;
         let css = "p { display: block; font-size: 10px } span { display: inline } b { font-size: 30px } .on::first-letter { font-size: 2em; float: left; position: fixed }";

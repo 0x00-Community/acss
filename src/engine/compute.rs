@@ -213,6 +213,12 @@ impl Engine {
         self.compute_inner(host, node, around.borrow(), subject, (Some(layer), None), true)
     }
 
+    pub fn style_in(&mut self, host: &impl Host, node: NodeId, parent: &Arc<ComputedStyle>) -> Option<Arc<ComputedStyle>> {
+        self.nth_cache.clear();
+        let around = OwnedAround { parent: Some(parent.clone()), ..self.around(node)? };
+        self.compute(host, node, around.borrow(), None, None)
+    }
+
     pub fn style_under(&mut self, host: &impl Host, node: NodeId, parent: &Arc<ComputedStyle>, top: NodeId) -> Option<Arc<ComputedStyle>> {
         self.style_of_copy(host, node, parent, top, None)
     }
@@ -649,8 +655,9 @@ impl Engine {
         let mut out: Option<Box<PseudoStyles>> = None;
         let display = *style.groups.display();
         let marker = display.is_list_item() && self.stylist.page_styles(&self.device, Pseudo::Marker);
-        let letter = display.is_block_container() && self.stylist.page_styles(&self.device, Pseudo::FirstLetter);
-        let of_page = [marker.then_some(Pseudo::Marker), letter.then_some(Pseudo::FirstLetter)];
+        let block = display.is_block_container();
+        let mut of_block = |pseudo| (block && self.stylist.page_styles(&self.device, pseudo)).then_some(pseudo);
+        let of_page = [marker.then_some(Pseudo::Marker), of_block(Pseudo::FirstLine), of_block(Pseudo::FirstLetter)];
         for pseudo in Pseudo::EAGER.into_iter().chain(of_page.into_iter().flatten()) {
             if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
                 continue;
