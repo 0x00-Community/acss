@@ -159,7 +159,9 @@ impl Engine {
         let mut parent = base;
         let mut parent_box = parent.as_ref().map(|p| ParentBox::of(p));
         while let Some(current) = chain.pop() {
-            let style = self.compute(host, current, Around { parent: parent.as_ref(), root: root.as_ref(), parent_box, device: None }, None, None)?;
+            let around = Around { parent: parent.as_ref(), root: root.as_ref(), parent_box, device: None };
+            let style = self.compute(host, current, around, None, None)?;
+            let style = self.with_svg_effects(host, current, around, style);
             parent_box = effective_box(&style, parent_box);
             parent = Some(style);
         }
@@ -278,7 +280,8 @@ impl Engine {
         let parent_box = ParentBox::of(parent);
         if let Some(Surroundings { root, device }) = there {
             let around = Around { parent: Some(parent), root, parent_box: Some(parent_box), device: Some(device) };
-            return self.compute(host, node, around, None, None);
+            let style = self.compute(host, node, around, None, None)?;
+            return Some(self.with_svg_effects(host, node, around, style));
         }
         let own_parent = self.tree.flat_parent_in_document(node).and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
         if let (Some(style), Some(own)) = (element.style.clone(), own_parent)
@@ -289,7 +292,8 @@ impl Engine {
             return Some(style);
         }
         let around = Around { parent: Some(parent), root, parent_box: Some(parent_box), device: None };
-        self.compute(host, node, around, None, None)
+        let style = self.compute(host, node, around, None, None)?;
+        Some(self.with_svg_effects(host, node, around, style))
     }
 
     fn matches_as_recorded(&mut self, host: &impl Host, node: NodeId, matched: Option<&crate::tree::Matched>) -> bool {

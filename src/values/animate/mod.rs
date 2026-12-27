@@ -49,11 +49,12 @@ pub struct AnimateContext<'a> {
     pub bound: Bound,
     pub keywords: bool,
     pub font_size: f32,
+    pub straight_colors: bool,
 }
 
 impl<'a> AnimateContext<'a> {
     pub fn new(device: &'a Device) -> AnimateContext<'a> {
-        AnimateContext { device, bound: Bound::All, keywords: false, font_size: ComputedFontSize::initial(&device.fonts).px }
+        AnimateContext { device, bound: Bound::All, keywords: false, font_size: ComputedFontSize::initial(&device.fonts).px, straight_colors: false }
     }
 
     pub fn with_font_size(self, font_size: f32) -> AnimateContext<'a> {
@@ -62,6 +63,10 @@ impl<'a> AnimateContext<'a> {
 
     pub fn allowing_keywords(self, keywords: bool) -> AnimateContext<'a> {
         AnimateContext { keywords, ..self }
+    }
+
+    pub fn with_straight_colors(self) -> AnimateContext<'a> {
+        AnimateContext { straight_colors: true, ..self }
     }
 
     fn with(self, bound: Bound) -> AnimateContext<'a> {
@@ -165,8 +170,9 @@ impl Lerp for ComputedLp {
 }
 
 impl Lerp for AbsoluteColor {
-    fn lerp(&self, other: &Self, procedure: Procedure, _: &AnimateContext) -> Animation<Self> {
+    fn lerp(&self, other: &Self, procedure: Procedure, cx: &AnimateContext) -> Animation<Self> {
         let out = match procedure {
+            Procedure::Interpolate { progress } if cx.straight_colors => super::color::mix::interpolate_straight(self, other, progress as f32),
             Procedure::Interpolate { progress } => super::color::mix::interpolate(self, other, progress as f32),
             Procedure::Add | Procedure::Accumulate { .. } => super::color::mix::add(self, other),
         };

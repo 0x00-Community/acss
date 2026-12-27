@@ -307,9 +307,11 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
 `<animate>`、`<set>` 动一个 CSS 属性时 (SMIL), 什么时候开始、到哪一段由宿主算, 值由引擎算: `set_svg_effects(节点, Vec<SvgEffect>) -> bool` 换掉这个元素上的全部效果
 (下层在前), 和上次一样时什么也不做、返回假. `SvgEffect { property, from, to, progress, additive, repeats }`:
 
-- `from` 到 `to` 之间按 `progress` 插值 (插不了就翻转); 值是文字, 照 SVG 的表现属性解析 (长度可以不带单位). `Keyframe::Neutral` 是下层的值.
+- `from` 到 `to` 之间按 `progress` 插值 (插不了就翻转); 值是文字, 照 SVG 的表现属性解析 (长度可以不带单位), `inherit` 这样的 CSS 通用关键字照声明解析. `Keyframe::Neutral` 是下层的值.
+  两个颜色的分量不先乘上透明度再插值 (Chrome 159; CSS 动画是乘的).
 - `additive`: 值加在下层的值上. `repeats: Some((最后一个值, n))`: 再加上 n 份最后一个值 (`accumulate="sum"` 的第 n 次重复).
 - 它们盖住作者样式和内联样式, 在 CSS 动画、脚本的动画和 `!important` 之下, 照常继承. 不开始过渡, 不出事件, 也不让 `needs_tick` 成立.
+  没有显示的元素 (`style_of_undisplayed`) 和 `<use>` 里的副本 (`style_under`、`style_elsewhere`) 上也有.
 - 解析不了的值, 这一项就不起作用. 每个元素最多 `ANIMATIONS_PER_ELEMENT` 项.
 
 ### `@container`

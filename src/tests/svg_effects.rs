@@ -58,6 +58,8 @@ fn they_add_to_what_is_below_and_gather_with_each_repeat() {
     assert_eq!(width(vec![often]), "4001px");
     p.engine.set_svg_effects(g, vec![by("stroke", "rgb(100, 100, 100)", 0.5)]);
     assert_eq!(p.value(g, "stroke"), "rgb(60, 70, 80)");
+    p.engine.set_svg_effects(g, vec![effect("stroke", ("transparent", "red"), 0.5)]);
+    assert_eq!(p.value(g, "stroke"), "rgba(128, 0, 0, 0.5)", "a color goes there without its opacity");
 }
 
 #[test]
@@ -89,4 +91,19 @@ fn many_of_them_on_one_property_stay_small() {
     p.engine.set_svg_effects(g, (0..100_000).map(repeated).collect());
     p.value(g, "stroke-width");
     assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+}
+
+#[test]
+fn they_are_on_what_is_not_displayed_and_on_copies_of_it() {
+    let (mut p, g, rect) = page("g { display: none; stroke: lime } rect { stroke-width: 1em }");
+    p.engine.set_svg_effects(
+        rect,
+        vec![effect("fill", ("red", "blue"), 1.0), effect("stroke", ("inherit", "red"), 0.0), effect("stroke-width", ("2em", "0"), 0.0)],
+    );
+    assert_eq!(p.value(rect, "fill"), "rgb(0, 0, 255)");
+    assert_eq!(p.value(rect, "stroke"), "rgb(0, 255, 0)");
+    let parent = p.engine.style_of_undisplayed(&p.dom, g).unwrap();
+    let copy = p.engine.style_under(&p.dom, rect, &parent, g).unwrap();
+    assert_eq!(copy.value("fill").as_deref(), Some("rgb(0, 0, 255)"));
+    assert_eq!(copy.value("stroke-width").as_deref(), Some("32px"));
 }

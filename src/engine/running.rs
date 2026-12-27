@@ -271,8 +271,14 @@ pub(super) struct Stack<'a> {
     below: LonghandSet,
     pub(super) set: &'a mut LonghandSet,
     budget: usize,
-    uses: Uses,
+    pub(super) uses: Uses,
     customs: MovingCustoms,
+}
+
+impl<'a> Stack<'a> {
+    pub(super) fn new(out: &'a mut ComputedStyle, set: &'a mut LonghandSet) -> Stack<'a> {
+        Stack { out, below: LonghandSet::default(), set, budget: limits::ANIMATION_WORK, uses: Uses::default(), customs: MovingCustoms::new() }
+    }
 }
 
 type MovingCustoms = std::collections::BTreeMap<Name, MovingCustom>;
@@ -308,7 +314,7 @@ impl Stack<'_> {
     }
 }
 
-fn with_uses(style: Arc<ComputedStyle>, uses: Uses) -> Arc<ComputedStyle> {
+pub(super) fn with_uses(style: Arc<ComputedStyle>, uses: Uses) -> Arc<ComputedStyle> {
     if style.uses.contains(uses) {
         return style;
     }
@@ -759,14 +765,7 @@ impl Engine {
         let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(&base)).with_font_size(base.font_size());
         let mut out = (*base).clone();
         let mut set = LonghandSet::default();
-        let mut stack = Stack {
-            out: &mut out,
-            below: LonghandSet::default(),
-            set: &mut set,
-            budget: limits::ANIMATION_WORK,
-            uses: Uses::default(),
-            customs: std::collections::BTreeMap::new(),
-        };
+        let mut stack = Stack::new(&mut out, &mut set);
         let mut stopped = !self.apply_svg_effects(host, (key, around), &base, &cx, &mut stack);
         if stopped {
             log::warn!("acss: the SVG animations of one element ran out of its work budget; the rest of its animations are not applied this frame");

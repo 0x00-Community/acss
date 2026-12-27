@@ -371,6 +371,14 @@ fn settle(mut out: AbsoluteColor, legacy: bool) -> AbsoluteColor {
 }
 
 pub fn interpolate(a: &AbsoluteColor, b: &AbsoluteColor, t: f32) -> AbsoluteColor {
+    between(a, b, t, true)
+}
+
+pub fn interpolate_straight(a: &AbsoluteColor, b: &AbsoluteColor, t: f32) -> AbsoluteColor {
+    between(a, b, t, false)
+}
+
+fn between(a: &AbsoluteColor, b: &AbsoluteColor, t: f32, premultiplied: bool) -> AbsoluteColor {
     let legacy = legacy(a) && legacy(b);
     let space = if legacy { Space::Srgb } else { Space::Oklab };
     let (a, b) = (a.to_space(space), b.to_space(space));
@@ -388,7 +396,12 @@ pub fn interpolate(a: &AbsoluteColor, b: &AbsoluteColor, t: f32) -> AbsoluteColo
             out.missing |= bit;
             continue;
         };
-        let (xa, ya) = (f64::from(x) * alpha_a, f64::from(y) * alpha_b);
+        let (x, y) = (f64::from(x), f64::from(y));
+        if !premultiplied {
+            *slot = finite((x + (y - x) * t) as f32);
+            continue;
+        }
+        let (xa, ya) = (x * alpha_a, y * alpha_b);
         let v = xa + (ya - xa) * t;
         *slot = finite((if alpha != 0.0 { v / alpha } else { 0.0 }) as f32);
     }

@@ -2,11 +2,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::animate::blend;
-use super::running::{Key, Stack};
-use super::{AnimationLayer, Around, Engine, Host};
+use super::running::{Key, Stack, with_uses};
+use super::{Animated, AnimationLayer, Around, Engine, Host};
 use crate::animation::{Driver, Keyframe, SvgEffect};
 use crate::limits;
-use crate::properties::{DeclarationBlock, LonghandId, PropertyId};
+use crate::properties::{CssWide, DeclarationBlock, LonghandId, LonghandSet, PropertyId};
 use crate::style::ComputedStyle;
 use crate::tree::{NodeId, RESTYLE_ANIMATIONS};
 use crate::values::animate::{AnimateContext, Procedure};
@@ -69,6 +69,7 @@ impl Engine {
             return true;
         }
         let Some(mut held) = self.svg_effects.remove(&key.node) else { return true };
+        let cx = &cx.with_straight_colors();
         let mut left = true;
         let mut old = std::mem::take(&mut held.styles);
         for effect in &held.effects {
@@ -114,8 +115,34 @@ impl Engine {
         left
     }
 
+    pub(super) fn with_svg_effects(&mut self, host: &impl Host, node: NodeId, around: Around, style: Arc<ComputedStyle>) -> Arc<ComputedStyle> {
+        let Some(held) = self.svg_effects.get_mut(&node) else { return style };
+        let own = std::mem::take(&mut held.styles);
+        let device = *around.device.unwrap_or(&self.device);
+        let cx = AnimateContext::new(&device).allowing_keywords(super::animate::allows_keywords(&style)).with_font_size(style.font_size());
+        let mut out = (*style).clone();
+        let mut set = LonghandSet::default();
+        let mut stack = Stack::new(&mut out, &mut set);
+        self.apply_svg_effects(host, (Key { node, pseudo: None }, around), &style, &cx, &mut stack);
+        let uses = stack.uses.union(style.uses);
+        if let Some(held) = self.svg_effects.get_mut(&node) {
+            held.styles = own;
+        }
+        if set.is_empty() {
+            return style;
+        }
+        let animated = Animated { set, groups: &out.groups, over_important: LonghandSet::default() };
+        match self.compute_animated(host, (node, None), around, animated, None) {
+            Some((style, _)) => with_uses(style, uses),
+            None => style,
+        }
+    }
+
     fn style_with(&mut self, host: &impl Host, key: Key, around: Around, property: &str, value: &str) -> Option<Arc<ComputedStyle>> {
-        let block = DeclarationBlock::presentation_attributes(&[(property, value)]);
+        let block = match CssWide::from_ident(value.trim()).is_some() {
+            true => DeclarationBlock::parse(&format!("{property}: {value}")),
+            false => DeclarationBlock::presentation_attributes(&[(property, value)]),
+        };
         if block.is_empty() {
             return None;
         }
