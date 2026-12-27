@@ -576,6 +576,18 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   `inline list-item`) 不动. 在 blockify 之前做, 所以弹性子项里的是 `block`. 规范没写, 照 Chrome 159 实测; 只看是不是控件, `<span>` 写了 `appearance: button` 不变, 页面设了背景或边框
   也照样变. Chrome 把控件 (`button` 除外) 的 `display: contents` 算成 `none`, 没做.
 
+### 可定制的 `<select>`
+
+`<select>` 自己写 `appearance: base-select` (或 `base`) 就是基础外观; 它的 `::picker(select)` 也写了才是基础外观的弹出面板. 里面的 `<option>` / `<optgroup>` 照最近的 `<select>`:
+是列表框就看它自己, 是下拉框还要看面板. `ComputedStyle::has_base_select_appearance()` 说的是算完以后是不是.
+
+- 浏览器的样式表用伪类 `:-acss-base-select` 写只在基础外观时生效的规则 (只有 UA 样式表认, 页面写了选择器无效). `appearance` 自己也是层叠出来的, 所以先不带这些规则层叠一遍,
+  是基础外观再带上重算一遍; 别的元素不受影响.
+- `::picker(select)`、`::picker-icon`、`::checkmark` 是宿主在 `<select>` / `<option>` 的影子树里建的元素 (和 `::details-content` 一样, 靠 `part` 属性认). UA 样式表里它们的规则
+  进得了每一棵影子树; `::slotted(select)::picker(select)` 这种只在影子树的样式表里、宿主是被分配的元素时匹配.
+- 后面能跟的: `::picker(select)` 后可以有 `:popover-open` (只有 UA 样式表认, 页面写了无效, 照 WPT)、`::before` / `::after`、`::backdrop`、`::first-letter`、`::first-line`、`::selection`、`::target-text`;
+  `::picker-icon` 和 `::checkmark` 后可以有 `::before` / `::after`.
+
 **线宽和线型.** `border-*-style` 是 `none` / `hidden`、`outline-style` 是 `none` 时, 对应的宽度读出来是 `0px` (解析值), 但计算值里留着原来的宽度:
 子元素写 `border-top-width: inherit` 拿到的是父元素声明的宽度 (WPT `css-backgrounds/border-width-computed.html`). 所以不在修正里清零; 用值的地方 (排版) 要自己看线型.
 

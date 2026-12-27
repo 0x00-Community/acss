@@ -78,7 +78,7 @@ pub(crate) enum SelectPart {
 impl SelectPart {
     fn is_base(self, parent: Option<&ComputedStyle>, groups: &Groups) -> bool {
         let parent = parent.is_some_and(|p| p.base_select);
-        let asked = *groups.appearance() == Appearance::BaseSelect;
+        let asked = matches!(groups.appearance(), Appearance::Base | Appearance::BaseSelect);
         match self {
             SelectPart::Select => asked,
             SelectPart::Picker => parent && asked,

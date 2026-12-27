@@ -511,7 +511,7 @@ fn rules_for_a_select_with_base_appearance() {
     let of_select = s.page.sheet("select { appearance: base-select }");
     let select = [px(2), px(7), px(5), auto.clone(), auto.clone(), auto.clone(), px(2), auto.clone()];
     assert_eq!(read(&mut s), select);
-    let of_picker = s.page.sheet("::picker(select) { appearance: base-select }");
+    let of_picker = s.page.sheet("::picker(select) { appearance: base }");
     assert_eq!(read(&mut s), [px(2), px(7), px(5), px(3), px(4), px(6), px(2), auto.clone()]);
     s.page.engine.set_inline_style(host, Some("--none: none; appearance: var(--none)")).unwrap();
     assert_eq!(read(&mut s), [px(1), auto.clone(), auto.clone(), auto.clone(), auto.clone(), auto.clone(), px(2), auto.clone()]);
