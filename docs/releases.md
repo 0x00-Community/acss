@@ -57,3 +57,4 @@
 | 0.12.0 | 2026-12-27 | `v0.12.0` | `ComputedImage::used`: 一个 `image-set()` 在某个密度的屏幕上用哪张图、密度是多少; SVG 路径数据里以小数点结尾的数 (`10.`) 算错误, 路径画到那里为止 | 否: 只加接口; 宿主画图时用 |
 | 0.13.0 | 2026-12-27 | `v0.13.0` | SVG 动画对属性的作用 (`Engine::set_svg_effects`): 盖在页面样式上, 压在 `!important` 和 CSS 动画、过渡下; 能叠加、按重复次数累积; 颜色不按预乘插值; 不显示的元素和 `<use>` 的拷贝上也起作用; 关键帧可以是 `inherit` 这类关键字 | 否: 只加接口 |
 | 0.14.0 | 2026-12-28 | `v0.14.0` | 可定制的 `<select>`: UA 样式表的 `:-acss-base-select`, 部件 `::picker(select)`、`::picker-icon`、`::checkmark` (在影子树里和 `::slotted()` 之后也匹配), `ComputedStyle::has_base_select_appearance`; `offset-path` 的 `url()` 旁边可以写盒子, 有 `offset-path` 的盒子是固定定位后代的包含块; `ruby` 里的盒子变行内, `ruby-overhang: none` 同 `spaces`; `text-box` 的关键字先归边 | 是: `offset-path` 的 `url()` 是一种形状了 |
+| 0.15.0 | 2026-12-28 | `v0.15.0` | `overlay` 由宿主给的顶层状态定, 页面写的和动画都不算, 只有过渡能推迟它; `::backdrop` 有动画和过渡, 只在 `overlay` 是 `auto` 时有样式 | 是: 在不在顶层、有没有衬底改看 `overlay` 的计算值, 不看状态 |
