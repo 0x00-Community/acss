@@ -513,8 +513,7 @@ impl ComputedStyle {
     }
 
     pub fn effective_zoom(&self) -> f32 {
-        (self.parent_zoom * self.groups.zoom().0)
-            .clamp(crate::limits::ZOOM_LEAST, crate::limits::ZOOM_MOST)
+        (self.parent_zoom * self.groups.zoom().0).clamp(crate::limits::ZOOM_LEAST, crate::limits::ZOOM_MOST)
     }
 
     pub fn containment(&self) -> crate::values::effects::ContainFlags {
