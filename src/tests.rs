@@ -3110,6 +3110,25 @@ mod cascade {
     }
 
     #[test]
+    fn a_table_does_not_scroll() {
+        for (declared, x, y) in [
+            ("hidden", "hidden", "hidden"),
+            ("clip", "clip", "clip"),
+            ("clip visible", "clip", "visible"),
+            ("auto", "visible", "visible"),
+            ("visible scroll", "visible", "visible"),
+            ("hidden visible", "visible", "visible"),
+            ("hidden clip", "visible", "visible"),
+        ] {
+            for display in ["table", "inline-table"] {
+                let css = format!("div {{ display: {display}; overflow: {declared} }}");
+                let (mut p, ids) = page(&css, &[("div", None, &[])]);
+                assert_eq!([p.value(ids[0], "overflow-x"), p.value(ids[0], "overflow-y")], [x, y], "{display} {declared}");
+            }
+        }
+    }
+
+    #[test]
     fn overflow_axes_and_keywords() {
         let (mut p, ids) = page(
             ".a { overflow-x: scroll } .b { overflow: clip hidden } .c { overflow-inline: hidden; writing-mode: vertical-lr } div { visibility: hidden; white-space-collapse: preserve }",

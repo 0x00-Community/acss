@@ -15,6 +15,13 @@ fn fixup_overflow(groups: &mut Groups) {
     use crate::properties::keywords::Overflow;
     let (x, y) = (*groups.overflow_x(), *groups.overflow_y());
     let scrolls = |o: Overflow| matches!(o, Overflow::Hidden | Overflow::Scroll | Overflow::Auto);
+    let is_table = matches!(*groups.display(), Display::Pair { inside: Inside::Table, .. });
+    if is_table && (scrolls(x) || scrolls(y)) && (x, y) != (Overflow::Hidden, Overflow::Hidden) {
+        let flow = Arc::make_mut(&mut groups.flow);
+        flow.overflow_x = Overflow::Visible;
+        flow.overflow_y = Overflow::Visible;
+        return;
+    }
     let promote = |o: Overflow| if o == Overflow::Visible { Overflow::Auto } else { o };
     if scrolls(x) != scrolls(y) {
         let (nx, ny) = if scrolls(x) { (x, promote(y)) } else { (promote(x), y) };
