@@ -1,0 +1,140 @@
+use super::{Page, Spec};
+
+const SPEC: &[Spec] = &[("body", None, &[]), ("input", Some(0), &[("class", "a")]), ("p", Some(0), &[])];
+
+fn computed(declarations: &str, name: &str) -> String {
+    let mut p = Page::new();
+    p.sheet(&format!("p {{ {declarations} }}"));
+    let ids = p.tree(SPEC);
+    p.engine.restyle(&p.dom);
+    p.value(ids[2], name)
+}
+
+#[test]
+fn old_names_set_the_new_properties() {
+    for (declaration, name, value) in [
+        ("-webkit-margin-before: 3px", "margin-top", "3px"),
+        ("-webkit-padding-start: 3px", "padding-left", "3px"),
+        ("-webkit-border-end: 3px solid", "border-right-width", "3px"),
+        ("-webkit-logical-width: 3px", "width", "3px"),
+        ("-webkit-columns: 2 10px", "column-count", "2"),
+        ("-webkit-box-decoration-break: clone", "box-decoration-break", "clone"),
+        ("-webkit-text-emphasis: dot", "text-emphasis-style", "dot"),
+        ("-webkit-print-color-adjust: exact", "print-color-adjust", "exact"),
+        ("-webkit-font-feature-settings: \"liga\" 0", "font-feature-settings", "\"liga\" 0"),
+        ("-webkit-column-break-before: always", "break-before", "column"),
+        ("-webkit-column-break-inside: avoid", "break-inside", "avoid"),
+        ("-webkit-text-combine: horizontal", "text-combine-upright", "all"),
+        ("-webkit-ruby-position: after", "ruby-position", "under"),
+        ("-webkit-border-radius: 1px 2px", "border-top-left-radius", "1px 2px"),
+        ("-webkit-border-radius: 1px 2px 3px", "border-top-left-radius", "1px"),
+        ("border-radius: 1px 2px", "border-top-left-radius", "1px"),
+        ("-webkit-mask-composite: source-in, xor", "mask-composite", "intersect, exclude"),
+        ("-webkit-mask-clip: padding", "mask-clip", "padding-box"),
+        ("-webkit-mask-origin: content", "mask-origin", "content-box"),
+        ("mask-clip: padding", "mask-clip", "border-box"),
+        ("-webkit-line-break: after-white-space", "line-break", "auto"),
+        ("-webkit-line-break: strict", "line-break", "strict"),
+        ("-webkit-box-flex: 2.5", "-webkit-box-flex", "2.5"),
+        ("-webkit-box-ordinal-group: 0", "-webkit-box-ordinal-group", "1"),
+        ("-webkit-box-pack: justify", "-webkit-box-pack", "justify"),
+    ] {
+        assert_eq!(computed(declaration, name), value, "{declaration}");
+    }
+}
+
+#[test]
+fn old_keywords_are_the_new_ones() {
+    for (name, old, value) in [
+        ("width", "-webkit-min-content", "min-content"),
+        ("min-width", "-webkit-max-content", "max-content"),
+        ("height", "-webkit-fit-content", "fit-content"),
+        ("flex-basis", "-webkit-min-content", "auto"),
+        ("cursor", "-webkit-grab", "grab"),
+        ("cursor", "-webkit-help", "auto"),
+        ("unicode-bidi", "-webkit-isolate", "isolate"),
+        ("overflow", "overlay", "auto"),
+        ("overflow-y", "overlay", "auto"),
+        ("font-size", "-webkit-xxx-large", "48px"),
+        ("color", "-webkit-link", "rgb(0, 0, 238)"),
+        ("text-align", "-webkit-auto", "start"),
+        ("outline", "-webkit-focus-ring-color auto 5px", "5px auto"),
+    ] {
+        assert_eq!(computed(&format!("{name}: {old}"), name), value, "{name}: {old}");
+    }
+}
+
+#[test]
+fn old_gradients_say_what_they_are() {
+    let gradient = |text: &str| computed(&format!("background-image: -webkit-{text}"), "background-image");
+    let colors = "rgb(255, 0, 0), rgb(0, 0, 255)";
+    let ends = "from(rgb(255, 0, 0)), to(rgb(0, 0, 255))";
+    for (text, value) in [
+        ("linear-gradient(red, blue)", format!("linear-gradient(top, {colors})")),
+        ("linear-gradient(top left, red, blue)", format!("linear-gradient(left top, {colors})")),
+        ("linear-gradient(0, red, blue)", format!("linear-gradient(0deg, {colors})")),
+        ("linear-gradient(-90deg, red, blue)", format!("linear-gradient(-90deg, {colors})")),
+        ("linear-gradient(red)", "linear-gradient(top, rgb(255, 0, 0))".to_owned()),
+        ("radial-gradient(red, blue)", format!("radial-gradient(center, {colors})")),
+        ("radial-gradient(circle, red, blue)", format!("radial-gradient(center, circle cover, {colors})")),
+        ("radial-gradient(top, contain, red, blue)", format!("radial-gradient(50% 0%, ellipse contain, {colors})")),
+        ("radial-gradient(10px 20px, 3px 4%, red, blue)", format!("radial-gradient(10px 20px, 3px 4%, {colors})")),
+        ("repeating-radial-gradient(center, cover circle, red, blue)", format!("repeating-radial-gradient(50% 50%, circle cover, {colors})")),
+        ("gradient(linear, left top, 10 100%, from(red), to(blue))", format!("gradient(linear, 0% 0%, 10 100%, {ends})")),
+        ("gradient(radial, center center, 0, 1 2, 4.5, color-stop(0, red), color-stop(100%, blue))", format!("gradient(radial, 50% 50%, 0, 1 2, 4.5, {ends})")),
+        ("gradient(linear, 0 0, 1 1, color-stop(50%, red))", "gradient(linear, 0 0, 1 1, color-stop(0.5, rgb(255, 0, 0)))".to_owned()),
+        (
+            "gradient(linear, 0 0, 1 1, color-stop(calc(0.25 + 0.25 * sign(1em)), red))",
+            "gradient(linear, 0 0, 1 1, color-stop(0.5, rgb(255, 0, 0)))".to_owned(),
+        ),
+        ("gradient(linear, 0 0, 1 1)", "gradient(linear, 0 0, 1 1)".to_owned()),
+    ] {
+        assert_eq!(gradient(text), format!("-webkit-{value}"), "{text}");
+    }
+    for text in [
+        "linear-gradient(to top, red, blue)",
+        "linear-gradient(center, red, blue)",
+        "linear-gradient(red, 20%, blue)",
+        "radial-gradient(circle at top, red, blue)",
+        "radial-gradient(center, 10px, red, blue)",
+        "radial-gradient(center, 1px -3%, red, blue)",
+        "conic-gradient(red, blue)",
+        "gradient(linear, 10px 0, 1 1, from(red))",
+        "gradient(linear, left top, right top, red, blue)",
+        "gradient(linear, 0 0, 1 1, from(currentcolor))",
+        "gradient(radial, 0 0, 1 1, from(red))",
+        "gradient(radial, 0 0, -1, 1 1, 2, from(red))",
+    ] {
+        assert_eq!(gradient(text), "none", "{text}");
+    }
+}
+
+#[test]
+fn the_pixel_ratio_is_a_media_feature() {
+    use crate::stylesheets::media::MediaList;
+    let p = Page::new();
+    let ask = |text: &str| p.engine.media_matches(text);
+    assert!(ask("(-webkit-min-device-pixel-ratio: 1)"));
+    assert!(ask("only screen and (-webkit-max-device-pixel-ratio: 1.5)"));
+    assert!(ask("(-webkit-device-pixel-ratio)") && ask("(-webkit-transform-3d)"));
+    assert!(!ask("(-webkit-min-device-pixel-ratio: 1.5), (min--moz-device-pixel-ratio: 1)"));
+    assert!(!ask("(-webkit-device-pixel-ratio: 1dppx)"));
+    for text in ["(-webkit-min-device-pixel-ratio: 1.5)", "(-webkit-max-device-pixel-ratio: 2)", "(-webkit-device-pixel-ratio > 1)"] {
+        assert_eq!(MediaList::parse_text(text).to_css(), text);
+    }
+}
+
+#[test]
+fn old_selectors_find_the_same() {
+    let mut p = Page::new();
+    p.sheet(
+        "input::-webkit-input-placeholder { color: red } input::-webkit-file-upload-button { color: blue }
+         :-webkit-any(.a, .b) { left: 1px } :-webkit-any(.a, :nonsense) { left: 2px }",
+    );
+    let ids = p.tree(SPEC);
+    p.engine.restyle(&p.dom);
+    let color = |p: &mut Page, pseudo| p.engine.pseudo_computed_value(&p.dom, ids[1], pseudo, "color");
+    assert_eq!(color(&mut p, crate::Pseudo::Placeholder).as_deref(), Some("rgb(255, 0, 0)"));
+    assert_eq!(color(&mut p, crate::Pseudo::FileSelectorButton).as_deref(), Some("rgb(0, 0, 255)"));
+    assert_eq!(p.value(ids[1], "left"), "1px");
+}

@@ -9,6 +9,9 @@ use super::length::{LengthPercentage, Range};
 use super::{Context, PResult, Parse, ToComputed, ToCss, invalid};
 use crate::limits;
 
+mod legacy;
+pub use legacy::{Coordinate, Point};
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Horizontal {
     Left,
@@ -75,6 +78,9 @@ pub enum Kind<A, L, P> {
     Linear(Option<Direction<A>>),
     Radial { shape: Option<Shape>, size: Option<RadialSize<L>>, position: Option<(P, P)> },
     Conic { from: Option<A>, position: Option<(P, P)> },
+    WebkitLinear(Direction<A>),
+    WebkitRadial { shape: Option<Shape>, size: Option<RadialSize<L>>, position: Option<(P, P)> },
+    Webkit { from: Point, to: Point, radii: Option<(f32, f32)> },
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -286,6 +292,18 @@ fn stops(input: &mut Parser, angular: bool) -> PResult<Vec<Stop<Color, StopPosit
 impl Gradient {
     pub fn parse_function(input: &mut Parser, name: &str) -> PResult<Gradient> {
         let lower = name.to_ascii_lowercase();
+        if lower == "-webkit-gradient" {
+            return input.parse_nested_block(legacy::parse_old);
+        }
+        if let Some(prefixed) = lower.strip_prefix("-webkit-") {
+            let (repeating, base) = prefixed.strip_prefix("repeating-").map_or((false, prefixed), |rest| (true, rest));
+            let function = match base {
+                "linear-gradient" => "linear",
+                "radial-gradient" => "radial",
+                _ => return invalid(),
+            };
+            return input.parse_nested_block(|i| legacy::parse_prefixed(i, function, repeating));
+        }
         let (repeating, base) = match lower.strip_prefix("repeating-") {
             Some(rest) => (true, rest),
             None => (false, lower.as_str()),
@@ -417,6 +435,9 @@ where
     S: ToCss,
 {
     fn to_css(&self, dest: &mut String) {
+        if matches!(self.kind, Kind::WebkitLinear(_) | Kind::WebkitRadial { .. } | Kind::Webkit { .. }) {
+            return self.write_legacy(dest);
+        }
         if self.repeating {
             dest.push_str("repeating-");
         }
@@ -434,20 +455,7 @@ where
                     Some(Direction::Angle(a)) => prelude.push(a.css()),
                     Some(Direction::Corner(None, Some(Vertical::Bottom))) | None => {}
                     Some(Direction::Corner(h, v)) => {
-                        let mut words = vec!["to"];
-                        if let Some(h) = h {
-                            words.push(match h {
-                                Horizontal::Left => "left",
-                                Horizontal::Right => "right",
-                            });
-                        }
-                        if let Some(v) = v {
-                            words.push(match v {
-                                Vertical::Top => "top",
-                                Vertical::Bottom => "bottom",
-                            });
-                        }
-                        prelude.push(words.join(" "));
+                        prelude.push(format!("to {}", side_words(*h, *v).join(" ")));
                     }
                 }
             }
@@ -467,6 +475,7 @@ where
                     position(at, &mut prelude);
                 }
             }
+            Kind::WebkitLinear(_) | Kind::WebkitRadial { .. } | Kind::Webkit { .. } => {}
             Kind::Conic { from, position: at } => {
                 dest.push_str("conic-gradient(");
                 if let Some(from) = from
@@ -494,23 +503,98 @@ where
             dest.push_str(&prelude.join(" "));
             dest.push_str(", ");
         }
-        for (i, stop) in self.stops.iter().enumerate() {
-            if i > 0 {
-                dest.push_str(", ");
-            }
-            match stop {
-                Stop::Color(c, positions) => {
-                    c.to_css(dest);
-                    for p in positions {
-                        dest.push(' ');
-                        p.to_css(dest);
-                    }
-                }
-                Stop::Hint(p) => p.to_css(dest),
-            }
-        }
+        write_stops(&self.stops, dest);
         dest.push(')');
     }
+}
+
+fn write_stops<C: ToCss, S: ToCss>(stops: &[Stop<C, S>], dest: &mut String) {
+    for (i, stop) in stops.iter().enumerate() {
+        if i > 0 {
+            dest.push_str(", ");
+        }
+        match stop {
+            Stop::Color(c, positions) => {
+                c.to_css(dest);
+                for p in positions {
+                    dest.push(' ');
+                    p.to_css(dest);
+                }
+            }
+            Stop::Hint(p) => p.to_css(dest),
+        }
+    }
+}
+
+impl<A: ToCss, L: ToCss, P: ToCss, C: ToCss, S: ToCss> GradientOf<A, L, P, C, S> {
+    fn write_legacy(&self, dest: &mut String) {
+        let mut words: Vec<String> = Vec::new();
+        dest.push_str(if self.repeating { "-webkit-repeating-" } else { "-webkit-" });
+        match &self.kind {
+            Kind::Webkit { from, to, radii } => {
+                dest.push_str(if radii.is_some() { "gradient(radial" } else { "gradient(linear" });
+                for (point, radius) in [(from, radii.map(|r| r.0)), (to, radii.map(|r| r.1))] {
+                    dest.push_str(", ");
+                    legacy::write_point(point, dest);
+                    if let Some(radius) = radius {
+                        dest.push_str(", ");
+                        radius.to_css(dest);
+                    }
+                }
+                for stop in &self.stops {
+                    if let Stop::Color(color, at) = stop {
+                        dest.push_str(", ");
+                        legacy::write_old_stop(&color.css(), &at.first().map(ToCss::css).unwrap_or_default(), dest);
+                    }
+                }
+                dest.push(')');
+                return;
+            }
+            Kind::WebkitLinear(direction) => {
+                dest.push_str("linear-gradient(");
+                words.push(match direction {
+                    Direction::Angle(angle) => angle.css(),
+                    Direction::Corner(h, v) => side_words(*h, *v).join(" "),
+                });
+            }
+            Kind::WebkitRadial { shape, size, position } => {
+                dest.push_str("radial-gradient(");
+                words.push(position.as_ref().map_or_else(|| "center".to_owned(), |(x, y)| format!("{} {}", x.css(), y.css())));
+                match size {
+                    Some(RadialSize::Ellipse(a, b)) => words.push(format!("{} {}", a.css(), b.css())),
+                    Some(RadialSize::Extent(extent)) => {
+                        let shape = if *shape == Some(Shape::Circle) { "circle" } else { "ellipse" };
+                        let extent = match extent {
+                            Extent::FarthestCorner => "cover",
+                            Extent::ClosestSide => "contain",
+                            other => other.keyword(),
+                        };
+                        words.push(format!("{shape} {extent}"));
+                    }
+                    Some(RadialSize::Circle(_)) | None => {}
+                }
+            }
+            Kind::Linear(_) | Kind::Radial { .. } | Kind::Conic { .. } => {}
+        }
+        for word in words {
+            dest.push_str(&word);
+            dest.push_str(", ");
+        }
+        write_stops(&self.stops, dest);
+        dest.push(')');
+    }
+}
+
+fn side_words(horizontal: Option<Horizontal>, vertical: Option<Vertical>) -> Vec<&'static str> {
+    let horizontal = horizontal.map(|h| match h {
+        Horizontal::Left => "left",
+        Horizontal::Right => "right",
+    });
+    let vertical = vertical.map(|v| match v {
+        Vertical::Top => "top",
+        Vertical::Bottom => "bottom",
+    });
+    horizontal.into_iter().chain(vertical).collect()
 }
 
 impl ToCss for StopPosition {
@@ -539,20 +623,25 @@ impl ToComputed for Gradient {
             Positioned::Y(y) => y.to_computed(cx),
         };
         let lp = |l: &LengthPercentage| l.compute(cx, Range::NonNegative);
+        let direction = |d: &Direction<AnglePercentage>| match d {
+            Direction::Angle(a) => Direction::Angle(a.compute(cx)),
+            Direction::Corner(h, v) => Direction::Corner(*h, *v),
+        };
+        let size = |s: &RadialSize<LengthPercentage>| match s {
+            RadialSize::Extent(e) => RadialSize::Extent(*e),
+            RadialSize::Circle(l) => RadialSize::Circle(lp(l)),
+            RadialSize::Ellipse(a, b) => RadialSize::Ellipse(lp(a), lp(b)),
+        };
         let kind = match &self.kind {
-            Kind::Linear(direction) => Kind::Linear(direction.as_ref().map(|d| match d {
-                Direction::Angle(a) => Direction::Angle(a.compute(cx)),
-                Direction::Corner(h, v) => Direction::Corner(*h, *v),
-            })),
-            Kind::Radial { shape, size, position: at } => Kind::Radial {
-                shape: *shape,
-                size: size.as_ref().map(|s| match s {
-                    RadialSize::Extent(e) => RadialSize::Extent(*e),
-                    RadialSize::Circle(l) => RadialSize::Circle(lp(l)),
-                    RadialSize::Ellipse(a, b) => RadialSize::Ellipse(lp(a), lp(b)),
-                }),
-                position: at.as_ref().map(|(x, y)| (position(x), position(y))),
-            },
+            Kind::Linear(d) => Kind::Linear(d.as_ref().map(direction)),
+            Kind::WebkitLinear(d) => Kind::WebkitLinear(direction(d)),
+            Kind::Webkit { from, to, radii } => Kind::Webkit { from: *from, to: *to, radii: *radii },
+            Kind::Radial { shape, size: s, position: at } => {
+                Kind::Radial { shape: *shape, size: s.as_ref().map(size), position: at.as_ref().map(|(x, y)| (position(x), position(y))) }
+            }
+            Kind::WebkitRadial { shape, size: s, position: at } => {
+                Kind::WebkitRadial { shape: *shape, size: s.as_ref().map(size), position: at.as_ref().map(|(x, y)| (position(x), position(y))) }
+            }
             Kind::Conic { from, position: at } => {
                 Kind::Conic { from: from.as_ref().map(|a| a.compute(cx)), position: at.as_ref().map(|(x, y)| (position(x), position(y))) }
             }

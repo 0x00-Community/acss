@@ -193,6 +193,7 @@ impl Parse for FontSize {
         Ok(match ident.to_ascii_lowercase().as_str() {
             "larger" => FontSize::Larger,
             "smaller" => FontSize::Smaller,
+            "-webkit-xxx-large" => FontSize::Absolute(AbsoluteSize::XxxLarge),
             "math" => FontSize::Math,
             _ => return invalid(),
         })

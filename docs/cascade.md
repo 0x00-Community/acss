@@ -106,7 +106,8 @@ CSSOM 看得见的规则都在 `Rule` 里, 层叠的遍历跳过不管的那些;
 
 `src/stylesheets/media.rs`: Media Queries 4 的语法 (含范围写法、`not` / `only`、`and` / `or`), 三值逻辑 (认不得的特征是「不知道」, 整条不命中). `sizes.rs` 用同一套条件解析 `<img sizes>`.
 `@media` 后面什么都不写是空列表, 和 `all` 一样命中 (WPT `mq-invalid-media-type-006.html`); 逗号之间空着的那一项才是 `not all`.
-特征见代码里的 `FEATURES`; `scripting` 是 `enabled` (acde 跑脚本; `@media (scripting: none)` 不命中, 和 Chrome 一样);
+特征见代码里的 `FEATURES`; 老网页的 `-webkit-device-pixel-ratio` (和 `-webkit-min-` / `-webkit-max-` 前缀的) 是写成数的 `resolution` (`(-webkit-min-device-pixel-ratio: 1.5)` 就是
+`(min-resolution: 1.5dppx)`), `-webkit-transform-3d` 的值总是 1, 两个都按原名序列化; `scripting` 是 `enabled` (acde 跑脚本; `@media (scripting: none)` 不命中, 和 Chrome 一样);
 长度里的 `em` 按初始字号算 (默认 16px, 见 [data-model.md](data-model.md)「用户的字号设置」). 数、比和分辨率也收数学函数 (`(resolution >= calc(2x - 96dpi))`、
 `(aspect-ratio > calc(sign(17px - 1rem) * 59) / 79)`): 解析时只查类型, 匹配时和长度一样按初始字号求值, 负数夹到 0
 (WPT `mq-calc-resolution.html`、`mq-calc-sign-function-003/004.html`).
@@ -401,6 +402,8 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   `:host { … !important }` 赢宿主 `style` 里的 `!important` (同 Chrome 159). `revert-layer` 退到同一上下文更低的 layer, 或别的上下文. 普通声明外层赢、
   `!important` 内层赢 (css-cascade-5「Context」), 排在 layer 和特异性之前. 内联样式、呈现提示和动画算外层.
 - 特异性: `:host` 是一个伪类, `:host()` / `:host-context()` 再加参数的; `::slotted()` 是一个伪元素再加参数的.
+- 老网页的选择器写法解析时就换成标准的: `::-webkit-input-placeholder` 是 `::placeholder`, `::-webkit-file-upload-button` 是 `::file-selector-button`, `:-webkit-any()` 是 `:is()`,
+  `:-webkit-any-link` 是 `:any-link`, `:-webkit-full-screen` 是 `:fullscreen`; `:-webkit-drag` 解析得了但从不匹配.
 - 浏览器自己的影子树 (日期框的字段、颜色框的色块) 由宿主搭: 元素的 `part` 写成 `::-webkit-datetime-edit` 这样的整个伪元素名, 样式表里的
   `::-webkit-datetime-edit` 就是叫这个名字的 `::part()` (`USER_AGENT_PARTS`). 名字带 `::`, 页面写的 `::part(-webkit-datetime-edit)` 叫不出它. 表外的 `::-webkit-` 名字
   照旧能解析、不匹配. `::details-content` 是同一回事 (`<details>` 影子树里装内容的 slot). 这些部件写在 `::part()`

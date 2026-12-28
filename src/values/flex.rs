@@ -91,7 +91,7 @@ impl Parse for FlexBasis {
         if input.try_parse(|i| i.expect_ident_matching("content")).is_ok() {
             return Ok(FlexBasisOf::Content);
         }
-        if input.try_parse(|i| i.expect_ident_matching("-webkit-fill-available")).is_ok() {
+        if input.try_parse(|i| if i.expect_ident()?.starts_with("-webkit-") { Ok(()) } else { invalid() }).is_ok() {
             return invalid();
         }
         let keywords = super::calc_size::Keywords { auto: true, content: true };

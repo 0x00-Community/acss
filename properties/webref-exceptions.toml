@@ -100,3 +100,48 @@ reason = "a non-standard Blink property (none | drag | no-drag, not inherited, a
 property = "view-timeline"
 field = "longhands"
 reason = "webref contradicts itself: the syntax of view-timeline is [ <'view-timeline-name'> [ <'view-timeline-axis'> || <'view-timeline-inset'> ]? ]#, as in scroll-animations-1, but its longhand list has only view-timeline-name and view-timeline-axis. Our table follows the syntax and the spec, and WPT scroll-animations/css/view-timeline-shorthand.html checks the inset through the shorthand. The user agreed to this exception on 2026-12-14"
+
+[[exception]]
+property = "-webkit-box-direction"
+field = "exists"
+reason = "a property of the 2009 flexbox (display: -webkit-box); no specification defines it, so webref does not list it; Chrome and Safari have it and much of the web sets it, so CSS.supports, the declared and the computed value answer as in Chrome (docs/data-model.md). Added on 2026-12-28 with the other -webkit- names of old pages"
+
+[[exception]]
+property = "-webkit-font-smoothing"
+field = "exists"
+reason = "a non-standard WebKit / Blink property: no specification defines it, so webref does not list it; Chrome and Safari have it and much of the web sets it, so CSS.supports, the declared and the computed value answer as in Chrome (docs/data-model.md). Added on 2026-12-28 with the other -webkit- names of old pages"
+
+[[exception]]
+property = "-webkit-tap-highlight-color"
+field = "exists"
+reason = "a non-standard WebKit / Blink property: no specification defines it, so webref does not list it; Chrome and Safari have it and much of the web sets it, so CSS.supports, the declared and the computed value answer as in Chrome (docs/data-model.md). Added on 2026-12-28 with the other -webkit- names of old pages"
+
+[[exception]]
+property = "-webkit-user-drag"
+field = "exists"
+reason = "a non-standard WebKit / Blink property: no specification defines it, so webref does not list it; Chrome and Safari have it and much of the web sets it, so CSS.supports, the declared and the computed value answer as in Chrome (docs/data-model.md). Added on 2026-12-28 with the other -webkit- names of old pages"
+
+[[exception]]
+property = "-webkit-column-break-before"
+field = "longhands"
+reason = "an old WebKit name with old keywords for break-before (always is column), which acss makes a legacy shorthand of it like page-break-*; no specification defines it, so webref does not list it; Chrome and Safari have it and much of the web sets it, so CSS.supports, the declared and the computed value answer as in Chrome (docs/data-model.md). Added on 2026-12-28 with the other -webkit- names of old pages"
+
+[[exception]]
+property = "-webkit-column-break-after"
+field = "longhands"
+reason = "an old WebKit name with old keywords for break-after (always is column), which acss makes a legacy shorthand of it like page-break-*; no specification defines it, so webref does not list it; Chrome and Safari have it and much of the web sets it, so CSS.supports, the declared and the computed value answer as in Chrome (docs/data-model.md). Added on 2026-12-28 with the other -webkit- names of old pages"
+
+[[exception]]
+property = "-webkit-column-break-inside"
+field = "longhands"
+reason = "an old WebKit name with old keywords for break-inside, which acss makes a legacy shorthand of it like page-break-*; no specification defines it, so webref does not list it; Chrome and Safari have it and much of the web sets it, so CSS.supports, the declared and the computed value answer as in Chrome (docs/data-model.md). Added on 2026-12-28 with the other -webkit- names of old pages"
+
+[[exception]]
+property = "-webkit-text-combine"
+field = "longhands"
+reason = "an old WebKit name with old keywords for text-combine-upright (horizontal is all), which acss makes a legacy shorthand of it like page-break-*; no specification defines it, so webref does not list it; Chrome and Safari have it and much of the web sets it, so CSS.supports, the declared and the computed value answer as in Chrome (docs/data-model.md). Added on 2026-12-28 with the other -webkit- names of old pages"
+
+[[exception]]
+property = "-webkit-ruby-position"
+field = "longhands"
+reason = "an old WebKit name with old keywords for ruby-position (before is over, after is under), which acss makes a legacy shorthand of it like page-break-*; no specification defines it, so webref does not list it; Chrome and Safari have it and much of the web sets it, so CSS.supports, the declared and the computed value answer as in Chrome (docs/data-model.md). Added on 2026-12-28 with the other -webkit- names of old pages"

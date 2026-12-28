@@ -10,12 +10,18 @@ pub struct List<T>(pub Vec<T>);
 
 impl<T: Parse> Parse for List<T> {
     fn parse(input: &mut Parser) -> PResult<Self> {
+        List::parse_with(input, T::parse)
+    }
+}
+
+impl<T> List<T> {
+    pub(super) fn parse_with(input: &mut Parser, item: impl Fn(&mut Parser) -> PResult<T>) -> PResult<Self> {
         let mut items = Vec::new();
         loop {
             if items.len() == limits::BACKGROUND_LAYERS {
                 return invalid();
             }
-            items.push(T::parse(input)?);
+            items.push(item(input)?);
             if input.try_parse(|i| i.expect_comma()).is_err() {
                 return Ok(List(items));
             }

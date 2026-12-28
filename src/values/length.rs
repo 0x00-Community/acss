@@ -174,9 +174,9 @@ fn parse_size(input: &mut Parser, empty: &str, anchors: Anchors) -> PResult<Size
         Token::Ident(ref ident) => Ok(match ident.to_ascii_lowercase().as_str() {
             word if word == empty && empty == "auto" => SizeOf::Auto,
             word if word == empty && empty == "none" => SizeOf::None,
-            "min-content" => SizeOf::MinContent,
-            "max-content" => SizeOf::MaxContent,
-            "fit-content" => SizeOf::FitContent,
+            "min-content" | "-webkit-min-content" => SizeOf::MinContent,
+            "max-content" | "-webkit-max-content" => SizeOf::MaxContent,
+            "fit-content" | "-webkit-fit-content" => SizeOf::FitContent,
             "stretch" | "-webkit-fill-available" => SizeOf::Stretch,
             _ => return invalid(),
         }),

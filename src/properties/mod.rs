@@ -141,10 +141,20 @@ pub enum ParseMode {
     #[default]
     Author,
     UserAgent,
-    WebkitUnitless,
+    WebkitLegacy,
     SvgAttribute,
     Quirks,
 }
+
+const WEBKIT_LEGACY: [&str; 7] = [
+    "-webkit-border-radius",
+    "-webkit-line-break",
+    "-webkit-mask-clip",
+    "-webkit-mask-composite",
+    "-webkit-mask-origin",
+    "-webkit-perspective",
+    "-webkit-transform",
+];
 
 impl ParseMode {
     pub(crate) fn for_edit(self) -> ParseMode {
@@ -152,8 +162,8 @@ impl ParseMode {
     }
 
     pub(crate) fn for_name(self, name: &str) -> ParseMode {
-        let unitless = ["-webkit-perspective", "-webkit-transform"].iter().any(|n| name.eq_ignore_ascii_case(n));
-        if matches!(self, ParseMode::Author | ParseMode::Quirks) && unitless { ParseMode::WebkitUnitless } else { self }
+        let legacy = WEBKIT_LEGACY.iter().any(|n| name.eq_ignore_ascii_case(n));
+        if matches!(self, ParseMode::Author | ParseMode::Quirks) && legacy { ParseMode::WebkitLegacy } else { self }
     }
 }
 

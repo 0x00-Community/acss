@@ -15,7 +15,8 @@ pub type ComputedAutoColor = AutoOr<ComputedColor>;
 
 impl Parse for AutoColor {
     fn parse(input: &mut Parser) -> PResult<Self> {
-        if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
+        let words = ["auto", "-webkit-focus-ring-color"];
+        if words.iter().any(|word| input.try_parse(|i| i.expect_ident_matching(word)).is_ok()) {
             return Ok(AutoOr::Auto);
         }
         Ok(AutoOr::Color(Color::parse(input)?))

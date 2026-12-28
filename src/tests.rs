@@ -368,6 +368,7 @@ mod style_queries;
 mod svg_effects;
 mod timelines;
 mod values;
+mod webkit;
 
 #[test]
 fn links_follow_inserts_and_removes() {

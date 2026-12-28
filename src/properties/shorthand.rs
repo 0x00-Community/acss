@@ -1203,8 +1203,11 @@ fn parse_animation_range(input: &mut Parser) -> PResult<Vec<Declaration>> {
 }
 
 fn legacy_break_words(id: ShorthandId) -> &'static [(&'static str, &'static str)] {
-    match id.sets() {
-        [LonghandId::BreakInside] => &[("auto", "auto"), ("avoid", "avoid")],
+    match (id, id.sets()) {
+        (ShorthandId::WebkitTextCombine, _) => &[("none", "none"), ("horizontal", "all")],
+        (ShorthandId::WebkitRubyPosition, _) => &[("before", "over"), ("after", "under")],
+        (ShorthandId::WebkitColumnBreakBefore | ShorthandId::WebkitColumnBreakAfter, _) => &[("auto", "auto"), ("always", "column"), ("avoid", "avoid")],
+        (_, [LonghandId::BreakInside]) => &[("auto", "auto"), ("avoid", "avoid")],
         _ => &[("auto", "auto"), ("always", "page"), ("avoid", "avoid"), ("left", "left"), ("right", "right")],
     }
 }

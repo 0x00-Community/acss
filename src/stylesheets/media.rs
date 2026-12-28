@@ -94,6 +94,7 @@ pub enum Kind {
     Length,
     Ratio,
     Resolution,
+    Number,
     Integer,
     Keywords(&'static [&'static str]),
 }
@@ -104,6 +105,8 @@ struct Feature {
     range: bool,
 }
 
+const PIXEL_RATIO: &str = "-webkit-device-pixel-ratio";
+
 const FEATURES: &[Feature] = &[
     Feature { name: "width", kind: Kind::Length, range: true },
     Feature { name: "height", kind: Kind::Length, range: true },
@@ -112,6 +115,8 @@ const FEATURES: &[Feature] = &[
     Feature { name: "aspect-ratio", kind: Kind::Ratio, range: true },
     Feature { name: "device-aspect-ratio", kind: Kind::Ratio, range: true },
     Feature { name: "resolution", kind: Kind::Resolution, range: true },
+    Feature { name: PIXEL_RATIO, kind: Kind::Number, range: true },
+    Feature { name: "-webkit-transform-3d", kind: Kind::Integer, range: false },
     Feature { name: "color", kind: Kind::Integer, range: true },
     Feature { name: "color-index", kind: Kind::Integer, range: true },
     Feature { name: "monochrome", kind: Kind::Integer, range: true },
@@ -259,9 +264,13 @@ type Table = &'static Features;
 
 fn feature(name: &str, table: Table) -> Option<(&'static Feature, Option<Cmp>)> {
     let lower = name.to_ascii_lowercase();
-    let (prefix, bare) = if let Some(rest) = lower.strip_prefix("min-") {
+    let (prefix, bare) = if let Some(rest) = lower.strip_prefix("-webkit-min-") {
+        (Some(Cmp::Ge), format!("-webkit-{rest}"))
+    } else if let Some(rest) = lower.strip_prefix("-webkit-max-") {
+        (Some(Cmp::Le), format!("-webkit-{rest}"))
+    } else if let Some(rest) = lower.strip_prefix("min-").filter(|rest| !rest.starts_with('-')) {
         (Some(Cmp::Ge), rest.to_owned())
-    } else if let Some(rest) = lower.strip_prefix("max-") {
+    } else if let Some(rest) = lower.strip_prefix("max-").filter(|rest| !rest.starts_with('-')) {
         (Some(Cmp::Le), rest.to_owned())
     } else {
         (None, lower)
@@ -319,6 +328,11 @@ fn parse_value(input: &mut Parser, kind: Kind) -> PResult<Value> {
         Kind::Length => match LengthPercentage::parse_with(input, Range::All, false)? {
             LengthPercentage::Calc(c) if c.has_random() => invalid(),
             length => Ok(Value::Length(length)),
+        },
+        Kind::Number => match input.next()?.clone() {
+            Token::Number { value, .. } => Ok(Value::Number(f64::from(value))),
+            Token::Function(ref name) if is_math_function(name) => math(input, name, Accept::Number),
+            _ => invalid(),
         },
         Kind::Integer => {
             let token = input.next()?.clone();
@@ -751,7 +765,8 @@ fn actual(name: &str, device: &Device) -> Option<Value> {
         "aspect-ratio" | "device-aspect-ratio" => {
             Value::Ratio(Box::new(Value::Number(f64::from(device.width))), Box::new(Value::Number(f64::from(device.height))))
         }
-        "resolution" => Value::Number(f64::from(device.dppx)),
+        "resolution" | PIXEL_RATIO => Value::Number(f64::from(device.dppx)),
+        "-webkit-transform-3d" => Value::Number(1.0),
         "color" => Value::Number(8.0),
         "color-index" | "monochrome" | "grid" => Value::Number(0.0),
         "orientation" => Value::Ident(if device.height >= device.width { "portrait" } else { "landscape" }.into()),
@@ -1000,11 +1015,14 @@ impl Condition {
             Condition::Feature { name, prefix, value } => {
                 dest.push('(');
                 match prefix {
+                    Some(Cmp::Ge) if *name == PIXEL_RATIO => dest.push_str("-webkit-min-"),
+                    Some(Cmp::Le) if *name == PIXEL_RATIO => dest.push_str("-webkit-max-"),
                     Some(Cmp::Ge) => dest.push_str("min-"),
                     Some(Cmp::Le) => dest.push_str("max-"),
                     _ => {}
                 }
-                dest.push_str(name);
+                let ranged = matches!(prefix, Some(Cmp::Ge | Cmp::Le)) && *name == PIXEL_RATIO;
+                dest.push_str(if ranged { "device-pixel-ratio" } else { name });
                 if let Some(v) = value {
                     dest.push_str(": ");
                     v.to_css(dest);

@@ -131,19 +131,26 @@ fn parse_parsed_value(id: &PropertyId, input: &mut Parser, mode: ParseMode) -> P
     let _leniency = match mode {
         ParseMode::SvgAttribute => Some(Leniency::SvgNumbers.enter()),
         ParseMode::Quirks => Some(super::quirks::leniency(id).enter()),
-        ParseMode::Author | ParseMode::UserAgent | ParseMode::WebkitUnitless => None,
+        ParseMode::Author | ParseMode::UserAgent | ParseMode::WebkitLegacy => None,
     };
     match id {
         PropertyId::Longhand(l) => {
             let decl = match (mode, l) {
-                (ParseMode::WebkitUnitless, LonghandId::Perspective) => Declaration::Perspective(crate::values::Perspective::parse_webkit(input)?),
-                (ParseMode::WebkitUnitless, LonghandId::Transform) => Declaration::Transform(crate::values::Transform::parse_webkit(input)?),
-                (ParseMode::Author | ParseMode::WebkitUnitless | ParseMode::SvgAttribute | ParseMode::Quirks, _) => parse_longhand_value(*l, input)?,
+                (ParseMode::WebkitLegacy, LonghandId::Perspective) => Declaration::Perspective(crate::values::Perspective::parse_webkit(input)?),
+                (ParseMode::WebkitLegacy, LonghandId::Transform) => Declaration::Transform(crate::values::Transform::parse_webkit(input)?),
+                (ParseMode::WebkitLegacy, LonghandId::LineBreak) if input.try_parse(|i| i.expect_ident_matching("after-white-space")).is_ok() => {
+                    Declaration::LineBreak(super::keywords::LineBreak::Auto)
+                }
+                (ParseMode::WebkitLegacy, LonghandId::MaskComposite) => Declaration::MaskComposite(crate::values::Composites::parse_webkit(input)?),
+                (ParseMode::WebkitLegacy, LonghandId::MaskClip) => Declaration::MaskClip(crate::values::MaskClips::parse_webkit(input)?),
+                (ParseMode::WebkitLegacy, LonghandId::MaskOrigin) => Declaration::MaskOrigin(crate::values::MaskOrigins::parse_webkit(input)?),
+                (ParseMode::Author | ParseMode::WebkitLegacy | ParseMode::SvgAttribute | ParseMode::Quirks, _) => parse_longhand_value(*l, input)?,
                 (ParseMode::UserAgent, _) => parse_ua_longhand_value(*l, input)?,
             };
             input.expect_exhausted()?;
             Ok(vec![decl])
         }
+        PropertyId::Shorthand(ShorthandId::BorderRadius) if mode == ParseMode::WebkitLegacy => super::decoration::parse_webkit_border_radius(input),
         PropertyId::Shorthand(s) => shorthand::parse(*s, input),
         PropertyId::Custom(_) => invalid(),
     }

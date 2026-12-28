@@ -581,7 +581,12 @@ impl Parse for Color {
                 if let Some((name, rgb)) = named::NAMED.iter().find(|(n, _)| *n == lower) {
                     return Ok(Color::Named(name, AbsoluteColor::rgb_u32(*rgb)));
                 }
-                if let Some((name, _, _)) = named::SYSTEM.iter().find(|(n, _, _)| *n == lower) {
+                let system = match lower.as_str() {
+                    "-webkit-link" => "linktext",
+                    "-webkit-activelink" => "activetext",
+                    other => other,
+                };
+                if let Some((name, _, _)) = named::SYSTEM.iter().find(|(n, _, _)| *n == system) {
                     return Ok(Color::System(name));
                 }
                 invalid()

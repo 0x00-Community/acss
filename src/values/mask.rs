@@ -23,6 +23,49 @@ keyword_item!(MaskClip {
 });
 keyword_item!(Composite { "add" => Add, "subtract" => Subtract, "intersect" => Intersect, "exclude" => Exclude });
 
+fn webkit_box(input: &mut Parser) -> PResult<CoordBox> {
+    let ident = input.expect_ident()?.to_ascii_lowercase();
+    Ok(match ident.as_str() {
+        "border" | "border-box" => CoordBox::BorderBox,
+        "padding" | "padding-box" => CoordBox::PaddingBox,
+        "content" | "content-box" => CoordBox::ContentBox,
+        _ => return invalid(),
+    })
+}
+
+impl List<CoordBox> {
+    pub fn parse_webkit(input: &mut Parser) -> PResult<Self> {
+        List::parse_with(input, webkit_box)
+    }
+}
+
+impl List<MaskClip> {
+    pub fn parse_webkit(input: &mut Parser) -> PResult<Self> {
+        List::parse_with(input, |i| {
+            Ok(match webkit_box(i)? {
+                CoordBox::ContentBox => MaskClip::ContentBox,
+                CoordBox::PaddingBox => MaskClip::PaddingBox,
+                _ => MaskClip::BorderBox,
+            })
+        })
+    }
+}
+
+impl List<Composite> {
+    pub fn parse_webkit(input: &mut Parser) -> PResult<Self> {
+        List::parse_with(input, |i| {
+            let ident = i.expect_ident()?.to_ascii_lowercase();
+            Ok(match ident.as_str() {
+                "source-over" | "destination-over" => Composite::Add,
+                "source-in" | "destination-in" => Composite::Intersect,
+                "source-out" => Composite::Subtract,
+                "xor" => Composite::Exclude,
+                _ => return invalid(),
+            })
+        })
+    }
+}
+
 pub type MaskModes = List<MaskMode>;
 pub type MaskOrigins = List<CoordBox>;
 pub type MaskClips = List<MaskClip>;

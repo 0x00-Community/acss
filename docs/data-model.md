@@ -57,14 +57,14 @@
 ## 属性表
 
 一张表是属性的唯一来源, 在仓库里 (`properties/longhands.toml`、`properties/shorthands.toml`), build.rs 读它生成代码 (不用 Python).
-现在有 466 个长写、147 个简写、60 个别名. 每个长写一条 (`[[longhand]]`):
+现在有 475 个长写、154 个简写、115 个别名. 每个长写一条 (`[[longhand]]`):
 
 | 字段 (`longhands.toml` 里的键) | 说明 |
 | --- | --- |
 | 名字、别名 (`name`、`aliases`) | 别名含 `-webkit-` 前缀的那些 (见下「旧名」) |
 | 值的类型 (`value` 或 `keywords`) | `values` 里的一个类型 (它的 `ToComputed::Computed` 是计算值的类型), 或者一串关键字 (生成枚举, 指定值和计算值同一个类型). 两个字段给且只给一个 (build.rs 查) |
 | 共用的关键字类型 (`keyword_type`) | 几个属性共用一组关键字时写同一个名字, 生成一个共用的枚举; 同名而关键字不同 build.rs 报错. 逻辑组里的属性值类型必须一样, 所以逻辑组靠它 |
-| 关键字的旧写法 (`keyword_aliases`) | 关键字属性才有. 哪里都认的别名, 解析时就换成 `keywords` 里的一个, 指定值和计算值都写新的 (照 Firefox; Chrome 指定值留原样, WPT 不查). 现在有 `writing-mode` 的 SVG 1.1 写法 (`lr`、`lr-tb`、`rl`、`rl-tb` → `horizontal-tb`, `tb`、`tb-rl` → `vertical-rl`, 见 css-writing-modes-3「SVG1.1 writing-mode values」), 以及 `dominant-baseline` 和 `alignment-baseline` 的 SVG 1.1 写法 (`text-before-edge`、`before-edge` → `text-top`, `text-after-edge`、`after-edge` → `text-bottom`, 见 SVG 2 §11.10.2) |
+| 关键字的旧写法 (`keyword_aliases`) | 关键字属性才有. 哪里都认的别名, 解析时就换成 `keywords` 里的一个, 指定值和计算值都写新的 (照 Firefox; Chrome 指定值留原样, WPT 不查). 现在有 `writing-mode` 的 SVG 1.1 写法 (`lr`、`lr-tb`、`rl`、`rl-tb` → `horizontal-tb`, `tb`、`tb-rl` → `vertical-rl`, 见 css-writing-modes-3「SVG1.1 writing-mode values」), 以及 `dominant-baseline` 和 `alignment-baseline` 的 SVG 1.1 写法 (`text-before-edge`、`before-edge` → `text-top`, `text-after-edge`、`after-edge` → `text-bottom`, 见 SVG 2 §11.10.2), 还有老网页的 WebKit 写法 (`overflow: overlay` → `auto`, `unicode-bidi: -webkit-isolate` 一类, `image-rendering: -webkit-optimize-contrast` → `crisp-edges`, `text-align: -webkit-auto` / `-webkit-match-parent`) |
 | 只在 UA 样式表里认的关键字 (`ua_keywords`、`ua_aliases`) | 关键字属性才有. `ua_keywords` 是多出来的枚举值, `ua_aliases` 把别的写法映射到 `keywords` 里的一个. 只在 UA 来源的样式表 (含里面的 `@supports` 和 `var()` 替换后的再解析) 里解析得了; 作者样式表、内联样式、`CSS.supports` 都不认, 和 Chrome 的 `-internal-*` 值一样 (WPT 查作者不能用). 现在只有 `text-align`: blitz 的 UA 表用 Gecko 的写法, `-moz-center` / `-moz-left` / `-moz-right` 当 `-webkit-*` (作者也能用, 计算值照 Chrome 写 `-webkit-center`), `-moz-center-or-inherit` 是 HTML 对 `th` 的要求「父的 `text-align` 是初始值时居中」, 修正时变成 `center` 或父的值 |
 | 初始值 (`initial`) | CSS 文字, 进程里解析一次 (`style::initial_declarations`, 有测试保证每个都解析得了、和现解析的算出来一样); 算好的初始样式按 `Device` 和标准字体族在进程里缓存 (`limits::INITIAL_STYLES` 个), 文档之间共用一个 `Arc`. 不这样的话每个文档第一次重算都要各解析、各算一遍, 小页面第一次样式的一半时间花在这 |
 | 是否继承 (`inherited`) | |
@@ -93,7 +93,7 @@
 - `resets`: 简写设不了、只会重置成初始值的长写 (`font` 的 `font-variant-*` 那些、`border` 的 `border-image-*`、`mask` 的 `mask-border-*`、
   `animation` 的 `animation-range-*`). 生成的 `longhands()` 是两张表接起来 (CSSOM 删简写、算哪些长写属于它都按全表), `sets()` / `resets()`
   分开取. 展开时写法只管 `sets()`, 后面统一补初始值; 序列化时 `resets()` 里有一个不是初始值简写就读不出 (空串), 写法也只看 `sets()` 的值.
-- `legacy = true`: 旧简写 (css-cascade-4 的 legacy shorthand: `page-break-*`、`-webkit-border-image`), 能设能读, 但 `cssText` 永远不用它们 (写成新长写).
+- `legacy = true`: 旧简写 (css-cascade-4 的 legacy shorthand: `page-break-*`、`-webkit-border-image`、`-webkit-column-break-*`、`-webkit-text-combine`、`-webkit-ruby-position`), 能设能读, 但 `cssText` 永远不用它们 (写成新长写).
 - `folds = false` (默认 `true`): `cssText` 不把长写并成这个简写, 现在是 css-sizing-4 的 `size`、`min-size`、`max-size`: 没有浏览器发布它们,
   WPT `css-nesting/nested-declarations-cssom.html` 要 `width: 100px; height: 200px;`, blitz 的 `el.style.cssText` 也要这样. 它们照样能解析,
   `getPropertyValue("size")` 照样回答.
@@ -226,7 +226,11 @@
 - **`<image>`** (凡是收图的地方: `background-image`、`mask-image`、`list-style-image`、`border-image-source`、`shape-outside`、`content`、`cursor` …):
   - `none`、`url()`、渐变: `linear-` / `radial-` / `conic-gradient` 及 `repeating-` 版, 含 `in <颜色空间> [<色相方法> hue]`; 序列化时省掉默认的部分:
     `to bottom`、`farthest-corner`、`ellipse`、计算值里的 `at 50% 50%`、`from 0deg` 和线性渐变正好朝下的角度 (`180deg`、`0.5turn`; 照 Chrome 和 Firefox, 没有 WPT 测), 插值方法等于这组色标的默认值 (全是旧式写法的颜色时是 `srgb`,
-    不然是 `oklab`) 时也省掉. 渐变的计算值把有两个位置的色标拆成两个色标 (WPT `list-style-image-computed.sub.html`). 不收 `-webkit-` 旧式渐变.
+    不然是 `oklab`) 时也省掉. 渐变的计算值把有两个位置的色标拆成两个色标 (WPT `list-style-image-computed.sub.html`).
+  - 旧式渐变 (`src/values/gradient/legacy.rs`): `-webkit-linear-gradient()` (`Kind::WebkitLinear`, 写的是起点的边或从三点钟方向逆时针数的角度)、
+    `-webkit-radial-gradient()` (`Kind::WebkitRadial`, 位置写在最前、不带 `at`, 默认 `cover`; `contain` 就是 `closest-side`)、各自的 `-webkit-repeating-` 版, 和 2008 年的
+    `-webkit-gradient(linear | radial, 点[, 半径], 点[, 半径], from() / to() / color-stop() …)` (`Kind::Webkit`). 它们的几何和新写法不一样, 所以各有各的种类, 不换算成新写法;
+    序列化写原名. 前两种不收色标之间的插值提示, `-webkit-gradient()` 的色标不收 `currentcolor`. 都照本机 Chrome 159.
   - `image-set()` (`-webkit-image-set()` 是同一个): 每项是「图或字符串, 分辨率和 `type()` 任意顺序」; 指定值里没写分辨率的写 `1x`, 字符串写成 `url()`;
     计算值的分辨率换成 `dppx` (负的 `calc()` 夹到 0). 项数上限用背景层数那个 (`BACKGROUND_LAYERS`).
     `ComputedImage::used(dppx, 能不能显示某种 type)` 选出要画的那一项和它的密度: 不低于屏幕密度的里面最小的, 没有就取最大的, 一样时取前面的; 选中的密度是 0 或者一项都不能用时是 `none`. 图的自然尺寸由宿主除以这个密度.
@@ -491,9 +495,19 @@
 - webref 标了 `legacyAliasOf` 的 64 个名字 (`-webkit-transform`、`-webkit-box-shadow`、`-webkit-transition`、`-webkit-flex`、`grid-gap`、`font-stretch` …),
   除了 6 个 `-webkit-mask-box-image*` (目标 `mask-border*` 在表里, 别名还没加), 都是表里的别名 (长写和简写都有). 另有 `-webkit-user-select`
   (webref 里是单独的属性) 当 `user-select` 的别名.
-- 别名一般和目标属性一样解析. 例外 (`ParseMode::WebkitUnitless`): 用 `-webkit-perspective` 和 `-webkit-transform` 这两个名字写时, 透视的长度可以不带单位,
+- 别名一般和目标属性一样解析. 例外 (`ParseMode::WebkitLegacy`, 名字在 `WEBKIT_LEGACY`): 用 `-webkit-perspective` 和 `-webkit-transform` 这两个名字写时, 透视的长度可以不带单位,
   当成 px (`-webkit-perspective: 1000` 是 `1000px`, `perspective(25)` 是 `perspective(25px)`; WPT `webkit-perspective-valid.tentative.html` /
   `webkit-transform-valid.tentative.html`, Chrome 和 Firefox 都这样). 样式表、CSSOM 的 `setProperty` 和 `CSS.supports` 三处都按名字选这个模式.
+  同一个模式还管: `-webkit-border-radius: 10px 20px` (没有斜杠的两个值是横、竖两个半径, 不是对角)、`-webkit-mask-clip` / `-origin` 的 `border` / `padding` / `content`、
+  `-webkit-mask-composite` 的 `source-over` / `source-in` / `source-out` / `xor`、`-webkit-line-break: after-white-space`.
+- webref 没有而 Chrome 159 认的 `-webkit-` 名字也是别名: 逻辑方向的旧名 (`-webkit-margin-before`、`-webkit-padding-start`、`-webkit-border-end-color`、`-webkit-logical-width` …)、
+  `-webkit-column-*`、`-webkit-text-emphasis*`、`-webkit-shape-*`、`-webkit-box-decoration-break`、`-webkit-opacity`、`-webkit-writing-mode`、`-webkit-font-feature-settings` 等.
+  块里存的和写出来的是新名字 (Chrome 对其中一部分留原名).
+- 2009 年的弹性盒 (`display: -webkit-box`) 有自己的长写 `-webkit-box-align` / `-pack` / `-direction` / `-flex` / `-ordinal-group` (`-webkit-box-orient` 本来就有), 不是新属性的别名:
+  Chrome 里两套互不影响, 新属性在旧盒子里不起作用. `-webkit-font-smoothing`、`-webkit-tap-highlight-color`、`-webkit-user-drag` 也是单独的长写.
+- 没做的: `-webkit-box-reflect`、`-webkit-user-modify`、`-webkit-mask-box-image*`、`-webkit-perspective-origin-x` / `-y`、`-webkit-transform-origin-x` / `-y` / `-z`、`-webkit-locale`、
+  `-webkit-rtl-ordering`.
+- `-webkit-column-break-*` (`always` ↔ `column`)、`-webkit-text-combine` (`horizontal` ↔ `all`)、`-webkit-ruby-position` (`before` ↔ `over`, `after` ↔ `under`) 和下面的 `page-break-*` 一样是旧简写.
 - 旧简写 `page-break-before` / `-after` (`always` ↔ `page`, `auto` / `left` / `right` / `avoid` 原样) 和 `page-break-inside` (`auto` / `avoid`), 写法
   `legacy-break`; 新长写的别的值 (`column`、`avoid-page` …) 让旧简写读出空串. 例外文件记了三条.
 

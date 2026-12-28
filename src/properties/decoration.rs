@@ -83,6 +83,20 @@ pub(crate) fn four<T: Clone>(values: &[T]) -> Option<[T; 4]> {
 pub fn parse_border_radius(input: &mut Parser) -> PResult<Vec<Declaration>> {
     let horizontal = radii(input)?;
     let vertical = if input.try_parse(|i| i.expect_delim('/')).is_ok() { radii(input)? } else { horizontal.clone() };
+    corners(input, horizontal, vertical)
+}
+
+pub(super) fn parse_webkit_border_radius(input: &mut Parser) -> PResult<Vec<Declaration>> {
+    let mut horizontal = radii(input)?;
+    let vertical = match input.try_parse(|i| i.expect_delim('/')) {
+        Ok(()) => radii(input)?,
+        Err(_) if horizontal.len() == 2 => horizontal.split_off(1),
+        Err(_) => horizontal.clone(),
+    };
+    corners(input, horizontal, vertical)
+}
+
+fn corners(input: &mut Parser, horizontal: Vec<LengthPercentage>, vertical: Vec<LengthPercentage>) -> PResult<Vec<Declaration>> {
     input.expect_exhausted()?;
     let (Some(h), Some(v)) = (four(&horizontal), four(&vertical)) else { return invalid() };
     let [h0, h1, h2, h3] = h;

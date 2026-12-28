@@ -304,7 +304,11 @@ impl Pseudo {
     }
 
     pub fn parse(text: &str) -> Option<Pseudo> {
-        let name = text.trim_start_matches(':');
+        let name = match text.trim_start_matches(':') {
+            "-webkit-input-placeholder" => "placeholder",
+            "-webkit-file-upload-button" => "file-selector-button",
+            name => name,
+        };
         Pseudo::ALL.into_iter().find(|p| p.selector().trim_start_matches(':').eq_ignore_ascii_case(name))
     }
 
@@ -535,6 +539,7 @@ pub(crate) const STATE_PSEUDO_CLASSES: &[(&str, State)] = &[
     ("enabled", State::ENABLED),
     ("link", State::LINK),
     ("any-link", State::LINK),
+    ("-webkit-any-link", State::LINK),
     ("target", State::TARGET),
     ("modal", State::MODAL),
     ("popover-open", State::POPOVER_OPEN),
@@ -550,6 +555,7 @@ pub(crate) const STATE_PSEUDO_CLASSES: &[(&str, State)] = &[
     ("autofill", State::AUTOFILL),
     ("-webkit-autofill", State::AUTOFILL),
     ("fullscreen", State::FULLSCREEN),
+    ("-webkit-full-screen", State::FULLSCREEN),
     ("defined", State::DEFINED),
     ("in-range", State::IN_RANGE),
     ("out-of-range", State::OUT_OF_RANGE),
@@ -557,7 +563,7 @@ pub(crate) const STATE_PSEUDO_CLASSES: &[(&str, State)] = &[
     ("user-invalid", State::USER_INVALID),
 ];
 
-pub(crate) const NEVER_PSEUDO_CLASSES: &[&str] = &["visited"];
+pub(crate) const NEVER_PSEUDO_CLASSES: &[&str] = &["visited", "-webkit-drag"];
 
 pub(crate) const PSEUDO_ELEMENTS: &[&str] = &[
     "before",
@@ -569,6 +575,8 @@ pub(crate) const PSEUDO_ELEMENTS: &[&str] = &[
     "first-line",
     "backdrop",
     "file-selector-button",
+    "-webkit-input-placeholder",
+    "-webkit-file-upload-button",
     "search-text",
     "target-text",
     "spelling-error",

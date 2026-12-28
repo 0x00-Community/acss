@@ -109,7 +109,9 @@ const AFTER_SLOTTED: &[&str] = &[
     "::after",
     "::marker",
     "::placeholder",
+    "::-webkit-input-placeholder",
     "::file-selector-button",
+    "::-webkit-file-upload-button",
     "::details-content",
     "::picker-icon",
     "::scroll-marker",
@@ -627,6 +629,7 @@ fn pseudo<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> R
 fn functional<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, name: &str) -> Result<Simple, Error> {
     let simple = match name {
         "is" => Simple::Is(selector_list(ctx, p, flags.nested(false, true))?),
+        "-webkit-any" => Simple::Is(selector_list(ctx, p, flags.nested(false, false))?),
         "where" => Simple::Where(selector_list(ctx, p, flags.nested(false, true))?),
         "not" => Simple::Not(selector_list(ctx, p, flags.nested(false, false))?),
         "has" if !flags.in_has => Simple::Has(selector_list(ctx, p, flags.nested(true, false))?),

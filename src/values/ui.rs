@@ -177,6 +177,10 @@ impl Parse for Cursor {
             images.push(CursorImage { image, hotspot });
         }
         let ident = input.expect_ident()?.to_ascii_lowercase();
+        let ident = match ident.strip_prefix("-webkit-") {
+            Some(bare @ ("grab" | "grabbing" | "zoom-in" | "zoom-out")) => bare,
+            _ => ident.as_str(),
+        };
         match CURSORS.iter().find(|k| **k == ident) {
             Some(keyword) => Ok(CursorOf { images, keyword }),
             None => invalid(),
