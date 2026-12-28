@@ -1540,7 +1540,7 @@ initial = "clip"
 inherited = false
 group = "flow"
 animation = "discrete"
-affects = "repaint"
+affects = "layout"
 spec = "https://drafts.csswg.org/css-overflow-4/#propdef-text-overflow"
 
 [[longhand]]
