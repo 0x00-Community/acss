@@ -900,7 +900,7 @@ fn lang_of<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId) -> Option<std::sync::Arc
     let mut walked = Vec::new();
     let mut cursor = Some(node);
     let found = loop {
-        let Some(current) = cursor else { break None };
+        let Some(current) = cursor else { break ctx.host.default_language().map(std::sync::Arc::from) };
         if let Some(known) = ctx.nth.langs.get(&current) {
             break known.clone();
         }

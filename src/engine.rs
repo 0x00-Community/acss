@@ -88,6 +88,9 @@ pub trait Host {
     fn auto_direction(&self, _node: NodeId) -> Option<Direction> {
         None
     }
+    fn default_language(&self) -> Option<&str> {
+        None
+    }
     fn scroll_state(&self, _node: NodeId) -> ScrollState {
         ScrollState::default()
     }

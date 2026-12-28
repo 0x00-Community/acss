@@ -305,6 +305,12 @@ impl Engine {
         Ok(())
     }
 
+    pub fn default_language_changed(&mut self) {
+        if let (Some(root), Some(lang)) = (self.tree.document_element, self.ancestor_names.lang) {
+            self.invalidate_change(root, &Change::Attr(lang));
+        }
+    }
+
     pub fn set_xml_document(&mut self, node: NodeId, xml: bool) -> Result<(), Error> {
         let element = self.tree.get_mut(node).ok_or(Error::UnknownNode)?;
         if element.xml == xml {

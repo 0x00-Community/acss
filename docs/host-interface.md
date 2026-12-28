@@ -60,6 +60,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `register_property(名字, 语法, 是否继承, Option<初始值>)` | JS 的 `CSS.registerProperty`. 不合法返回 `RegisterError::Syntax` (JS 抛 `SyntaxError`), 同名注册过返回 `AlreadyRegistered` (JS 抛 `InvalidModificationError`), 注册数到了上限 (`REGISTRATIONS`, [stability.md](stability.md)「上限」) 返回 `TooMany`; 盖过同名的 `@property` |
 | `set_document_element(Option<node>)` | 文档的根元素 |
 | `direction_changed(node)` | `dir=auto` 元素 (或没有合法 `dir` 的 `<bdi>`) 的 `Host::auto_direction` 可能变了 (它下面的文字改了). acss 当作这个元素的 `dir` 属性变了 (有 `:dir()` 规则时重算子树). 宿主自己找该报的元素: blitz 从改了的文字往上, 报一路上的 `dir=auto` / `<bdi>`, 碰到带 `dir` 的元素就停 |
+| `default_language_changed()` | `Host::default_language` 的答案变了. acss 当作根元素的 `lang` 属性变了 (有 `:lang()` 规则时重算子树) |
 | `attach_shadow(宿主)`、`insert_shadow(node, 宿主, 在谁之前)` | 元素有了影子根; 把元素插进影子根 (后者自己会 `attach_shadow`; 「在谁之前」要是这个影子根的孩子). 拿掉仍用 `remove` (见 [cascade.md](cascade.md)「Shadow DOM」) |
 | `set_assigned(slot, Option<&[node]>)` | slot 收的元素, 按次序: `None` 没有分到节点, `Some` 分到了 (只分到文字时是空表). 和上次一样时什么都不做; 收的元素拿掉时自己从表里去掉 |
 | `set_xml_document(node, 是否)` | 元素所在的文档是不是 XML 文档 (XHTML、`DOMParser` / `createDocument` 建的 XML 文档). 建元素时当 HTML 文档; XML 文档里标签名、属性名、属性值都区分大小写 ([data-model.md](data-model.md)「原子」). 在文档里的元素改了这一项整页重算 (只在收养时发生). blitz 在建元素时照节点的 `NodeFlags::IN_XML_DOCUMENT` 报, 节点被收养到另一种文档时 (`acss_xml_document_changed`) 再报 |
@@ -81,6 +82,7 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `shadow_children(node) -> Option<Vec<node>>`、`assigned(slot) -> Option<Vec<node>>` (默认 `None`) | 同上: 影子根的元素孩子 (`None` 是没有影子根) 和 slot 收的元素, 对账时不一样算 `ShadowChild` / `Children` 不一致, 重建时照它设 |
 | `scroll_geometry(滚动容器) -> Option<ScrollGeometry>` (默认 `None`) | 滚动和视图时间线采样 (下面「滚动和视图时间线」): `ScrollGeometry { offset, max, port }`, 各是 `[x, y]`, 排版的像素 (带着滚动容器自己的 `zoom`, acss 除以它的有效缩放). `offset` 是现在的滚动位置, 从可滚区域的左上角量起 (不是负数, 右到左的内容也一样); `max` 是最大的滚动位置; `port` 是滚动视口 (内边距框去掉滚动条). 对根元素答视口的滚动. 还没排过或不是滚动容器是 `None` |
 | `box_in_scroller(主体, 滚动容器) -> Option<[x, y, 宽, 高]>` (默认 `None`) | 视图时间线采样: 主体的边框盒在滚动容器的可滚区域里的位置 (滚动位置是 0 时, 相对可滚区域左上角), 同样是排版的像素. 还没排过是 `None` |
+| `default_language() -> Option<&str>` (默认 `None`) | 匹配 `:lang()` 时, 自己和祖先都没有 `lang` 的元素的语言: HTML 的 pragma-set default language (`<meta http-equiv=content-language>`, 没有时是响应的 `Content-Language`). 变了要宿主报 `default_language_changed` |
 | `auto_direction(node) -> Option<Direction>` (默认 `None`) | 匹配 `:dir()` 时, 对 `dir=auto` 和没有合法 `dir` 的 `<bdi>` 问: HTML 的 auto directionality (文本里第一个强方向字符, 跳过带 `dir` 的、`<bdi>`、`<script>`、`<style>`、`<textarea>` 后代; 表单控件看它的值). 没有强方向字符是 `None` (acss 当 `ltr`). 文本变了要宿主报 `direction_changed` |
 
 **设备.** 宿主用 `set_device(Device) -> bool` 给, 和上一次不一样时引擎丢掉依赖设备的结果 (媒体查询、视口单位、`light-dark()`、系统颜色) 重算 (只有视口大小变了时只重算翻转的媒体查询下的规则和用了视口单位的元素, 见 [incremental.md](incremental.md)「环境变了」); `device()` 读回. 返回值说生效的规则是不是可能变了: 视口以外的项变了或有媒体查询翻转时是 `true`, 宿主这时才重新读 `font_faces` 这类按规则来的东西.

@@ -34,6 +34,7 @@ struct Dom {
     shadow: HashMap<u64, Vec<NodeId>>,
     assigned: HashMap<u64, Vec<NodeId>>,
     scrolls: HashMap<u64, crate::ScrollGeometry>,
+    language: Option<String>,
     boxes: HashMap<(u64, u64), [f32; 4]>,
 }
 
@@ -137,6 +138,10 @@ impl Host for Dom {
 
     fn children(&self, node: NodeId) -> Vec<NodeId> {
         self.nodes.get(&node.as_u64()).map(|n| n.children.iter().copied().filter(|c| self.is_element(*c)).collect()).unwrap_or_default()
+    }
+
+    fn default_language(&self) -> Option<&str> {
+        self.language.as_deref()
     }
 
     fn auto_direction(&self, node: NodeId) -> Option<crate::properties::keywords::Direction> {
@@ -5368,6 +5373,18 @@ mod lang_memo {
         assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)");
         p.set_attr(ids[1], "lang", None);
         assert_eq!(p.value(ids[2], "color"), "rgb(0, 0, 255)");
+    }
+
+    #[test]
+    fn what_has_no_language_has_that_of_the_page() {
+        let mut p = Page::new();
+        p.sheet("p { color: rgb(255, 0, 0) } p:lang(ja) { color: rgb(0, 128, 0) }");
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[]), ("p", Some(0), &[("lang", "")])]);
+        assert_eq!(p.value(ids[1], "color"), "rgb(255, 0, 0)");
+        p.dom.language = Some("ja-JP".into());
+        p.engine.default_language_changed();
+        assert_eq!(p.value(ids[1], "color"), "rgb(0, 128, 0)");
+        assert_eq!(p.value(ids[2], "color"), "rgb(255, 0, 0)");
     }
 
     #[test]
