@@ -135,6 +135,7 @@ pub struct Engine {
     marked_all: bool,
     cache: CascadeCache,
     stats: RestyleStats,
+    restyled: Restyled,
     device: Device,
     initial: Option<Arc<ComputedStyle>>,
     standard_family: Option<FontFamily>,
@@ -202,6 +203,7 @@ impl Engine {
             marked_all: false,
             cache: CascadeCache::default(),
             stats: RestyleStats::default(),
+            restyled: Restyled::default(),
             initial: None,
             standard_family: None,
             device,
@@ -290,6 +292,18 @@ pub struct RestyleStats {
     pub marked: u64,
     pub elements: u64,
     pub reused_matches: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Restyled {
+    All,
+    These(Vec<NodeId>),
+}
+
+impl Default for Restyled {
+    fn default() -> Self {
+        Self::These(Vec::new())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -931,6 +945,21 @@ impl Engine {
 
     pub fn restyle_stats(&self) -> RestyleStats {
         self.stats
+    }
+
+    pub fn take_restyled(&mut self) -> Restyled {
+        std::mem::take(&mut self.restyled)
+    }
+
+    fn count_restyled(&mut self, node: NodeId) {
+        self.stats.elements += 1;
+        if let Restyled::These(nodes) = &mut self.restyled {
+            if nodes.len() < limits::RESTYLED {
+                nodes.push(node);
+            } else {
+                self.restyled = Restyled::All;
+            }
+        }
     }
 
     pub fn set_shortcuts(&mut self, on: bool) {

@@ -622,6 +622,7 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
 `:start`、`:end`、`:increment`、`:decrement`、`:single-button`、`:double-button`、`:no-button`、`:corner-present`、`:window-inactive`、`:hover`、`:active`、`:enabled`、`:disabled`,
 和只含它们的 `:not()` / `:is()` / `:where()`. 这些问的是部件的状态, 不是元素的, 只有宿主知道, 所以现算: `Engine::scrollbar_style(元素, 部件, ScrollbarState)`,
 没有规则命中就是 `None`. 结果不存, 也不进变化列表: 元素重算过样式之后, 宿主对它的滚动条再问一遍.
+`Engine::take_restyled` 给出上次问到现在重算过的元素 (`Restyled::These`, 只改了祖先的类也算在内; 整个文档重算过是 `Restyled::All`).
 
 - **预先算并存下来的只有 `::before` / `::after`** (`Pseudo::EAGER`), 而且只在命中的声明块里有 `content` 时 (没有的话 `content` 是 `none`, 不生成盒子, 不用层叠).
   先在只含声明了 `content` 的规则的那套桶里匹配 (`Stylist::may_generate`), 一条都不中就不生成, 不收集全部规则; 中了再照常收集

@@ -242,3 +242,31 @@ fn scrollbars_are_styled_by_the_state_of_their_parts() {
         assert_eq!(p.engine.supports(&format!("selector({selector})")), supported, "{selector}");
     }
 }
+
+#[test]
+fn elements_whose_scrollbars_may_have_other_styles_are_told() {
+    use crate::Restyled;
+    let mut p = Page::new();
+    p.sheet("#a.on::-webkit-scrollbar { width: 8px } .dark #b::-webkit-scrollbar { width: 9px }");
+    let ids = p.tree(&[("div", None, &[]), ("div", Some(0), &[("id", "a")]), ("div", Some(0), &[("id", "b")]), ("div", Some(0), &[])]);
+    p.engine.restyle(&p.dom);
+    assert_eq!(p.engine.take_restyled(), Restyled::All);
+    p.engine.restyle(&p.dom);
+    assert_eq!(p.engine.take_restyled(), Restyled::These(Vec::new()));
+    p.set_attr(ids[1], "class", Some("on"));
+    p.engine.restyle(&p.dom);
+    assert_eq!(p.engine.take_restyled(), Restyled::These(vec![ids[1]]));
+    p.set_attr(ids[0], "class", Some("dark"));
+    p.engine.restyle(&p.dom);
+    let Restyled::These(nodes) = p.engine.take_restyled() else { panic!("not all of them") };
+    assert!(nodes.contains(&ids[2]), "{nodes:?}");
+    p.sheet("p { color: red }");
+    p.engine.restyle(&p.dom);
+    p.engine.take_restyled();
+    // more of them than are listed
+    for i in 0..5000 {
+        p.set_attr(ids[1], "class", (i % 2 == 0).then_some("on"));
+        p.engine.restyle(&p.dom);
+    }
+    assert_eq!(p.engine.take_restyled(), Restyled::All);
+}

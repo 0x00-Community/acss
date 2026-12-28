@@ -35,6 +35,7 @@ pub const ZOOM_LEAST: f32 = 1e-6;
 pub const ZOOM_MOST: f32 = 1e6;
 pub const INTERPOLATED_DASHES: usize = 1024;
 pub const PENDING_SHEET_CHANGES: usize = 64;
+pub const RESTYLED: usize = 4096;
 pub const CONFIRM_WORK: usize = 200_000;
 pub const CASCADE_CACHE: usize = 4096;
 pub const SHARING_CACHE: usize = 4096;

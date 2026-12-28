@@ -274,7 +274,7 @@ impl Engine {
                 }
                 let parent_box = self.parent_box(parent);
                 let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_box, device: None };
-                self.stats.elements += 1;
+                self.count_restyled(node);
                 let tick = need == Force::Animations && self.stylist.shortcuts;
                 let kept = if tick { self.animation_base(Key::element(node)) } else { None };
                 let idle = tick && kept.is_none() && old.as_deref().is_some_and(|o| !o.is_display_none());

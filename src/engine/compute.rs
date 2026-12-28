@@ -4,7 +4,8 @@ use super::animate::OwnedAround;
 use super::restyle::{impact_of, keep_unchanged_custom, keep_unchanged_pseudos};
 use super::running::Key;
 use super::{
-    AnimationLayer, Around, Eagerness, Engine, HTML_NAMESPACE, Highlight, Host, MATHML_NAMESPACE, StoredStyles, Surroundings, only_reset_values_differ,
+    AnimationLayer, Around, Eagerness, Engine, HTML_NAMESPACE, Highlight, Host, MATHML_NAMESPACE, Restyled, StoredStyles, Surroundings,
+    only_reset_values_differ,
 };
 
 use crate::anchoring::{AnchoredBox, Anchoring};
@@ -868,6 +869,7 @@ impl Engine {
 
     pub(super) fn recompute(&mut self, host: &impl Host) {
         self.stats.full += 1;
+        self.restyled = Restyled::All;
         self.containers.clear();
         self.marked.clear();
         self.marked_all = false;
@@ -904,7 +906,7 @@ impl Engine {
                 continue;
             }
             let parent_box = self.parent_box(parent);
-            self.stats.elements += 1;
+            self.count_restyled(node);
             let around = Around { parent: parent_style.as_ref(), root: root_style.as_ref(), parent_box, device: None };
             let Some(style) = self.compute(host, node, around, None, None) else {
                 return;
