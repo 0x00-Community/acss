@@ -54,7 +54,10 @@ pub fn snap(px: f32, dppx: f32) -> f32 {
     } else if device < 1.0 {
         1.0 / dppx
     } else {
-        device.floor() / dppx
+        let whole = device.round();
+        let noise = 8.0 * f32::EPSILON * device;
+        let kept = if (device - whole).abs() <= noise { whole } else { device.floor() };
+        kept / dppx
     }
 }
 

@@ -158,3 +158,17 @@ fn a_flipped_media_query_around_keyframes_restyles_only_their_users() {
     assert_eq!(since(&mut p, before), (0, 1));
     assert_eq!(at(&mut p, ids[1], 5000.0, "width"), "50px");
 }
+
+#[test]
+fn a_line_width_between_two_whole_pixels_loses_none_to_rounding() {
+    let y = |progress: f64| (8.0 * progress - 1.0) / 6.0;
+    for (progress, offset, width) in [(-0.3, "7px", "7px"), (0.3, "13px", "13px"), (0.6, "16px", "16px"), (0.65, "16px", "16px"), (1.5, "25px", "25px")] {
+        let y = y(progress);
+        let (mut p, ids) = page(&format!(
+            "@keyframes grow {{ from {{ outline-offset: 10px; outline-width: 10px }} to {{ outline-offset: 20px; outline-width: 20px }} }} \
+             .spin {{ outline-style: solid; animation: grow 100s cubic-bezier(0, {y:.6}, 1, {y:.6}) }}"
+        ));
+        assert_eq!(at(&mut p, ids[1], 50_000.0, "outline-offset"), offset, "{progress}");
+        assert_eq!(at(&mut p, ids[1], 50_000.0, "outline-width"), width, "{progress}");
+    }
+}
