@@ -388,3 +388,26 @@ fn the_display_of_a_native_control_goes_through_the_other_adjustments() {
     p.append(ids[0], svg);
     assert_eq!(p.value(svg, "display"), "inline");
 }
+
+#[test]
+fn system_colors_are_chromes_in_both_schemes() {
+    let cases = [
+        ("ButtonBorder", "rgb(0, 0, 0)", "rgb(255, 255, 255)"),
+        ("ThreeDShadow", "rgb(0, 0, 0)", "rgb(255, 255, 255)"),
+        ("ButtonFace", "rgb(239, 239, 239)", "rgb(107, 107, 107)"),
+        ("Mark", "rgb(255, 255, 0)", "rgb(255, 255, 0)"),
+        ("MarkText", "rgb(0, 0, 0)", "rgb(0, 0, 0)"),
+        ("AccentColor", "rgb(0, 117, 255)", "rgb(0, 117, 255)"),
+        ("AccentColorText", "rgb(255, 255, 255)", "rgb(255, 255, 255)"),
+        ("ActiveText", "rgb(255, 0, 0)", "rgb(255, 0, 0)"),
+        ("CanvasText", "rgb(0, 0, 0)", "rgb(255, 255, 255)"),
+    ];
+    for (name, light, dark) in cases {
+        for (scheme, expected) in [("light", light), ("dark", dark)] {
+            let mut page = Page::new();
+            page.sheet(&format!("div {{ color-scheme: {scheme}; color: {name} }}"));
+            let ids = page.tree(&[("div", None, &[])]);
+            assert_eq!(page.value(ids[0], "color"), expected, "{name} {scheme}");
+        }
+    }
+}

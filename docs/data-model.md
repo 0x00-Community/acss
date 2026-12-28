@@ -694,7 +694,7 @@ css-values-5「Generating Random Values」, `values/random.rs` 和 calc 的 `Nod
 ### 颜色
 
 - **系统色** (`Canvas`、`Mark`、`ButtonBorder`…) 的取值由 UA 定, 表在 `src/values/color/named.rs` (浅色和深色各一个值), 照 macOS 上的 Chrome:
-  `Mark` `#ffff00`、`Highlight` `#b5d5ff`、`ButtonBorder` `#767676`. Linux 上的 Chrome 有几个不一样, 所以按平台跑的 WPT 系统色测试会有差.
+  `Mark` 两个方案都是黄底黑字, `Highlight` `#b5d5ff`, `ButtonBorder` (和 `ActiveBorder`、`ThreeDShadow` 这些当它的旧名字) 与 `ButtonText` 相同. Linux 上的 Chrome 有几个不一样, 所以按平台跑的 WPT 系统色测试会有差.
 - `color` 的初始值 (`canvastext`) 按元素自己的 `color-scheme` 取: 写 `color: initial` 的元素, 和没有声明 `color` 的根元素, 深色方案下是白. 共用的初始样式里那份
   只是浅色的, 层叠时另算 (`cascade::Applier::initial_color`). 只改 `color-scheme`、不碰 `color` 的后代照常继承父的颜色.
 - 计算值留着颜色空间和 `currentColor` (插值要用); 给使用方的是 `ComputedColor::resolve(当前颜色)` 得到的 `AbsoluteColor`, 要 sRGB 的再 `to_srgb()`.
