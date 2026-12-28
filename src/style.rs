@@ -211,8 +211,8 @@ impl Animates {
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub(crate) struct AuthorBox {
-    background: bool,
-    border: bool,
+    pub background: bool,
+    pub border: bool,
 }
 
 #[derive(Clone, Copy)]

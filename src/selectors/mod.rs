@@ -5,6 +5,7 @@ mod serialize;
 
 mod deps;
 pub(crate) use deps::{AncestorAttrs, Change, Deps, HasDeps, Lookup, ROLE_ALL, ROLE_NTH, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Subject as DepSubject};
+pub(crate) use matching::html_non_negative_integer;
 pub(crate) use matching::{
     Ctx, NthCache, PartHost, matches_element, matches_one, matches_part, matches_pseudo, matches_scoped, matches_slotted, sibling_position, start_element,
 };

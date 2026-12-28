@@ -3,7 +3,7 @@ mod fixups;
 
 use custom::{Customs, compute_typed, customs, font_referenced, scope};
 pub(crate) use fixups::control_resets;
-use fixups::fixup;
+use fixups::{fixup, fixup_control_line};
 
 use crate::anchoring::Anchoring;
 use crate::engine::Highlight;
@@ -67,6 +67,8 @@ pub(crate) struct Inputs<'a> {
 pub(crate) enum Control {
     Checkbox,
     Radio,
+    InputButton,
+    DropDown,
     Other,
 }
 
@@ -90,13 +92,25 @@ impl SelectPart {
 }
 
 impl Control {
-    pub fn of<'t>(local: &str, input_type: impl FnOnce() -> Option<&'t str>) -> Option<Control> {
+    pub fn of<'t>(local: &str, attr: impl Fn(&str) -> Option<&'t str>) -> Option<Control> {
         match local {
-            "button" | "meter" | "progress" | "select" | "textarea" => Some(Control::Other),
+            "button" | "meter" | "progress" | "textarea" => Some(Control::Other),
+            "select" => {
+                let is_list = attr("multiple").is_some() || attr("size").and_then(crate::selectors::html_non_negative_integer).is_some_and(|rows| rows > 1);
+                Some(if is_list { Control::Other } else { Control::DropDown })
+            }
             "input" => {
-                const TYPES: [(&str, Option<Control>); 5] =
-                    [("checkbox", Some(Control::Checkbox)), ("radio", Some(Control::Radio)), ("file", None), ("hidden", None), ("image", None)];
-                let kind = input_type().unwrap_or_default();
+                const TYPES: [(&str, Option<Control>); 8] = [
+                    ("checkbox", Some(Control::Checkbox)),
+                    ("radio", Some(Control::Radio)),
+                    ("button", Some(Control::InputButton)),
+                    ("submit", Some(Control::InputButton)),
+                    ("reset", Some(Control::InputButton)),
+                    ("file", None),
+                    ("hidden", None),
+                    ("image", None),
+                ];
+                let kind = attr("type").unwrap_or_default();
                 TYPES.iter().find(|(name, _)| kind.eq_ignore_ascii_case(name)).map_or(Some(Control::Other), |(_, control)| *control)
             }
             _ => None,
@@ -950,6 +964,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
         anchors.flip(&mut groups);
     }
     let original_display = fixup(&mut groups, &inputs);
+    fixup_control_line(&mut groups, inputs.control, author);
     let dark = inputs.device.is_dark(groups.color_scheme());
     let base_select = inputs.select_part.is_base(inputs.parent, &groups);
     let in_ruby = groups.display().goes_on_with_ruby(inputs.parent_box.is_some_and(|b| b.in_ruby));

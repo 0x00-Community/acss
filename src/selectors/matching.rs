@@ -653,7 +653,7 @@ fn attribute_value(op: AttrOp, value: &str, wanted: &str, insensitive: bool) -> 
     }
 }
 
-fn html_non_negative_integer(value: &str) -> Option<u64> {
+pub(crate) fn html_non_negative_integer(value: &str) -> Option<u64> {
     let rest = value.trim_start_matches(['\t', '\n', '\x0c', '\r', ' ']);
     let (negative, rest) = match rest.as_bytes().first() {
         Some(b'-') => (true, rest.get(1..)?),

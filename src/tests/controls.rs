@@ -442,3 +442,37 @@ fn a_pseudo_element_has_one_or_two_colons_before_it() {
         assert_eq!(Pseudo::parse(text), None, "{text}");
     }
 }
+
+#[test]
+fn drop_down_boxes_and_input_buttons_have_the_line_of_their_font() {
+    let spec: &[Spec] = &[
+        ("html", None, &[]),
+        ("select", Some(0), &[]),
+        ("select", Some(0), &[("size", "1")]),
+        ("select", Some(0), &[("size", "2")]),
+        ("select", Some(0), &[("multiple", "")]),
+        ("input", Some(0), &[("type", "button")]),
+        ("input", Some(0), &[("type", "Submit")]),
+        ("input", Some(0), &[]),
+        ("button", Some(0), &[]),
+    ];
+    let lines = |own: &str| {
+        let (mut p, ids) = controls(&format!("select, input, button {{ appearance: auto; line-height: 40px !important; {own} }}"), spec);
+        ids[1..].iter().map(|id| p.value(*id, "line-height").replace("px", "")).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(lines(""), "normal normal 40 40 normal normal 40 40");
+    assert_eq!(lines("border: 1px solid"), "normal normal 40 40 40 40 40 40");
+    assert_eq!(lines("background: red"), "normal normal 40 40 40 40 40 40");
+    assert_eq!(lines("appearance: none"), "40 40 40 40 40 40 40 40");
+    assert_eq!(lines("appearance: button"), "normal normal 40 40 40 40 40 40");
+    assert_eq!(lines("appearance: base-select"), "40 40 40 40 normal normal 40 40");
+    assert_eq!(lines("appearance: textfield"), "normal normal 40 40 normal normal 40 40");
+
+    let (mut p, ids) = controls("* { appearance: auto; line-height: 40px }", spec);
+    p.engine.restyle(&p.dom);
+    for (id, name, value) in [(1, "size", "4"), (2, "multiple", ""), (5, "type", "text")] {
+        assert_eq!(p.value(ids[id], "line-height"), "normal");
+        p.set_attr(ids[id], name, Some(value));
+        assert_eq!(p.value(ids[id], "line-height"), "40px", "{name}");
+    }
+}

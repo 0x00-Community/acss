@@ -451,7 +451,7 @@ impl Engine {
 
     pub(super) fn control(&self, host: &impl Host, node: NodeId) -> Option<Control> {
         let element = self.tree.get(node).filter(|e| e.html)?;
-        Control::of(self.atoms.name(element.local)?, || host.attr(node, Some(""), "type"))
+        Control::of(self.atoms.name(element.local)?, |name| host.attr(node, Some(""), name))
     }
 
     fn compute_style(

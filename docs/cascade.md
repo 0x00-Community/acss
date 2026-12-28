@@ -585,6 +585,10 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   `inline list-item`) 不动. 在 blockify 之前做, 所以弹性子项里的是 `block`. 规范没写, 照 Chrome 159 实测; 只看是不是控件, `<span>` 写了 `appearance: button` 不变, 页面设了背景或边框
   也照样变. Chrome 把控件 (`button` 除外) 的 `display: contents` 算成 `none`, 没做.
 
+- 原生外观的下拉框 (`<select>`, 不是列表框: 没有 `multiple`, `size` 不大于 1) 和 `<input type=button>` / `submit` / `reset` 的 `line-height` 是 `normal`, 不管页面设了什么, 连
+  `!important` 也盖住, `getComputedStyle` 读出来也是. 下拉框写了 `appearance: none` 或 `base-select` 就照页面的 (Bootstrap 的 `.form-select`); 那几种 `<input>` 写了 `none` 或
+  `button`, 或者页面设了背景或边框, 就照页面的. `<button>`、输入框、列表框一直照页面的. 规范没写, 照 Chrome 159 实测. `multiple`、`size`、`type` 变了, 这个控件重新层叠.
+
 ### 可定制的 `<select>`
 
 `<select>` 自己写 `appearance: base-select` (或 `base`) 就是基础外观; 它的 `::picker(select)` 也写了才是基础外观的弹出面板. 里面的 `<option>` / `<optgroup>` 照最近的 `<select>`:

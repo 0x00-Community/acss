@@ -4,10 +4,12 @@ use super::{Control, Inputs};
 
 use crate::properties::keywords::{Appearance, Float, Overlay, Position};
 use crate::properties::{Groups, LonghandId, LonghandSet, copy, same};
+use crate::style::AuthorBox;
 use crate::values::Display;
 use crate::values::calc::ComputedLp;
 use crate::values::decoration::ComputedCorner;
 use crate::values::display::{Inside, Outside};
+use crate::values::font::ComputedLineHeight;
 
 fn fixup_overflow(groups: &mut Groups) {
     use crate::properties::keywords::Overflow;
@@ -152,6 +154,19 @@ fn fixup_toggle(groups: &mut Groups, inputs: &Inputs) {
         border.border_top_right_radius = round.clone();
         border.border_bottom_right_radius = round.clone();
         border.border_bottom_left_radius = round;
+    }
+}
+
+pub(super) fn fixup_control_line(groups: &mut Groups, control: Option<Control>, author: AuthorBox) {
+    let native = match (control, groups.appearance()) {
+        (Some(Control::DropDown), Appearance::None | Appearance::Base | Appearance::BaseSelect) => false,
+        (Some(Control::InputButton), Appearance::None | Appearance::Base | Appearance::Button) => false,
+        (Some(Control::DropDown), _) => true,
+        (Some(Control::InputButton), _) => !author.background && !author.border,
+        _ => false,
+    };
+    if native && *groups.line_height() != ComputedLineHeight::Normal {
+        Arc::make_mut(&mut groups.font).line_height = ComputedLineHeight::Normal;
     }
 }
 
