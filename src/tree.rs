@@ -5,7 +5,7 @@ use crate::hash::FastMap;
 use crate::properties::DeclarationBlock;
 use crate::style::ComputedStyle;
 
-pub type PseudoStyles = [Option<Arc<ComputedStyle>>; crate::selectors::Pseudo::COUNT];
+pub type PseudoStyles = [Option<Arc<ComputedStyle>>; crate::selectors::Pseudo::STORED];
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct NodeId(u64);

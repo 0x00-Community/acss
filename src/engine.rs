@@ -28,7 +28,7 @@ use crate::properties::keywords::Direction;
 use crate::properties::registry::{RegisterError, Registration};
 use crate::properties::{DeclarationBlock, LonghandSet, ParseMode};
 use crate::scroll_state::{Asked, ScrollState};
-use crate::selectors::{Ctx, NthCache, ParseContext, Pseudo, SelectorList, matches_element, parse_list};
+use crate::selectors::{Ctx, NthCache, ParseContext, Pseudo, ScrollbarState, SelectorList, matches_element, parse_list};
 use crate::style::ComputedStyle;
 use crate::stylesheets::keyframes::KeyframesRule;
 use crate::stylesheets::{MediaList, Origin, Stylesheet};
@@ -280,6 +280,7 @@ impl Prepared {
 enum Eagerness {
     Stored,
     OnDemand,
+    Scrollbar(ScrollbarState),
     Ungenerated,
 }
 

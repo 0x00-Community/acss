@@ -34,7 +34,7 @@ UA 来源的选择器还多认一个伪类 `:-moz-table-border-nonzero` (blitz �
 - `@keyframes`、`@font-face`、`@counter-style` 见下面各自的一节. `@starting-style` 里的规则只用来算起始样式, 见下「规则索引」和 [incremental.md](incremental.md)「动画和过渡」.
 - 不进层叠的 at 规则计数在 `SheetStats::ignored_at_rules` (不含 `@keyframes`), 留在规则树里给 CSSOM 和 `font_faces`.
 - 样式规则里嵌套的规则见下「嵌套规则」 (`SheetStats::nested_style_rules` 还在, 总是 0).
-- 伪元素不是那 9 种 (见下「伪元素」) 的选择器, 和伪元素后面还跟着别的 (`::before:hover`) 的, 不进索引, 计在 `SheetStats::pseudo_element_selectors`.
+- 伪元素不是 `Pseudo` 里那几种 (见下「伪元素」) 的选择器, 和伪元素后面还跟着别的 (`::before:hover`) 的, 不进索引, 计在 `SheetStats::pseudo_element_selectors`.
 
 **三种改法.** 失效都只对动到的规则做 ([incremental.md](incremental.md)「规则变了」); 规则索引只在末尾追加时不重建 (见「规则索引」).
 
@@ -613,10 +613,15 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
 
 ## 伪元素
 
-选择器最右边的复合选择器以伪元素结尾时, 规则归这个伪元素 (后面再跟伪类的, 比如 `::before:hover`, 不支持, 当不匹配并计数). 认的 9 种 (`Pseudo`):
+选择器最右边的复合选择器以伪元素结尾时, 规则归这个伪元素 (后面再跟伪类的, 比如 `::before:hover`, 不支持, 当不匹配并计数). 认的 9 种 (`Pseudo`), 滚动条的 7 种另说 (见下):
 `::before`、`::after`、`::marker`、`::placeholder`、`::selection`、`::first-line`、`::first-letter`、`::file-selector-button`、`::backdrop`; 别的伪元素的规则不进索引.
 伪元素的规则在索引里各有一套桶 (见上「规则索引」). 伪元素的样式是拿它的规则对这个元素匹配 (伪元素那一段当匹配), 有命中的就以元素的样式为父做一次层叠
 (没有内联样式和呈现提示); 没有规则命中就没有这个伪元素的样式. `overlay` 不是 `auto` 的元素问 `::backdrop` (`style_of_ungenerated`), UA 样式表的规则不算: Chrome 159 那时只认页面写的. 伪元素不进元素表 (宿主建的伪元素节点不报给 acss).
+
+滚动条的伪元素 (`::-webkit-scrollbar`、`-button`、`-track`、`-track-piece`、`-thumb`、`-corner`, `::-webkit-resizer`) 后面能跟状态伪类: `:horizontal`、`:vertical`、
+`:start`、`:end`、`:increment`、`:decrement`、`:single-button`、`:double-button`、`:no-button`、`:corner-present`、`:window-inactive`、`:hover`、`:active`、`:enabled`、`:disabled`,
+和只含它们的 `:not()` / `:is()` / `:where()`. 这些问的是部件的状态, 不是元素的, 只有宿主知道, 所以现算: `Engine::scrollbar_style(元素, 部件, ScrollbarState)`,
+没有规则命中就是 `None`. 结果不存, 也不进变化列表: 元素重算过样式之后, 宿主对它的滚动条再问一遍.
 
 - **预先算并存下来的只有 `::before` / `::after`** (`Pseudo::EAGER`), 而且只在命中的声明块里有 `content` 时 (没有的话 `content` 是 `none`, 不生成盒子, 不用层叠).
   先在只含声明了 `content` 的规则的那套桶里匹配 (`Stylist::may_generate`), 一条都不中就不生成, 不收集全部规则; 中了再照常收集

@@ -11,8 +11,8 @@ use crate::properties::substitute::Environment;
 use crate::properties::{DeclarationBlock, LonghandId};
 use crate::selectors::{AncestorAttrs, DepSubject, HasDeps, NsMatch, Structural};
 use crate::selectors::{
-    Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, PartHost, Pseudo, ROLE_ALL, ROLE_OWN, Scope, SelectorList, Simple, complex_css,
-    matches_one, matches_part, matches_pseudo, matches_scoped, matches_slotted, start_element,
+    Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, PartHost, Pseudo, ROLE_ALL, ROLE_OWN, Scope, ScrollbarState, SelectorList, Simple,
+    complex_css, matches_one, matches_part, matches_pseudo, matches_scoped, matches_slotted, start_element,
 };
 use crate::source::{AppliedSource, RuleCondition, RuleSource};
 use crate::stylesheets::container::ContainerChain;
@@ -1721,7 +1721,7 @@ impl Stylist {
         };
         let (node, pseudo) = match subject {
             Subject::Element(node) => (node, None),
-            Subject::Pseudo(node, pseudo) => (node, Some(pseudo)),
+            Subject::Pseudo(node, pseudo) | Subject::Scrollbar(node, pseudo, _) => (node, Some(pseudo)),
             Subject::Appended(node, _) => (node, None),
             Subject::Starting(node, pseudo) => (node, pseudo),
         };
@@ -1732,6 +1732,9 @@ impl Stylist {
         let shadowed = tree.has_shadow() || index.shadowed();
         let mut ctx = Ctx::new(tree, atoms, host, None, nth);
         ctx.recording = !starting;
+        if let Subject::Scrollbar(_, _, state) = subject {
+            ctx.scrollbar = state;
+        }
         ctx.device = Some(device);
         ctx.environment = Some(environment);
         ctx.slotted.clone_from(&reach.slotted);
@@ -2319,6 +2322,7 @@ impl Targets {
 pub(crate) enum Subject {
     Element(NodeId),
     Pseudo(NodeId, Pseudo),
+    Scrollbar(NodeId, Pseudo, ScrollbarState),
     Appended(NodeId, u32),
     Starting(NodeId, Option<Pseudo>),
 }

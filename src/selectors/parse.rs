@@ -2,7 +2,7 @@ use cssparser::{Delimiter, ParseError, Parser, Token, parse_nth, serialize_ident
 
 use super::{
     Attr, AttrOp, CaseFlag, Combinator, Complex, Compound, IMPLIED_STATE, LEGACY_PSEUDO_ELEMENTS, NEVER_PSEUDO_CLASSES, Name, Namespaces, NsMatch, Nth,
-    NthKind, PSEUDO_ELEMENTS, Pseudo, STATE_PSEUDO_CLASSES, SelectorList, Simple, Specificity, Structural,
+    NthKind, PSEUDO_ELEMENTS, Pseudo, SCROLLBAR_STATES, STATE_PSEUDO_CLASSES, SelectorList, Simple, Specificity, Structural,
 };
 use crate::atom::{Atom, Atoms};
 use crate::limits;
@@ -69,6 +69,7 @@ enum Context {
     UserAction,
     Part,
     Picker,
+    Scrollbar,
     Nothing,
 }
 
@@ -79,6 +80,7 @@ enum PseudoKind {
     Slotted,
     Picker,
     ElementBacked,
+    Scrollbar,
     Other,
 }
 
@@ -174,6 +176,8 @@ fn pseudo_kind(text: &str) -> PseudoKind {
         PseudoKind::Picker
     } else if text == "::details-content" {
         PseudoKind::ElementBacked
+    } else if Pseudo::parse(text).is_some_and(Pseudo::of_scrollbar) {
+        PseudoKind::Scrollbar
     } else {
         PseudoKind::Other
     }
@@ -192,13 +196,14 @@ fn pseudo_element_may_follow(last: Option<PseudoKind>, next: &str) -> bool {
         Some(PseudoKind::BeforeAfter) => next == "::marker",
         Some(PseudoKind::Slotted) => AFTER_SLOTTED.contains(&next) || kind == PseudoKind::Picker || next.starts_with("::scroll-button("),
         Some(PseudoKind::Picker) => AFTER_PICKER.contains(&next) || kind == PseudoKind::Picker,
-        Some(PseudoKind::Other) => false,
+        Some(PseudoKind::Scrollbar | PseudoKind::Other) => false,
     }
 }
 
 fn pseudo_class_allowed(context: Context, simple: &Simple) -> bool {
     match context {
         Context::Normal => true,
+        Context::Scrollbar => matches!(simple, Simple::Scrollbar(..) | Simple::Is(_) | Simple::Where(_) | Simple::Not(_)),
         Context::Nothing => matches!(simple, Simple::Is(_) | Simple::Where(_)),
         Context::UserAction => match simple {
             Simple::State(name, _) => USER_ACTION.contains(name),
@@ -361,9 +366,12 @@ fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> 
         })
     });
     let has_pseudo_element = compounds.first().is_some_and(|c| c.0.iter().any(Simple::is_pseudo_element));
-    let pseudo = compounds.first().and_then(|c| match c.0.last() {
-        Some(Simple::PseudoElement(text)) if c.0.iter().filter(|s| matches!(s, Simple::PseudoElement(_))).count() == 1 => Pseudo::parse(text),
-        _ => None,
+    let pseudo = compounds.first().and_then(|c| {
+        let mut elements = c.0.iter().enumerate().filter_map(|(at, s)| if let Simple::PseudoElement(text) = s { Some((at, text)) } else { None });
+        match (elements.next(), elements.next()) {
+            (Some((at, text)), None) => Pseudo::parse(text).filter(|pseudo| at + 1 == c.0.len() || pseudo.of_scrollbar()),
+            _ => None,
+        }
     });
     Ok(Complex { compounds, combinators, relative, specificity, has_pseudo_element, pseudo, implicit_scope })
 }
@@ -407,6 +415,7 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                     Some(PseudoKind::Picker) if !ctx.user_agent => Context::Picker,
                     Some(PseudoKind::Part | PseudoKind::ElementBacked | PseudoKind::Picker) => Context::Part,
                     Some(PseudoKind::Slotted) => Context::Nothing,
+                    Some(PseudoKind::Scrollbar) => Context::Scrollbar,
                     Some(_) => Context::UserAction,
                 };
                 let simple = match (pseudo(ctx, p, Flags { context, ..flags })?, last_pseudo) {
@@ -582,6 +591,10 @@ fn pseudo<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> R
         Token::Colon => pseudo_element(ctx, p, flags),
         Token::Ident(name) => {
             let lower = name.to_ascii_lowercase();
+            if flags.context == Context::Scrollbar {
+                let state = SCROLLBAR_STATES.iter().find(|(name, _)| *name == lower);
+                return state.map(|(name, state)| Simple::Scrollbar(name, *state)).ok_or_else(|| invalid(p));
+            }
             if let Some((name, bits)) = STATE_PSEUDO_CLASSES.iter().find(|(n, _)| *n == lower) {
                 return Ok(Simple::State(name, *bits));
             }
@@ -802,7 +815,7 @@ fn specificity(simple: &Simple) -> Specificity {
         Simple::Universal(_) | Simple::Where(_) | Simple::State(IMPLIED_STATE, _) => Specificity::default(),
         Simple::Type(..) | Simple::PseudoElement(_) | Simple::Part(_) => TYPE,
         Simple::Id(..) => ID,
-        Simple::Class(..) | Simple::Attr(_) | Simple::State(..) | Simple::Structural(_) | Simple::Lang(_) | Simple::Dir(_) => CLASS,
+        Simple::Class(..) | Simple::Attr(_) | Simple::State(..) | Simple::Scrollbar(..) | Simple::Structural(_) | Simple::Lang(_) | Simple::Dir(_) => CLASS,
         Simple::Unmatchable | Simple::Unparsed(_) => Specificity::default(),
         Simple::Heading(_) | Simple::BaseSelect => CLASS,
         Simple::Never(_) => CLASS,

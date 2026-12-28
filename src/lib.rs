@@ -37,7 +37,7 @@ pub use engine::{
 };
 pub use engine::{ease, parse_easing};
 pub use scroll_state::{Edges, ScrollState};
-pub use selectors::Pseudo;
+pub use selectors::{Pseudo, ScrollbarState};
 pub use source::{RuleCondition, RuleSource, ValueSource};
 pub use style::ComputedStyle;
 pub use stylesheets::Origin;

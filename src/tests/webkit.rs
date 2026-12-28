@@ -196,3 +196,49 @@ fn an_old_border_radius_is_read_back_as_it_is_written() {
         assert_eq!(again.property_value("border-radius"), value, "{old}");
     }
 }
+
+#[test]
+fn scrollbars_are_styled_by_the_state_of_their_parts() {
+    use crate::{Pseudo, ScrollbarState as S};
+    let mut p = Page::new();
+    p.sheet(
+        "::-webkit-scrollbar { width: 8px; height: 6px }
+         .dark ::-webkit-scrollbar-thumb { background: rgb(1, 1, 1) }
+         ::-webkit-scrollbar-thumb:hover { background: rgb(2, 2, 2) }
+         #a::-webkit-scrollbar-thumb:vertical:active { background: rgb(3, 3, 3) }
+         ::-webkit-scrollbar-button:not(:increment):start { height: 4px }
+         ::-webkit-scrollbar-track:nth-child(1) { width: 1px }
+         .none::-webkit-scrollbar { display: none }
+         ::-webkit-scrollbar-thumb::before { width: 1px }",
+    );
+    let ids = p.tree(&[("div", None, &[("class", "dark")]), ("div", Some(0), &[("id", "a")]), ("p", Some(0), &[("class", "none")])]);
+    p.engine.restyle(&p.dom);
+    let mut value = |node: usize, part: Pseudo, state: S, name: &str| p.engine.scrollbar_style(&p.dom, ids[node], part, state).and_then(|s| s.value(name));
+    let thumb = |state: S| (Pseudo::ScrollbarThumb, state);
+    assert_eq!(value(1, Pseudo::Scrollbar, S::VERTICAL, "width").as_deref(), Some("8px"));
+    assert_eq!(value(2, Pseudo::Scrollbar, S::VERTICAL, "display").as_deref(), Some("none"));
+    for (node, (part, state), background) in [
+        (0, thumb(S::VERTICAL), None),
+        (0, thumb(S::VERTICAL.with(S::HOVER)), Some("rgb(2, 2, 2)")),
+        (1, thumb(S::VERTICAL), Some("rgb(1, 1, 1)")),
+        (1, thumb(S::VERTICAL.with(S::HOVER).with(S::ACTIVE)), Some("rgb(3, 3, 3)")),
+        (1, thumb(S::HORIZONTAL.with(S::HOVER).with(S::ACTIVE)), Some("rgb(2, 2, 2)")),
+        (1, (Pseudo::ScrollbarTrack, S::VERTICAL), None),
+    ] {
+        assert_eq!(value(node, part, state, "background-color").as_deref(), background, "{node} {state:?}");
+    }
+    let button = Pseudo::ScrollbarButton;
+    assert_eq!(value(0, button, S::START.with(S::DECREMENT), "height").as_deref(), Some("4px"));
+    assert_eq!(value(0, button, S::START.with(S::INCREMENT), "height"), None);
+    assert_eq!(value(0, button, S::END.with(S::DECREMENT), "height"), None);
+    for (selector, supported) in [
+        ("::-webkit-scrollbar", true),
+        ("::-webkit-scrollbar-thumb:vertical:hover", true),
+        ("::-webkit-scrollbar-thumb:focus", false),
+        ("div:vertical", false),
+        ("::before:vertical", false),
+        ("::-webkit-scrollbar-elevator", false),
+    ] {
+        assert_eq!(p.engine.supports(&format!("selector({selector})")), supported, "{selector}");
+    }
+}

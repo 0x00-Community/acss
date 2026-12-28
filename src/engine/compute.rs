@@ -14,7 +14,7 @@ use crate::limits;
 use crate::properties::keywords::Overlay;
 use crate::properties::{DeclarationBlock, LonghandId, LonghandSet, ParseMode, PropertyId};
 use crate::scroll_state::Asked;
-use crate::selectors::{PICKER, Pseudo};
+use crate::selectors::{PICKER, Pseudo, ScrollbarState};
 use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylist::{Subject, origin_of};
@@ -477,12 +477,19 @@ impl Engine {
         let Around { parent, root, parent_box, device } = around;
         let eager = matches!(pseudo, Some((_, Eagerness::Stored)));
         let ungenerated = matches!(pseudo, Some((_, Eagerness::Ungenerated)));
+        let scrollbar = match pseudo {
+            Some((_, Eagerness::Scrollbar(state))) => Some(state),
+            _ => None,
+        };
         let pseudo = pseudo.map(|(p, _)| p);
         let initial = self.initial()?;
         let subject = match pseudo {
             _ if starting => Subject::Starting(node, pseudo),
             None => Subject::Element(node),
-            Some(p) => Subject::Pseudo(node, p),
+            Some(p) => match scrollbar {
+                Some(state) => Subject::Scrollbar(node, p, state),
+                None => Subject::Pseudo(node, p),
+            },
         };
         let generates = match pseudo {
             Some(p) if eager && p.generated() => self.stylist.may_generate(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, (node, p)),
@@ -715,18 +722,22 @@ impl Engine {
         if let Some(stored) = self.pseudo_style(node, pseudo) {
             return Some(stored);
         }
-        self.pseudo_style_traced(host, node, pseudo, (None, None))
+        self.pseudo_style_traced(host, node, (pseudo, Eagerness::OnDemand), (None, None))
+    }
+
+    pub fn scrollbar_style(&mut self, host: &impl Host, node: NodeId, part: Pseudo, state: ScrollbarState) -> Option<Arc<ComputedStyle>> {
+        self.pseudo_style_traced(host, node, (part, Eagerness::Scrollbar(state)), (None, None))
     }
 
     pub fn pseudo_style_in(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo, parent: &Arc<ComputedStyle>) -> Option<Arc<ComputedStyle>> {
-        self.pseudo_style_traced(host, node, pseudo, (Some(parent), None))
+        self.pseudo_style_traced(host, node, (pseudo, Eagerness::OnDemand), (Some(parent), None))
     }
 
     fn pseudo_style_traced(
         &mut self,
         host: &impl Host,
         node: NodeId,
-        pseudo: Pseudo,
+        (pseudo, eagerness): (Pseudo, Eagerness),
         (inherited, trace): (Option<&Arc<ComputedStyle>>, Option<&Trace>),
     ) -> Option<Arc<ComputedStyle>> {
         let element = self.tree.get(node)?;
@@ -739,12 +750,12 @@ impl Engine {
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
         let parent_box = own_box(&style, || self.parent_box(parent));
         let parent = Some(inherited.unwrap_or(&style));
-        self.compute(host, node, Around { parent, root: root.as_ref(), parent_box, device: None }, Some((pseudo, Eagerness::OnDemand)), trace)
+        self.compute(host, node, Around { parent, root: root.as_ref(), parent_box, device: None }, Some((pseudo, eagerness)), trace)
     }
 
     pub fn highlight_style(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo) -> Option<Highlight> {
         let trace = Trace::of_all();
-        let style = self.pseudo_style_traced(host, node, pseudo, (None, Some(&trace)))?;
+        let style = self.pseudo_style_traced(host, node, (pseudo, Eagerness::OnDemand), (None, Some(&trace)))?;
         let declared = trace.declared.get();
         Some(Highlight {
             style,

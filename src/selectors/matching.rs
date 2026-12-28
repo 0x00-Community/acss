@@ -1,5 +1,5 @@
 use super::deps::{ROLE_ALL, ROLE_NTH, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, has_key};
-use super::{AttrOp, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth, NthKind, Pseudo, Scope, SelectorList, Simple, Structural};
+use super::{AttrOp, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth, NthKind, Pseudo, Scope, ScrollbarState, SelectorList, Simple, Structural};
 use crate::atom::Atoms;
 use crate::engine::Host;
 use crate::limits;
@@ -51,6 +51,7 @@ pub(crate) struct Ctx<'a, H: Host> {
     over_budget: bool,
     pub exhausted: bool,
     pseudo: bool,
+    pub scrollbar: ScrollbarState,
     in_has: bool,
     pub nesting: Option<&'a Nest>,
     role: u8,
@@ -80,6 +81,7 @@ impl<'a, H: Host> Ctx<'a, H> {
             over_budget: false,
             exhausted: false,
             pseudo: false,
+            scrollbar: ScrollbarState::default(),
             in_has: false,
             nesting: None,
             role: ROLE_OWN,
@@ -593,6 +595,7 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
             levels.is_empty() || levels.contains(&level)
         }
         Simple::PseudoElement(_) => ctx.pseudo,
+        Simple::Scrollbar(_, state) => ctx.scrollbar.contains(*state),
         Simple::Host(inner) => ctx.shadow_host == Some(node) && inner.as_deref().is_none_or(|c| matches_as_host(ctx, c, node)),
         Simple::HostContext(inner) => {
             if ctx.shadow_host != Some(node) {

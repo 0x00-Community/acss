@@ -125,7 +125,7 @@ fn compound(c: &Compound, out: &mut String) {
                 out.push(']');
             }
             Simple::State(IMPLIED_STATE, _) => {}
-            Simple::State(name, _) => {
+            Simple::State(name, _) | Simple::Scrollbar(name, _) => {
                 out.push(':');
                 out.push_str(name);
             }

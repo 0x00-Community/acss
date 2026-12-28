@@ -256,10 +256,18 @@ pub enum Pseudo {
     FirstLetter,
     FileSelectorButton,
     Backdrop,
+    Scrollbar,
+    ScrollbarButton,
+    ScrollbarTrack,
+    ScrollbarTrackPiece,
+    ScrollbarThumb,
+    ScrollbarCorner,
+    Resizer,
 }
 
 impl Pseudo {
-    pub const COUNT: usize = 9;
+    pub const COUNT: usize = 16;
+    pub(crate) const STORED: usize = 9;
     pub const ALL: [Pseudo; Pseudo::COUNT] = [
         Pseudo::Before,
         Pseudo::After,
@@ -270,6 +278,13 @@ impl Pseudo {
         Pseudo::FirstLetter,
         Pseudo::FileSelectorButton,
         Pseudo::Backdrop,
+        Pseudo::Scrollbar,
+        Pseudo::ScrollbarButton,
+        Pseudo::ScrollbarTrack,
+        Pseudo::ScrollbarTrackPiece,
+        Pseudo::ScrollbarThumb,
+        Pseudo::ScrollbarCorner,
+        Pseudo::Resizer,
     ];
 
     pub const EAGER: [Pseudo; 2] = [Pseudo::Before, Pseudo::After];
@@ -286,6 +301,13 @@ impl Pseudo {
             Pseudo::FirstLetter => 6,
             Pseudo::FileSelectorButton => 7,
             Pseudo::Backdrop => 8,
+            Pseudo::Scrollbar => 9,
+            Pseudo::ScrollbarButton => 10,
+            Pseudo::ScrollbarTrack => 11,
+            Pseudo::ScrollbarTrackPiece => 12,
+            Pseudo::ScrollbarThumb => 13,
+            Pseudo::ScrollbarCorner => 14,
+            Pseudo::Resizer => 15,
         }
     }
 
@@ -300,6 +322,13 @@ impl Pseudo {
             Pseudo::FirstLetter => "::first-letter",
             Pseudo::FileSelectorButton => "::file-selector-button",
             Pseudo::Backdrop => "::backdrop",
+            Pseudo::Scrollbar => "::-webkit-scrollbar",
+            Pseudo::ScrollbarButton => "::-webkit-scrollbar-button",
+            Pseudo::ScrollbarTrack => "::-webkit-scrollbar-track",
+            Pseudo::ScrollbarTrackPiece => "::-webkit-scrollbar-track-piece",
+            Pseudo::ScrollbarThumb => "::-webkit-scrollbar-thumb",
+            Pseudo::ScrollbarCorner => "::-webkit-scrollbar-corner",
+            Pseudo::Resizer => "::-webkit-resizer",
         }
     }
 
@@ -315,7 +344,58 @@ impl Pseudo {
     pub fn generated(self) -> bool {
         matches!(self, Pseudo::Before | Pseudo::After)
     }
+
+    pub(crate) fn of_scrollbar(self) -> bool {
+        self.index() >= Pseudo::STORED
+    }
 }
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct ScrollbarState(u16);
+
+impl ScrollbarState {
+    pub const HOVER: ScrollbarState = ScrollbarState(1);
+    pub const ACTIVE: ScrollbarState = ScrollbarState(1 << 1);
+    pub const ENABLED: ScrollbarState = ScrollbarState(1 << 2);
+    pub const DISABLED: ScrollbarState = ScrollbarState(1 << 3);
+    pub const HORIZONTAL: ScrollbarState = ScrollbarState(1 << 4);
+    pub const VERTICAL: ScrollbarState = ScrollbarState(1 << 5);
+    pub const DECREMENT: ScrollbarState = ScrollbarState(1 << 6);
+    pub const INCREMENT: ScrollbarState = ScrollbarState(1 << 7);
+    pub const START: ScrollbarState = ScrollbarState(1 << 8);
+    pub const END: ScrollbarState = ScrollbarState(1 << 9);
+    pub const DOUBLE_BUTTON: ScrollbarState = ScrollbarState(1 << 10);
+    pub const SINGLE_BUTTON: ScrollbarState = ScrollbarState(1 << 11);
+    pub const NO_BUTTON: ScrollbarState = ScrollbarState(1 << 12);
+    pub const CORNER_PRESENT: ScrollbarState = ScrollbarState(1 << 13);
+    pub const WINDOW_INACTIVE: ScrollbarState = ScrollbarState(1 << 14);
+
+    pub fn with(self, other: ScrollbarState) -> ScrollbarState {
+        ScrollbarState(self.0 | other.0)
+    }
+
+    pub fn contains(self, other: ScrollbarState) -> bool {
+        self.0 & other.0 == other.0
+    }
+}
+
+pub(crate) const SCROLLBAR_STATES: [(&str, ScrollbarState); 15] = [
+    ("hover", ScrollbarState::HOVER),
+    ("active", ScrollbarState::ACTIVE),
+    ("enabled", ScrollbarState::ENABLED),
+    ("disabled", ScrollbarState::DISABLED),
+    ("horizontal", ScrollbarState::HORIZONTAL),
+    ("vertical", ScrollbarState::VERTICAL),
+    ("decrement", ScrollbarState::DECREMENT),
+    ("increment", ScrollbarState::INCREMENT),
+    ("start", ScrollbarState::START),
+    ("end", ScrollbarState::END),
+    ("double-button", ScrollbarState::DOUBLE_BUTTON),
+    ("single-button", ScrollbarState::SINGLE_BUTTON),
+    ("no-button", ScrollbarState::NO_BUTTON),
+    ("corner-present", ScrollbarState::CORNER_PRESENT),
+    ("window-inactive", ScrollbarState::WINDOW_INACTIVE),
+];
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub(crate) struct Compound(pub Vec<Simple>);
@@ -449,6 +529,7 @@ pub(crate) enum Simple {
     Class(Atom, Box<str>),
     Attr(Box<Attr>),
     State(&'static str, State),
+    Scrollbar(&'static str, ScrollbarState),
     Structural(Structural),
     Nth(Box<Nth>),
     Is(SelectorList),
@@ -577,6 +658,13 @@ pub(crate) const PSEUDO_ELEMENTS: &[&str] = &[
     "file-selector-button",
     "-webkit-input-placeholder",
     "-webkit-file-upload-button",
+    "-webkit-resizer",
+    "-webkit-scrollbar",
+    "-webkit-scrollbar-button",
+    "-webkit-scrollbar-corner",
+    "-webkit-scrollbar-thumb",
+    "-webkit-scrollbar-track",
+    "-webkit-scrollbar-track-piece",
     "search-text",
     "target-text",
     "spelling-error",
