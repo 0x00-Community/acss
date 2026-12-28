@@ -263,10 +263,10 @@ impl<C: Lerp + Clone + PartialEq> Lerp for PaintOf<C> {
 
 impl<C: Lerp + Clone + PartialEq> Lerp for CaretColorOf<C> {
     fn lerp(&self, other: &Self, procedure: Procedure, cx: &AnimateContext) -> Animation<Self> {
-        if self.animation != other.animation {
+        if self.text != other.text {
             return Err(NotAnimatable);
         }
-        Ok(CaretColorOf { caret: self.caret.lerp(&other.caret, procedure, cx)?, animation: self.animation.clone() })
+        Ok(CaretColorOf { caret: self.caret.lerp(&other.caret, procedure, cx)?, text: self.text.clone() })
     }
 }
 

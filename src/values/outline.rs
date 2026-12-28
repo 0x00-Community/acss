@@ -54,7 +54,7 @@ impl ToResolved for ComputedAutoColor {
 #[derive(Clone, PartialEq, Debug)]
 pub struct CaretColorOf<C> {
     pub caret: AutoOr<C>,
-    pub animation: Option<AutoOr<C>>,
+    pub text: Option<AutoOr<C>>,
 }
 
 pub type CaretColor = CaretColorOf<Color>;
@@ -63,20 +63,20 @@ pub type ComputedCaretColor = CaretColorOf<ComputedColor>;
 impl Parse for CaretColor {
     fn parse(input: &mut Parser) -> PResult<Self> {
         let caret = AutoColor::parse(input)?;
-        let animation = match caret {
+        let text = match caret {
             AutoOr::Auto => None,
             AutoOr::Color(_) => input.try_parse(AutoColor::parse).ok(),
         };
-        Ok(CaretColorOf { caret, animation })
+        Ok(CaretColorOf { caret, text })
     }
 }
 
 impl<C: ToCss> ToCss for CaretColorOf<C> {
     fn to_css(&self, dest: &mut String) {
         self.caret.to_css(dest);
-        if let Some(a) = &self.animation {
+        if let Some(text) = &self.text {
             dest.push(' ');
-            a.to_css(dest);
+            text.to_css(dest);
         }
     }
 }
@@ -84,7 +84,7 @@ impl<C: ToCss> ToCss for CaretColorOf<C> {
 impl ToComputed for CaretColor {
     type Computed = ComputedCaretColor;
     fn to_computed(&self, cx: &Context) -> ComputedCaretColor {
-        CaretColorOf { caret: self.caret.to_computed(cx), animation: self.animation.as_ref().map(|a| a.to_computed(cx)) }
+        CaretColorOf { caret: self.caret.to_computed(cx), text: self.text.as_ref().map(|text| text.to_computed(cx)) }
     }
 }
 
@@ -94,9 +94,9 @@ impl ToResolved for ComputedCaretColor {
             AutoOr::Auto => ComputedColor::CurrentColor.to_resolved(cx, dest),
             AutoOr::Color(c) => c.to_resolved(cx, dest),
         }
-        if let Some(a @ AutoOr::Color(_)) = &self.animation {
+        if let Some(text @ AutoOr::Color(_)) = &self.text {
             dest.push(' ');
-            a.to_resolved(cx, dest);
+            text.to_resolved(cx, dest);
         }
     }
 }

@@ -411,3 +411,23 @@ fn system_colors_are_chromes_in_both_schemes() {
         }
     }
 }
+
+#[test]
+fn the_second_caret_color_is_that_of_the_text_on_it() {
+    let of = |value: &str| super::webkit::computed(&format!("color: red; caret-color: {value}"), "caret-color");
+    assert_eq!(of("blue lime"), "rgb(0, 0, 255) rgb(0, 255, 0)");
+    assert_eq!(of("blue auto"), "rgb(0, 0, 255)");
+    assert_eq!(of("blue"), "rgb(0, 0, 255)");
+}
+
+#[test]
+fn a_highlight_does_not_take_the_outlines_of_text() {
+    let css = "p::selection { color: red; -webkit-text-fill-color: blue; -webkit-text-stroke: 2px blue }";
+    let mut p = Page::new();
+    p.sheet(css);
+    let ids = p.tree(&[("p", None, &[])]);
+    p.engine.restyle(&p.dom);
+    let mut of = |name: &str| p.engine.pseudo_computed_value(&p.dom, ids[0], Pseudo::Selection, name);
+    assert_eq!(of("-webkit-text-stroke-width").as_deref(), Some("0px"));
+    assert_eq!(of("-webkit-text-fill-color").as_deref(), Some("rgb(255, 0, 0)"));
+}

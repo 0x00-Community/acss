@@ -2,7 +2,7 @@ use super::{Page, Spec};
 
 const SPEC: &[Spec] = &[("body", None, &[]), ("input", Some(0), &[("class", "a")]), ("p", Some(0), &[])];
 
-fn computed(declarations: &str, name: &str) -> String {
+pub(super) fn computed(declarations: &str, name: &str) -> String {
     let mut p = Page::new();
     p.sheet(&format!("p {{ {declarations} }}"));
     let ids = p.tree(SPEC);
