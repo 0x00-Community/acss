@@ -740,6 +740,10 @@ impl Engine {
         self.stylist.keyframes(&self.device, name)
     }
 
+    pub fn styles_part(&mut self, prefix: &str) -> bool {
+        self.stylist.styles_part(&self.device, prefix)
+    }
+
     pub fn sheet_stats(&self, id: SheetId) -> Option<SheetStats> {
         self.stylist.sheet(id).map(|s| SheetStats {
             style_rules: s.style_rule_count(),

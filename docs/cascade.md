@@ -408,6 +408,7 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   `::-webkit-datetime-edit` 就是叫这个名字的 `::part()` (`USER_AGENT_PARTS`). 名字带 `::`, 页面写的 `::part(-webkit-datetime-edit)` 叫不出它. 表外的 `::-webkit-` 名字
   照旧能解析、不匹配. `::details-content` 是同一回事 (`<details>` 影子树里装内容的 slot). 这些部件写在 `::part()`
   或 `::slotted()` 之后时能解析, 但不匹配任何元素.
+  滑块、进度条和计量条的部件也在表里 (`::-webkit-slider-thumb`、`::-webkit-progress-bar` 等). 宿主可以等到有规则写了这些名字再搭它们的树: `Engine::styles_part("::-webkit-slider")` 说有没有这样开头的部件被选过.
 - 失效 (`::part()`): `part` 变了重算元素自己, `exportparts` 变了重算宿主的子树; `::part()` 前面的部分在依赖表里算祖先. 加删带 `::part()` 规则的表重算全部.
 - 失效: 带树的表加、删、改文字、换树都只重算那个宿主的子树. `set_assigned` 重算换了 slot 的节点的子树, 后备内容出现或消失时重算或清掉它. 依赖表里 `:host()` /
   `::slotted()` 的参数按所在的位置算, `:host-context()` 的参数还算作祖先 (改祖先的 class 会重算宿主). 

@@ -165,3 +165,13 @@ fn nested_zooms_stay_finite() {
         assert_eq!(style.effective_zoom(), zoom, "{css}");
     }
 }
+
+#[test]
+fn the_host_hears_which_browser_parts_are_styled() {
+    let mut p = Page::new();
+    p.sheet("::part(x) { left: 0 } .a { top: 0 }");
+    assert!(!p.engine.styles_part("::-webkit-"));
+    p.sheet("@media all { .a:hover::-webkit-slider-thumb { color: red } }");
+    assert!(p.engine.styles_part("::-webkit-slider"));
+    assert!(!p.engine.styles_part("::-webkit-progress"));
+}

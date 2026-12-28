@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::atom::{Atom, Atoms};
@@ -465,6 +466,7 @@ struct Rules {
     doc: Kinds,
     doc_parts: Kinds,
     parts: bool,
+    browser_parts: BTreeSet<Box<str>>,
     slotted_parts: bool,
     lower_origins: bool,
     trees: FastMap<NodeId, TreeRules>,
@@ -588,6 +590,9 @@ impl Rules {
             let slotted = complex.slotted().is_some();
             let host = complex.host_subject();
             let part = complex.part().is_some();
+            if let Some(parted) = complex.part() {
+                self.browser_parts.extend(parted.names.iter().filter(|name| name.starts_with("::")).cloned());
+            }
             if complex.unknown_pseudo_element()
                 || (at.tree.is_none() && (slotted || host))
                 || (host && !part && (!complex.featureless_subject() || complex.compounds.len() > 1))
@@ -1858,6 +1863,11 @@ impl Stylist {
     pub fn containers_ask(&mut self, device: &Device, what: impl Fn(&Needs) -> bool) -> bool {
         self.ensure_index(device);
         self.container_needs().any(what)
+    }
+
+    pub fn styles_part(&mut self, device: &Device, prefix: &str) -> bool {
+        self.ensure_index(device);
+        self.index.iter().flat_map(|index| index.layers()).any(|rules| rules.browser_parts.iter().any(|name| name.starts_with(prefix)))
     }
 
     pub fn has_starting_rules(&mut self, device: &Device) -> bool {
