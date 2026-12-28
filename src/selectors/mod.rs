@@ -337,7 +337,8 @@ impl Pseudo {
     }
 
     pub fn parse(text: &str) -> Option<Pseudo> {
-        let name = match text.trim_start_matches(':') {
+        let name = text.strip_prefix("::").or_else(|| text.strip_prefix(':')).unwrap_or(text);
+        let name = match name {
             "-webkit-input-placeholder" => "placeholder",
             "-webkit-file-upload-button" => "file-selector-button",
             name => name,

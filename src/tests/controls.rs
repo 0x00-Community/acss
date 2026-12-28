@@ -431,3 +431,14 @@ fn a_highlight_does_not_take_the_outlines_of_text() {
     assert_eq!(of("-webkit-text-stroke-width").as_deref(), Some("0px"));
     assert_eq!(of("-webkit-text-fill-color").as_deref(), Some("rgb(255, 0, 0)"));
 }
+
+#[test]
+fn a_pseudo_element_has_one_or_two_colons_before_it() {
+    use crate::Pseudo;
+    for text in ["::selection", ":selection", "selection", "::SELECTION"] {
+        assert_eq!(Pseudo::parse(text), Some(Pseudo::Selection), "{text}");
+    }
+    for text in [":::selection", "::::before", "::", ""] {
+        assert_eq!(Pseudo::parse(text), None, "{text}");
+    }
+}
