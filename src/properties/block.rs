@@ -666,7 +666,7 @@ impl DeclarationBlock {
                 let entries: Option<Vec<&Entry>> = s.longhands().iter().map(|l| self.longhand_entry(*l)).collect();
                 match entries {
                     Some(entries) if entries.windows(2).all(|w| matches!(w, [a, b] if a.important == b.important)) => {
-                        shorthand::serialize(s, &entries.iter().map(|e| &e.decl).collect::<Vec<_>>())
+                        super::decoration::read_as(name, shorthand::serialize(s, &entries.iter().map(|e| &e.decl).collect::<Vec<_>>()))
                     }
                     _ => String::new(),
                 }

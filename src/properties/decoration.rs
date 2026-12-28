@@ -123,6 +123,17 @@ pub fn join_border_radius(texts: &[String]) -> String {
     if horizontal == vertical { horizontal } else { format!("{horizontal} / {vertical}") }
 }
 
+pub(crate) fn read_as(name: &str, text: String) -> String {
+    if !name.eq_ignore_ascii_case("-webkit-border-radius") || text.contains('/') {
+        return text;
+    }
+    let radii = radii(&mut Parser::new(&text)).unwrap_or_default();
+    match radii.as_slice() {
+        [first, _] => format!("{text} {}", crate::values::ToCss::css(first)),
+        _ => text,
+    }
+}
+
 fn corner_pair(text: &str) -> (String, String) {
     use crate::properties::custom::trim_css;
     let mut parser = Parser::new(text);

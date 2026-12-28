@@ -475,7 +475,7 @@ impl ComputedStyle {
         match PropertyId::parse(name)? {
             PropertyId::Longhand(id) => Some(self.longhand_css(id)),
             PropertyId::Custom(n) => Some(self.custom_value(&n).map(|v| v.to_string()).unwrap_or_default()),
-            PropertyId::Shorthand(s) => Some(self.shorthand_css(s)),
+            PropertyId::Shorthand(s) => Some(crate::properties::decoration::read_as(name, self.shorthand_css(s))),
         }
     }
 

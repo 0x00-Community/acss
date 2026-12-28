@@ -175,3 +175,24 @@ fn the_host_hears_which_browser_parts_are_styled() {
     assert!(p.engine.styles_part("::-webkit-slider"));
     assert!(!p.engine.styles_part("::-webkit-progress"));
 }
+
+#[test]
+fn an_old_border_radius_is_read_back_as_it_is_written() {
+    use crate::properties::DeclarationBlock;
+    for (set, value, old) in [
+        ("border-radius: 1px 2px", "1px 2px", "1px 2px 1px"),
+        ("border-radius: calc(1px + 1%) 2px", "calc(1% + 1px) 2px", "calc(1% + 1px) 2px calc(1% + 1px)"),
+        ("-webkit-border-radius: 1px 2px", "1px / 2px", "1px / 2px"),
+        ("border-radius: 1px", "1px", "1px"),
+        ("border-radius: 1px 2px 3px", "1px 2px 3px", "1px 2px 3px"),
+        ("border-radius: 1px 2px / 3px", "1px 2px / 3px", "1px 2px / 3px"),
+    ] {
+        let block = DeclarationBlock::parse(set);
+        for (name, value) in [("border-radius", value), ("-webkit-border-radius", old)] {
+            assert_eq!(block.property_value(name), value, "{name} of {set}");
+            assert_eq!(computed(set, name), value, "computed {name} of {set}");
+        }
+        let again = DeclarationBlock::parse(&format!("-webkit-border-radius: {old}"));
+        assert_eq!(again.property_value("border-radius"), value, "{old}");
+    }
+}
