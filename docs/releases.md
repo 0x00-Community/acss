@@ -67,3 +67,4 @@
 | 0.20.0 | 2026-12-28 | `v0.20.0` | 认得文本框里按钮的部件名: `::-webkit-inner-spin-button`、`::-webkit-search-cancel-button`、`::-webkit-textfield-decoration-container` | 否 |
 | 0.21.0 | 2026-12-28 | `v0.21.0` | 按行截断的 `-webkit-box` 计算成 `flow-root` 时, `original_display` 仍是 `-webkit-box`, 宿主据此认出它; `text-overflow` 变了要重排 | 否 |
 | 0.22.0 | 2026-12-29 | `v0.22.0` | 系统外观的下拉框和按钮类 `<input>` 不受页面 `line-height` 影响, 一律按自己字体的 `normal` 算, 和 Chrome 一样 | 否 |
+| 0.23.0 | 2026-12-29 | `v0.23.0` | 表格不滚动: `<table>` 的 `overflow` 除 `visible`、`clip` 和两个方向都是 `hidden` 外, 计算值都是 `visible`, 和 Chrome 一样 | 否 |
