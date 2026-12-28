@@ -1692,14 +1692,87 @@ mod cascade {
         let css = "p::selection { background: none } p.a::selection { color: red } b::selection { text-shadow: 1px 1px; opacity: 0 } i::selection { background: red; background: revert; color: var(--c, revert) }";
         let (mut p, ids) = page(css, &[("div", None, &[]), ("p", Some(0), &[]), ("p", Some(0), &[("class", "a")]), ("b", Some(0), &[]), ("i", Some(0), &[])]);
         p.engine.restyle(&p.dom);
-        use crate::Pseudo;
-        let mut declared = |node: NodeId| p.engine.highlight_style(&p.dom, node, Pseudo::Selection).map(|h| (h.background, h.color, h.shadow));
+        use crate::{HighlightOf, Pseudo};
+        let mut declared = |node: NodeId| p.engine.highlight_style(&p.dom, node, HighlightOf::Selection, None).map(|h| (h.background, h.color, h.shadow));
         assert_eq!(declared(ids[0]), None);
         assert_eq!(declared(ids[1]), Some((true, false, false)));
         assert_eq!(declared(ids[2]), Some((true, true, false)));
         assert_eq!(declared(ids[3]), Some((false, false, true)));
         assert_eq!(declared(ids[4]), Some((false, false, false)), "a rolled back declaration is none");
         assert!(p.engine.has_rules_for(Pseudo::Selection) && !p.engine.has_rules_for(Pseudo::Placeholder));
+    }
+
+    #[test]
+    fn a_highlight_inherits_from_that_of_the_element_above() {
+        use crate::HighlightOf::{self, Custom, Selection};
+        let css = "div { color: teal; font-size: 10px; text-shadow: 1px 1px red; --c: green } b, i { color: lime; font-size: 20px } \
+                   div::selection { background: blue; color: red; text-shadow: 1em 0 green; text-decoration: underline; --c: red } \
+                   b::selection { color: currentcolor; background: var(--c) } i::selection { color: inherit; background: unset; text-shadow: initial } \
+                   div::highlight(a) { background: currentcolor }";
+        let (mut p, ids) = page(
+            css,
+            &[("div", None, &[]), ("p", Some(0), &[]), ("b", Some(1), &[]), ("u", Some(2), &[]), ("i", Some(1), &[]), ("b", Some(1), &[("id", "x")])],
+        );
+        p.engine.restyle(&p.dom);
+        let names = ["color", "background-color", "text-shadow", "text-decoration-line", "font-size"];
+        let mut values = |node: usize, of: HighlightOf| {
+            let style = p.engine.whole_highlight_style(&p.dom, ids[node], of)?;
+            Some(names.map(|name| style.value(name).unwrap_or_default()))
+        };
+        let (red, blue, lime, teal, shadow) = ("rgb(255, 0, 0)", "rgb(0, 0, 255)", "rgb(0, 255, 0)", "rgb(0, 128, 128)", "rgb(0, 128, 0) 10px 0px 0px");
+        assert_eq!(values(0, Selection).unwrap(), [red, blue, shadow, "underline", "10px"]);
+        assert_eq!(values(1, Selection).unwrap(), [red, blue, shadow, "underline", "10px"]);
+        assert_eq!(values(2, Selection).unwrap(), [lime, "rgb(0, 128, 0)", shadow, "underline", "20px"], "the variables are those of the element");
+        assert_eq!(values(3, Selection).unwrap(), [lime, "rgb(0, 128, 0)", shadow, "underline", "20px"]);
+        assert_eq!(values(4, Selection).unwrap(), [red, blue, "none", "underline", "20px"]);
+        assert_eq!(values(0, Custom("a")).unwrap(), [teal, teal, "none", "none", "10px"], "the shadows of the text are not its own");
+        assert_eq!(values(5, Custom("a")).unwrap(), [lime, lime, "none", "none", "20px"], "currentcolor is that of each element");
+        assert_eq!(values(0, Custom("b")), None);
+        let of = |p: &mut Page, node: usize, above| p.engine.highlight_style(&p.dom, ids[node], Selection, above);
+        let div = of(&mut p, 0, None).unwrap();
+        let inner = of(&mut p, 1, Some(&div)).unwrap();
+        assert!(std::sync::Arc::ptr_eq(&inner.style, &div.style) && inner.color && !inner.color_from_text);
+        let bold = of(&mut p, 2, Some(&inner)).unwrap();
+        assert!(bold.color_from_text && bold.shadow);
+    }
+
+    #[test]
+    fn highlights_match_by_their_name() {
+        use crate::HighlightOf::Custom;
+        let css = "p::highlight(foo) { color: red } p::highlight(*) { color: green; background: blue } p::highlight(\\*) { color: lime } :root::highlight(Foo) { color: teal }";
+        let (mut p, ids) = page(css, &[("div", None, &[]), ("p", Some(0), &[])]);
+        p.engine.restyle(&p.dom);
+        let mut values = |name: &str| {
+            let style = p.engine.whole_highlight_style(&p.dom, ids[1], Custom(name)).unwrap();
+            ["color", "background-color"].map(|name| style.value(name).unwrap())
+        };
+        let blue = "rgb(0, 0, 255)";
+        assert_eq!(values("foo"), ["rgb(255, 0, 0)", blue], "a name goes before `*` whatever the order");
+        assert_eq!(values("bar"), ["rgb(0, 128, 0)", blue]);
+        assert_eq!(values("*"), ["rgb(0, 255, 0)", blue]);
+        assert_eq!(values("Foo"), ["rgb(0, 128, 0)", blue]);
+        let mut supports = |text: &str| p.engine.supports(&format!("selector({text})"));
+        for text in ["::highlight(*)", "div::highlight(a)", "::part(x)::highlight(a)", "::highlight( a )", "::selection"] {
+            assert!(supports(text), "{text}");
+        }
+        for text in [
+            "::highlight",
+            "::highlight()",
+            "::highlight(* a)",
+            "::highlight(a b)",
+            "::highlight(**)",
+            "::before::highlight(a)",
+            "::highlight(a):hover",
+            "::selection:hover",
+            ":not(::highlight(a))",
+        ] {
+            assert!(!supports(text), "{text}");
+        }
+        let names =
+            ["::highlight(foo)", "::HIGHLIGHT( \\*)", "::highlight(*)", "::highlight(foo)a", "p::highlight(foo)", ":highlight(foo)", "::highlight(foo)):"];
+        let names = names.map(crate::Pseudo::highlight_name);
+        assert_eq!(names, [Some("foo".to_owned()), Some("*".to_owned()), None, None, None, None, None]);
+        assert_eq!(["::highlight()", "highlight", "::selection"].map(crate::Pseudo::parse), [None, None, Some(crate::Pseudo::Selection)]);
     }
 
     #[test]

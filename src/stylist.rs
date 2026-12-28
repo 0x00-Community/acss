@@ -1722,6 +1722,7 @@ impl Stylist {
         let (node, pseudo) = match subject {
             Subject::Element(node) => (node, None),
             Subject::Pseudo(node, pseudo) | Subject::Scrollbar(node, pseudo, _) => (node, Some(pseudo)),
+            Subject::Highlight(node, _) => (node, Some(Pseudo::Highlight)),
             Subject::Appended(node, _) => (node, None),
             Subject::Starting(node, pseudo) => (node, pseudo),
         };
@@ -1734,6 +1735,9 @@ impl Stylist {
         ctx.recording = !starting;
         if let Subject::Scrollbar(_, _, state) = subject {
             ctx.scrollbar = state;
+        }
+        if let Subject::Highlight(_, name) = subject {
+            ctx.highlight = name;
         }
         ctx.device = Some(device);
         ctx.environment = Some(environment);
@@ -2319,9 +2323,10 @@ impl Targets {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum Subject {
+pub(crate) enum Subject<'a> {
     Element(NodeId),
     Pseudo(NodeId, Pseudo),
+    Highlight(NodeId, &'a str),
     Scrollbar(NodeId, Pseudo, ScrollbarState),
     Appended(NodeId, u32),
     Starting(NodeId, Option<Pseudo>),

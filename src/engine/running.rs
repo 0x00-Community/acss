@@ -46,7 +46,7 @@ impl Key {
         Key { node, pseudo: Some(pseudo) }
     }
 
-    fn subject(self) -> Option<(Pseudo, Eagerness)> {
+    fn subject(self) -> Option<(Pseudo, Eagerness<'static>)> {
         self.pseudo.map(|p| (p, Eagerness::Ungenerated))
     }
 

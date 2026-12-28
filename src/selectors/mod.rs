@@ -263,10 +263,11 @@ pub enum Pseudo {
     ScrollbarThumb,
     ScrollbarCorner,
     Resizer,
+    Highlight,
 }
 
 impl Pseudo {
-    pub const COUNT: usize = 16;
+    pub const COUNT: usize = 17;
     pub(crate) const STORED: usize = 9;
     pub const ALL: [Pseudo; Pseudo::COUNT] = [
         Pseudo::Before,
@@ -285,6 +286,7 @@ impl Pseudo {
         Pseudo::ScrollbarThumb,
         Pseudo::ScrollbarCorner,
         Pseudo::Resizer,
+        Pseudo::Highlight,
     ];
 
     pub const EAGER: [Pseudo; 2] = [Pseudo::Before, Pseudo::After];
@@ -308,6 +310,7 @@ impl Pseudo {
             Pseudo::ScrollbarThumb => 13,
             Pseudo::ScrollbarCorner => 14,
             Pseudo::Resizer => 15,
+            Pseudo::Highlight => 16,
         }
     }
 
@@ -329,6 +332,7 @@ impl Pseudo {
             Pseudo::ScrollbarThumb => "::-webkit-scrollbar-thumb",
             Pseudo::ScrollbarCorner => "::-webkit-scrollbar-corner",
             Pseudo::Resizer => "::-webkit-resizer",
+            Pseudo::Highlight => "::highlight()",
         }
     }
 
@@ -338,7 +342,22 @@ impl Pseudo {
             "-webkit-file-upload-button" => "file-selector-button",
             name => name,
         };
-        Pseudo::ALL.into_iter().find(|p| p.selector().trim_start_matches(':').eq_ignore_ascii_case(name))
+        Pseudo::ALL.into_iter().find(|p| *p != Pseudo::Highlight && p.selector().trim_start_matches(':').eq_ignore_ascii_case(name))
+    }
+
+    pub fn highlight_name(text: &str) -> Option<String> {
+        let mut atoms = crate::atom::Atoms::default();
+        let list = parse_list(&mut ParseContext::new(&mut atoms), text)?;
+        match list.0.as_slice() {
+            [Complex { compounds, .. }] => match compounds.as_slice() {
+                [Compound(simples)] => match simples.as_slice() {
+                    [Simple::Highlight(Some(name))] => Some(name.to_string()),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     pub fn generated(self) -> bool {
@@ -346,7 +365,7 @@ impl Pseudo {
     }
 
     pub(crate) fn of_scrollbar(self) -> bool {
-        self.index() >= Pseudo::STORED
+        self.index() >= Pseudo::STORED && self != Pseudo::Highlight
     }
 }
 
@@ -544,6 +563,7 @@ pub(crate) enum Simple {
     Unparsed(Box<str>),
     Unmatchable,
     PseudoElement(Box<str>),
+    Highlight(Option<Box<str>>),
     Host(Option<Box<Compound>>),
     HostContext(Box<Compound>),
     Slotted(Box<Compound>),
@@ -552,11 +572,11 @@ pub(crate) enum Simple {
 
 impl Simple {
     pub(crate) fn is_pseudo_element(&self) -> bool {
-        matches!(self, Simple::PseudoElement(_) | Simple::Slotted(_) | Simple::Part(_))
+        matches!(self, Simple::PseudoElement(_) | Simple::Highlight(_) | Simple::Slotted(_) | Simple::Part(_))
     }
 
     pub(crate) fn matches_featureless_host(&self) -> bool {
-        matches!(self, Simple::Host(_) | Simple::HostContext(_) | Simple::PseudoElement(_) | Simple::Has(..))
+        matches!(self, Simple::Host(_) | Simple::HostContext(_) | Simple::PseudoElement(_) | Simple::Highlight(_) | Simple::Has(..))
     }
 }
 

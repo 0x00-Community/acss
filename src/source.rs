@@ -78,6 +78,7 @@ pub(crate) struct Trace {
     pub want: Option<LonghandId>,
     pub won: RefCell<Option<Won>>,
     pub declared: Cell<LonghandSet>,
+    pub color_from_text: Cell<bool>,
 }
 
 impl Trace {
@@ -86,7 +87,7 @@ impl Trace {
     }
 
     pub fn of_all() -> Trace {
-        Trace { want: None, won: RefCell::new(None), declared: Cell::new(LonghandSet::EMPTY) }
+        Trace { want: None, won: RefCell::new(None), declared: Cell::new(LonghandSet::EMPTY), color_from_text: Cell::new(false) }
     }
 
     pub fn record(&self, target: LonghandId, won: Won) {

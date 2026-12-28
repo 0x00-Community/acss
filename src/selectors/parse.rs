@@ -81,6 +81,7 @@ enum PseudoKind {
     Picker,
     ElementBacked,
     Scrollbar,
+    Highlight,
     Other,
 }
 
@@ -105,6 +106,7 @@ impl Flags {
     }
 }
 
+const HIGHLIGHT: &str = "::highlight(";
 const USER_ACTION: &[&str] = &["hover", "active", "focus", "focus-visible", "focus-within"];
 const AFTER_SLOTTED: &[&str] = &[
     "::before",
@@ -178,6 +180,8 @@ fn pseudo_kind(text: &str) -> PseudoKind {
         PseudoKind::ElementBacked
     } else if Pseudo::parse(text).is_some_and(Pseudo::of_scrollbar) {
         PseudoKind::Scrollbar
+    } else if matches!(text, HIGHLIGHT | "::selection" | "::target-text" | "::spelling-error" | "::grammar-error") {
+        PseudoKind::Highlight
     } else {
         PseudoKind::Other
     }
@@ -196,7 +200,7 @@ fn pseudo_element_may_follow(last: Option<PseudoKind>, next: &str) -> bool {
         Some(PseudoKind::BeforeAfter) => next == "::marker",
         Some(PseudoKind::Slotted) => AFTER_SLOTTED.contains(&next) || kind == PseudoKind::Picker || next.starts_with("::scroll-button("),
         Some(PseudoKind::Picker) => AFTER_PICKER.contains(&next) || kind == PseudoKind::Picker,
-        Some(PseudoKind::Scrollbar | PseudoKind::Other) => false,
+        Some(PseudoKind::Scrollbar | PseudoKind::Highlight | PseudoKind::Other) => false,
     }
 }
 
@@ -367,9 +371,13 @@ fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> 
     });
     let has_pseudo_element = compounds.first().is_some_and(|c| c.0.iter().any(Simple::is_pseudo_element));
     let pseudo = compounds.first().and_then(|c| {
-        let mut elements = c.0.iter().enumerate().filter_map(|(at, s)| if let Simple::PseudoElement(text) = s { Some((at, text)) } else { None });
+        let mut elements = c.0.iter().enumerate().filter_map(|(at, s)| match s {
+            Simple::PseudoElement(text) => Some((at, Pseudo::parse(text))),
+            Simple::Highlight(_) => Some((at, Some(Pseudo::Highlight))),
+            _ => None,
+        });
         match (elements.next(), elements.next()) {
-            (Some((at, text)), None) => Pseudo::parse(text).filter(|pseudo| at + 1 == c.0.len() || pseudo.of_scrollbar()),
+            (Some((at, pseudo)), None) => pseudo.filter(|pseudo| at + 1 == c.0.len() || pseudo.of_scrollbar()),
             _ => None,
         }
     });
@@ -414,7 +422,7 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                     None => flags.context,
                     Some(PseudoKind::Picker) if !ctx.user_agent => Context::Picker,
                     Some(PseudoKind::Part | PseudoKind::ElementBacked | PseudoKind::Picker) => Context::Part,
-                    Some(PseudoKind::Slotted) => Context::Nothing,
+                    Some(PseudoKind::Slotted | PseudoKind::Highlight) => Context::Nothing,
                     Some(PseudoKind::Scrollbar) => Context::Scrollbar,
                     Some(_) => Context::UserAction,
                 };
@@ -426,6 +434,7 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                 };
                 let element_text = match &simple {
                     Simple::PseudoElement(text) => Some(&**text),
+                    Simple::Highlight(_) => Some(HIGHLIGHT),
                     Simple::Slotted(_) => Some("::slotted("),
                     Simple::Part(names) => {
                         names.first().map(|name| if last_pseudo == Some(PseudoKind::Slotted) && name.starts_with("::") { &**name } else { part_text(name) })
@@ -767,24 +776,33 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
                 }
                 return Ok(Simple::Part(names.into()));
             }
+            if lower == "highlight" {
+                let name = p.parse_nested_block(|p| {
+                    p.skip_whitespace();
+                    let name = match p.next()?.clone() {
+                        Token::Ident(name) => Some(name.as_ref().into()),
+                        Token::Delim('*') => None,
+                        _ => return Err(invalid(p)),
+                    };
+                    p.expect_exhausted()?;
+                    Ok::<_, Error>(name)
+                })?;
+                return Ok(Simple::Highlight(name));
+            }
             let args = p.parse_nested_block(|p| {
                 p.skip_whitespace();
                 let mut out = String::new();
                 match lower.as_str() {
-                    "highlight"
-                    | "picker"
-                    | "scroll-button"
-                    | "view-transition-group"
-                    | "view-transition-image-pair"
-                    | "view-transition-new"
-                    | "view-transition-old" => match p.next()?.clone() {
-                        Token::Ident(ident) if lower != "picker" => {
-                            let _ = serialize_identifier(&ident, &mut out);
+                    "picker" | "scroll-button" | "view-transition-group" | "view-transition-image-pair" | "view-transition-new" | "view-transition-old" => {
+                        match p.next()?.clone() {
+                            Token::Ident(ident) if lower != "picker" => {
+                                let _ = serialize_identifier(&ident, &mut out);
+                            }
+                            Token::Ident(ident) if ident.eq_ignore_ascii_case("select") => out.push_str("select"),
+                            Token::Delim('*') if lower != "picker" => out.push('*'),
+                            _ => return Err(invalid(p)),
                         }
-                        Token::Ident(ident) if ident.eq_ignore_ascii_case("select") => out.push_str("select"),
-                        Token::Delim('*') if lower != "picker" => out.push('*'),
-                        _ => return Err(invalid(p)),
-                    },
+                    }
                     _ => return Err(invalid(p)),
                 }
                 p.expect_exhausted()?;
@@ -813,7 +831,8 @@ fn specificity(simple: &Simple) -> Specificity {
     let max = |list: &SelectorList| list.0.iter().map(|c| c.specificity).max().unwrap_or_default();
     match simple {
         Simple::Universal(_) | Simple::Where(_) | Simple::State(IMPLIED_STATE, _) => Specificity::default(),
-        Simple::Type(..) | Simple::PseudoElement(_) | Simple::Part(_) => TYPE,
+        Simple::Highlight(None) => Specificity::default(),
+        Simple::Type(..) | Simple::PseudoElement(_) | Simple::Highlight(_) | Simple::Part(_) => TYPE,
         Simple::Id(..) => ID,
         Simple::Class(..) | Simple::Attr(_) | Simple::State(..) | Simple::Scrollbar(..) | Simple::Structural(_) | Simple::Lang(_) | Simple::Dir(_) => CLASS,
         Simple::Unmatchable | Simple::Unparsed(_) => Specificity::default(),

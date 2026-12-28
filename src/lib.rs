@@ -32,7 +32,7 @@ pub use cssom::{
     style_attr_set_property,
 };
 pub use engine::{
-    Audit, CUSTOM_STATES, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Highlight, Host, InvalidSelector, Mismatch, RestyleStats, Restyled,
+    Audit, CUSTOM_STATES, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Highlight, HighlightOf, Host, InvalidSelector, Mismatch, RestyleStats, Restyled,
     ScrollGeometry, Shared, SheetSetup, SheetStats, StyleChange, Surroundings,
 };
 pub use engine::{ease, parse_easing};

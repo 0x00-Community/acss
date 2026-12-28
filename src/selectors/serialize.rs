@@ -173,6 +173,16 @@ fn compound(c: &Compound, out: &mut String) {
                 }
             }
             Simple::Never(text) | Simple::PseudoElement(text) | Simple::Unparsed(text) => out.push_str(text),
+            Simple::Highlight(name) => {
+                out.push_str("::highlight(");
+                match name {
+                    Some(name) => {
+                        let _ = serialize_identifier(name, out);
+                    }
+                    None => out.push('*'),
+                }
+                out.push(')');
+            }
             Simple::Host(None) => out.push_str(":host"),
             Simple::Host(Some(inner)) => {
                 out.push_str(":host(");

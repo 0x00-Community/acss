@@ -4,8 +4,8 @@ use super::animate::OwnedAround;
 use super::restyle::{impact_of, keep_unchanged_custom, keep_unchanged_pseudos};
 use super::running::Key;
 use super::{
-    AnimationLayer, Around, Eagerness, Engine, HTML_NAMESPACE, Highlight, Host, MATHML_NAMESPACE, Restyled, StoredStyles, Surroundings,
-    only_reset_values_differ,
+    AnimationLayer, Around, Eagerness, Engine, HTML_NAMESPACE, Highlight, HighlightOf, Highlighting, Host, MATHML_NAMESPACE, Restyled, StoredStyles,
+    Surroundings, only_reset_values_differ,
 };
 
 use crate::anchoring::{AnchoredBox, Anchoring};
@@ -482,14 +482,19 @@ impl Engine {
             Some((_, Eagerness::Scrollbar(state))) => Some(state),
             _ => None,
         };
+        let highlighting = match pseudo {
+            Some((_, Eagerness::Highlight(highlighting))) => Some(highlighting),
+            _ => None,
+        };
         let pseudo = pseudo.map(|(p, _)| p);
         let initial = self.initial()?;
         let subject = match pseudo {
             _ if starting => Subject::Starting(node, pseudo),
             None => Subject::Element(node),
-            Some(p) => match scrollbar {
-                Some(state) => Subject::Scrollbar(node, p, state),
-                None => Subject::Pseudo(node, p),
+            Some(p) => match (scrollbar, highlighting.map(|h| h.of)) {
+                (Some(state), _) => Subject::Scrollbar(node, p, state),
+                (None, Some(HighlightOf::Custom(name))) => Subject::Highlight(node, name),
+                (None, _) => Subject::Pseudo(node, p),
             },
         };
         let generates = match pseudo {
@@ -518,7 +523,8 @@ impl Engine {
                 self.containers.entry(container).or_default().merge(asked);
             }
         }
-        if pseudo.is_some() && !ungenerated && applied.is_empty() {
+        let inherits = highlighting.is_some_and(|h| h.above.is_some_and(|above| h.whole || above.color_from_text));
+        if pseudo.is_some() && !ungenerated && applied.is_empty() && !inherits {
             return None;
         }
         if eager && pseudo.is_some_and(Pseudo::generated) && !applied.iter().any(|a| a.block.longhands().contains(crate::properties::LonghandId::Content)) {
@@ -537,19 +543,21 @@ impl Engine {
             Some(_) if parent.is_some_and(|p| p.base_select) && host.attr(node, Some(""), "part") == Some(PICKER) => SelectPart::Picker,
             _ => SelectPart::Inside,
         };
-        let key = (self.cache.on && trace.is_none() && inline.is_none() && hints.is_none() && animation.is_none() && animated.is_none()).then(|| CacheKey {
-            parent: parent.map_or(0, |p| Arc::as_ptr(p) as usize),
-            root: if is_root { 0 } else { root.map_or(0, |r| Arc::as_ptr(r) as usize) },
-            rules: applied.iter().map(|a| (a.source.raw(), a.important, a.priority.proximity)).collect(),
-            pseudo: pseudo.map(Pseudo::index),
-            parent_box,
-            is_root,
-            html_table,
-            mathml,
-            top_layer,
-            control,
-            select_part,
-        });
+        let key =
+            (self.cache.on && highlighting.is_none() && trace.is_none() && inline.is_none() && hints.is_none() && animation.is_none() && animated.is_none())
+                .then(|| CacheKey {
+                    parent: parent.map_or(0, |p| Arc::as_ptr(p) as usize),
+                    root: if is_root { 0 } else { root.map_or(0, |r| Arc::as_ptr(r) as usize) },
+                    rules: applied.iter().map(|a| (a.source.raw(), a.important, a.priority.proximity)).collect(),
+                    pseudo: pseudo.map(Pseudo::index),
+                    parent_box,
+                    is_root,
+                    html_table,
+                    mathml,
+                    top_layer,
+                    control,
+                    select_part,
+                });
         if let Some(found) = key.as_ref().and_then(|k| self.cache.map.get(k)) {
             return Some(found.style.clone());
         }
@@ -628,6 +636,7 @@ impl Engine {
             parsed: if self.cache.on { Some(&self.cache.parsed) } else { None },
             container: Some(&container),
             anchored,
+            highlight: highlighting.map(|h| h.above),
         });
         if attr_read.get() {
             style.uses = style.uses.union(Uses::ATTR);
@@ -723,6 +732,9 @@ impl Engine {
         if let Some(stored) = self.pseudo_style(node, pseudo) {
             return Some(stored);
         }
+        if pseudo == Pseudo::Selection {
+            return self.whole_highlight_style(host, node, HighlightOf::Selection);
+        }
         self.pseudo_style_traced(host, node, (pseudo, Eagerness::OnDemand), (None, None))
     }
 
@@ -754,15 +766,37 @@ impl Engine {
         self.compute(host, node, Around { parent, root: root.as_ref(), parent_box, device: None }, Some((pseudo, eagerness)), trace)
     }
 
-    pub fn highlight_style(&mut self, host: &impl Host, node: NodeId, pseudo: Pseudo) -> Option<Highlight> {
+    pub fn highlight_style(&mut self, host: &impl Host, node: NodeId, of: HighlightOf, above: Option<&Highlight>) -> Option<Highlight> {
+        self.highlight(host, node, Highlighting { of, above, whole: false }).or_else(|| above.cloned())
+    }
+
+    pub fn whole_highlight_style(&mut self, host: &impl Host, node: NodeId, of: HighlightOf) -> Option<Arc<ComputedStyle>> {
+        if !self.has_rules_for(of.pseudo()) {
+            return None;
+        }
+        let mut path = vec![node];
+        while let Some(parent) = path.last().and_then(|at| self.tree.flat_parent(*at)) {
+            path.push(parent);
+        }
+        let mut above: Option<Highlight> = None;
+        for at in path.into_iter().rev().filter(|at| *at != node) {
+            above = self.highlight_style(host, at, of, above.as_ref());
+        }
+        Some(self.highlight(host, node, Highlighting { of, above: above.as_ref(), whole: true })?.style)
+    }
+
+    fn highlight(&mut self, host: &impl Host, node: NodeId, highlighting: Highlighting) -> Option<Highlight> {
         let trace = Trace::of_all();
-        let style = self.pseudo_style_traced(host, node, (pseudo, Eagerness::OnDemand), (None, Some(&trace)))?;
+        let subject = (highlighting.of.pseudo(), Eagerness::Highlight(highlighting));
+        let style = self.pseudo_style_traced(host, node, subject, (None, Some(&trace)))?;
         let declared = trace.declared.get();
+        let above = highlighting.above;
         Some(Highlight {
             style,
-            background: declared.contains(LonghandId::BackgroundColor),
-            color: declared.contains(LonghandId::Color),
-            shadow: declared.contains(LonghandId::TextShadow),
+            background: declared.contains(LonghandId::BackgroundColor) || above.is_some_and(|h| h.background),
+            color: declared.contains(LonghandId::Color) || above.is_some_and(|h| h.color),
+            shadow: declared.contains(LonghandId::TextShadow) || above.is_some_and(|h| h.shadow),
+            color_from_text: trace.color_from_text.get(),
         })
     }
 
@@ -821,6 +855,7 @@ impl Engine {
             parsed: None,
             container: None,
             anchored: None,
+            highlight: None,
         });
         Some(Arc::new(style))
     }

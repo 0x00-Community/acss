@@ -6,6 +6,7 @@ pub(crate) use fixups::control_resets;
 use fixups::fixup;
 
 use crate::anchoring::Anchoring;
+use crate::engine::Highlight;
 use crate::hash::FastMap;
 use std::cell::Cell;
 use std::sync::Arc;
@@ -26,7 +27,7 @@ use crate::stylist::{
 };
 use crate::values::color::canvas_text;
 use crate::values::font::{ComputedFontSize, ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
-use crate::values::{AbsoluteColor, Context, Device, Display, Uses};
+use crate::values::{AbsoluteColor, Color, Context, Device, Display, ForegroundColor, Uses};
 
 #[derive(Clone)]
 pub(crate) struct Inputs<'a> {
@@ -59,6 +60,7 @@ pub(crate) struct Inputs<'a> {
     pub parsed: Option<&'a std::cell::RefCell<ParseCache>>,
     pub container: Option<&'a dyn Fn(bool) -> Option<f32>>,
     pub anchored: Option<(&'a Anchoring<'a>, Option<&'a Arc<DeclarationBlock>>)>,
+    pub highlight: Option<Option<&'a Highlight>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -482,8 +484,38 @@ struct Applier<'a> {
     author: AuthorBox,
 }
 
+impl Inputs<'_> {
+    fn highlights(&self, target: LonghandId) -> bool {
+        self.highlight.is_some() && self.pseudo.and_then(|p| p.accepted()).is_some_and(|accepted| accepted.contains(target))
+    }
+
+    fn inherit_highlight(&self, groups: &mut Groups, target: LonghandId) {
+        let above = self.highlight.flatten();
+        let from_text = target == LonghandId::Color && above.is_none_or(|h| h.color_from_text);
+        if target == LonghandId::Color
+            && let Some(trace) = self.trace
+        {
+            trace.color_from_text.set(from_text);
+        }
+        let from = match above {
+            _ if from_text => self.parent.unwrap_or(self.initial),
+            Some(above) => &above.style,
+            None => self.initial,
+        };
+        copy(groups, target, &from.groups);
+    }
+}
+
 impl Applier<'_> {
     fn wide(&mut self, groups: &mut Groups, target: LonghandId, wide: CssWide) {
+        if self.inputs.highlights(target) {
+            if wide != CssWide::Initial {
+                return self.inputs.inherit_highlight(groups, target);
+            }
+            if let Some(trace) = self.inputs.trace.filter(|_| target == LonghandId::Color) {
+                trace.color_from_text.set(false);
+            }
+        }
         let inherit = match wide {
             CssWide::Inherit => true,
             CssWide::Initial => false,
@@ -598,15 +630,22 @@ impl Applier<'_> {
                     Some(Declaration::Wide(_, w)) => self.wide(groups, target, *w),
                     Some(Declaration::Unparsed(..)) | None => self.wide(groups, target, CssWide::Unset),
                     Some(d) if d.anchor_unresolvable(cx) => self.wide(groups, target, CssWide::Unset),
-                    Some(d) => apply(groups, target, d, cx),
+                    Some(d) => self.typed(groups, target, d, cx),
                 }
             }
             Declaration::Custom(..) => {}
             typed if typed.anchor_unresolvable(cx) => self.wide(groups, target, CssWide::Unset),
-            typed => apply(groups, target, typed, cx),
+            typed => self.typed(groups, target, typed, cx),
         }
         self.uses = self.uses.union(cx.uses.get());
         None
+    }
+
+    fn typed(&self, groups: &mut Groups, target: LonghandId, decl: &Declaration, cx: &Context) {
+        if let Some(trace) = self.inputs.trace.filter(|_| target == LonghandId::Color) {
+            trace.color_from_text.set(matches!(decl, Declaration::Color(ForegroundColor(Color::CurrentColor))));
+        }
+        apply(groups, target, decl, cx);
     }
 
     fn settle<'s>(
@@ -731,6 +770,11 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
     let around = inputs.surroundings();
     let mut inherited = inputs.initial.groups.clone();
     inherited.inherit_from(&inputs.parent.unwrap_or(inputs.initial).groups, &inputs.initial.groups);
+    if inputs.highlight.is_some() {
+        for id in inputs.pseudo.and_then(|p| p.accepted()).unwrap_or(&LonghandSet::EMPTY).iter() {
+            inputs.inherit_highlight(&mut inherited, id);
+        }
+    }
 
     let mut early: [Pick; LonghandId::COUNT] = [Pick::Undecided(Floor::Open); LonghandId::COUNT];
     for item in &seq.items {

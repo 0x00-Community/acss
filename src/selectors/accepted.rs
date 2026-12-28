@@ -94,7 +94,7 @@ impl Pseudo {
             Pseudo::Marker => Some(&OF_MARKER),
             Pseudo::FirstLine => Some(&OF_FIRST_LINE),
             Pseudo::FirstLetter => Some(&OF_FIRST_LETTER),
-            Pseudo::Selection => Some(&OF_SELECTION),
+            Pseudo::Selection | Pseudo::Highlight => Some(&OF_SELECTION),
             _ => None,
         }
     }

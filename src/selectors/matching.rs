@@ -52,6 +52,7 @@ pub(crate) struct Ctx<'a, H: Host> {
     pub exhausted: bool,
     pseudo: bool,
     pub scrollbar: ScrollbarState,
+    pub highlight: &'a str,
     in_has: bool,
     pub nesting: Option<&'a Nest>,
     role: u8,
@@ -82,6 +83,7 @@ impl<'a, H: Host> Ctx<'a, H> {
             exhausted: false,
             pseudo: false,
             scrollbar: ScrollbarState::default(),
+            highlight: "",
             in_has: false,
             nesting: None,
             role: ROLE_OWN,
@@ -595,6 +597,7 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
             levels.is_empty() || levels.contains(&level)
         }
         Simple::PseudoElement(_) => ctx.pseudo,
+        Simple::Highlight(name) => ctx.pseudo && name.as_deref().is_none_or(|name| name == ctx.highlight),
         Simple::Scrollbar(_, state) => ctx.scrollbar.contains(*state),
         Simple::Host(inner) => ctx.shadow_host == Some(node) && inner.as_deref().is_none_or(|c| matches_as_host(ctx, c, node)),
         Simple::HostContext(inner) => {

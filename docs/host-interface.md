@@ -263,9 +263,12 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
   `node` 是用这个样式的元素. `counter_styles_version()` 在哪条 `@counter-style` 变了时变, 宿主据此重写已经写好的.
 - 包含: `ComputedStyle::containment() -> ContainFlags { layout, style, paint, size, inline_size }` 是 `contain` 加上 `content-visibility` 带来的 (`auto` 有 layout、style、paint,
   `hidden` 再加 size). 这两个属性管不管用还要看盒子 (表格的行、行内盒没有), 由宿主定.
-- 选中的文字: `highlight_style(&host, node, Pseudo::Selection) -> Option<Highlight>` 只看这个元素自己的规则: 没有规则选中它就是 `None`, 有就给算好的样式,
-  和规则有没有写背景色、文字色、文字阴影 (`background` / `color` / `shadow`). 高亮伪元素沿元素继承 (css-pseudo-4), 没写的那几样由宿主到祖先上找, 都没写才用
-  自己的默认高亮. `has_rules_for(伪元素)` 先问有没有这种规则, 没有就不用逐个元素问.
+- 高亮的文字 (选中的, 和 `::highlight(名字)` 的): `highlight_style(&host, node, HighlightOf, 上面那份) -> Option<Highlight>`, `HighlightOf` 是 `Selection` 或
+  `Custom(名字)`. 高亮伪元素沿扁平树继承 (css-pseudo-4): 没写的、写成 `inherit` / `unset` 的属性取父元素那份高亮的, 不管它平时继不继承; 最上面没有可继承的, 取初始值,
+  `color` 则是 `currentcolor`. 字号、行高和自定义属性仍是元素自己的. 宿主从根往下一层层地问, 每次把父元素的结果当「上面那份」传进来; 这一层没有规则时返回的就是传进来的那份.
+  `background` / `color` / `shadow` 说这几样有没有规则写过 (算上祖先的), 都没写过才用自己的默认高亮; `color_from_text` 说 `color` 是 `currentcolor`, 即它下面那层文字的颜色.
+  `whole_highlight_style(&host, node, HighlightOf)` 自己走完这条路, 给 `getComputedStyle` 用. `has_rules_for(伪元素)` 先问有没有这种规则, 没有就不用逐个元素问.
+  `Pseudo::highlight_name(文字)` 从 `"::highlight(foo)"` 读出名字.
 - 没有盒子的伪元素: `style_of_ungenerated(&host, node, 伪元素)`: 存着的那个, 否则它要是生成了会有的样式 (没有规则也没有 `content` 也给, 元素 `display: none` 也给),
   连同脚本放在它上面的动画. 不存. `getComputedStyle(el, "::before")` 用它.
 - 换个父亲: `style_under(&host, node, &父样式, top) -> Option<Arc<ComputedStyle>>` 给这个元素在一份副本里时的样式 (SVG `<use>` 引用的元素从 `<use>`

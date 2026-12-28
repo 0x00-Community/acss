@@ -278,10 +278,11 @@ impl Prepared {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Eagerness {
+#[derive(Clone, Copy)]
+enum Eagerness<'a> {
     Stored,
     OnDemand,
+    Highlight(Highlighting<'a>),
     Scrollbar(ScrollbarState),
     Ungenerated,
 }
@@ -357,6 +358,29 @@ pub struct Highlight {
     pub background: bool,
     pub color: bool,
     pub shadow: bool,
+    pub color_from_text: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum HighlightOf<'a> {
+    Selection,
+    Custom(&'a str),
+}
+
+impl HighlightOf<'_> {
+    pub fn pseudo(self) -> Pseudo {
+        match self {
+            HighlightOf::Selection => Pseudo::Selection,
+            HighlightOf::Custom(_) => Pseudo::Highlight,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Highlighting<'a> {
+    of: HighlightOf<'a>,
+    above: Option<&'a Highlight>,
+    whole: bool,
 }
 
 #[derive(Clone, Copy)]
