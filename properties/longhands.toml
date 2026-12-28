@@ -4754,7 +4754,7 @@ initial = "auto"
 inherited = true
 group = "font"
 animation = "none"
-affects = "none"
+affects = "repaint"
 spec = "https://developer.mozilla.org/en-US/docs/Web/CSS/font-smooth"
 
 [[longhand]]
