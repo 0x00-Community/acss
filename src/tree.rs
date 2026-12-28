@@ -57,6 +57,7 @@ impl State {
     pub const OUT_OF_RANGE: State = State(1 << 26);
     pub const USER_VALID: State = State(1 << 27);
     pub const USER_INVALID: State = State(1 << 28);
+    pub const LIST_BOX: State = State(1 << 29);
 
     pub const fn empty() -> Self {
         State(0)

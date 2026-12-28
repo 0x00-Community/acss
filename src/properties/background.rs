@@ -210,6 +210,20 @@ pub fn join_position(x: &String, y: &String) -> String {
     xs.iter().zip(ys).map(|(x, y)| position_pair(x, y)).collect::<Vec<_>>().join(", ")
 }
 
+pub(crate) fn join_computed_background(texts: &[String]) -> String {
+    let [image, x, y, size, repeat, attachment, origin, clip, color] = texts else { return String::new() };
+    let Some(split) = lists(&[image, x, y, size, repeat, attachment, origin, clip]) else { return String::new() };
+    let layers = split.first().map_or(0, Vec::len);
+    let layer = |i: usize| {
+        let column = |list: &Vec<String>| list.get(i).cloned().unwrap_or_default();
+        let columns: Vec<String> = split.iter().map(column).collect();
+        let [image, x, y, size, repeat, attachment, origin, clip] = columns.as_slice() else { return String::new() };
+        let text = format!("{image} {repeat} {attachment} {} / {size} {origin} {clip}", position_pair(x, y));
+        if i + 1 == layers { format!("{color} {text}") } else { text }
+    };
+    (0..layers).map(layer).collect::<Vec<_>>().join(", ")
+}
+
 pub fn join_background(texts: &[String]) -> String {
     let [image, x, y, size, repeat, attachment, origin, clip, color] = texts else { return String::new() };
     let Some(split) = lists(&[image, x, y, size, repeat, attachment, origin, clip]) else { return String::new() };

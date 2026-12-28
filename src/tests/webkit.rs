@@ -58,7 +58,7 @@ fn old_keywords_are_the_new_ones() {
         ("font-size", "-webkit-xxx-large", "48px"),
         ("color", "-webkit-link", "rgb(0, 0, 238)"),
         ("text-align", "-webkit-auto", "start"),
-        ("outline", "-webkit-focus-ring-color auto 5px", "5px auto"),
+        ("outline", "-webkit-focus-ring-color auto 5px", "5px auto auto"),
     ] {
         assert_eq!(computed(&format!("{name}: {old}"), name), value, "{name}: {old}");
     }
@@ -286,4 +286,41 @@ fn elements_whose_scrollbars_may_have_other_styles_are_told() {
         p.engine.restyle(&p.dom);
     }
     assert_eq!(p.engine.take_restyled(), Restyled::All);
+}
+
+#[test]
+fn computed_shorthands_name_every_part_like_chrome_s() {
+    let none = "rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box";
+    for (declarations, name, value) in [
+        ("", "border", "0px none rgb(0, 0, 0)"),
+        ("", "border-inline-end", "0px none rgb(0, 0, 0)"),
+        ("border: 1px solid red; border-top-width: 2px", "border", ""),
+        ("border-top: 3px dashed red", "border-top", "3px dashed rgb(255, 0, 0)"),
+        ("flex-flow: row-reverse", "flex-flow", "row-reverse nowrap"),
+        ("", "background", none),
+        ("background: none", "background", none),
+        (
+            "background: linear-gradient(red, blue) 5px 10% / cover no-repeat fixed content-box, red",
+            "background",
+            "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)) no-repeat fixed 5px 10% / cover content-box content-box, \
+             rgb(255, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box",
+        ),
+    ] {
+        assert_eq!(computed(declarations, name), value, "{declarations} {name}");
+    }
+    let block = crate::properties::DeclarationBlock::parse("border: 0 solid; background: none; flex-flow: row");
+    let written = ["border", "background", "flex-flow"].map(|name| block.property_value(name));
+    assert_eq!(written, ["0px solid", "none", "row"]);
+}
+
+#[test]
+fn only_the_user_agent_asks_for_list_boxes() {
+    let mut p = Page::new();
+    let ua = "select { width: 1px } select:-acss-list-box { width: 2px }";
+    p.engine.add_sheet(ua, crate::Origin::UserAgent, "", None).expect("a sheet");
+    p.sheet("select:-acss-list-box { width: 3px }");
+    let ids = p.tree(&[("select", None, &[]), ("select", Some(0), &[])]);
+    p.engine.set_state(ids[1], crate::State::LIST_BOX, true).expect("a state");
+    p.engine.restyle(&p.dom);
+    assert_eq!([p.value(ids[0], "width"), p.value(ids[1], "width")], ["1px", "2px"]);
 }

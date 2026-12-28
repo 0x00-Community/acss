@@ -93,6 +93,8 @@
 - `resets`: 简写设不了、只会重置成初始值的长写 (`font` 的 `font-variant-*` 那些、`border` 的 `border-image-*`、`mask` 的 `mask-border-*`、
   `animation` 的 `animation-range-*`). 生成的 `longhands()` 是两张表接起来 (CSSOM 删简写、算哪些长写属于它都按全表), `sets()` / `resets()`
   分开取. 展开时写法只管 `sets()`, 后面统一补初始值; 序列化时 `resets()` 里有一个不是初始值简写就读不出 (空串), 写法也只看 `sets()` 的值.
+- 计算样式里的简写 (`shorthand::join_computed`) 照 Chrome 写全, 不省等于初始值的部分: 边框和轮廓 (`0px none rgb(0, 0, 0)`)、`flex-flow` (`row nowrap`)、
+  `background` (`rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box`). 指定值照旧写最短的. `list-style` 照 WPT 也写最短的.
 - `legacy = true`: 旧简写 (css-cascade-4 的 legacy shorthand: `page-break-*`、`-webkit-border-image`、`-webkit-column-break-*`、`-webkit-text-combine`、`-webkit-ruby-position`), 能设能读, 但 `cssText` 永远不用它们 (写成新长写).
 - `folds = false` (默认 `true`): `cssText` 不把长写并成这个简写, 现在是 css-sizing-4 的 `size`、`min-size`、`max-size`: 没有浏览器发布它们,
   WPT `css-nesting/nested-declarations-cssom.html` 要 `width: 100px; height: 200px;`, blitz 的 `el.style.cssText` 也要这样. 它们照样能解析,

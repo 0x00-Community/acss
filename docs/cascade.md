@@ -596,6 +596,7 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
 
 - 浏览器的样式表用伪类 `:-acss-base-select` 写只在基础外观时生效的规则 (只有 UA 样式表认, 页面写了选择器无效). `appearance` 自己也是层叠出来的, 所以先不带这些规则层叠一遍,
   是基础外观再带上重算一遍; 别的元素不受影响.
+- `:-acss-list-box` (状态位 `State::LIST_BOX`) 匹配显示成列表框的 `<select>`, 也只有 UA 样式表认: 是不是由宿主按 `multiple` 和 `size` 解析出来的数定, 属性选择器写不出来 (`size=""`、`size=-1` 是下拉框).
 - `::picker(select)`、`::picker-icon`、`::checkmark` 是宿主在 `<select>` / `<option>` 的影子树里建的元素 (和 `::details-content` 一样, 靠 `part` 属性认). UA 样式表里它们的规则
   进得了每一棵影子树; `::slotted(select)::picker(select)` 这种只在影子树的样式表里、宿主是被分配的元素时匹配.
 - 后面能跟的: `::picker(select)` 后可以有 `:popover-open` (只有 UA 样式表认, 页面写了无效, 照 WPT)、`::before` / `::after`、`::backdrop`、`::first-letter`、`::first-line`、`::selection`、`::target-text`;

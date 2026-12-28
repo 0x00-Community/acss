@@ -106,6 +106,7 @@ impl Flags {
     }
 }
 
+const LIST_BOX: &str = "-acss-list-box";
 const HIGHLIGHT: &str = "::highlight(";
 const USER_ACTION: &[&str] = &["hover", "active", "focus", "focus-visible", "focus-within"];
 const AFTER_SLOTTED: &[&str] = &[
@@ -639,6 +640,9 @@ fn pseudo<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> R
             }
             if ctx.user_agent && lower == "-acss-base-select" {
                 return Ok(Simple::BaseSelect);
+            }
+            if ctx.user_agent && lower == LIST_BOX {
+                return Ok(Simple::State(LIST_BOX, State::LIST_BOX));
             }
             if lower == "host" {
                 return Ok(Simple::Host(None));

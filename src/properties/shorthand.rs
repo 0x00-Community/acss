@@ -862,6 +862,9 @@ pub fn join_computed(id: ShorthandId, texts: &[String], current_color: &str) -> 
             [source, slice, width, outset, repeat] => format!("{source} {slice} / {width} / {outset} {repeat}"),
             _ => String::new(),
         },
+        Form::Background => super::background::join_computed_background(texts),
+        Form::Line | Form::FlexFlow => texts.join(" "),
+        Form::LineRepeat if texts.chunks(3).all(|side| Some(side) == texts.get(0..3)) => texts.get(0..3).unwrap_or_default().join(" "),
         _ => join_sets(id, texts),
     }
 }
