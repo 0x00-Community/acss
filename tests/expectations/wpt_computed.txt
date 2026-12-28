@@ -1,4 +1,4 @@
-passed 15605
+passed 15606
 css/css-anchor-position/anchor-ident-function.html	10		not judged: resolved value needs layout (not judged)
 css/css-anchor-position/anchor-ident-function.html	11		not judged: resolved value needs layout (not judged)
 css/css-anchor-position/anchor-ident-function.html	12		not judged: resolved value needs layout (not judged)
@@ -1092,7 +1092,6 @@ css/css-sizing/parsing/min-width-computed.html	6		not judged: resolved value nee
 css/css-sizing/parsing/min-width-computed.html	7		not judged: resolved value needs layout (not judged)
 css/css-sizing/parsing/min-width-computed.html	8		not judged: resolved value needs layout (not judged)
 css/css-sizing/parsing/min-width-computed.html	9		not judged: resolved value needs layout (not judged)
-css/css-text-decor/inheritance.html	4	assert_initial	fail
 css/css-text-decor/parsing/text-decoration-inset-computed.html	15	test_computed_value	fail
 css/css-text-decor/parsing/text-decoration-inset-computed.html	5	test_computed_value	fail
 css/css-text-decor/parsing/text-decoration-inset-computed.html	7	test_computed_value	fail

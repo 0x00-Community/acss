@@ -281,7 +281,7 @@
   否则写不是初始值的 collapse、wrap 再写 trim (`preserve nowrap discard-inner`、`discard-before`).
 - 简写 `text-wrap`: `text-wrap-mode || text-wrap-style`, 写法 `any-order-short`.
 - `text-emphasis-style` / `-color` / `-position` (简写 `text-emphasis`; 只写 `filled` / `open` 时形状看元素的书写模式: 横排 `circle`, 竖排 `sesame`).
-  `text-emphasis-position` 的初始值照 webref 是 `over right`, WPT 要 `auto` (`css-text-decor/inheritance.html` 1 条不过).
+  `text-emphasis-position` 的初始值是 `auto` (css-text-decor-4, WPT `css-text-decor/inheritance.html`): 位置看元素声明的语言, 中文在下, 别的在上.
 - `text-size-adjust` (别名 `-webkit-text-size-adjust`)、`-webkit-text-fill-color`、`-webkit-text-stroke-width` / `-color` (简写 `-webkit-text-stroke`)、
   `text-underline-offset`、`text-underline-position`、`hyphenate-character`、`text-justify` (`distribute` 算成 `inter-character`)、`text-decoration-inset`.
 - **`-webkit-text-security`** (`none` / `circle` / `disc` / `square`, 继承, 离散, 影响排版): 没有规范, Chrome 和 Safari 都有, 照本机 Chrome 158 实测

@@ -3500,7 +3500,7 @@ spec = "https://drafts.csswg.org/css-text-decor-4/#propdef-text-emphasis-color"
 [[longhand]]
 name = "text-emphasis-position"
 value = "TextEmphasisPosition"
-initial = "over right"
+initial = "auto"
 inherited = true
 group = "inherited_text"
 animation = "discrete"
