@@ -177,6 +177,23 @@ fn the_host_hears_which_browser_parts_are_styled() {
 }
 
 #[test]
+fn the_buttons_in_text_fields_are_parts_a_page_styles() {
+    let mut p = Page::new();
+    p.sheet("input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { color: red } input::-webkit-search-cancel-button { color: lime }");
+    for (name, known) in [
+        ("::-webkit-inner-spin-button", true),
+        ("::-webkit-search-cancel-button", true),
+        ("::-webkit-textfield-decoration-container", true),
+        ("::-webkit-outer-spin-button", false),
+        ("::-webkit-search-decoration", false),
+    ] {
+        assert_eq!(p.engine.supports(&format!("selector({name})")), known, "{name}");
+    }
+    assert!(p.engine.styles_part("::-webkit-inner-spin-button"));
+    assert!(p.engine.styles_part("::-webkit-search-cancel-button"));
+}
+
+#[test]
 fn an_old_border_radius_is_read_back_as_it_is_written() {
     use crate::properties::DeclarationBlock;
     for (set, value, old) in [
