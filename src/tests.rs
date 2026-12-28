@@ -7056,6 +7056,12 @@ fn webkit_box_with_a_vertical_line_clamp_computes_to_a_block_container() {
     assert_eq!(got, ["flow-root", "inline-block", "-webkit-box", "-webkit-box", "flex", "inline-flex", "block"]);
     assert_eq!(page.value(ids[0], "-webkit-box-orient"), "vertical");
     assert_eq!(page.value(ids[2], "-webkit-box-orient"), "horizontal");
+    let mut legacy = Vec::new();
+    for id in ids {
+        let original = page.engine.style(*id).unwrap().original_display;
+        legacy.push(matches!(original, crate::values::display::Display::Pair { inside: crate::values::display::Inside::WebkitBox, .. }));
+    }
+    assert_eq!(legacy, [true, true, true, true, false, false, true]);
 }
 
 #[test]

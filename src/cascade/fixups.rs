@@ -168,7 +168,7 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     fixup_justify_items(groups, inputs);
     fixup_toggle(groups, inputs);
     let specified = *groups.display();
-    fixup_line_clamp(groups, specified);
+    let clamps_lines = fixup_line_clamp(groups, specified);
     if !inputs.mathml
         && let Display::Pair { outside, inside: Inside::Math, list_item } = specified
     {
@@ -210,7 +210,10 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     if inputs.html_table {
         fixup_table_text_align(groups);
     }
-    display
+    match display {
+        Display::Pair { outside, list_item, .. } if clamps_lines => Display::Pair { outside, inside: Inside::WebkitBox, list_item },
+        _ => display,
+    }
 }
 
 fn fixup_overlay(groups: &mut Groups, inputs: &Inputs) {
@@ -232,15 +235,16 @@ fn fixup_top_layer(groups: &mut Groups) {
     }
 }
 
-fn fixup_line_clamp(groups: &mut Groups, display: Display) {
+fn fixup_line_clamp(groups: &mut Groups, display: Display) -> bool {
     use crate::properties::keywords::{Continue, WebkitBoxOrient};
-    let Display::Pair { outside, inside: Inside::WebkitBox, list_item } = display else { return };
+    let Display::Pair { outside, inside: Inside::WebkitBox, list_item } = display else { return false };
     if *groups._webkit_box_orient() != WebkitBoxOrient::Vertical
         || !matches!(groups.r#continue(), Continue::Collapse | Continue::WebkitLegacy | Continue::Discard)
     {
-        return;
+        return false;
     }
     Arc::make_mut(&mut groups.flow).display = Display::Pair { outside, inside: Inside::FlowRoot, list_item };
+    true
 }
 
 fn fixup_table_text_align(groups: &mut Groups) {
