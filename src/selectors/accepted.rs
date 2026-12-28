@@ -62,10 +62,7 @@ const FIRST_LETTER: Accepted = Accepted {
 
 const NOT_OF_FIRST_LETTER: &[&str] = &["border-collapse", "border-spacing"];
 
-const SELECTION: Accepted = Accepted {
-    names: &["color", "background-color", "text-shadow", "-webkit-text-fill-color"],
-    prefixes: &["text-decoration-", "text-underline-", "-webkit-text-stroke-"],
-};
+const SELECTION: Accepted = Accepted { names: &["color", "background-color", "text-shadow"], prefixes: &["text-decoration-", "text-underline-"] };
 
 impl Accepted {
     fn has(&self, name: &str) -> bool {
