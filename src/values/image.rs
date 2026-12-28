@@ -62,10 +62,11 @@ fn set_resolution(input: &mut Parser) -> PResult<SetResolution> {
 fn set_option(input: &mut Parser) -> PResult<SetOption<Gradient, Color>> {
     let image = if let Ok(text) = input.try_parse(|i| i.expect_string().map(|s| s.as_ref().to_owned())) {
         ImageOf::Url(Url::plain(text))
-    } else if let Ok(url) = input.try_parse(parse_url) {
-        ImageOf::Url(url)
     } else {
-        ImageOf::Gradient(Box::new(Gradient::parse(input)?))
+        match Image::parse(input)? {
+            ImageOf::None | ImageOf::Set(_) => return invalid(),
+            image => image,
+        }
     };
     let mut resolution = None;
     let mut mime = None;
@@ -152,8 +153,33 @@ fn cross_fade_item(input: &mut Parser) -> PResult<CrossFadeItem<Gradient, Color>
     Ok(CrossFadeItem { source, percent })
 }
 
+fn old_cross_fade(input: &mut Parser) -> PResult<Image> {
+    let from = Image::parse(input)?;
+    input.expect_comma()?;
+    let to = Image::parse(input)?;
+    input.expect_comma()?;
+    let amount = match input.next()? {
+        Token::Number { value, .. } => *value,
+        Token::Percentage { unit_value, .. } => *unit_value,
+        _ => return invalid(),
+    };
+    input.expect_exhausted()?;
+    let amount = amount.clamp(0.0, 1.0) * 100.0;
+    let item = |image, percent| CrossFadeItem { source: CrossFadeSource::Image(Box::new(image)), percent: Some(Pct::Value(percent)) };
+    Ok(ImageOf::CrossFade(vec![item(from, 100.0 - amount), item(to, amount)]))
+}
+
+impl CrossFadeItem<ComputedGradient, ComputedColor> {
+    pub fn percent(&self) -> Option<f32> {
+        self.percent.as_ref().and_then(Percent::literal)
+    }
+}
+
 fn parse_cross_fade(input: &mut Parser) -> PResult<Image> {
     let name = input.expect_function()?.to_ascii_lowercase();
+    if name == "-webkit-cross-fade" {
+        return input.parse_nested_block(old_cross_fade);
+    }
     if name != "cross-fade" {
         return invalid();
     }

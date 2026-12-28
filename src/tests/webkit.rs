@@ -138,3 +138,18 @@ fn old_selectors_find_the_same() {
     assert_eq!(color(&mut p, crate::Pseudo::FileSelectorButton).as_deref(), Some("rgb(0, 0, 255)"));
     assert_eq!(p.value(ids[1], "left"), "1px");
 }
+
+#[test]
+fn an_old_cross_fade_is_a_new_one() {
+    let image = |text: &str| computed(&format!("background-image: {text}"), "background-image");
+    let faded = |text: &str| image(&format!("-webkit-cross-fade(url(http://a.b/a), image(red), {text})"));
+    let new = |from, to| format!("cross-fade(url(\"http://a.b/a\") {from}, image(rgb(255, 0, 0)) {to})");
+    assert_eq!(faded("0.25"), new("75%", "25%"));
+    assert_eq!(faded("50%"), new("50%", "50%"));
+    assert_eq!(faded("2"), new("0%", "100%"));
+    assert_eq!(faded("1px"), "none");
+    assert_eq!(image("image-set(image(red) 1x)"), "image-set(image(rgb(255, 0, 0)) 1dppx)");
+    for text in ["none", "image-set(image(red) 1x)"] {
+        assert_eq!(image(&format!("image-set({text} 1x)")), "none", "{text}");
+    }
+}

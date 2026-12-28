@@ -237,7 +237,9 @@
   - `light-dark(图, 图)`: 按 `color-scheme` 选, 选中的是 `none` 时算成 `image(rgba(0, 0, 0, 0))`; `cursor` 里只收两边都是网址或 `image-set()` 的.
   - `image()` 只有单色 `image(<颜色>)` 和 `image(<网址>)` 两种写法 (颜色的计算值照颜色算). 方向标记 `ltr` / `rtl`、网址加后备颜色没做: WPT 不测, 浏览器也都没做.
   - `cross-fade()` (css-images-4): 逗号分隔的若干项, 每项是图或颜色, 前后可带一个 0% 到 100% 的百分比 (写成「图 百分比」); 没写的百分比不补
-    (WPT `cross-fade-computed-value.html` 的约定), `calc()` 的百分比在计算值里钳到 0% 到 100%; 可以嵌套.
+    (WPT `cross-fade-computed-value.html` 的约定), `calc()` 的百分比在计算值里钳到 0% 到 100%; 可以嵌套. 老写法 `-webkit-cross-fade(图, 图, 数或百分比)` 当成写了两个
+    百分比的 `cross-fade()`, 序列化也写成它 (Chrome 留原名). 宿主画的时候从 `CrossFadeItem::percent()` 读百分比.
+  - `image-set()` 的一项可以是 `none` 和 `image-set()` 以外的任何图 (同 Chrome 159: `image-set(image(red) 1x)`).
   - 图里的 `currentcolor` (渐变的色标、`image()`、`cross-fade()` 的颜色) 在读解析值时换成元素的颜色 (WPT `border-image-source-computed.sub.html`),
     计算值里仍是 `currentcolor`.
 - **`url()`**: 计算值按声明所在样式表 (或文档) 的地址变成绝对地址 (`image::resolve_url`, 用 `url` crate, 和宿主一样按 WHATWG 的规则). 带引号的写法能跟
