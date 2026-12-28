@@ -65,3 +65,4 @@
 | 0.18.1 | 2026-12-28 | `v0.18.1` | 系统颜色照 Chrome 159 (`ButtonBorder` 一类是黑 / 白, `Mark` / `MarkText`、`AccentColor` 两种外观相同); 动画里的线宽和 `outline-offset` 不因舍入误差少一个设备像素 | 否 |
 | 0.19.0 | 2026-12-28 | `v0.19.0` | `::highlight()` 规则和它们逐属性的继承 (`HighlightOf`); 有规则的文字不描边; `caret-color` 的第二个颜色改名为 `text`; 伪元素名前最多两个冒号 | 是: `caret_color().text`、`Highlight::color_from_text` |
 | 0.20.0 | 2026-12-28 | `v0.20.0` | 认得文本框里按钮的部件名: `::-webkit-inner-spin-button`、`::-webkit-search-cancel-button`、`::-webkit-textfield-decoration-container` | 否 |
+| 0.21.0 | 2026-12-28 | `v0.21.0` | 按行截断的 `-webkit-box` 计算成 `flow-root` 时, `original_display` 仍是 `-webkit-box`, 宿主据此认出它; `text-overflow` 变了要重排 | 否 |
