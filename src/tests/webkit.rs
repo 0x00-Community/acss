@@ -153,3 +153,15 @@ fn an_old_cross_fade_is_a_new_one() {
         assert_eq!(image(&format!("image-set({text} 1x)")), "none", "{text}");
     }
 }
+
+#[test]
+fn nested_zooms_stay_finite() {
+    for (css, zoom) in [("* { zoom: 18446744073709551617 }", 1e6), ("* { zoom: 0.0001 }", 1e-6)] {
+        let mut p = Page::new();
+        p.sheet(css);
+        let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[]), ("p", Some(1), &[])]);
+        p.engine.restyle(&p.dom);
+        let style = p.engine.style(ids[2]).unwrap();
+        assert_eq!(style.effective_zoom(), zoom, "{css}");
+    }
+}
