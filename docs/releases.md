@@ -69,3 +69,4 @@
 | 0.22.0 | 2026-12-29 | `v0.22.0` | 系统外观的下拉框和按钮类 `<input>` 不受页面 `line-height` 影响, 一律按自己字体的 `normal` 算, 和 Chrome 一样 | 否 |
 | 0.23.0 | 2026-12-29 | `v0.23.0` | 表格不滚动: `<table>` 的 `overflow` 除 `visible`、`clip` 和两个方向都是 `hidden` 外, 计算值都是 `visible`, 和 Chrome 一样 | 否 |
 | 0.24.0 | 2026-12-29 | `v0.24.0` | 简写的计算值写全每一部分: `background`、`border`、`outline`、`flex-flow` 等, 和 Chrome 一样; UA 样式表可用 `:-acss-list-box` 选中列表框形态的 `<select>` | 否 |
+| 0.24.1 | 2026-12-29 | `v0.24.1` | `-webkit-font-smoothing` 改变时要求重画 | 否 |
