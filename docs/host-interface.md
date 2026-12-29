@@ -282,6 +282,8 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
   哪些规则中, 包括 `@media`, 照元素自己的文档 (Chrome 159 同). 总是现算, 不存.
 - 匿名盒: `anonymous_style(&父样式, display) -> Option<Arc<ComputedStyle>>` 给一个只继承的样式: 可继承的属性和自定义属性取父的, 其余是初始值,
   `display` 是给的那个 (宿主建盒时已经定了, 不再按父盒子块化或改成 `inline-block`). 不进缓存, 也不留在元素表里; `Arc` 的身份归宿主管 (父样式没变时宿主留着旧的).
+- 不属于元素的样式: `detached_style(&Arc<DeclarationBlock>, Option<&父样式>, &metrics) -> Option<Arc<ComputedStyle>>` 把一组声明算成样式 (2D canvas 的 `font` 和颜色就是这样算的):
+  没写的属性同匿名盒 (没有父样式时全是初始值), `em` / `currentcolor` / `bolder` 照父样式, `rem` 照根元素现在的样式, 视口单位照引擎的设备, `ex` / `ch` 用给的 `metrics` 量. 不进缓存.
 - 动画: `set_time(毫秒)` 给文档时间轴的现在 (只往前走: 比现在早的、不是有限数的都不理, `time()` 还是原来的; 宿主的时钟要单调, 见
   [incremental.md](incremental.md)「跑着的 CSS 动画」), `time()` 读回; `needs_tick()` (有没有在跑的动画, 宿主据此出帧);
   `take_events() -> Vec<AnimationEvent>` (`AnimationEvent { node, pseudo, animation, kind, name, elapsed, at }`: animationstart / iteration / end / cancel,

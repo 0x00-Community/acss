@@ -1290,6 +1290,26 @@ mod cascade {
     }
 
     #[test]
+    fn declarations_are_computed_without_an_element() {
+        let spec: &[Spec] = &[("html", None, &[]), ("div", Some(0), &[("id", "x")])];
+        let (mut p, ids) = page("html { font-size: 20px } #x { color: green; font-size: 24px; padding-top: 7px }", spec);
+        p.engine.restyle(&p.dom);
+        let parent = p.engine.style(ids[1]).expect("styled");
+        let metrics = |_: &crate::FontFace, size: f32| Some(crate::FontMetrics { x_height: Some(size * 0.25), ..Default::default() });
+        let mut value = |css: &str, parent: Option<&crate::ComputedStyle>, name: &str| {
+            let block = std::sync::Arc::new(crate::properties::DeclarationBlock::parse(css));
+            p.engine.detached_style(&block, parent, &metrics).and_then(|s| s.value(name)).expect("computed")
+        };
+        assert_eq!(value("font: bolder 2em Arial", Some(&parent), "font-size"), "48px");
+        assert_eq!(value("font: 2rem Arial", Some(&parent), "font-size"), "40px");
+        assert_eq!(value("font: 4ex Arial", Some(&parent), "font-size"), "24px");
+        assert_eq!(value("font: 20px Arial; letter-spacing: 1ex", None, "letter-spacing"), "5px");
+        assert_eq!(value("color: currentcolor", Some(&parent), "color"), "rgb(0, 128, 0)");
+        assert_eq!(value("padding-top: inherit", None, "padding-top"), "0px");
+        assert_eq!(value("", Some(&parent), "padding-top"), "0px");
+    }
+
+    #[test]
     fn logical_position_keywords_follow_the_writing_mode() {
         let one: &[Spec] = &[("div", None, &[("id", "t")])];
         let value = |css: &str| {

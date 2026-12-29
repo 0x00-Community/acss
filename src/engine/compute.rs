@@ -21,7 +21,7 @@ use crate::style::ComputedStyle;
 use crate::stylist::{Subject, origin_of};
 use crate::tree::{CHILD_ANCHORS, CHILD_SIBLING_USES, HasAnchors, NodeId, PseudoStyles};
 use crate::values::anchor::TryFallback;
-use crate::values::font::{FontFace, FontFamily};
+use crate::values::font::{FontFace, FontFamily, FontMetrics};
 use crate::values::list::ListStyleType;
 use crate::values::{Device, Display, Uses};
 
@@ -818,21 +818,40 @@ impl Engine {
     }
 
     pub fn anonymous_style(&mut self, parent: &ComputedStyle, display: Display) -> Option<Arc<ComputedStyle>> {
-        let initial = self.initial()?;
         use crate::values::ToCss;
-        let hints = Arc::new(DeclarationBlock::parse_in(&format!("display: {}", display.css()), ParseMode::UserAgent));
+        let declarations = Arc::new(DeclarationBlock::parse_in(&format!("display: {}", display.css()), ParseMode::UserAgent));
+        self.style_of_nothing(&declarations, Some(parent), None, &|_, _| None)
+    }
+
+    pub fn detached_style(
+        &mut self,
+        declarations: &Arc<DeclarationBlock>,
+        parent: Option<&ComputedStyle>,
+        metrics: &dyn Fn(&FontFace, f32) -> Option<FontMetrics>,
+    ) -> Option<Arc<ComputedStyle>> {
+        let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
+        self.style_of_nothing(declarations, parent, root.as_deref(), metrics)
+    }
+
+    fn style_of_nothing(
+        &mut self,
+        declarations: &Arc<DeclarationBlock>,
+        parent: Option<&ComputedStyle>,
+        root: Option<&ComputedStyle>,
+        metrics: &dyn Fn(&FontFace, f32) -> Option<FontMetrics>,
+    ) -> Option<Arc<ComputedStyle>> {
+        let initial = self.initial()?;
         let attr = |_: &str, _: &str| None;
         let registry = self.stylist.registry(&self.device);
         let env = |name: &str| self.stylist.environment.get(name);
-        let metrics = |_: &FontFace, _: f32| None;
         let style = cascade(Inputs {
             applied: Vec::new(),
             inline: None,
             animation: None,
             animated: None,
-            hints: Some(&hints),
-            parent: Some(parent),
-            root: None,
+            hints: Some(declarations),
+            parent,
+            root,
             initial: &initial,
             device: &self.device,
             is_root: false,
