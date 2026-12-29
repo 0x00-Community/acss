@@ -204,7 +204,7 @@ fn sample_at(t: &Transition, base: &ComputedStyle, now: f64, cx: &AnimateContext
     let mut out = base.clone();
     match &t.of {
         TransitionOf::Longhand(id) => blend(&t.from, &t.to, std::iter::once(*id), (eased, driver), &cx, (&mut out, &mut LonghandSet::default())),
-        TransitionOf::Custom(name) => custom::set(&mut out, name, custom_between(t, name, eased, &cx).value),
+        TransitionOf::Custom(name) => custom_between(t, name, eased, &cx).put(&mut out, name),
     }
     out
 }
@@ -368,18 +368,22 @@ impl<'a> Stack<'a> {
 type MovingCustoms = std::collections::BTreeMap<Name, MovingCustom>;
 
 #[derive(Clone, Default)]
-struct MovingCustom {
-    value: Option<Arc<str>>,
+pub(super) struct MovingCustom {
+    pub(super) value: Option<Arc<str>>,
     tainted: bool,
 }
 
 impl MovingCustom {
-    fn of(style: &ComputedStyle, name: &Name) -> MovingCustom {
+    pub(super) fn of(style: &ComputedStyle, name: &Name) -> MovingCustom {
         MovingCustom { value: style.custom_value(name), tainted: style.custom_taint.as_ref().is_some_and(|t| t.contains(name)) }
     }
 
-    fn joined(value: Option<Arc<str>>, a: &MovingCustom, b: &MovingCustom) -> MovingCustom {
+    pub(super) fn joined(value: Option<Arc<str>>, a: &MovingCustom, b: &MovingCustom) -> MovingCustom {
         MovingCustom { value, tainted: a.tainted || b.tainted }
+    }
+
+    pub(super) fn put(self, style: &mut ComputedStyle, name: &Name) {
+        custom::set(style, name, self.value, self.tainted);
     }
 }
 

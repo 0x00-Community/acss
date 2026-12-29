@@ -153,7 +153,13 @@ pub(crate) fn animate(
     Ok(Arc::from(out))
 }
 
-pub(crate) fn set(style: &mut ComputedStyle, name: &Name, value: Option<Arc<str>>) {
+pub(crate) fn set(style: &mut ComputedStyle, name: &Name, value: Option<Arc<str>>, tainted: bool) {
+    if tainted {
+        Arc::make_mut(style.custom_taint.get_or_insert_with(Default::default)).insert(name.clone());
+    } else if let Some(taint) = style.custom_taint.as_mut().filter(|t| t.contains(name)) {
+        Arc::make_mut(taint).remove(name);
+        style.custom_taint = style.custom_taint.take().filter(|t| !t.is_empty());
+    }
     let own = style.registry.as_ref().and_then(|r| r.get(name)).is_some_and(|r| !r.inherits);
     let map = if own { Arc::make_mut(style.custom_own.get_or_insert_with(Default::default)) } else { Arc::make_mut(&mut style.custom) };
     map.insert(name.clone(), value);

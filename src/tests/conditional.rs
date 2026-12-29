@@ -250,3 +250,20 @@ fn animated_custom_properties_stay_tainted_by_attributes() {
     p.engine.set_time(60_000.0);
     assert_eq!((p.value(ids[2], "--s").as_str(), p.value(ids[2], "background-image").as_str()), ("\"outer\"", "none"), "children inherit the taint");
 }
+
+#[test]
+fn a_transition_turned_around_midway_stays_tainted_by_attributes() {
+    let css = "p { --u: url(b.png); transition: --u 100s linear allow-discrete; background-image: image-set(var(--u) 1x) }
+        p.named { --u: attr(id) }
+        p.back { --u: 'z.png' }";
+    let (mut p, ids) = page(css);
+    p.set_attr(ids[2], "id", Some("secret.png"));
+    assert!(p.value(ids[2], "background-image").contains("b.png"));
+    p.set_attr(ids[2], "class", Some("named"));
+    p.value(ids[2], "background-image");
+    p.engine.set_time(60_000.0);
+    p.set_attr(ids[2], "class", Some("back"));
+    assert_eq!((p.value(ids[2], "--u").as_str(), p.value(ids[2], "background-image").as_str()), ("\"secret.png\"", "none"));
+    p.engine.set_time(200_000.0);
+    assert!(p.value(ids[2], "background-image").contains("z.png"), "the taint goes with the value");
+}

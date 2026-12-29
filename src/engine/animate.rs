@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use super::running::MovingCustom;
 use super::{AnimationLayer, Around, Engine, Host};
 use crate::animation::{Composite, Driver, Keyframe, Sample};
 use crate::cascade::Animated;
@@ -164,24 +165,29 @@ pub(super) fn blend(
 fn sample_custom(base: &ComputedStyle, from: &ComputedStyle, to: &ComputedStyle, name: &Name, sample: &Sample, cx: &AnimateContext) -> ComputedStyle {
     let registration = base.registry.as_ref().and_then(|r| r.get(name)).map(|r| &**r);
     let side = |keyframe: &ComputedStyle, given: &Keyframe, how: Composite| {
-        let own = keyframe.custom_value(name);
+        let own = MovingCustom::of(keyframe, name);
         let procedure = match (given, how) {
             (Keyframe::Neutral, _) | (_, Composite::Replace) => return own,
             (_, Composite::Add) => Procedure::Add,
             (_, Composite::Accumulate) => Procedure::Accumulate { count: 1 },
         };
-        custom::animate(registration, base.custom_value(name).as_deref(), own.as_deref(), base.color(), procedure, cx).ok().or(own)
+        let below = MovingCustom::of(base, name);
+        match custom::animate(registration, below.value.as_deref(), own.value.as_deref(), base.color(), procedure, cx) {
+            Ok(value) => MovingCustom::joined(Some(value), &below, &own),
+            Err(_) => own,
+        }
     };
     let (a, b) = (side(from, &sample.from, sample.from_composite), side(to, &sample.to, sample.to_composite));
     let transition = matches!(sample.driver, Driver::CssTransition { .. });
     let allow_discrete = matches!(sample.driver, Driver::CssTransition { allow_discrete: true, .. });
-    let value = match custom::animate(registration, a.as_deref(), b.as_deref(), base.color(), Procedure::Interpolate { progress: sample.progress }, cx) {
-        Ok(v) => Some(v),
-        Err(_) if transition && !allow_discrete || sample.progress >= 0.5 => b,
-        Err(_) => a,
-    };
+    let value =
+        match custom::animate(registration, a.value.as_deref(), b.value.as_deref(), base.color(), Procedure::Interpolate { progress: sample.progress }, cx) {
+            Ok(v) => MovingCustom::joined(Some(v), &a, &b),
+            Err(_) if transition && !allow_discrete || sample.progress >= 0.5 => b,
+            Err(_) => a,
+        };
     let mut out = base.clone();
-    custom::set(&mut out, name, value);
+    value.put(&mut out, name);
     out
 }
 
