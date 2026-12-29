@@ -75,3 +75,4 @@
 | 0.27.0 | 2026-12-29 | `v0.27.0` | 媒体元素的状态: `:playing`、`:paused`、`:seeking`、`:buffering`、`:muted` (宿主给 `State`); `Engine::detached_style` 算没有元素的一串声明 (画布的字体、颜色和滤镜); `outline-color` 认 `-webkit-focus-ring-color` | 否 | 否 |
 | 0.28.0 | 2026-12-29 | `v0.28.0` | 竖排文字里的 `ch` 和 `ic`: 直立的字按它在竖行里占的高度算 (`FontMetrics` 多了 `zero_height`、`ic_height`) | 是: 宿主填 `FontMetrics` 的两个新字段 | 否 |
 | 0.28.1 | 2026-12-29 | `v0.28.1` | `::marker` 收 `text-orientation`、`text-autospace`; `::first-line` 和 `::first-letter` 收 `text-autospace`、`visibility`、`-webkit-font-smoothing`; `::first-letter` 不收 `ruby-position` | 否 | 否 |
+| 0.29.0 | 2026-12-29 | `v0.29.0` | 视图过渡的伪元素 (`::view-transition` 和它下面的五种, `TransitionPseudo`、`Engine::attach_overlay`)、`:active-view-transition(-type())` | 否 |
