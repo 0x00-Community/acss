@@ -76,3 +76,4 @@
 | 0.28.0 | 2026-12-29 | `v0.28.0` | 竖排文字里的 `ch` 和 `ic`: 直立的字按它在竖行里占的高度算 (`FontMetrics` 多了 `zero_height`、`ic_height`) | 是: 宿主填 `FontMetrics` 的两个新字段 | 否 |
 | 0.28.1 | 2026-12-29 | `v0.28.1` | `::marker` 收 `text-orientation`、`text-autospace`; `::first-line` 和 `::first-letter` 收 `text-autospace`、`visibility`、`-webkit-font-smoothing`; `::first-letter` 不收 `ruby-position` | 否 | 否 |
 | 0.29.0 | 2026-12-29 | `v0.29.0` | 视图过渡的伪元素 (`::view-transition` 和它下面的五种, `TransitionPseudo`、`Engine::attach_overlay`)、`:active-view-transition(-type())` | 否 |
+| 0.30.0 | 2026-12-30 | `v0.30.0` | 登记过的自定义属性会过渡 (`AnimationKind::Transition` 的 `property` 改成名字)、`iterationComposite`、滚动标记、滚动按钮和 `::column` 的选择器、时长为 0 的过渡会等完延迟 | 是: `AnimationKind::Transition` 的 `property` 是名字 |
