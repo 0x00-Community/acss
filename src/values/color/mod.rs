@@ -354,6 +354,16 @@ pub enum Color {
 }
 
 impl Color {
+    pub fn is_absolute(&self) -> bool {
+        match self {
+            Color::Named(..) | Color::Function(_) => true,
+            Color::CurrentColor | Color::System(_) | Color::LightDark(..) => false,
+            Color::Mix(mix) => mix.items.iter().all(|(color, _)| color.is_absolute()),
+            Color::Relative(relative) => relative.origin.is_absolute(),
+            Color::Contrast(color) => color.is_absolute(),
+        }
+    }
+
     pub fn from_rgb(rgb: u32) -> Color {
         Color::Function(Box::new(ColorFunction {
             syntax: Syntax::Hex,

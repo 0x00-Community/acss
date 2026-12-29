@@ -129,6 +129,8 @@ pub(crate) fn contains_function_tokens(text: &str, names: &[&str]) -> bool {
 
 pub(crate) const TREE_COUNTING: &[&str] = &["sibling-index", "sibling-count"];
 
+pub(crate) const OF_ELEMENTS: &[&str] = &["sibling-index", "sibling-count", "random", "random-item"];
+
 fn preprocess(text: &str) -> std::borrow::Cow<'_, str> {
     if !text.contains(['\0', '\r', '\u{c}']) {
         return std::borrow::Cow::Borrowed(text);

@@ -86,7 +86,7 @@ CSSOM 看得见的规则都在 `Rule` 里, 层叠的遍历跳过不管的那些;
   `@page` 只收页面描述符 (`size`、`page-orientation`、`marks`、`bleed`) 和 margin / padding / border / background / color 这几族属性
   (WPT `cssom/rule-restrictions.html` 的 `transform` 不收), 值按各自的语法查 (`src/stylesheets/page.rs`). 简写拆成长写存, 写出来时再合 (中间夹着同一逻辑组的别的属性时不合: 合了就会挪到它们前面, 再解析一遍结果不同); 值里有 `var()`
   的简写整条存. 改属性走 `page::set` / `page::remove`, 简写盖掉它管的长写; `@position-try` 只收 css-anchor-position 列的属性 (inset、margin、尺寸这几族,
-  `align-self` / `justify-self`, `position-anchor`, `position-area`), 不收自定义属性和 `!important`; `@font-face` 见下「`@font-face`」, `@counter-style` 见下「`@counter-style`」. 别的描述符列表不查值.
+  `align-self` / `justify-self`, `position-anchor`, `position-area`), 不收自定义属性和 `!important`; `@font-face` 见下「`@font-face`」, `@counter-style` 见下「`@counter-style`」, `@font-palette-values` 见下「字体的规则」. 别的描述符列表不查值.
 
 ### 声明块和声明值
 
@@ -170,6 +170,22 @@ CSSOM 看得见的规则都在 `Rule` 里, 层叠的遍历跳过不管的那些;
 - 预定义的照 css-counter-styles-3 §6 写在 `src/counters/predefined.css`, `cjk-*`、`japanese-*`、`korean-*`、`*-chinese-*` 和 `ethiopic-numeric` 是算出来的.
   规范只要求前几种到 9999, 这里照 §7.2 按万分组写到 `i32` 的头 (万、亿); 中文补零, 韩文组间空一格, 「一」省不省按各自的习惯. Chrome 的日文到 9999 为止.
 - `pad` 按码点数, 规范要按字素簇数: 只有符号里带组合字符时不同.
+
+### 字体的规则
+
+`@font-feature-values` 和 `@font-palette-values`. 收进来的规则在 `src/font_rules.rs`, 和 `@counter-style` 一起建索引: 先按层的先后, 再按出现的先后, 不分影子树.
+族名不分大小写. 宿主拿 `Engine::font_rules()` (接口见 [host-interface.md](host-interface.md)「字体的规则」).
+
+- `@font-feature-values`: 同一个族的几条规则里的名字合在一起, 同一块里同名的后来的赢. 名字换成 OpenType 特性: `stylistic(x)` 是 `salt`, `styleset(x…)` 每个数 (1 到 20) 是
+  一个 `ss01` 到 `ss20`, `character-variant(x…)` 的头一个数 (1 到 99) 是 `cv01` 到 `cv99`、第二个数是它的值 (没写是 1), `swash(x)` 是 `swsh` 和 `cswh`,
+  `ornaments(x)` 是 `ornm`, `annotation(x)` 是 `nalt`; `historical-forms` 是 `hist`, 不用名字. 族里没有的名字什么也不做.
+- `@font-palette-values` 的名字是 `--` 开头的标识符 (`--` 自己也行). 描述符照 css-fonts-4 查值并规范化 (`src/stylesheets/font_palette.rs`), 不合法的和不认识的丢掉:
+  `font-family` 是不含通用族的族名列表, `base-palette` 是 `light`、`dark` 或非负整数, `override-colors` 是逗号分开的「非负整数 颜色」. 颜色不能与元素有关:
+  不收 `currentcolor`、系统颜色、`light-dark()` 和里面有它们的 `color-mix()`. 也不收 `sibling-index()` 和 `random()`. 没有 `font-family` 的规则选不中.
+- 同名的几条里用最后一条含这个族的; 没有就当 `normal`. `base-palette` 没写、超出字体有的、或者字体没有标 `light` / `dark` 的调色板时, 用第 0 个. 超出的颜色序号不管.
+- `palette-mix()` 逐个颜色照 `color-mix()` 混. `font-palette` 能插值: 中间是 `palette-mix(in oklab, …)`, 进度不在 0 到 1 里时是那一端, 两头一样时就是它;
+  动画叠动画时 `palette-mix()` 会越套越深, 上限和颜色的插值共用 `COLOR_INTERPOLATIONS`. 不能相加 (`add` 当 `replace`).
+  读出来时 `in oklab` 省掉 (WPT `font-palette-computed.html` 要这样), Chrome 159 写着, `font-palette-interpolation.html` 有两条按写着的比, 因此不过.
 
 ### 嵌套规则
 

@@ -184,6 +184,10 @@ impl Engine {
         self.stylist.counter_styles(&self.device).text(style, value, &scopes)
     }
 
+    pub fn font_rules(&mut self) -> Arc<crate::font_rules::FontRules> {
+        self.stylist.font_rules(&self.device)
+    }
+
     pub fn position_tries_version(&mut self) -> u64 {
         self.stylist.position_tries_version(&self.device)
     }

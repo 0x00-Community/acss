@@ -3839,7 +3839,7 @@ value = "FontPalette"
 initial = "normal"
 inherited = true
 group = "font"
-animation = "discrete"
+animation = "interpolate"
 affects = "layout"
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-palette"
 

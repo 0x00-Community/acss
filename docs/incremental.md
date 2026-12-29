@@ -329,7 +329,7 @@ stylo 的做法是另建一张「相对选择器的失效表」, 改动时拿改
 - **字体和一组零散的数值类型** (`src/values/animate/fonts.rs`): `font-weight` 先插值或相加再夹到 1 到 1000 (所以 500 加 500 是 1000);
   `font-width` 非负; `font-style` 照 css-fonts-4 把 `normal` 当 `oblique 0deg`、不带角度的 `oblique` 当 14deg, 结果夹到 ±90deg, 是 0 时写回 `normal`,
   进度正好 0 或 1 时原样给两端 (保住 `oblique` 不带角度的写法), `italic` 和别的不能插值; `font-size-adjust` 同一种度量的数非负插值, `none`、`from-font`、
-  度量不同的不能插值; `font-variation-settings` 计算值已按标签排好去重, 两边标签集合一样就逐个标签插值和相加, 否则不能插值. `aspect-ratio` 两边 `auto` 一样、
+  度量不同的不能插值; `font-palette` 见 [cascade.md](cascade.md)「字体的规则」; `font-variation-settings` 计算值已按标签排好去重, 两边标签集合一样就逐个标签插值和相加, 否则不能插值. `aspect-ratio` 两边 `auto` 一样、
   比值都不退化 (没有 0 和无穷) 时在 log 里插, 结果写成 `r / 1`; 比值不能相加 (css-values-4), `add` / `accumulate` 的结果是底下的值.
   `border-image-slice` / `-width` / `-outset` (和 `mask-border-*`) 四条边逐边插, 每边两头都是数、都是长度百分比或都是 `auto` 才行, 非负,
   `slice` 的 `fill` 要一样. `contain-intrinsic-*` 的 `auto` 要一样、都有长度; `text-size-adjust` 百分比非负; `math-depth` 整数;

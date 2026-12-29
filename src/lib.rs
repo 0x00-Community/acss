@@ -6,6 +6,7 @@ mod container;
 mod counters;
 pub mod cssom;
 mod engine;
+mod font_rules;
 mod hash;
 mod limits;
 pub mod properties;
@@ -36,6 +37,7 @@ pub use engine::{
     ScrollGeometry, Shared, SheetSetup, SheetStats, StyleChange, Surroundings, VIEW_TRANSITION_TYPE,
 };
 pub use engine::{ease, parse_easing};
+pub use font_rules::{FontPaletteColors, FontRules};
 pub use scroll_state::{Edges, ScrollState};
 pub use selectors::{Pseudo, ScrollSide, ScrollbarState, TransitionPseudo};
 pub use source::{RuleCondition, RuleSource, ValueSource};

@@ -692,8 +692,7 @@ css-values-5「Generating Random Values」, `values/random.rs` 和 calc 的 `Nod
   (`src/tests.rs` 的 `random_values_share_by_cache_name`); `random-computed.tentative.html` 在 WPT 基线里跑 (不过的条目见
   `results/wpt/linux/css-css-values.json`).
 - 没做: `random-item()`; 自定义函数 (`@function`) 里的 `ua-函数名-…` 写法 (acss 没有自定义函数); `@property` 的 `initial-value` 里的 `random()`
-  (什么键都算) 不算与计算无关, 注册无效 (WPT `random-computed.tentative.html` 要这样); `@font-palette-values` 的描述符里写 `random()` 还没拒
-  (WPT `random-in-descriptors.tentative.html` 2 条不过).
+  (什么键都算) 不算与计算无关, 注册无效 (WPT `random-computed.tentative.html` 要这样).
 
 ### 颜色
 

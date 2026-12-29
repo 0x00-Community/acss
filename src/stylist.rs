@@ -4,6 +4,7 @@ use std::sync::Arc;
 use crate::atom::{Atom, Atoms};
 use crate::container::{BoxOf, chain_holds};
 use crate::engine::Host;
+use crate::font_rules::{FontRule, FontRules};
 use crate::hash::{FastMap, FastSet};
 use crate::limits;
 use crate::properties::custom::Name;
@@ -19,7 +20,7 @@ use crate::source::{AppliedSource, RuleCondition, RuleSource};
 use crate::stylesheets::container::ContainerChain;
 use crate::stylesheets::keyframes::KeyframesRule;
 use crate::stylesheets::style_query::Needs;
-use crate::stylesheets::{LayerName, MediaList, Origin, Rule, StyleRule, Stylesheet};
+use crate::stylesheets::{LayerName, MediaList, Origin, OtherKind, Rule, StyleRule, Stylesheet};
 use crate::tree::{NodeId, Tree};
 use crate::values::Device;
 
@@ -1110,6 +1111,7 @@ pub(crate) struct Stylist {
     position_tries: PositionTries,
     position_tries_version: u64,
     counters: crate::counters::CounterStyles,
+    fonts: Arc<FontRules>,
     generation: u64,
     pub environment: Environment,
 }
@@ -1137,6 +1139,7 @@ impl Default for Stylist {
             position_tries: PositionTries::default(),
             position_tries_version: 0,
             counters: crate::counters::CounterStyles::default(),
+            fonts: Arc::default(),
             generation: 0,
         }
     }
@@ -1190,6 +1193,7 @@ struct Walk<'a> {
     keyframes: Vec<(Arc<KeyframesRule>, usize)>,
     position_tries: Vec<(PositionTryRule, usize)>,
     counter_styles: Vec<(CounterStyleRule, usize)>,
+    font_rules: Vec<(FontRule, usize)>,
     tree: Option<NodeId>,
     conditions: Option<Arc<Conditions>>,
     containers: Option<Arc<ContainerChain>>,
@@ -1321,6 +1325,11 @@ impl Stylist {
     pub fn position_try(&mut self, device: &Device, name: &str) -> Option<Arc<DeclarationBlock>> {
         self.ensure_index(device);
         self.position_tries.get(name).cloned()
+    }
+
+    pub fn font_rules(&mut self, device: &Device) -> Arc<FontRules> {
+        self.ensure_index(device);
+        self.fonts.clone()
     }
 
     pub fn counter_styles(&mut self, device: &Device) -> &mut crate::counters::CounterStyles {
@@ -1614,7 +1623,7 @@ impl Stylist {
     }
 
     fn ensure_index(&mut self, device: &Device) {
-        let Stylist { index, sheets, position_tries, position_tries_version, counters, .. } = self;
+        let Stylist { index, sheets, position_tries, position_tries_version, counters, fonts, .. } = self;
         if let Some(index) = index {
             for (id, from) in std::mem::take(&mut index.pending) {
                 let Some(sheet) = sheets.iter().find(|s| s.id == id && !s.disabled && s.media.matches(device)) else { continue };
@@ -1639,6 +1648,9 @@ impl Stylist {
                 for (style, _) in named.counter_styles {
                     counters.add(style.tree, &style.name, style.rule);
                 }
+                for (rule, _) in named.font_rules {
+                    Arc::make_mut(fonts).add(rule);
+                }
             }
             return;
         }
@@ -1646,6 +1658,7 @@ impl Stylist {
         let mut skipped_imports = 0;
         let mut tries = PositionTries::default();
         let mut styles = crate::counters::CounterRules::default();
+        let mut fonts = FontRules::default();
         let active = |origin: Origin| -> Vec<&Sheet> { self.sheets.iter().filter(|s| s.origin == origin && !s.disabled && s.media.matches(device)).collect() };
         let ua = self.shared.as_ref().filter(|shared| {
             let sheets = active(Origin::UserAgent);
@@ -1680,12 +1693,16 @@ impl Stylist {
             }
             tries.extend(walked.position_tries.into_iter().map(|rule| (rule.name, rule.block)));
             styles.extend(walked.counter_styles.into_iter().map(|style| ((style.tree, style.name), style.rule)));
+            walked.font_rules.into_iter().for_each(|rule| fonts.add(rule));
             for rule in walked.keyframes {
                 index.keyframes.insert(rule.name.clone(), rule);
             }
         }
         self.skipped_imports = skipped_imports;
         self.counters.set(styles);
+        if fonts != *self.fonts {
+            self.fonts = Arc::new(fonts);
+        }
         if tries != self.position_tries {
             self.position_tries = tries;
             self.position_tries_version += 1;
@@ -2492,6 +2509,7 @@ struct Walked {
     keyframes: Vec<Arc<KeyframesRule>>,
     position_tries: Vec<PositionTryRule>,
     counter_styles: Vec<CounterStyleRule>,
+    font_rules: Vec<FontRule>,
     root: u32,
     skipped_imports: usize,
     unshareable: bool,
@@ -2516,6 +2534,8 @@ fn walk_origin(device: Option<&Device>, sheets: &[(&Stylesheet, RuleAt)], emit: 
     position_tries.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
     let mut counter_styles = std::mem::take(&mut walk.counter_styles);
     counter_styles.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
+    let mut font_rules = std::mem::take(&mut walk.font_rules);
+    font_rules.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
     walk.registering = false;
     walk.layers.anonymous = 0;
     walk.next_bit = 0;
@@ -2528,6 +2548,7 @@ fn walk_origin(device: Option<&Device>, sheets: &[(&Stylesheet, RuleAt)], emit: 
         keyframes: keyframes.into_iter().map(|(rule, _)| rule).collect(),
         position_tries: position_tries.into_iter().map(|(rule, _)| rule).collect(),
         counter_styles: counter_styles.into_iter().map(|(rule, _)| rule).collect(),
+        font_rules: font_rules.into_iter().map(|(rule, _)| rule).collect(),
         root,
         skipped_imports,
         unshareable: walk.unshareable,
@@ -2584,6 +2605,7 @@ impl<'a> Walk<'a> {
             keyframes: Vec::new(),
             position_tries: Vec::new(),
             counter_styles: Vec::new(),
+            font_rules: Vec::new(),
             tree: None,
             conditions: None,
             containers: None,
@@ -2759,6 +2781,16 @@ impl Walk<'_> {
                     {
                         let style = CounterStyleRule { tree: self.tree, name: crate::counters::style_name(&other.prelude), rule: Arc::new(rule) };
                         self.counter_styles.push((style, layer));
+                    }
+                }
+                Rule::Other(other) if matches!(other.kind, OtherKind::FontFeatureValues | OtherKind::FontPaletteValues) => {
+                    self.unshareable |= self.requires != 0;
+                    if self.registering
+                        && self.font_rules.len() < limits::RULES
+                        && let Some(device) = self.device
+                        && let Some(rule) = FontRule::of(other, &crate::style::root_context(device))
+                    {
+                        self.font_rules.push((rule, layer));
                     }
                 }
                 Rule::Namespace { .. } | Rule::FontFace(_) | Rule::Margin { .. } | Rule::Other(_) => {}

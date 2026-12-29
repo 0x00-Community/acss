@@ -3,6 +3,7 @@ pub(crate) mod container;
 pub(crate) mod counter_style;
 pub(crate) mod cssom;
 pub mod font_face;
+pub(crate) mod font_palette;
 pub mod keyframes;
 pub mod media;
 pub(crate) mod page;
@@ -58,6 +59,10 @@ pub(crate) struct Descriptor {
 pub(crate) struct Descriptors(pub Vec<Descriptor>);
 
 impl Descriptors {
+    pub fn iter(&self) -> impl Iterator<Item = &Descriptor> {
+        self.0.iter()
+    }
+
     pub fn get(&self, name: &str) -> Option<&Descriptor> {
         self.0.iter().find(|d| d.name.eq_ignore_ascii_case(name))
     }
@@ -278,6 +283,7 @@ pub(crate) enum DescriptorBody {
     FeatureValues,
     FontFace,
     CounterStyle,
+    FontPalette,
 }
 
 struct DescriptorParser {
@@ -318,6 +324,10 @@ impl<'i> cssparser::DeclarationParser<'i> for DescriptorParser {
                 Some((name, value)) if !important => (Box::from(name), Box::from(value)),
                 _ => return invalid(),
             },
+            DescriptorBody::FontPalette => match font_palette::normalize(&name, &value) {
+                Some((name, value)) if !important => (Box::from(name), Box::from(value)),
+                _ => return invalid(),
+            },
             _ => (name, value),
         };
         self.out.push(Descriptor { name, value, important });
@@ -335,7 +345,7 @@ impl<'i> AtRuleParser<'i> for DescriptorParser {
         let allowed = match self.body {
             DescriptorBody::Page => MARGIN_RULES.contains(&lower.as_str()),
             DescriptorBody::FeatureValues => FEATURE_VALUE_BLOCKS.contains(&lower.as_str()),
-            DescriptorBody::Plain | DescriptorBody::FontFace | DescriptorBody::CounterStyle => false,
+            DescriptorBody::Plain | DescriptorBody::FontFace | DescriptorBody::CounterStyle | DescriptorBody::FontPalette => false,
         };
         if !allowed {
             return invalid();
@@ -362,7 +372,7 @@ impl<'i> AtRuleParser<'i> for DescriptorParser {
                     None => self.feature_values.push((name, parser.out)),
                 }
             }
-            DescriptorBody::Plain | DescriptorBody::FontFace | DescriptorBody::CounterStyle => return invalid(),
+            DescriptorBody::Plain | DescriptorBody::FontFace | DescriptorBody::CounterStyle | DescriptorBody::FontPalette => return invalid(),
         }
         Ok(())
     }
@@ -824,7 +834,11 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 Ok(Prelude::FontFace)
             }
             "position-try" if !self.in_style_rule() => Ok(Prelude::PositionTry(dashed_ident(input)?)),
-            "font-palette-values" if !self.in_style_rule() => Ok(Prelude::Other(OtherKind::FontPaletteValues, dashed_ident(input)?)),
+            "font-palette-values" if !self.in_style_rule() => {
+                let name = input.expect_ident()?.clone();
+                input.expect_exhausted()?;
+                if name.starts_with("--") { Ok(Prelude::Other(OtherKind::FontPaletteValues, Box::from(name.as_ref()))) } else { invalid() }
+            }
             "counter-style" if !self.in_style_rule() => {
                 let name = input.expect_ident()?.clone();
                 input.expect_exhausted()?;
@@ -947,7 +961,8 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                     OtherKind::Page => DescriptorBody::Page,
                     OtherKind::FontFeatureValues => DescriptorBody::FeatureValues,
                     OtherKind::CounterStyle => DescriptorBody::CounterStyle,
-                    OtherKind::FontPaletteValues | OtherKind::ViewTransition => DescriptorBody::Plain,
+                    OtherKind::FontPaletteValues => DescriptorBody::FontPalette,
+                    OtherKind::ViewTransition => DescriptorBody::Plain,
                 };
                 let parsed = descriptor_block(input, body);
                 self.stats.ignored_at_rules += 1;

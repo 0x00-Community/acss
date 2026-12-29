@@ -497,6 +497,44 @@ impl Parse for FontPalette {
     }
 }
 
+impl<P> FontPaletteOf<P> {
+    fn mixes(&self) -> usize {
+        match self {
+            FontPaletteOf::Mix(of) => of.items.iter().map(|(palette, _)| palette.mixes()).fold(1, usize::saturating_add),
+            FontPaletteOf::Normal | FontPaletteOf::Light | FontPaletteOf::Dark | FontPaletteOf::Named(_) => 0,
+        }
+    }
+}
+
+impl super::animate::Animated for FontPalette {
+    fn animate(
+        a: &ComputedFontPalette,
+        b: &ComputedFontPalette,
+        procedure: super::animate::Procedure,
+        _: &super::animate::AnimateContext,
+    ) -> Result<ComputedFontPalette, super::animate::NotAnimatable> {
+        let progress = match procedure {
+            super::animate::Procedure::Interpolate { progress } => progress as f32,
+            super::animate::Procedure::Add | super::animate::Procedure::Accumulate { .. } => return Ok(b.clone()),
+        };
+        if a == b || progress <= 0.0 {
+            return Ok(a.clone());
+        }
+        if progress >= 1.0 {
+            return Ok(b.clone());
+        }
+        if a.mixes().saturating_add(b.mixes()) >= limits::COLOR_INTERPOLATIONS {
+            return Err(super::animate::NotAnimatable);
+        }
+        let share = progress * 100.0;
+        Ok(FontPaletteOf::Mix(Box::new(super::color::Mix {
+            space: super::color::Space::Oklab,
+            hue: super::color::HueMethod::Shorter,
+            items: vec![(a.clone(), Some(100.0 - share)), (b.clone(), Some(share))],
+        })))
+    }
+}
+
 impl<P: super::color::mix::Percent> ToCss for FontPaletteOf<P> {
     fn to_css(&self, dest: &mut String) {
         match self {

@@ -263,6 +263,9 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
   宿主用列表项自己的样式画.
 - 计数器的文字: `counter_text(node, &ListStyleType, 值) -> CounterText { prefix, text, suffix }`, 按 `node` 所在的树找 `@counter-style`. 标记写三段, `counter()` 只写 `text`.
   `node` 是用这个样式的元素. `counter_styles_version()` 在哪条 `@counter-style` 变了时变, 宿主据此重写已经写好的.
+- 字体的规则: `font_rules() -> Arc<FontRules>`, 规则没变时是同一个 `Arc`. `alternates(&FontVariantAlternates, 族名)` 是 `font-variant-alternates` 在这个族里要开的 OpenType 特性
+  和值 (排在 `font-variant-*` 的里面, `font-feature-settings` 之前); `palette(&ComputedFontPalette, 族名, &[FontPaletteColors])` 是彩色字形要用的颜色, 宿主给出字体有的每个调色板
+  (颜色, 标没标给亮的或暗的背景), 一个也没有时是 `None`.
 - 包含: `ComputedStyle::containment() -> ContainFlags { layout, style, paint, size, inline_size }` 是 `contain` 加上 `content-visibility` 带来的 (`auto` 有 layout、style、paint,
   `hidden` 再加 size). 这两个属性管不管用还要看盒子 (表格的行、行内盒没有), 由宿主定.
 - 高亮的文字 (选中的, 和 `::highlight(名字)` 的): `highlight_style(&host, node, HighlightOf, 上面那份) -> Option<Highlight>`, `HighlightOf` 是 `Selection` 或

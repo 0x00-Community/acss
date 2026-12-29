@@ -73,6 +73,7 @@ AGENTS.md 的硬规矩 (不写 `unsafe`、不 panic、不许下标访问、输�
 | `tree` | 元素表: 每个元素样式要用的数据 (链接、标签、id、class、状态、样式), 命中列表表 | [host-interface.md](host-interface.md)、[incremental.md](incremental.md) | `data.rs` 加宿主实现的 `TElement` |
 | `atom` | 原子: 标签、id、class、属性名变成 `u32`; 文档一张表, 共享的 UA 那层冻住 | [data-model.md](data-model.md) | `string_cache`、`stylo_atoms` |
 | `stylesheets` | 样式表和规则的解析 (`@media`、`@supports`、`@container`、`@keyframes`、`@font-face`、`@counter-style`…), 单条规则的插删改, 规则路径的 CSSOM | [cascade.md](cascade.md) | `stylesheets/`、`stylesheet_set.rs` |
+| `font_rules` | `@font-feature-values` 和 `@font-palette-values`: 名字换成 OpenType 特性和颜色 | [cascade.md](cascade.md) | `font_feature_values/`、`font_palette_values_rule.rs` |
 | `counters` | 计数器样式: 把一个数写成文字 (预定义的和 `@counter-style` 的) | [cascade.md](cascade.md) | `counter_style/` |
 | `selectors` | 选择器的解析、匹配 (显式栈)、序列化; 依赖表 (`deps.rs`, 失效用); `:has()` | [cascade.md](cascade.md)、[incremental.md](incremental.md) | `selectors` crate、`invalidation/` |
 | `stylist` | 一个文档的样式表集合、规则索引 (按最右一段分桶, 条件、layer、出现顺序)、祖先过滤、相似元素共用的缓存 | [cascade.md](cascade.md) | `stylist.rs`、`selector_map.rs`、`bloom.rs`、`sharing/` |
