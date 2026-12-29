@@ -446,8 +446,8 @@ blitz 的做法 (`acss_sync/relayout.rs` 的 `acss_settle_containers`, 规则见
   - 固有尺寸贡献 (intrinsic size contribution) 也用 `resolve` 的结果.
   - `CalcSize::size_free()`: 计算式消掉系数正好是 0 的 `size` 之后 (`size` 总是有限的长度, 所以 `0 * size` 是 `0px`) 不再依赖基准的尺寸时,
     给出那个计算式 (基准是长度百分比的先代进去), 否则 `None`. 这时值就是这个长度百分比 (非负), 基准不影响结果. `interpolate-size` 动画的两端
-    (`calc-size(auto, 10px + (0 * size))`)、`calc-size(any, …)`、`calc-size(50%, size * 0.5)` 都是这种. blitz 的 acss_taffy 只能这样接: taffy 拿不到
-    基准的尺寸, 对不依赖基准的给长度, 依赖 `size` 的照基准的关键字排 (WPT `interpolate-size-*` 的中间点因此不对).
+    (`calc-size(auto, 10px + (0 * size))`)、`calc-size(any, …)`、`calc-size(50%, size * 0.5)` 都是这种, 宿主当长度排. acrender 对依赖
+    `size` 的: 外面的盒子照基准的关键字排它, 它自己排版时把给它的尺寸 (或者内容的尺寸) 代进计算式 (acdom `src/layout/calc_size.rs`).
 
 acss 不依赖 taffy、parley、peniko. 转换在 blitz 那边: `packages/acss_taffy` (给 `&ComputedStyle` 实现 taffy 的样式 trait, taffy 是懒读的, 不存 `taffy::Style`;
 化不掉的 `calc()` 交给 taffy 的是不透明指针 + 回调: 句柄指向 `CalcHandles` 里登记的乘过有效缩放的 `ComputedLp` 副本, 每次排版前清掉, `resolve_calc_value` 解),
