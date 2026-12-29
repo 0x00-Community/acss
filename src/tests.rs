@@ -3693,8 +3693,10 @@ mod cascade {
                 ("div", Some(0), &[("class", "flex")]),
                 ("span", Some(3), &[("class", "ib")]),
                 ("span", Some(0), &[]),
+                ("legend", Some(0), &[]),
             ],
         );
+        assert_eq!(p.value(ids[6], "display"), "block");
         assert_eq!(p.value(ids[0], "display"), "block");
         assert_eq!(p.value(ids[1], "display"), "block");
         assert_eq!(p.value(ids[1], "float"), "none");

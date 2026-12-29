@@ -210,7 +210,7 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     }
     let item = matches!(inputs.parent_box.map(|b| b.display), Some(Display::Pair { inside: Inside::Flex | Inside::Grid, .. }));
     let group = inputs.pseudo == Some(crate::selectors::Pseudo::ScrollMarkerGroup);
-    let blockify = inputs.is_root || group || out_of_flow || (float != Float::None && !out_of_flow) || item;
+    let blockify = inputs.is_root || inputs.legend || group || out_of_flow || (float != Float::None && !out_of_flow) || item;
     if blockify {
         let new = match display {
             Display::Contents if group => Display::BLOCK,

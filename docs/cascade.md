@@ -577,7 +577,7 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
 
 - `display: ruby` 和 `ruby-text` 里面的反过来变成行内的 (`block` 变 `inline-block`, `flex` 变 `inline-flex`), `float` 变 `none` (照 Chrome 159). 不只是直接的孩子:
   隔着行内元素 (`<ruby><span><div>`) 也是, 到第一个不是普通行内盒的元素为止 (`inline-block` 里面的不变); `ComputedStyle::in_ruby` 记着这件事.
-- 根元素、绝对 / 固定定位、浮动、弹性和网格的子项 blockify (`inline-block` 变 `block`; `-webkit-box` 的孩子不, 照 Chrome); 绝对定位时 `float` 变 `none`.
+- 根元素、`legend` (照 Chrome, 不管在哪)、绝对 / 固定定位、浮动、弹性和网格的子项 blockify (`inline-block` 变 `block`; `-webkit-box` 的孩子不, 照 Chrome); 绝对定位时 `float` 变 `none`.
   所以引擎往下传的是「父盒子」(`ParentBox`: display、`writing-mode` 和是不是在 ruby 里), 不只是 display; 层叠结果缓存的键里也有它.
 - `overlay` 由宿主给的状态定: 元素有 `State::MODAL`、`POPOVER_OPEN` 或 `FULLSCREEN` (根元素除外) 时是 `auto`, 否则是 `none`; 样式表、行内样式、CSS 动画和
   `Element.animate()` 写的都不算 (带 `!important` 也不算), 只有过渡的值留着 (Chrome 159 实测). 所以关掉的对话框和弹层在 `overlay` 的过渡期间还在顶层.

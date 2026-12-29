@@ -36,6 +36,7 @@ struct CacheKey {
     is_root: bool,
     html_table: bool,
     mathml: bool,
+    legend: bool,
     top_layer: bool,
     control: Option<Control>,
     select_part: SelectPart,
@@ -537,6 +538,7 @@ impl Engine {
         let hints = element.and_then(|e| e.hints.clone());
         let is_root = pseudo.is_none() && self.tree.document_element == Some(node);
         let html_table = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(HTML_NAMESPACE) && self.atoms.name(e.local) == Some("table"));
+        let legend = element.is_some_and(|e| e.html && self.atoms.name(e.local) == Some("legend"));
         let mathml = element.is_some_and(|e| self.atoms.name(e.namespace) == Some(MATHML_NAMESPACE));
         let top_layer = !is_root && element.is_some_and(|e| e.state.intersects(crate::tree::State::TOP_LAYER));
         let control = element.and_then(|_| self.control(host, node));
@@ -556,6 +558,7 @@ impl Engine {
                     is_root,
                     html_table,
                     mathml,
+                    legend,
                     top_layer,
                     control,
                     select_part,
@@ -622,6 +625,7 @@ impl Engine {
             is_root,
             html_table,
             mathml,
+            legend,
             top_layer,
             control,
             select_part,
@@ -879,6 +883,7 @@ impl Engine {
             is_root: false,
             html_table: false,
             mathml: false,
+            legend: false,
             top_layer: false,
             control: None,
             select_part: SelectPart::Inside,
