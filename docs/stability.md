@@ -143,7 +143,7 @@
 | `audit` 结果里留的差异例子 (`AUDIT_EXAMPLES`) | 64 | 之后的差异只计数 (`mismatches`、`by_field`), 不留例子 |
 
 `ANIMATION_WORK` 的记账: 每个动画记「关键帧数 + 1」, 扫属性记「关键帧数 × 声明过的长写数」, 关键帧里的自定义属性声明每条记一步 (去重之前就记),
-每算一个关键帧样式 (一次层叠) 记 `ANIMATION_KEYFRAME_STYLE_COST`. 自定义属性的去重和「哪些关键帧写了它」用按名字的哈希表, 每个名字只看写了它的关键帧,
+每算一个关键帧样式 (一次层叠) 记 `ANIMATION_KEYFRAME_STYLE_COST`, 每轮累加的动画再按属性数每个记 `ANIMATION_ACCUMULATION_COST`. 自定义属性的去重和「哪些关键帧写了它」用按名字的哈希表, 每个名字只看写了它的关键帧,
 元素的动画结果是按名字的有序表, 所以都是线性的 (测试 `many_custom_properties_in_many_keyframes_stay_linear`: 64 个关键帧 × 3000 个自定义属性, debug 0.94 秒,
 不线性时 14.2 秒). 每帧的快路里缓存的关键帧样式 (命中的也照样记账) 只留最近一次采样记过账的, 所以每个元素存的也不超过这个数
 ([incremental.md](incremental.md)「每帧的快路」).
@@ -156,6 +156,7 @@
 | `FACTS_LINEAR` | 16 | 拿元素去比依赖表的要求时, class 列表和变了的 class / id 超过这个数就先排序再二分查 (见下「表的哈希」那段) |
 | `MATCH_BYTES_PER_STEP` | 64 | 匹配时属性选择器的值、`:lang()` 的范围每这么多字节多记一步 (见下「匹配的步数怎么数」) |
 | `ANIMATION_KEYFRAME_STYLE_COST` | 4096 | 算一个关键帧样式在 `ANIMATION_WORK` 里记的步数 |
+| `ANIMATION_ACCUMULATION_COST` | 128 | `iterationComposite: accumulate` 时算一个属性在 `ANIMATION_WORK` 里记的步数 (轮数再多也只加倍 53 次) |
 
 ### 匹配的步数怎么数
 

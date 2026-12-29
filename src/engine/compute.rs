@@ -209,9 +209,10 @@ impl Engine {
             }
         };
         let set = if pseudo.is_none() { self.derived.get(&node).copied().unwrap_or_default() } else { LonghandSet::default() };
-        let animated = Animated { set, groups: &current.groups, over_important: LonghandSet::default() };
+        let (customs, transitioned) = self.moving_customs(node, pseudo);
+        let animated = Animated { set, groups: &current.groups, over_important: LonghandSet::default(), transitioned: transitioned.as_ref() };
         let anchoring = Anchoring::new(anchored);
-        let layer = AnimationLayer::Anchored { animated, anchoring: &anchoring, block: block.as_ref() };
+        let layer = AnimationLayer::Anchored { animated, anchoring: &anchoring, block: block.as_ref(), customs: customs.as_ref() };
         let subject = (pseudo.map(|p| (p, Eagerness::Stored)), None);
         self.compute_inner(host, node, around.borrow(), subject, (Some(layer), None), true)
     }
@@ -466,7 +467,7 @@ impl Engine {
             Some(AnimationLayer::Declarations(block)) => (Some(block), None),
             Some(AnimationLayer::Computed(values)) => (None, Some(values)),
             Some(AnimationLayer::Both(block, values)) => (Some(block), Some(values)),
-            Some(AnimationLayer::Anchored { animated, .. }) => (None, Some(animated)),
+            Some(AnimationLayer::Anchored { animated, customs, .. }) => (customs, Some(animated)),
             Some(AnimationLayer::Starting) | None => (None, None),
         };
         let anchored = match layer {

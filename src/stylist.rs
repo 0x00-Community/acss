@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::atom::{Atom, Atoms};
+use crate::container::{BoxOf, chain_holds};
 use crate::engine::Host;
 use crate::hash::{FastMap, FastSet};
 use crate::limits;
@@ -10,7 +11,6 @@ use crate::properties::registry::{RegisterError, Registration, Registry};
 use crate::properties::substitute::Environment;
 use crate::properties::{DeclarationBlock, LonghandId, WritingAxes};
 use crate::selectors::{AncestorAttrs, DepSubject, HasDeps, NsMatch, Structural};
-use crate::container::{BoxOf, chain_holds};
 use crate::selectors::{
     Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, PartHost, Pseudo, ROLE_ALL, ROLE_OWN, Scope, ScrollbarState, SelectorList, Simple,
     complex_css, matches_one, matches_part, matches_pseudo, matches_scoped, matches_slotted, start_element,
@@ -80,6 +80,7 @@ pub(crate) const LEVEL_AUTHOR_IMPORTANT: u8 = 7;
 pub(crate) const LEVEL_INLINE_IMPORTANT: u8 = 8;
 pub(crate) const LEVEL_USER_IMPORTANT: u8 = 9;
 pub(crate) const LEVEL_UA_IMPORTANT: u8 = 10;
+pub(crate) const LEVEL_TRANSITION: u8 = 11;
 
 pub(crate) fn origin_of(level: u8) -> Origin {
     match level {
@@ -90,7 +91,7 @@ pub(crate) fn origin_of(level: u8) -> Origin {
 }
 
 pub(crate) fn declared_by_author(level: u8) -> bool {
-    origin_of(level) == Origin::Author && !matches!(level, LEVEL_HINTS | LEVEL_ANIMATION)
+    origin_of(level) == Origin::Author && !matches!(level, LEVEL_HINTS | LEVEL_ANIMATION | LEVEL_TRANSITION)
 }
 
 fn levels(origin: Origin) -> (u8, u8) {

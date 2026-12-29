@@ -4304,6 +4304,7 @@ mod running_animations {
 
 mod running_transitions {
     use super::*;
+    use crate::AnimationKind;
 
     fn page(css: &str) -> (Page, NodeId) {
         let mut p = Page::new();
@@ -4429,6 +4430,85 @@ mod running_transitions {
         class(&mut p, div, "on");
         assert_eq!(at(&mut p, div, 0.0, "opacity"), "0");
         assert_eq!(at(&mut p, div, 5000.0, "opacity"), "0.5");
+    }
+
+    const REGISTERED: &str =
+        "@property --n { syntax: '<number>'; inherits: true; initial-value: 0 } @property --m { syntax: '<length>'; inherits: false; initial-value: 0px } ";
+
+    fn registered(css: &str) -> (Page, NodeId, NodeId) {
+        let mut p = Page::new();
+        p.sheet(&format!("{REGISTERED}{css}"));
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[])]);
+        p.engine.set_time(0.0);
+        p.engine.restyle(&p.dom);
+        (p, ids[0], ids[1])
+    }
+
+    #[test]
+    fn registered_custom_properties_transition_with_what_follows_them() {
+        for important in ["", " !important"] {
+            let css = format!(
+                "div {{ --m: 0px{important}; --n: 0; width: var(--m); transition: --m 1s linear, --n 2s linear }}
+                div.on {{ --m: 100px{important}; --n: 10 }} p {{ height: calc(var(--n) * 1px) }}"
+            );
+            let (mut p, div, child) = registered(&css);
+            class(&mut p, div, "on");
+            assert_eq!([at(&mut p, div, 0.0, "--m"), p.value(div, "width"), p.value(child, "height")], ["0px", "0px", "0px"]);
+            assert_eq!([at(&mut p, div, 500.0, "--m"), p.value(div, "width"), p.value(child, "height")], ["50px", "50px", "2.5px"], "{important}");
+            assert_eq!([at(&mut p, div, 1000.0, "--m"), p.value(div, "width"), p.value(child, "height")], ["100px", "100px", "5px"]);
+            assert!(p.engine.needs_tick());
+            assert_eq!(at(&mut p, child, 2000.0, "--n"), "10");
+            assert!(!p.engine.needs_tick());
+            let names: Vec<_> = p.engine.take_events().into_iter().map(|e| (e.kind, e.name.to_string())).collect();
+            assert!(names.contains(&(crate::EventKind::TransitionEnd, "--m".into())), "{names:?}");
+        }
+    }
+
+    #[test]
+    fn custom_properties_transition_only_by_name_and_as_what_they_are_registered() {
+        let started = |transition: &str, name: &str, from: &str, to: &str| {
+            let css = format!("div {{ {name}: {from}; transition: {transition} }} div.on {{ {name}: {to} }}");
+            let (mut p, div, _) = registered(&css);
+            class(&mut p, div, "on");
+            p.engine.restyle(&p.dom);
+            let kinds: Vec<_> = p.engine.animations(Some(div)).into_iter().map(|a| a.kind).collect();
+            let half = at(&mut p, div, 400.0, name);
+            (kinds == [AnimationKind::Transition { property: name.into() }], half)
+        };
+        assert_eq!(started("--m 1s linear", "--m", "0px", "10px"), (true, "4px".into()));
+        assert_eq!(started("--m 1s linear, all 2s", "--m", "0px", "10px"), (true, "4px".into()));
+        assert_eq!(started("all 1s linear", "--m", "0px", "10px"), (false, "10px".into()));
+        assert_eq!(started("--u 1s linear", "--u", "0px", "10px"), (false, "10px".into()));
+        assert_eq!(started("--u 1s linear allow-discrete", "--u", "0px", "10px"), (true, "0px".into()));
+    }
+
+    #[test]
+    fn a_custom_property_turns_back_and_changes_its_aim() {
+        let (mut p, div, _) =
+            registered("div { --m: 0px; transition: --m 1s linear } div.on { --m: 100px } div.far { --m: 200px } div.none { transition: none }");
+        class(&mut p, div, "on");
+        assert_eq!(at(&mut p, div, 0.0, "--m"), "0px");
+        assert_eq!(at(&mut p, div, 250.0, "--m"), "25px");
+        class(&mut p, div, "");
+        assert_eq!([at(&mut p, div, 250.0, "--m"), at(&mut p, div, 500.0, "--m")], ["25px", "0px"]);
+        class(&mut p, div, "on");
+        assert_eq!([at(&mut p, div, 600.0, "--m"), at(&mut p, div, 850.0, "--m")], ["0px", "25px"]);
+        class(&mut p, div, "far");
+        assert_eq!([at(&mut p, div, 850.0, "--m"), at(&mut p, div, 1350.0, "--m")], ["25px", "112.5px"]);
+        class(&mut p, div, "none");
+        assert_eq!(at(&mut p, div, 1350.0, "--m"), "0px");
+        assert!(!p.engine.needs_tick());
+    }
+
+    #[test]
+    fn a_custom_property_of_a_css_animation_starts_no_transition() {
+        let (mut p, div, _) =
+            registered("@keyframes k { to { --m: 100px } } div { --m: 0px; transition: --m 1s linear; animation: k 1s linear } div.on { --m: 50px }");
+        assert_eq!(at(&mut p, div, 500.0, "--m"), "50px");
+        class(&mut p, div, "on");
+        assert_eq!(at(&mut p, div, 500.0, "--m"), "75px");
+        assert_eq!(p.engine.animations(Some(div)).len(), 1);
+        assert_eq!(at(&mut p, div, 2000.0, "--m"), "50px");
     }
 
     #[test]
@@ -7740,6 +7820,43 @@ mod script_animations {
     }
 
     #[test]
+    fn iterations_go_on_from_where_the_last_one_ended() {
+        let (mut p, div) = page("@property --m { syntax: '<length>'; inherits: false; initial-value: 3px } div { width: 7px }");
+        let moving = |from: &str, to: &str| {
+            [("width", from), ("margin-left", from), ("--m", from), ("transform", "translateX(0px)")]
+                .map(|(n, v)| (n, if n == "transform" { format!("translateX({to})") } else { v.to_owned() }))
+        };
+        let frames: Vec<_> = [(0.0, moving("0px", "0px")), (1.0, moving("100px", "10px"))]
+            .iter()
+            .map(|(offset, values)| frame(*offset, &values.iter().map(|(n, v)| (*n, v.as_str())).collect::<Vec<_>>()))
+            .collect();
+        let timing = TimingChange { iterations: Some(f64::INFINITY), accumulates: Some(true), ..lasting(1000.0) };
+        let id = animate(&mut p, div, &frames, Composite::Replace, &timing);
+        for (ms, width, transform) in [(500.0, "50px", 5), (2500.0, "250px", 25), (7000.0, "700px", 70)] {
+            let shift = format!("translateX({transform}px)");
+            assert_eq!([at(&mut p, div, ms, "width"), p.value(div, "margin-left"), p.value(div, "--m")], [width; 3]);
+            assert_eq!(p.value(div, "transform"), shift);
+        }
+        p.engine.remove_animation(id, (div, None));
+        // from what is under it, and added to it
+        let now = p.engine.time();
+        let to = [frame(1.0, &[("width", "100px"), ("--m", "100px"), ("display", "none")])];
+        let id = animate(&mut p, div, &to, Composite::Replace, &timing);
+        p.engine.set_time(now + 2500.0);
+        assert_eq!([p.value(div, "width"), p.value(div, "--m")], ["253.5px", "251.5px"]);
+        p.engine.remove_animation(id, (div, None));
+        let now = p.engine.time();
+        let id = animate(&mut p, div, &to, Composite::Add, &timing);
+        p.engine.set_time(now + 2500.0);
+        assert_eq!([p.value(div, "width"), p.value(div, "--m")], ["257px", "253px"]);
+        p.engine.remove_animation(id, (div, None));
+        let now = p.engine.time();
+        animate(&mut p, div, &frames, Composite::Replace, &TimingChange { duration: Some(1e-9), ..timing });
+        p.engine.set_time(now + 1e9);
+        assert!(p.value(div, "width").ends_with("px"));
+    }
+
+    #[test]
     fn steps_of_a_reversed_animation_take_the_other_limit_and_properties_are_physical() {
         let (mut p, div) = page("div { width: 7px; writing-mode: vertical-rl }");
         let mut first = frame(0.0, &[("width", "0px"), ("--x", "1")]);
@@ -8008,7 +8125,7 @@ mod script_animations {
         assert_eq!(p.value(div, "width"), "10px");
         let all = p.engine.animations(Some(div));
         let [info] = &all[..] else { panic!("{all:?}") };
-        assert_eq!(info.kind, AnimationKind::Transition { property: "width" });
+        assert_eq!(info.kind, AnimationKind::Transition { property: "width".into() });
         assert_eq!((info.timing.delay, info.timing.duration, info.timing.fill, &*info.timing.easing), (-100.0, 1000.0, "backwards", "linear"));
         let (id, target) = (info.id, (div, None));
         let frames = p.engine.animation_keyframes(id, target);

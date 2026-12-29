@@ -15,6 +15,7 @@ pub(super) struct Timing {
     pub(super) overall: ComputedEasing,
     pub(super) easing: ComputedEasing,
     pub(super) composition: Composition,
+    pub(super) accumulates: bool,
     pub(super) paused: bool,
 }
 
@@ -31,6 +32,7 @@ impl Default for Timing {
             overall: ComputedEasing::Linear,
             easing: ComputedEasing::Linear,
             composition: Composition::Replace,
+            accumulates: false,
             paused: false,
         }
     }
@@ -58,6 +60,7 @@ pub(super) struct Observed {
 pub(super) struct Position {
     pub(super) progress: f64,
     pub(super) before: bool,
+    pub(super) iteration: f64,
 }
 
 #[derive(Default, Clone)]
@@ -70,6 +73,7 @@ pub(super) struct Overrides {
     direction: Option<Direction>,
     fill: Option<FillMode>,
     overall: Option<ComputedEasing>,
+    accumulates: Option<bool>,
 }
 
 impl Overrides {
@@ -96,6 +100,7 @@ impl Overrides {
         self.direction = direction.flatten().or(self.direction);
         self.fill = fill.flatten().or(self.fill);
         self.overall = overall.flatten().or_else(|| self.overall.take());
+        self.accumulates = change.accumulates.or(self.accumulates);
         true
     }
 
@@ -107,6 +112,7 @@ impl Overrides {
         t.duration = self.duration.unwrap_or(t.duration);
         t.direction = self.direction.unwrap_or(t.direction);
         t.fill = self.fill.unwrap_or(t.fill);
+        t.accumulates = self.accumulates.unwrap_or(t.accumulates);
         if let Some(overall) = &self.overall {
             t.overall = overall.clone();
         }
@@ -205,7 +211,7 @@ impl Timing {
             ComputedEasing::Linear => directed,
             easing => easing.apply(directed, before),
         };
-        Observed { at: Some(Position { progress, before }), ticking, seen }
+        Observed { at: Some(Position { progress, before, iteration }), ticking, seen }
     }
 }
 

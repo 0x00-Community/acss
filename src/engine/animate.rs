@@ -37,7 +37,7 @@ impl Engine {
         let mut set = LonghandSet::default();
         blend(&from, &to, ids.iter().copied(), (sample.progress, sample.driver), &cx, (&mut out, &mut set));
         let over_important = if transition { set } else { LonghandSet::default() };
-        let animated = Animated { set, groups: &out.groups, over_important };
+        let animated = Animated { set, groups: &out.groups, over_important, transitioned: None };
         let around = self.around(node)?;
         self.compute_with(host, node, around.borrow(), None, None, Some(AnimationLayer::Computed(animated)))
     }
@@ -99,6 +99,34 @@ pub(super) fn composite_with(
     let mut out = (*keyframe).clone();
     for id in ids {
         crate::properties::animate(&mut out.groups, *id, &base.groups, &keyframe.groups, procedure, cx);
+    }
+    Arc::new(out)
+}
+
+pub(super) fn repeated<T: Clone>(value: &T, last: &T, times: u64, add: impl Fn(&T, &T) -> Option<T>) -> Option<T> {
+    let (mut sum, mut power, mut left) = (value.clone(), last.clone(), times);
+    while left > 0 {
+        if left & 1 == 1 {
+            sum = add(&power, &sum)?;
+        }
+        left >>= 1;
+        if left > 0 {
+            power = add(&power, &power)?;
+        }
+    }
+    Some(sum)
+}
+
+pub(super) fn after_iterations(keyframe: Arc<ComputedStyle>, last: &ComputedStyle, times: u64, ids: &[LonghandId], cx: &AnimateContext) -> Arc<ComputedStyle> {
+    let mut out = (*keyframe).clone();
+    for id in ids {
+        let add = |a: &crate::properties::Groups, b: &crate::properties::Groups| {
+            let mut sum = b.clone();
+            crate::properties::animate(&mut sum, *id, a, b, Procedure::Accumulate { count: 1 }, cx).then_some(sum)
+        };
+        if let Some(groups) = repeated(&keyframe.groups, &last.groups, times, add) {
+            crate::properties::copy(&mut out.groups, *id, &groups);
+        }
     }
     Arc::new(out)
 }

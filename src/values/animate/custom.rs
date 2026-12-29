@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use cssparser::{Parser, Token};
 
-use super::{AnimateContext, Animation, Bound, Lerp, NotAnimatable, Procedure, number};
+use super::{AnimateContext, Animated, Animation, Bound, Lerp, NotAnimatable, Procedure, number};
 use crate::limits;
 use crate::properties::custom::Name;
 use crate::properties::registry::{Component, Kind, Multiplier, Registration, Syntax, Term};
@@ -11,7 +11,8 @@ use crate::values::calc::ComputedLp;
 use crate::values::color::AbsoluteColor;
 use crate::values::length::{LengthPercentage, Range};
 use crate::values::number::{IntegerOrCalc, NumberOrCalc};
-use crate::values::{Color, Context, PResult, Parse, ToComputed, ToCss, invalid, write_number};
+use crate::values::transform::ComputedTransform;
+use crate::values::{Color, Context, PResult, Parse, ToComputed, ToCss, Transform, invalid, write_number};
 
 #[derive(Clone, PartialEq, Debug)]
 enum Item {
@@ -21,6 +22,8 @@ enum Item {
     Percentage(f32),
     Dimension(f32, &'static str),
     Color(AbsoluteColor),
+    Function(ComputedTransform),
+    Transforms(ComputedTransform),
 }
 
 fn dimension(input: &mut Parser, unit: &'static str) -> PResult<Item> {
@@ -44,7 +47,9 @@ fn item(input: &mut Parser, kind: Kind, cx: &Context, color: &AbsoluteColor) -> 
         Kind::Time => dimension(input, "s"),
         Kind::Resolution => dimension(input, "dppx"),
         Kind::Color => Ok(Item::Color(Color::parse(input)?.to_computed(cx).resolve(color))),
-        Kind::Image | Kind::Url | Kind::TransformFunction | Kind::TransformList | Kind::CustomIdent | Kind::String => invalid(),
+        Kind::TransformFunction => Ok(Item::Function(Transform::parse_one(input)?.to_computed(cx))),
+        Kind::TransformList => Ok(Item::Transforms(Transform::parse_list(input)?.to_computed(cx))),
+        Kind::Image | Kind::Url | Kind::CustomIdent | Kind::String => invalid(),
     }
 }
 
@@ -87,6 +92,11 @@ fn combine(a: &Item, b: &Item, procedure: Procedure, cx: &AnimateContext) -> Ani
             Item::Dimension(number(*x, *y, procedure, &cx.with(bound))?, u)
         }
         (Item::Color(x), Item::Color(y)) => Item::Color(x.lerp(y, procedure, cx)?),
+        (Item::Function(x), Item::Function(y)) => {
+            let within = if matches!(procedure, Procedure::Add) { Procedure::Accumulate { count: 1 } } else { procedure };
+            Item::Function(Transform::animate(x, y, within, cx)?)
+        }
+        (Item::Transforms(x), Item::Transforms(y)) => Item::Transforms(Transform::animate(x, y, procedure, cx)?),
         _ => return Err(NotAnimatable),
     })
 }
@@ -105,6 +115,7 @@ fn write(item: &Item, out: &mut String) {
             out.push_str(unit);
         }
         Item::Color(c) => c.write(out),
+        Item::Function(t) | Item::Transforms(t) => t.to_css(out),
     }
 }
 
@@ -177,6 +188,17 @@ mod tests {
     }
 
     #[test]
+    fn transforms_interpolate_as_functions_and_as_lists() {
+        let functions = |a, b, how| run("<transform-function>#", "scale(1)", a, b, how);
+        assert_eq!(functions("translateX(100px), scale(2)", "translateX(200px), scale(4)", HALF).as_deref(), Some("translateX(150px), scale(3)"));
+        assert_eq!(functions("translateX(100px)", "translateX(200px)", Procedure::Add).as_deref(), Some("translateX(300px)"));
+        assert_eq!(functions("translateX(1px)", "translateX(1px), scale(2)", HALF), None);
+        let list = |a, b, how| run("<transform-list>", "scale(1)", a, b, how);
+        assert_eq!(list("translateY(100px) scale(2)", "translateY(200px) scale(4)", HALF).as_deref(), Some("translateY(150px) scale(3)"));
+        assert_eq!(list("translateX(100px)", "translateX(200px)", Procedure::Add).as_deref(), Some("translateX(100px) translateX(200px)"));
+    }
+
+    #[test]
     fn lists_go_itemwise_only_when_lengths_match() {
         assert_eq!(run("<length>+", "0px", "0px 10px", "10px 20px", HALF).as_deref(), Some("5px 15px"));
         assert_eq!(run("<number>#", "0", "0, 10", "10, 20", HALF).as_deref(), Some("5, 15"));
@@ -188,7 +210,7 @@ mod tests {
         assert_eq!(run("<length> | <number>", "0", "10px", "2", HALF), None);
         assert_eq!(run("foo | <length>", "foo", "foo", "1px", HALF), None);
         assert_eq!(run("<custom-ident>", "a", "a", "b", HALF), None);
-        assert_eq!(run("<transform-function>", "scale(1)", "scale(1)", "scale(2)", HALF), None);
+        assert_eq!(run("<transform-function> | <number>", "1", "scale(1)", "2", HALF), None);
         let device = Device::default();
         let cx = AnimateContext::new(&device);
         assert_eq!(animate(None, Some("1px"), Some("2px"), &AbsoluteColor::BLACK, HALF, &cx), Err(NotAnimatable));

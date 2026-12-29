@@ -108,6 +108,7 @@ pub struct TimingChange {
     pub direction: Option<String>,
     pub fill: Option<String>,
     pub easing: Option<String>,
+    pub accumulates: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -133,7 +134,7 @@ pub struct KeyframeValues {
 #[derive(Clone, Debug, PartialEq)]
 pub enum AnimationKind {
     Animation { name: std::sync::Arc<str>, composite: Composite },
-    Transition { property: &'static str },
+    Transition { property: std::sync::Arc<str> },
 }
 
 #[derive(Clone, Debug, PartialEq)]

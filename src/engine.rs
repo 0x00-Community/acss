@@ -345,7 +345,12 @@ enum AnimationLayer<'a> {
     Computed(Animated<'a>),
     Both(&'a Arc<DeclarationBlock>, Animated<'a>),
     Starting,
-    Anchored { animated: Animated<'a>, anchoring: &'a crate::anchoring::Anchoring<'a>, block: Option<&'a Arc<DeclarationBlock>> },
+    Anchored {
+        animated: Animated<'a>,
+        anchoring: &'a crate::anchoring::Anchoring<'a>,
+        block: Option<&'a Arc<DeclarationBlock>>,
+        customs: Option<&'a Arc<DeclarationBlock>>,
+    },
 }
 
 #[derive(Clone, Copy)]

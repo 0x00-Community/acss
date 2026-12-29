@@ -24,7 +24,7 @@ use crate::style::{AuthorBox, ComputedStyle};
 use crate::stylesheets::Origin;
 use crate::stylist::{
     Applied, CONTEXT_OWN, LEVEL_ANIMATION, LEVEL_AUTHOR_IMPORTANT, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, LEVEL_POSITION_TRY,
-    LEVEL_UA_IMPORTANT, LEVEL_USER_IMPORTANT, Priority, context_important, declared_by_author, origin_of,
+    LEVEL_TRANSITION, LEVEL_UA_IMPORTANT, LEVEL_USER_IMPORTANT, Priority, context_important, declared_by_author, origin_of,
 };
 use crate::values::color::canvas_text;
 use crate::values::font::{ComputedFontSize, ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
@@ -124,6 +124,7 @@ pub(crate) struct Animated<'a> {
     pub set: LonghandSet,
     pub groups: &'a Groups,
     pub over_important: LonghandSet,
+    pub transitioned: Option<&'a Arc<DeclarationBlock>>,
 }
 
 impl Animated<'_> {
@@ -264,7 +265,7 @@ fn layer_rank(p: &Priority) -> (u8, u32) {
         LEVEL_HINTS => (0, 0),
         LEVEL_INLINE_NORMAL | LEVEL_INLINE_IMPORTANT => (2, 0),
         LEVEL_POSITION_TRY => (3, 0),
-        LEVEL_ANIMATION => (4, 0),
+        LEVEL_ANIMATION | LEVEL_TRANSITION => (4, 0),
         LEVEL_AUTHOR_IMPORTANT | LEVEL_USER_IMPORTANT | LEVEL_UA_IMPORTANT => (1, u32::MAX - p.layer),
         _ => (1, p.layer),
     }
@@ -778,6 +779,17 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
             base_select: false,
             cue: false,
             source: AppliedSource::ANIMATION,
+        });
+    }
+    if let Some(block) = inputs.animated.and_then(|a| a.transitioned) {
+        inputs.applied.push(Applied {
+            priority: Priority { context: context_important(CONTEXT_OWN), level: LEVEL_TRANSITION, layer: 0, specificity: 0, proximity: 0, order: 0 },
+            important: false,
+            block: block.clone(),
+            base: None,
+            base_select: false,
+            cue: false,
+            source: AppliedSource::TRANSITION,
         });
     }
     if let Some((_, Some(block))) = inputs.anchored {

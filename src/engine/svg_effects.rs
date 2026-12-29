@@ -131,7 +131,7 @@ impl Engine {
         if set.is_empty() {
             return style;
         }
-        let animated = Animated { set, groups: &out.groups, over_important: LonghandSet::default() };
+        let animated = Animated { set, groups: &out.groups, over_important: LonghandSet::default(), transitioned: None };
         match self.compute_animated(host, (node, None), around, animated, None) {
             Some((style, _)) => with_uses(style, uses),
             None => style,

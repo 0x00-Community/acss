@@ -369,7 +369,11 @@ stylo 的做法是另建一张「相对选择器的失效表」, 改动时拿改
   `!important` 的不被盖, 同一个元素上 `var()` 引用它的属性和孩子继承的值都跟着变; 块存在状态的 `customs` 里, 过渡另算一次层叠时也带上.
   有自定义属性在动时不走每帧直接盖值的快路. 值是空的 (`--x:;`) 写成 `initial` (明确无效), 因为 `DeclarationBlock::set_property` 收到空串是删.
   WPT `keyframes-unrelated-custom-property`、`variable-animation-from-to` / `-to-only`、`revert-layer-011`、`revert-rule-keyframes` 的 `--x` 那条.
-  自定义属性的过渡还没进层叠 (「还没做」).
+  过渡里: 只有 `transition-property` 点了名的自定义属性才过渡, `all` 不算 (同 Chrome 159); 没注册的和不能插值的要 `allow-discrete`. 每帧的值做成另一个块
+  (`Animated::transitioned`), 放在最上面一级 (`LEVEL_TRANSITION`), 所以连 `!important` 的也盖. 正被动画写着的不开始. 孩子用了父亲正在过渡的值、
+  自己又有过渡时, 每帧重新开始, Chrome 也是这样. `<transform-function>` 和 `<transform-list>` 照 `transform` 的规矩插值, `add` 时前者逐个函数相加, 后者接在后面.
+- **每轮累加** (`TimingChange::accumulates`, 脚本的 `iterationComposite: accumulate`): 第 n 轮时, 每一头的值先加上 n 份这个属性最后一个关键帧的值, 再插值;
+  n 份用倍增的办法加 (`animate.rs` 的 `repeated`). 不能相加的属性照旧.
 - **`calc-size()` 和 `interpolate-size`** (`src/values/calc_size.rs`, `src/values/animate/sizing.rs`, css-sizing-4 第 7 节): 尺寸属性的
   `calc-size(基准, 计算式)` 计算值里留着基准和化简过的计算式 (`size` 是计算式里的一个长度节点), 排版时由宿主算 ([host-interface.md](host-interface.md)).
   插值: 两边有一个是 `calc-size()`, 或者 `interpolate-size: allow-keywords` 下一边是尺寸关键字、一边是长度百分比时, 关键字当 `calc-size(关键字, size)`,
@@ -624,10 +628,9 @@ Web Animations 的 JS 接口 (`Animation`、`KeyframeEffect`、时间线、promi
 - **遍历**: 设计里是无栈 (靠元素表的链接), 走的时候维护祖先过滤 (进一个元素把它的哈希加进去, 出来时减掉); 现在用栈,
   祖先过滤在匹配时按元素现建 ([cascade.md](cascade.md)「缓存」).
 - **动画**
-  - 自定义属性的过渡进层叠 (CSS 动画里的已经进了, 见「插值」的「自定义属性」).
   - 「有 `!important` 声明的长写」在正常路上还不知道, 所以 CSS 动画在正常路上 (比如开始的那一帧) 照旧层叠.
   - `::marker` 的动画.
-  - 脚本的动画: `iterationComposite: accumulate`; 被改了关键帧的过渡反向时按原来的两端算; 模糊测试还不出脚本的动画.
+  - 脚本的动画: 被改了关键帧的过渡反向时按原来的两端算; 模糊测试还不出脚本的动画.
 
 ## 数字
 

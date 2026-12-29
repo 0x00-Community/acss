@@ -91,6 +91,7 @@ pub const ANIMATIONS_PER_ELEMENT: usize = 256;
 pub const COLOR_INTERPOLATIONS: usize = 64;
 pub const ANIMATION_WORK: usize = 1 << 20;
 pub const ANIMATION_KEYFRAME_STYLE_COST: usize = 4096;
+pub const ANIMATION_ACCUMULATION_COST: usize = 128;
 pub const TRANSITIONS_PER_ELEMENT: usize = 1024;
 pub const ANIMATION_EVENTS: usize = 4096;
 pub const CALC_SIZE_NESTING: u8 = 16;

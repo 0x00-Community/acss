@@ -102,7 +102,7 @@ fn info_of_transition(key: Key, t: &Transition) -> AnimationInfo {
         generation: t.generation,
         node: key.node,
         pseudo: key.pseudo,
-        kind: AnimationKind::Transition { property: t.id.name() },
+        kind: AnimationKind::Transition { property: t.of.name().into() },
         playback: t.playback,
         timing: EffectTiming {
             delay: t.delay,
@@ -291,7 +291,7 @@ impl Engine {
                     offset,
                     easing: Some("linear".to_owned()),
                     composite: None,
-                    values: vec![(t.id.name().to_owned(), style.longhand_css(t.id))],
+                    values: vec![(t.of.name().to_owned(), t.of.value(style))],
                 })
                 .to_vec();
         }
@@ -350,7 +350,7 @@ impl Engine {
         let key = Key { node, pseudo };
         let running = self.running.get(&key);
         if let Some(t) = running.and_then(|r| r.transitions.iter().find(|t| t.animation == id)) {
-            return vec![t.id.name().to_owned()];
+            return vec![t.of.name().to_owned()];
         }
         let css = running.and_then(|r| r.css.iter().find(|a| a.id == id)).map(|a| a.own_keyframes.as_ref().map_or(&a.rule, |(rule, _)| rule));
         let script = || self.scripted.get(&key).and_then(|list| list.iter().find(|a| a.id == id)).map(|a| &a.rule);

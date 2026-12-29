@@ -590,7 +590,7 @@
     函数时在计算值时无效 (取初始值).
   - 动画给自定义属性的值也带污染: 插值和相加的结果只要有一头带就带, 翻过去的值照那一头 (`running.rs` 的 `MovingCustom`), 做成声明块时记在
     `CustomValue::tainted`, 层叠取到这条声明就把名字记进名单.
-  - 没做: 自定义属性的过渡还没进层叠, 也就没有污染可带 (WPT `attr-security-transition-2.html` 1 条不过).
+  - 自定义属性的动画和过渡把两头的污染带到中间的值上 (`MovingCustom::joined`).
 
 ## 值类型
 
