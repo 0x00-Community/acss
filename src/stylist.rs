@@ -51,6 +51,7 @@ pub(crate) struct Placed {
     pub owner: Option<NodeId>,
     pub tree: Option<NodeId>,
     pub disabled: bool,
+    pub captions: bool,
 }
 
 pub(crate) struct Sheet {
@@ -64,6 +65,7 @@ pub(crate) struct Sheet {
     pub base: Option<Arc<url::Url>>,
     pub owner: Option<NodeId>,
     pub tree: Option<NodeId>,
+    pub captions: bool,
 }
 
 pub(crate) const LEVEL_UA_NORMAL: u8 = 0;
@@ -300,12 +302,14 @@ const SHADOW_INNER: u8 = 1;
 const SHADOW_SLOTTED: u8 = 1 << 1;
 const SHADOW_PART: u8 = 1 << 2;
 const SHADOW_CUE: u8 = 1 << 3;
+const SHADOW_CAPTIONS: u8 = 1 << 4;
 const PART_DEPTH_SHIFT: u32 = 24;
 
 const REVALIDATE_ALWAYS: u8 = 1;
 const REVALIDATE_FOR_COUSINS: u8 = 1 << 1;
 
 pub(crate) const CONTEXT_OWN: u8 = 1;
+const CONTEXT_CAPTIONS: u8 = u8::MAX;
 
 pub(crate) const fn context_important(context: u8) -> u8 {
     u8::MAX - context
@@ -317,7 +321,11 @@ fn applied(entry: &IndexEntry, id: u32, proximity: u32, important: bool) -> Appl
         part if part & SHADOW_PART != 0 => CONTEXT_OWN.saturating_add((proximity >> PART_DEPTH_SHIFT) as u8),
         _ => CONTEXT_OWN,
     };
-    let context = if important { context_important(context) } else { context };
+    let context = match (important, entry.shadow & SHADOW_CAPTIONS != 0) {
+        (_, true) => CONTEXT_CAPTIONS,
+        (true, false) => context_important(context),
+        (false, false) => context,
+    };
     let priority = if important {
         Priority { level: entry.important, context, layer: u32::MAX - entry.layer, specificity: entry.specificity, proximity, order: entry.order }
     } else {
@@ -528,12 +536,13 @@ struct RuleAt {
     tree: Option<NodeId>,
     normal: u8,
     important: u8,
+    captions: bool,
 }
 
 impl RuleAt {
     fn of(sheet: &Sheet) -> RuleAt {
         let (normal, important) = levels(sheet.origin);
-        RuleAt { sheet: sheet.id, base: sheet.base.clone(), owner: sheet.owner, tree: sheet.tree, normal, important }
+        RuleAt { sheet: sheet.id, base: sheet.base.clone(), owner: sheet.owner, tree: sheet.tree, normal, important, captions: sheet.captions }
     }
 }
 
@@ -625,7 +634,7 @@ impl Rules {
                 containers: containers.clone(),
                 owner: at.owner,
                 shadow: if complex.part().is_some_and(|parted| parted.names.of_cue()) {
-                    SHADOW_PART | SHADOW_CUE
+                    SHADOW_PART | SHADOW_CUE | if at.captions { SHADOW_CAPTIONS } else { 0 }
                 } else if part {
                     SHADOW_PART
                 } else if slotted {
@@ -1201,8 +1210,8 @@ impl Stylist {
         }
         let id = SheetId(self.next_id);
         self.next_id += 1;
-        let Placed { base, owner, tree, disabled } = placed;
-        let entry = Sheet { id, origin, sheet: Arc::new(sheet), shared: None, media, disabled, bytes, base, owner, tree };
+        let Placed { base, owner, tree, disabled, captions } = placed;
+        let entry = Sheet { id, origin, sheet: Arc::new(sheet), shared: None, media, disabled, bytes, base, owner, tree, captions };
         match before.and_then(|b| self.sheets.iter().position(|s| s.id == b)) {
             Some(i) => self.sheets.insert(i, entry),
             None => self.sheets.push(entry),
@@ -1240,6 +1249,7 @@ impl Stylist {
             base: None,
             owner: None,
             tree: None,
+            captions: false,
         });
         self.index = None;
         Some(id)
@@ -2520,8 +2530,10 @@ fn walk_origin(device: Option<&Device>, sheets: &[(&Stylesheet, RuleAt)], emit: 
 impl SharedRules {
     pub(crate) fn build(sheets: &[&Stylesheet]) -> Option<SharedRules> {
         let (normal, important) = levels(Origin::UserAgent);
-        let sheets: Vec<(&Stylesheet, RuleAt)> =
-            (1u64..).zip(sheets).map(|(id, sheet)| (*sheet, RuleAt { sheet: SheetId(id), base: None, owner: None, tree: None, normal, important })).collect();
+        let sheets: Vec<(&Stylesheet, RuleAt)> = (1u64..)
+            .zip(sheets)
+            .map(|(id, sheet)| (*sheet, RuleAt { sheet: SheetId(id), base: None, owner: None, tree: None, normal, important, captions: false }))
+            .collect();
         let mut rules = Rules::default();
         let mut requires = Vec::new();
         let mut order = 0u32;

@@ -499,6 +499,37 @@ fn cue_reaches_the_captions_of_a_video_and_what_they_mark() {
 }
 
 #[test]
+fn the_style_of_a_caption_file_is_for_its_own_cues() {
+    let mut page = Page::new();
+    page.sheet("video::cue { color: red; opacity: .25 } @layer { ::cue { visibility: hidden !important; color: red !important } }");
+    let ids = page.tree(&[("html", None, &[]), ("div", Some(0), &[]), ("video", Some(1), &[])]);
+    let mut s = Shadow { page, body: ids[1], host: ids[2] };
+    let mut cue = |track: &str| {
+        let cue = s.shadow_child(ids[2], "span");
+        s.page.set_attr(cue, "part", Some(&format!("::cue ::cue() {track}")));
+        let bold = s.child(cue, "b", &[]);
+        s.page.set_attr(bold, "part", Some(&format!("::cue() {track}")));
+        [cue, bold]
+    };
+    let ([one, bold], [other, _]) = (cue("::track-1"), cue("::track-2"));
+    let own = s.page.engine.add_captions_sheet(
+        "@import 'x.css'; @namespace html url(http://www.w3.org/1999/xhtml); :not(video)::cue { opacity: .5 } *|*::cue(b) { opacity: .75 }
+         ::cue { color: green !important; background: url(http://x/a.png) } ::cue { background-color: blue; background-image: image-set('b.png' 1x); --y: u\\72l(z) }
+         @media all { ::cue(b) { background-image: url(data:image/png,x); width: 3px } } :not(|*)::cue, video::cue, html|*::cue, div, *, * > ::cue { outline: 5px solid }
+         @font-face { font-family: X; src: url(x) } ::cue(b), video::cue { --x: 1 }",
+        "::track-1",
+    );
+    assert!(own.is_some());
+    assert_eq!([s.value(one, "opacity"), s.value(one, "color"), s.value(one, "background-color")], ["0.5", GREEN, BLUE]);
+    assert_eq!([s.value(one, "background-image"), s.value(one, "outline-style"), s.value(one, "--y")], ["none", "none", ""]);
+    assert_eq!([s.value(bold, "opacity"), s.value(bold, "background-image"), s.value(bold, "--x")], ["0.75", "url(\"data:image/png,x\")", "1"]);
+    assert_eq!([s.value(other, "opacity"), s.value(other, "color"), s.value(other, "visibility")], ["0.25", RED, "hidden"]);
+    assert_eq!([s.value(ids[1], "outline-style"), s.value(ids[2], "outline-style")], ["none", "none"]);
+    assert!(s.page.engine.remove_sheet(own.unwrap()));
+    assert_eq!([s.value(one, "opacity"), s.value(one, "color")], ["0.25", RED]);
+}
+
+#[test]
 fn what_a_cue_selector_may_be() {
     let mut page = Page::new();
     let good = "::cue|::CUE|::cue(b)|::cue( b , i )|::cue(#a)|::cue(:past)|::cue(v[voice=\"x\"].y)|::cue(:not(:future))|::cue(*)|::cue:hover|::part(a)::cue|:past|:current|:is(:future)";

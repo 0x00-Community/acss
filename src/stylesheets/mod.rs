@@ -1,3 +1,4 @@
+mod captions;
 pub(crate) mod container;
 pub(crate) mod counter_style;
 pub(crate) mod cssom;

@@ -531,8 +531,21 @@ impl Engine {
         let mode = self.parse_mode(origin);
         let sheet = Stylesheet::parse(text, &mut self.atoms, mode);
         let base = setup.base_url.and_then(|u| url::Url::parse(u).ok()).map(Arc::new);
-        let placed = crate::stylist::Placed { base, owner: setup.scope_root, tree: setup.tree, disabled: setup.disabled };
+        let placed = crate::stylist::Placed { base, owner: setup.scope_root, tree: setup.tree, disabled: setup.disabled, captions: false };
         let id = self.stylist.add(sheet, origin, MediaList::parse_text(media), text.len(), before, placed)?;
+        self.invalidate_sheet(id, SheetRules::New);
+        Some(id)
+    }
+
+    pub fn add_captions_sheet(&mut self, text: &str, track: &str) -> Option<SheetId> {
+        if !self.stylist.fits(text.len(), None) {
+            log::warn!("acss: the style of a caption file was refused: the document is at its sheet count or source size limit");
+            return None;
+        }
+        let mode = self.parse_mode(Origin::Author);
+        let sheet = Stylesheet::parse(text, &mut self.atoms, mode).of_captions(track);
+        let placed = crate::stylist::Placed { base: None, owner: None, tree: None, disabled: false, captions: true };
+        let id = self.stylist.add(sheet, Origin::Author, MediaList::default(), text.len(), None, placed)?;
         self.invalidate_sheet(id, SheetRules::New);
         Some(id)
     }
