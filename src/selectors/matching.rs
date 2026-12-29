@@ -1,10 +1,12 @@
 use super::deps::{ROLE_ALL, ROLE_NTH, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, has_key};
 use super::{
-    AttrOp, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth, NthKind, PartNames, Pseudo, Scope, ScrollbarState, SelectorList, Simple, Structural,
+    AttrOp, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth, NthKind, PartNames, Pseudo, Scope, ScrollSide, ScrollbarState, SelectorList, Simple,
+    Structural,
 };
 use crate::atom::Atoms;
 use crate::engine::Host;
 use crate::limits;
+use crate::properties::WritingAxes;
 use crate::properties::keywords::Direction;
 use crate::tree::{
     CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_NTH_OF_SELF, CHILD_NTH_OF_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLINGS_SELF,
@@ -55,6 +57,8 @@ pub(crate) struct Ctx<'a, H: Host> {
     pseudo: bool,
     cue_root: bool,
     pub scrollbar: ScrollbarState,
+    pub pseudo_state: State,
+    pub scroll_button: Option<(ScrollSide, WritingAxes)>,
     pub highlight: &'a str,
     in_has: bool,
     pub nesting: Option<&'a Nest>,
@@ -87,6 +91,8 @@ impl<'a, H: Host> Ctx<'a, H> {
             pseudo: false,
             cue_root: false,
             scrollbar: ScrollbarState::default(),
+            pseudo_state: State::default(),
+            scroll_button: None,
             highlight: "",
             in_has: false,
             nesting: None,
@@ -103,6 +109,15 @@ impl<'a, H: Host> Ctx<'a, H> {
     #[cfg(test)]
     pub fn steps(&self) -> (u32, u32) {
         (self.element_steps, self.has_steps)
+    }
+
+    pub fn ask_for(&mut self, pseudo: Pseudo, node: NodeId, axes: WritingAxes) {
+        if pseudo.has_states() {
+            self.pseudo_state = self.tree.pseudo_state(node, pseudo);
+        }
+        if let Pseudo::ScrollButton(side) = pseudo {
+            self.scroll_button = Some((side, axes));
+        }
     }
 
     fn begin_match(&mut self) {
@@ -184,7 +199,7 @@ pub(crate) fn matches_one<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node
 }
 
 pub(crate) fn matches_pseudo<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node: NodeId, pseudo: Pseudo) -> bool {
-    if complex.pseudo != Some(pseudo) {
+    if complex.pseudo != Some(pseudo.of_rules()) {
         return false;
     }
     if ctx.element_steps > limits::ELEMENT_MATCH_STEPS {
@@ -304,7 +319,7 @@ fn step(ctx: &mut Ctx<'_, impl Host>, comb: Combinator, node: NodeId) -> Option<
 pub(crate) fn matches_slotted<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node: NodeId, pseudo: Option<Pseudo>) -> bool {
     let Some(inner) = complex.slotted() else { return false };
     let Some(host) = ctx.shadow_host else { return false };
-    if complex.pseudo != pseudo {
+    if complex.pseudo != pseudo.map(Pseudo::of_rules) {
         return false;
     }
     if ctx.element_steps > limits::ELEMENT_MATCH_STEPS {
@@ -332,7 +347,8 @@ pub(crate) fn matches_part<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, nod
         return false;
     }
     ctx.begin_match();
-    let named = complex.pseudo == pseudo && parted.names.iter().all(|name| ctx.charge(1) && at.names.binary_search_by(|known| (**known).cmp(name)).is_ok());
+    let named = complex.pseudo == pseudo.map(Pseudo::of_rules)
+        && parted.names.iter().all(|name| ctx.charge(1) && at.names.binary_search_by(|known| (**known).cmp(name)).is_ok());
     if !named {
         return false;
     }
@@ -609,6 +625,10 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
         Simple::PseudoElement(_) => ctx.pseudo,
         Simple::Highlight(name) => ctx.pseudo && name.as_deref().is_none_or(|name| name == ctx.highlight),
         Simple::Scrollbar(_, state) => ctx.scrollbar.contains(*state),
+        Simple::PseudoState(_, state) => ctx.pseudo_state.contains(*state),
+        Simple::ScrollButton(side) => {
+            ctx.pseudo && ctx.scroll_button.is_some_and(|(asked, axes)| &**side == "*" || ScrollSide::read(side, axes) == Some(asked))
+        }
         Simple::Host(inner) => ctx.shadow_host == Some(node) && inner.as_deref().is_none_or(|c| matches_as_host(ctx, c, node)),
         Simple::HostContext(inner) => {
             if ctx.shadow_host != Some(node) {

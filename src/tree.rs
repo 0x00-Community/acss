@@ -66,6 +66,9 @@ impl State {
     pub const BUFFERING: State = State(1 << 35);
     pub const MUTED: State = State(1 << 36);
     pub const VIEW_TRANSITION: State = State(1 << 37);
+    pub const TARGET_CURRENT: State = State(1 << 38);
+    pub const TARGET_BEFORE: State = State(1 << 39);
+    pub const TARGET_AFTER: State = State(1 << 40);
 
     pub const fn empty() -> Self {
         State(0)
@@ -243,6 +246,7 @@ pub struct Tree {
     pub document_element: Option<NodeId>,
     shadows: FastMap<NodeId, Chain>,
     overlays: FastSet<NodeId>,
+    pseudo_states: FastMap<(NodeId, usize), State>,
     placed: FastMap<NodeId, NodeId>,
     assigned: FastMap<NodeId, Vec<NodeId>>,
 }
@@ -313,6 +317,9 @@ impl Tree {
             let taken = cell.take();
             self.shadows.remove(&node);
             self.overlays.remove(&node);
+            if !self.pseudo_states.is_empty() {
+                self.pseudo_states.retain(|(of, _), _| *of != node);
+            }
             taken
         } else {
             None
@@ -325,6 +332,7 @@ impl Tree {
         self.document_element = None;
         self.shadows.clear();
         self.overlays.clear();
+        self.pseudo_states.clear();
         self.placed.clear();
         self.assigned.clear();
     }
@@ -335,6 +343,18 @@ impl Tree {
 
     pub fn is_shadow_host(&self, node: NodeId) -> bool {
         self.shadows.contains_key(&node)
+    }
+
+    pub fn pseudo_state(&self, node: NodeId, pseudo: crate::selectors::Pseudo) -> State {
+        self.pseudo_states.get(&(node, pseudo.index())).copied().unwrap_or_default()
+    }
+
+    pub fn set_pseudo_state(&mut self, node: NodeId, pseudo: crate::selectors::Pseudo, state: State) {
+        if state == State::default() {
+            self.pseudo_states.remove(&(node, pseudo.index()));
+        } else {
+            self.pseudo_states.insert((node, pseudo.index()), state);
+        }
     }
 
     pub fn is_overlay_host(&self, node: NodeId) -> bool {

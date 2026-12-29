@@ -15,7 +15,7 @@ use crate::limits;
 use crate::properties::keywords::Overlay;
 use crate::properties::{DeclarationBlock, LonghandId, LonghandSet, ParseMode, PropertyId};
 use crate::scroll_state::Asked;
-use crate::selectors::{PICKER, Pseudo, ScrollbarState};
+use crate::selectors::{PICKER, Pseudo, ScrollSide, ScrollbarState};
 use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylist::{Subject, origin_of};
@@ -23,6 +23,7 @@ use crate::tree::{CHILD_ANCHORS, CHILD_SIBLING_USES, HasAnchors, NodeId, PseudoS
 use crate::values::anchor::TryFallback;
 use crate::values::font::{FontFace, FontFamily, FontMetrics};
 use crate::values::list::ListStyleType;
+use crate::values::scroll::AutoOrOf;
 use crate::values::{Device, Display, Uses};
 
 #[derive(PartialEq, Eq, Hash)]
@@ -497,6 +498,9 @@ impl Engine {
                 (None, _) => Subject::Pseudo(node, p),
             },
         };
+        if let Some(axes) = parent.map(|p| p.axes).filter(|_| matches!(pseudo, Some(Pseudo::ScrollButton(_)))) {
+            self.stylist.button_axes = axes;
+        }
         let generates = match pseudo {
             Some(p) if eager && p.generated() => self.stylist.may_generate(&self.device, &self.tree, &self.atoms, host, &mut self.nth_cache, (node, p)),
             _ => true,
@@ -690,7 +694,8 @@ impl Engine {
         let block = display.is_block_container();
         let mut of_block = |pseudo| (block && self.stylist.page_styles(&self.device, pseudo)).then_some(pseudo);
         let of_page = [marker.then_some(Pseudo::Marker), of_block(Pseudo::FirstLine), of_block(Pseudo::FirstLetter), backdrop.then_some(Pseudo::Backdrop)];
-        for pseudo in Pseudo::EAGER.into_iter().chain(of_page.into_iter().flatten()) {
+        let of_scrolling = self.scroll_pseudos(style);
+        for pseudo in Pseudo::EAGER.into_iter().chain(of_page.into_iter().flatten()).chain(of_scrolling) {
             if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
                 continue;
             }
@@ -722,6 +727,26 @@ impl Engine {
             }
         }
         out
+    }
+
+    fn scroll_pseudos(&mut self, style: &ComputedStyle) -> Vec<Pseudo> {
+        let mut found = Vec::new();
+        if style.groups.scroll_marker_group().after.is_some() {
+            found.push(Pseudo::ScrollMarkerGroup);
+        }
+        let mut styled = |pseudo| self.stylist.page_styles(&self.device, pseudo);
+        if styled(Pseudo::ScrollMarker) {
+            found.push(Pseudo::ScrollMarker);
+        }
+        if styled(Pseudo::ScrollButton(ScrollSide::BlockStart)) {
+            found.extend(ScrollSide::ALL.map(Pseudo::ScrollButton));
+        }
+        let columns = [Pseudo::Column, Pseudo::ColumnMarker].map(|pseudo| styled(pseudo).then_some(pseudo));
+        let automatic = *style.groups.column_count() == AutoOrOf::Auto && *style.groups.column_width() == AutoOrOf::Auto;
+        if !automatic && style.groups.display().is_block_container() {
+            found.extend(columns.into_iter().flatten());
+        }
+        found
     }
 
     pub fn pseudo_style(&self, node: NodeId, pseudo: Pseudo) -> Option<Arc<ComputedStyle>> {

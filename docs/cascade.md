@@ -429,6 +429,10 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   `:is()`、`:where()`、`:not()` 里的), `::view-transition` 后面什么都不能跟. 读回时 `.类` 前补 `*`. 都同 Chrome 159.
 - `:active-view-transition` 是宿主给 `<html>` 的状态位 `State::VIEW_TRANSITION`; `:active-view-transition-type(a, b)` 还要有其中一个类型, 类型是名字以
   `VIEW_TRANSITION_TYPE` 开头的自定义状态.
+- 滚动容器的部件 (`::scroll-marker-group`、`::scroll-marker`、`::scroll-button()`、`::column`、`::column::scroll-marker`) 是和 `::before` 一样存在元素上的伪元素.
+  标记和按钮要有 `content` 才有样式, 组看元素的 `scroll-marker-group`, 分栏的两种只在多栏容器上算. 四个按钮的规则放在同一格 (`Pseudo::of_rules`),
+  参数写的是哪一面到匹配时照元素自己的书写方向定 (`ScrollSide::read`). 它们有自己的状态 (`:hover`、`:disabled`、`:target-current` 等,
+  `Engine::set_pseudo_state`), 和元素的状态是两回事: 写在伪元素后面的状态类解析成 `Simple::PseudoState`, 只看这一份. 哪种后面能跟哪些同 Chrome 159.
 
 ## 命中列表
 

@@ -125,7 +125,7 @@ fn compound(c: &Compound, out: &mut String) {
                 out.push(']');
             }
             Simple::State(IMPLIED_STATE, _) => {}
-            Simple::State(name, _) | Simple::Scrollbar(name, _) => {
+            Simple::State(name, _) | Simple::Scrollbar(name, _) | Simple::PseudoState(name, _) => {
                 out.push(':');
                 out.push_str(name);
             }
@@ -173,6 +173,11 @@ fn compound(c: &Compound, out: &mut String) {
                 }
             }
             Simple::Never(text) | Simple::PseudoElement(text) | Simple::Unparsed(text) => out.push_str(text),
+            Simple::ScrollButton(side) => {
+                out.push_str("::scroll-button(");
+                out.push_str(side);
+                out.push(')');
+            }
             Simple::Highlight(name) => {
                 out.push_str("::highlight(");
                 match name {

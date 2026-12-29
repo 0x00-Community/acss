@@ -8,7 +8,7 @@ use crate::limits;
 use crate::properties::custom::Name;
 use crate::properties::registry::{RegisterError, Registration, Registry};
 use crate::properties::substitute::Environment;
-use crate::properties::{DeclarationBlock, LonghandId};
+use crate::properties::{DeclarationBlock, LonghandId, WritingAxes};
 use crate::selectors::{AncestorAttrs, DepSubject, HasDeps, NsMatch, Structural};
 use crate::selectors::{
     Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, PartHost, Pseudo, ROLE_ALL, ROLE_OWN, Scope, ScrollbarState, SelectorList, Simple,
@@ -442,8 +442,8 @@ impl Kinds {
 
     fn pick(&self, pseudo: Option<Pseudo>, content: bool) -> Option<&Buckets> {
         match pseudo {
-            Some(pseudo) if content => self.pseudo_content.get(pseudo.index()),
-            Some(pseudo) => self.pseudo.get(pseudo.index()),
+            Some(pseudo) if content => self.pseudo_content.get(pseudo.of_rules().index()),
+            Some(pseudo) => self.pseudo.get(pseudo.of_rules().index()),
             None => Some(&self.elements),
         }
     }
@@ -1099,6 +1099,7 @@ pub(crate) struct Stylist {
     hosts: Option<FastMap<NodeId, Option<NodeId>>>,
     pub shortcuts: bool,
     pub has_anchors: Vec<(NodeId, u8, usize)>,
+    pub button_axes: WritingAxes,
     pub child_flags: Vec<(NodeId, u16)>,
     pub queried_containers: Vec<(NodeId, crate::scroll_state::Asked)>,
     sharing: Option<Sharing>,
@@ -1124,6 +1125,7 @@ impl Default for Stylist {
             hosts: None,
             shortcuts: true,
             has_anchors: Vec::new(),
+            button_axes: WritingAxes::default(),
             queried_containers: Vec::new(),
             environment: Environment::default(),
             child_flags: Vec::new(),
@@ -1734,7 +1736,7 @@ impl Stylist {
 
     pub fn collect<H: Host>(&mut self, device: &Device, tree: &Tree, atoms: &Atoms, host: &H, nth: &mut NthCache, subject: Subject) -> Vec<Applied> {
         self.ensure_index(device);
-        let Stylist { index, filters, hosts, sharing, shortcuts, has_anchors, child_flags, marks, queried_containers, environment, .. } = self;
+        let Stylist { index, filters, hosts, sharing, shortcuts, has_anchors, child_flags, marks, queried_containers, environment, button_axes, .. } = self;
         let shortcuts = *shortcuts;
         let Some(index) = index.as_ref() else { return Vec::new() };
         let from = match subject {
@@ -1760,6 +1762,9 @@ impl Stylist {
         }
         if let Subject::Highlight(_, name) = subject {
             ctx.highlight = name;
+        }
+        if let Some(pseudo) = pseudo {
+            ctx.ask_for(pseudo, node, *button_axes);
         }
         ctx.device = Some(device);
         ctx.environment = Some(environment);
@@ -1852,7 +1857,7 @@ impl Stylist {
                 .filter_map(|id| {
                     let entry = index.entry(id)?;
                     let complex = entry.selectors.0.get(entry.complex)?;
-                    (complex.pseudo == pseudo && entry.reaches(index.tree_of(id), &reach)).then_some(Slot {
+                    (complex.pseudo == pseudo.map(Pseudo::of_rules) && entry.reaches(index.tree_of(id), &reach)).then_some(Slot {
                         id,
                         revalidate: entry.revalidate,
                         starting: entry.starting,
@@ -1914,7 +1919,7 @@ impl Stylist {
         (node, pseudo): (NodeId, Pseudo),
     ) -> bool {
         self.ensure_index(device);
-        let Stylist { index, filters, hosts, shortcuts, has_anchors, child_flags, marks, environment, .. } = self;
+        let Stylist { index, filters, hosts, shortcuts, has_anchors, child_flags, marks, environment, button_axes, .. } = self;
         if !*shortcuts {
             return true;
         }
@@ -1926,6 +1931,7 @@ impl Stylist {
         ctx.recording = true;
         ctx.device = Some(device);
         ctx.environment = Some(environment);
+        ctx.ask_for(pseudo, node, *button_axes);
         start_element(&mut ctx);
         let mut filters = Filters { filter: None, memo: filters, shortcuts: true };
         marks.begin(index.len());

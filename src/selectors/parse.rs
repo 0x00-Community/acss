@@ -2,7 +2,8 @@ use cssparser::{Delimiter, ParseError, Parser, Token, parse_nth, serialize_ident
 
 use super::{
     Attr, AttrOp, CUE, CaseFlag, Combinator, Complex, Compound, IMPLIED_STATE, LEGACY_PSEUDO_ELEMENTS, NEVER_PSEUDO_CLASSES, Name, Namespaces, NsMatch, Nth,
-    NthKind, PSEUDO_ELEMENTS, Pseudo, SCROLLBAR_STATES, STATE_PSEUDO_CLASSES, SelectorList, Simple, Specificity, Structural, TransitionPart, TransitionPseudo,
+    NthKind, PSEUDO_ELEMENTS, Pseudo, SCROLLBAR_STATES, STATE_PSEUDO_CLASSES, ScrollSide, SelectorList, Simple, Specificity, Structural, TransitionPart,
+    TransitionPseudo,
 };
 use crate::atom::{Atom, Atoms};
 use crate::limits;
@@ -70,6 +71,7 @@ enum Context {
     Part,
     Picker,
     Scrollbar,
+    ScrollPart(PseudoKind),
     Transition,
     Nothing,
 }
@@ -86,6 +88,10 @@ enum PseudoKind {
     InsideCue,
     Transition,
     Transitions,
+    ScrollMarker,
+    ScrollMarkerGroup,
+    ScrollButton,
+    Column,
     Other,
 }
 
@@ -114,6 +120,8 @@ const LIST_BOX: &str = "-acss-list-box";
 const HIGHLIGHT: &str = "::highlight(";
 const CUE_OF: &str = "::cue(";
 const TRANSITION_OF: &str = "::view-transition-group(";
+const SCROLL_BUTTON: &str = "::scroll-button(";
+const SCROLL_SIDES: &[&str] = &["left", "right", "up", "down", "block-start", "inline-start", "inline-end", "block-end"];
 const USER_ACTION: &[&str] = &["hover", "active", "focus", "focus-visible", "focus-within"];
 const AFTER_SLOTTED: &[&str] = &[
     "::before",
@@ -195,6 +203,14 @@ fn pseudo_kind(text: &str) -> PseudoKind {
         PseudoKind::Highlight
     } else if text == CUE_OF {
         PseudoKind::InsideCue
+    } else if text == SCROLL_BUTTON {
+        PseudoKind::ScrollButton
+    } else if text == Pseudo::ScrollMarkerGroup.selector() {
+        PseudoKind::ScrollMarkerGroup
+    } else if text == Pseudo::ScrollMarker.selector() {
+        PseudoKind::ScrollMarker
+    } else if text == Pseudo::Column.selector() {
+        PseudoKind::Column
     } else if text == TRANSITION_OF {
         PseudoKind::Transition
     } else if text == TransitionPseudo::Root.name() {
@@ -215,11 +231,29 @@ fn pseudo_element_may_follow(last: Option<PseudoKind>, next: &str) -> bool {
         Some(PseudoKind::Part) => !matches!(kind, PseudoKind::Part | PseudoKind::Slotted),
         Some(PseudoKind::ElementBacked) => !matches!(kind, PseudoKind::Part | PseudoKind::Slotted | PseudoKind::ElementBacked),
         Some(PseudoKind::BeforeAfter) => next == "::marker",
-        Some(PseudoKind::Slotted) => AFTER_SLOTTED.contains(&next) || kind == PseudoKind::Picker || next.starts_with("::scroll-button("),
+        Some(PseudoKind::Slotted) => AFTER_SLOTTED.contains(&next) || matches!(kind, PseudoKind::Picker | PseudoKind::ScrollButton),
         Some(PseudoKind::Picker) => AFTER_PICKER.contains(&next) || kind == PseudoKind::Picker,
-        Some(PseudoKind::Scrollbar | PseudoKind::Highlight | PseudoKind::InsideCue | PseudoKind::Transition | PseudoKind::Transitions | PseudoKind::Other) => {
-            false
-        }
+        Some(PseudoKind::Column) => kind == PseudoKind::ScrollMarker,
+        Some(
+            PseudoKind::Scrollbar
+            | PseudoKind::Highlight
+            | PseudoKind::InsideCue
+            | PseudoKind::Transition
+            | PseudoKind::Transitions
+            | PseudoKind::ScrollMarker
+            | PseudoKind::ScrollMarkerGroup
+            | PseudoKind::ScrollButton
+            | PseudoKind::Other,
+        ) => false,
+    }
+}
+
+fn state_of_scroll_part(kind: PseudoKind, name: &str) -> bool {
+    match kind {
+        PseudoKind::ScrollMarkerGroup => matches!(name, "hover" | "focus-within"),
+        PseudoKind::ScrollButton => USER_ACTION.contains(&name) || matches!(name, "disabled" | "enabled"),
+        PseudoKind::ScrollMarker => USER_ACTION.contains(&name) || name.starts_with("target-"),
+        _ => false,
     }
 }
 
@@ -227,6 +261,11 @@ fn pseudo_class_allowed(context: Context, simple: &Simple) -> bool {
     match context {
         Context::Normal => true,
         Context::Scrollbar => matches!(simple, Simple::Scrollbar(..) | Simple::Is(_) | Simple::Where(_) | Simple::Not(_)),
+        Context::ScrollPart(kind) => match simple {
+            Simple::PseudoState(name, _) => state_of_scroll_part(kind, name),
+            Simple::Is(_) | Simple::Where(_) | Simple::Not(_) => true,
+            _ => false,
+        },
         Context::Transition => matches!(simple, Simple::Structural(Structural::OnlyChild) | Simple::Is(_) | Simple::Where(_) | Simple::Not(_)),
         Context::Nothing => matches!(simple, Simple::Is(_) | Simple::Where(_)),
         Context::UserAction => match simple {
@@ -423,10 +462,11 @@ fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> 
         let mut elements = c.0.iter().enumerate().filter_map(|(at, s)| match s {
             Simple::PseudoElement(text) => Some((at, Pseudo::parse(text))),
             Simple::Highlight(_) => Some((at, Some(Pseudo::Highlight))),
+            Simple::ScrollButton(_) => Some((at, Some(Pseudo::ScrollButton(ScrollSide::BlockStart)))),
             _ => None,
         });
         match (elements.next(), elements.next()) {
-            (Some((at, pseudo)), None) => pseudo.filter(|pseudo| at + 1 == c.0.len() || pseudo.of_scrollbar()),
+            (Some((at, pseudo)), None) => pseudo.filter(|pseudo| at + 1 == c.0.len() || pseudo.of_scrollbar() || pseudo.has_states()),
             _ => None,
         }
     });
@@ -474,6 +514,8 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                     Some(PseudoKind::Slotted | PseudoKind::Highlight | PseudoKind::InsideCue | PseudoKind::Transitions) => Context::Nothing,
                     Some(PseudoKind::Scrollbar) => Context::Scrollbar,
                     Some(PseudoKind::Transition) => Context::Transition,
+                    Some(PseudoKind::Column) => Context::Nothing,
+                    Some(kind @ (PseudoKind::ScrollMarker | PseudoKind::ScrollMarkerGroup | PseudoKind::ScrollButton)) => Context::ScrollPart(kind),
                     Some(_) => Context::UserAction,
                 };
                 let simple = match (pseudo(ctx, p, Flags { context, ..flags })?, last_pseudo) {
@@ -485,6 +527,7 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                 let element_text = match &simple {
                     Simple::PseudoElement(text) => Some(&**text),
                     Simple::Highlight(_) => Some(HIGHLIGHT),
+                    Simple::ScrollButton(_) => Some(SCROLL_BUTTON),
                     Simple::Slotted(_) => Some("::slotted("),
                     Simple::Cue(_) => Some(CUE_OF),
                     Simple::Transition(of) if of.text.ends_with(')') => Some(TRANSITION_OF),
@@ -497,6 +540,12 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                 if let Some(text) = element_text {
                     if !flags.pseudo_elements || !pseudo_element_may_follow(last_pseudo, text) {
                         return Err(invalid(p));
+                    }
+                    if last_pseudo == Some(PseudoKind::Column) {
+                        simples.pop();
+                        simples.push(Simple::PseudoElement(Pseudo::ColumnMarker.selector().into()));
+                        last_pseudo = Some(PseudoKind::ScrollMarker);
+                        continue;
                     }
                     last_pseudo = Some(pseudo_kind(text));
                 } else if !pseudo_class_allowed(context, &simple) {
@@ -656,6 +705,10 @@ fn pseudo<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> R
             if flags.context == Context::Scrollbar {
                 let state = SCROLLBAR_STATES.iter().find(|(name, _)| *name == lower);
                 return state.map(|(name, state)| Simple::Scrollbar(name, *state)).ok_or_else(|| invalid(p));
+            }
+            if matches!(flags.context, Context::ScrollPart(_)) {
+                let state = STATE_PSEUDO_CLASSES.iter().find(|(name, _)| *name == lower);
+                return state.map(|(name, state)| Simple::PseudoState(name, *state)).ok_or_else(|| invalid(p));
             }
             if let Some((name, bits)) = STATE_PSEUDO_CLASSES.iter().find(|(n, _)| *n == lower) {
                 return Ok(Simple::State(name, *bits));
@@ -869,30 +922,29 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
             if let Some(of) = TransitionPseudo::NAMED.into_iter().find(|of| of.name().strip_prefix("::") == Some(&lower)) {
                 return p.parse_nested_block(|p| transition_part(ctx, p, of));
             }
-            let args = p.parse_nested_block(|p| {
-                p.skip_whitespace();
-                let mut out = String::new();
-                match lower.as_str() {
-                    "picker" | "scroll-button" => match p.next()?.clone() {
-                        Token::Ident(ident) if lower != "picker" => {
-                            let _ = serialize_identifier(&ident, &mut out);
-                        }
-                        Token::Ident(ident) if ident.eq_ignore_ascii_case("select") => out.push_str("select"),
-                        Token::Delim('*') if lower != "picker" => out.push('*'),
+            if lower == "scroll-button" {
+                let side = p.parse_nested_block(|p| {
+                    p.skip_whitespace();
+                    let side: Box<str> = match p.next()?.clone() {
+                        Token::Ident(ident) if SCROLL_SIDES.iter().any(|side| ident.eq_ignore_ascii_case(side)) => ident.as_ref().into(),
+                        Token::Delim('*') => "*".into(),
                         _ => return Err(invalid(p)),
-                    },
-                    _ => return Err(invalid(p)),
-                }
-                p.expect_exhausted()?;
-                Ok::<_, Error>(out)
-            })?;
-            if args.is_empty() {
-                return Err(invalid(p));
+                    };
+                    p.expect_exhausted()?;
+                    Ok::<_, Error>(side)
+                })?;
+                return Ok(Simple::ScrollButton(side));
             }
             if lower == "picker" {
+                p.parse_nested_block(|p| {
+                    p.skip_whitespace();
+                    p.expect_ident_matching("select")?;
+                    p.expect_exhausted()?;
+                    Ok::<_, Error>(())
+                })?;
                 return Ok(Simple::Part([PICKER.into()].into()));
             }
-            Ok(Simple::PseudoElement(format!("::{lower}({args})").into()))
+            Err(invalid(p))
         }
         _ => Err(invalid(p)),
     }
@@ -958,9 +1010,16 @@ fn specificity(simple: &Simple) -> Specificity {
         Simple::Highlight(None) => Specificity::default(),
         Simple::Transition(of) if !of.weighs => Specificity::default(),
         Simple::TransitionType(_) => CLASS,
-        Simple::Type(..) | Simple::PseudoElement(_) | Simple::Highlight(_) | Simple::Part(_) | Simple::Transition(_) => TYPE,
+        Simple::Type(..) | Simple::PseudoElement(_) | Simple::ScrollButton(_) | Simple::Highlight(_) | Simple::Part(_) | Simple::Transition(_) => TYPE,
         Simple::Id(..) => ID,
-        Simple::Class(..) | Simple::Attr(_) | Simple::State(..) | Simple::Scrollbar(..) | Simple::Structural(_) | Simple::Lang(_) | Simple::Dir(_) => CLASS,
+        Simple::Class(..)
+        | Simple::Attr(_)
+        | Simple::State(..)
+        | Simple::Scrollbar(..)
+        | Simple::PseudoState(..)
+        | Simple::Structural(_)
+        | Simple::Lang(_)
+        | Simple::Dir(_) => CLASS,
         Simple::Unmatchable | Simple::Unparsed(_) => Specificity::default(),
         Simple::Heading(_) | Simple::BaseSelect => CLASS,
         Simple::Never(_) => CLASS,

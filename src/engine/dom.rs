@@ -4,7 +4,7 @@ use std::sync::Arc;
 use super::{Engine, Error, HTML_NAMESPACE};
 
 use crate::atom::{Atom, Atoms};
-use crate::selectors::Change;
+use crate::selectors::{Change, Pseudo};
 use crate::stylist::KeyCounts;
 use crate::tree::{CHILD_ANCHORS, Element, NodeId, RESTYLE_DECLARATIONS, RESTYLE_SELF, RESTYLE_SUBTREE, State};
 
@@ -344,6 +344,21 @@ impl Engine {
         let changed = old.bits() ^ element.state.bits();
         if changed != 0 {
             self.invalidate_state(node, changed);
+        }
+        Ok(())
+    }
+
+    pub fn set_pseudo_state(&mut self, node: NodeId, pseudo: Pseudo, state: State, on: bool) -> Result<(), Error> {
+        let element = self.tree.get(node).ok_or(Error::UnknownNode)?;
+        let styled = element.pseudo_styles.is_some();
+        let old = self.tree.pseudo_state(node, pseudo);
+        let mut new = old;
+        new.set(state, on);
+        if new != old && pseudo.has_states() {
+            self.tree.set_pseudo_state(node, pseudo, new);
+            if styled {
+                self.mark(node, RESTYLE_SELF);
+            }
         }
         Ok(())
     }

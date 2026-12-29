@@ -13,6 +13,7 @@ pub(crate) use matching::{
 pub(crate) use parse::{PICKER, ParseContext, parse_list, parse_nested_list, parse_scope_end, parse_scope_start, supports_selector};
 
 use crate::atom::Atom;
+use crate::properties::{LogicalSide, PhysicalSide, WritingAxes};
 use crate::tree::State;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -247,7 +248,7 @@ impl Nest {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pseudo {
     Before,
     After,
@@ -258,6 +259,11 @@ pub enum Pseudo {
     FirstLetter,
     FileSelectorButton,
     Backdrop,
+    ScrollMarkerGroup,
+    ScrollMarker,
+    ScrollButton(ScrollSide),
+    Column,
+    ColumnMarker,
     Scrollbar,
     ScrollbarButton,
     ScrollbarTrack,
@@ -268,9 +274,40 @@ pub enum Pseudo {
     Highlight,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ScrollSide {
+    BlockStart,
+    InlineStart,
+    InlineEnd,
+    BlockEnd,
+}
+
+impl ScrollSide {
+    pub const ALL: [ScrollSide; 4] = [ScrollSide::BlockStart, ScrollSide::InlineStart, ScrollSide::InlineEnd, ScrollSide::BlockEnd];
+
+    pub fn physical(self, axes: WritingAxes) -> PhysicalSide {
+        axes.physical(match self {
+            ScrollSide::BlockStart => LogicalSide::BlockStart,
+            ScrollSide::InlineStart => LogicalSide::InlineStart,
+            ScrollSide::InlineEnd => LogicalSide::InlineEnd,
+            ScrollSide::BlockEnd => LogicalSide::BlockEnd,
+        })
+    }
+
+    pub fn read(name: &str, axes: WritingAxes) -> Option<ScrollSide> {
+        let logical = ["block-start", "inline-start", "inline-end", "block-end"].into_iter().zip(ScrollSide::ALL);
+        let physical = [("up", PhysicalSide::Top), ("left", PhysicalSide::Left), ("right", PhysicalSide::Right), ("down", PhysicalSide::Bottom)];
+        let same = |side: &str| side.eq_ignore_ascii_case(name);
+        logical.into_iter().find(|(side, _)| same(side)).map(|(_, side)| side).or_else(|| {
+            let (_, wanted) = physical.into_iter().find(|(side, _)| same(side))?;
+            ScrollSide::ALL.into_iter().find(|side| side.physical(axes) == wanted)
+        })
+    }
+}
+
 impl Pseudo {
-    pub const COUNT: usize = 17;
-    pub(crate) const STORED: usize = 9;
+    pub const COUNT: usize = 25;
+    pub(crate) const STORED: usize = 17;
     pub const ALL: [Pseudo; Pseudo::COUNT] = [
         Pseudo::Before,
         Pseudo::After,
@@ -281,6 +318,14 @@ impl Pseudo {
         Pseudo::FirstLetter,
         Pseudo::FileSelectorButton,
         Pseudo::Backdrop,
+        Pseudo::ScrollMarkerGroup,
+        Pseudo::ScrollMarker,
+        Pseudo::ScrollButton(ScrollSide::BlockStart),
+        Pseudo::ScrollButton(ScrollSide::InlineStart),
+        Pseudo::ScrollButton(ScrollSide::InlineEnd),
+        Pseudo::ScrollButton(ScrollSide::BlockEnd),
+        Pseudo::Column,
+        Pseudo::ColumnMarker,
         Pseudo::Scrollbar,
         Pseudo::ScrollbarButton,
         Pseudo::ScrollbarTrack,
@@ -292,7 +337,19 @@ impl Pseudo {
     ];
 
     pub const EAGER: [Pseudo; 2] = [Pseudo::Before, Pseudo::After];
-    pub(crate) const ANIMATED: [Pseudo; 4] = [Pseudo::Before, Pseudo::After, Pseudo::FirstLetter, Pseudo::Backdrop];
+    pub(crate) const ANIMATED: [Pseudo; 11] = [
+        Pseudo::Before,
+        Pseudo::After,
+        Pseudo::FirstLetter,
+        Pseudo::Backdrop,
+        Pseudo::ScrollMarkerGroup,
+        Pseudo::ScrollMarker,
+        Pseudo::ScrollButton(ScrollSide::BlockStart),
+        Pseudo::ScrollButton(ScrollSide::InlineStart),
+        Pseudo::ScrollButton(ScrollSide::InlineEnd),
+        Pseudo::ScrollButton(ScrollSide::BlockEnd),
+        Pseudo::ColumnMarker,
+    ];
 
     pub fn index(self) -> usize {
         match self {
@@ -305,14 +362,22 @@ impl Pseudo {
             Pseudo::FirstLetter => 6,
             Pseudo::FileSelectorButton => 7,
             Pseudo::Backdrop => 8,
-            Pseudo::Scrollbar => 9,
-            Pseudo::ScrollbarButton => 10,
-            Pseudo::ScrollbarTrack => 11,
-            Pseudo::ScrollbarTrackPiece => 12,
-            Pseudo::ScrollbarThumb => 13,
-            Pseudo::ScrollbarCorner => 14,
-            Pseudo::Resizer => 15,
-            Pseudo::Highlight => 16,
+            Pseudo::ScrollMarkerGroup => 9,
+            Pseudo::ScrollMarker => 10,
+            Pseudo::ScrollButton(ScrollSide::BlockStart) => 11,
+            Pseudo::ScrollButton(ScrollSide::InlineStart) => 12,
+            Pseudo::ScrollButton(ScrollSide::InlineEnd) => 13,
+            Pseudo::ScrollButton(ScrollSide::BlockEnd) => 14,
+            Pseudo::Column => 15,
+            Pseudo::ColumnMarker => 16,
+            Pseudo::Scrollbar => 17,
+            Pseudo::ScrollbarButton => 18,
+            Pseudo::ScrollbarTrack => 19,
+            Pseudo::ScrollbarTrackPiece => 20,
+            Pseudo::ScrollbarThumb => 21,
+            Pseudo::ScrollbarCorner => 22,
+            Pseudo::Resizer => 23,
+            Pseudo::Highlight => 24,
         }
     }
 
@@ -327,6 +392,14 @@ impl Pseudo {
             Pseudo::FirstLetter => "::first-letter",
             Pseudo::FileSelectorButton => "::file-selector-button",
             Pseudo::Backdrop => "::backdrop",
+            Pseudo::ScrollMarkerGroup => "::scroll-marker-group",
+            Pseudo::ScrollMarker => "::scroll-marker",
+            Pseudo::ScrollButton(ScrollSide::BlockStart) => "::scroll-button(block-start)",
+            Pseudo::ScrollButton(ScrollSide::InlineStart) => "::scroll-button(inline-start)",
+            Pseudo::ScrollButton(ScrollSide::InlineEnd) => "::scroll-button(inline-end)",
+            Pseudo::ScrollButton(ScrollSide::BlockEnd) => "::scroll-button(block-end)",
+            Pseudo::Column => "::column",
+            Pseudo::ColumnMarker => "::column::scroll-marker",
             Pseudo::Scrollbar => "::-webkit-scrollbar",
             Pseudo::ScrollbarButton => "::-webkit-scrollbar-button",
             Pseudo::ScrollbarTrack => "::-webkit-scrollbar-track",
@@ -364,7 +437,18 @@ impl Pseudo {
     }
 
     pub fn generated(self) -> bool {
-        matches!(self, Pseudo::Before | Pseudo::After)
+        matches!(self, Pseudo::Before | Pseudo::After | Pseudo::ScrollMarker | Pseudo::ScrollButton(_) | Pseudo::ColumnMarker)
+    }
+
+    pub(crate) fn of_rules(self) -> Pseudo {
+        match self {
+            Pseudo::ScrollButton(_) => Pseudo::ScrollButton(ScrollSide::BlockStart),
+            pseudo => pseudo,
+        }
+    }
+
+    pub fn has_states(self) -> bool {
+        matches!(self, Pseudo::ScrollMarkerGroup | Pseudo::ScrollMarker | Pseudo::ScrollButton(_) | Pseudo::ColumnMarker)
     }
 
     pub(crate) fn of_scrollbar(self) -> bool {
@@ -552,6 +636,8 @@ pub(crate) enum Simple {
     Attr(Box<Attr>),
     State(&'static str, State),
     Scrollbar(&'static str, ScrollbarState),
+    PseudoState(&'static str, State),
+    ScrollButton(Box<str>),
     Structural(Structural),
     Nth(Box<Nth>),
     Is(SelectorList),
@@ -578,11 +664,29 @@ pub(crate) enum Simple {
 
 impl Simple {
     pub(crate) fn is_pseudo_element(&self) -> bool {
-        matches!(self, Simple::PseudoElement(_) | Simple::Highlight(_) | Simple::Slotted(_) | Simple::Part(_) | Simple::Transition(_) | Simple::Cue(_))
+        matches!(
+            self,
+            Simple::PseudoElement(_)
+                | Simple::ScrollButton(_)
+                | Simple::Highlight(_)
+                | Simple::Slotted(_)
+                | Simple::Part(_)
+                | Simple::Transition(_)
+                | Simple::Cue(_)
+        )
     }
 
     pub(crate) fn matches_featureless_host(&self) -> bool {
-        matches!(self, Simple::Host(_) | Simple::HostContext(_) | Simple::PseudoElement(_) | Simple::Highlight(_) | Simple::Has(..))
+        matches!(
+            self,
+            Simple::Host(_)
+                | Simple::HostContext(_)
+                | Simple::PseudoElement(_)
+                | Simple::ScrollButton(_)
+                | Simple::PseudoState(..)
+                | Simple::Highlight(_)
+                | Simple::Has(..)
+        )
     }
 }
 
@@ -737,6 +841,9 @@ pub(crate) const IMPLIED_STATE: &str = "";
 
 pub(crate) const STATE_PSEUDO_CLASSES: &[(&str, State)] = &[
     ("active-view-transition", State::VIEW_TRANSITION),
+    ("target-current", State::TARGET_CURRENT),
+    ("target-before", State::TARGET_BEFORE),
+    ("target-after", State::TARGET_AFTER),
     ("hover", State::HOVER),
     ("active", State::ACTIVE),
     ("focus", State::FOCUS),
