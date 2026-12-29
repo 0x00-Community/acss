@@ -1067,7 +1067,8 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
             if !matches!(caps.as_str(), "normal" | "small-caps") || family.is_empty() {
                 return String::new();
             }
-            let width = match width.strip_suffix('%').and_then(|v| v.parse::<f32>().ok()) {
+            let simplest = width.strip_prefix("calc(").and_then(|v| v.strip_suffix(')')).unwrap_or(width);
+            let width = match simplest.strip_suffix('%').and_then(|v| v.parse::<f32>().ok()) {
                 Some(v) => match crate::values::font::WIDTH_KEYWORDS.iter().find(|(_, p)| *p == v) {
                     Some((k, _)) => (*k).to_owned(),
                     None => return String::new(),

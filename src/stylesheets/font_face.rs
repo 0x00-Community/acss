@@ -207,7 +207,7 @@ fn style_text(input: &mut Parser) -> PResult<String> {
             if let Ok(second) = input.try_parse(angle) {
                 out.push_str(&format!(" {}deg", number_text(f64::from(second))));
             }
-            Ok(out)
+            Ok(if out == "oblique 0deg" { "normal".to_owned() } else { out })
         }
         _ => invalid(),
     }
