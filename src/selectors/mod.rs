@@ -692,9 +692,14 @@ pub(crate) const STATE_PSEUDO_CLASSES: &[(&str, State)] = &[
     ("user-invalid", State::USER_INVALID),
     ("past", State::PAST),
     ("future", State::FUTURE),
+    ("playing", State::PLAYING),
+    ("paused", State::PAUSED),
+    ("seeking", State::SEEKING),
+    ("buffering", State::BUFFERING),
+    ("muted", State::MUTED),
 ];
 
-pub(crate) const NEVER_PSEUDO_CLASSES: &[&str] = &["visited", "-webkit-drag", "current"];
+pub(crate) const NEVER_PSEUDO_CLASSES: &[&str] = &["visited", "-webkit-drag", "current", "stalled", "volume-locked", "picture-in-picture", "window-inactive"];
 
 pub(crate) const PSEUDO_ELEMENTS: &[&str] = &[
     "before",

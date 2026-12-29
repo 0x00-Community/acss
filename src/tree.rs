@@ -60,6 +60,11 @@ impl State {
     pub const LIST_BOX: State = State(1 << 29);
     pub const PAST: State = State(1 << 30);
     pub const FUTURE: State = State(1 << 31);
+    pub const PLAYING: State = State(1 << 32);
+    pub const PAUSED: State = State(1 << 33);
+    pub const SEEKING: State = State(1 << 34);
+    pub const BUFFERING: State = State(1 << 35);
+    pub const MUTED: State = State(1 << 36);
 
     pub const fn empty() -> Self {
         State(0)

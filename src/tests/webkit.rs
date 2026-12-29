@@ -324,3 +324,25 @@ fn only_the_user_agent_asks_for_list_boxes() {
     p.engine.restyle(&p.dom);
     assert_eq!([p.value(ids[0], "width"), p.value(ids[1], "width")], ["1px", "2px"]);
 }
+
+#[test]
+fn what_a_media_element_does_is_told_by_the_host() {
+    let mut p = Page::new();
+    p.sheet(
+        "video:playing { opacity: .1 } video:paused { opacity: .2 } video:seeking { width: 3px } \
+         video:buffering { height: 4px } video:muted { order: 5 } video:is(:stalled, :volume-locked) { opacity: .6 }",
+    );
+    let ids = p.tree(&[("video", None, &[])]);
+    let mut seen = |state: crate::State| {
+        p.engine.replace_state(ids[0], state).expect("a state");
+        p.engine.restyle(&p.dom);
+        ["opacity", "width", "height", "order"].map(|name| p.value(ids[0], name)).join(" ")
+    };
+    assert_eq!(seen(crate::State::empty()), "1 auto auto 0");
+    assert_eq!(seen(crate::State::PAUSED.union(crate::State::MUTED)), "0.2 auto auto 5");
+    let all = [crate::State::PLAYING, crate::State::SEEKING, crate::State::BUFFERING];
+    assert_eq!(seen(all.into_iter().fold(crate::State::empty(), crate::State::union)), "0.1 3px 4px 0");
+    for name in [":stalled", ":volume-locked", ":picture-in-picture", ":window-inactive"] {
+        assert!(p.engine.supports(&format!("selector({name})")), "{name}");
+    }
+}
