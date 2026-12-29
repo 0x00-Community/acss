@@ -413,7 +413,7 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
 - 视频字幕 (`::cue`、`::cue(…)`): 宿主在 `<video>` 的影子树里把一条字幕搭成元素. 装整条的那个的 `part` 写 `::cue ::cue()`, 里面标记出来的 (`<b>`、`<v>`) 写 `::cue()`.
   `::cue` 是叫 `::cue` 的部件; `::cue(列表)` 配叫 `::cue()` 而且匹配列表里某一个复合选择器的元素 (`Simple::Cue`), 特异性是一个伪元素再加列表里最大的. 参数同 Chrome 159:
   只能是复合选择器, 不能有伪元素和 `:has()`; `::cue` 后面只能跟 `:hover` 这类用户操作伪类, `::cue(…)` 后面什么都不能跟. 这些规则里只有
-  WebVTT 列出的属性起作用 (`selectors/accepted.rs` 的 `CUE`, 自定义属性照收), 别的声明留在 CSSOM 里. `:past`、`:future` 是宿主给的状态位 `State::PAST`、`FUTURE`, `:current` 从不匹配.
+  WebVTT 列出的属性起作用 (`selectors/accepted.rs` 的 `CUE`, 自定义属性照收), 别的声明留在 CSSOM 里. `:past`、`:future` 是宿主给的状态位 `State::PAST`、`FUTURE`, `:current` 从不匹配. `:root` 在参数里是装整条的那个.
 - 字幕文件自带的样式 (WebVTT 的 `STYLE` 段): `Engine::add_captions_sheet(文字, 轨名)`. 解析后改写一次 (`stylesheets/captions.rs`), 之后就是一张普通的作者表: 只留 `::cue` / `::cue(…)` 规则
   (可以在 `@media`、`@supports` 里), 并要求部件的 `part` 里有轨名, 所以只作用于那条轨的字幕. `::cue` 前面的部分按标准配一个没有名字、没有属性的元素, `video::cue` 因此不匹配.
   `@import`、`@font-face` 和会加载 `data:` 以外资源的声明都丢掉. 优先级里的上下文是最外的一层 (`CONTEXT_CAPTIONS`), important 也是, 所以总赢页面写的 `::cue`.

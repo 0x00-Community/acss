@@ -511,7 +511,7 @@ fn the_style_of_a_caption_file_is_for_its_own_cues() {
         s.page.set_attr(bold, "part", Some(&format!("::cue() {track}")));
         [cue, bold]
     };
-    let ([one, bold], [other, _]) = (cue("::track-1"), cue("::track-2"));
+    let ([one, bold], [other, plain]) = (cue("::track-1"), cue("::track-2"));
     let own = s.page.engine.add_captions_sheet(
         "@import 'x.css'; @namespace html url(http://www.w3.org/1999/xhtml); :not(video)::cue { opacity: .5 } *|*::cue(b) { opacity: .75 }
          ::cue { color: green !important; background: url(http://x/a.png) } ::cue { background-color: blue; background-image: image-set('b.png' 1x); --y: u\\72l(z) }
@@ -527,6 +527,11 @@ fn the_style_of_a_caption_file_is_for_its_own_cues() {
     assert_eq!([s.value(ids[1], "outline-style"), s.value(ids[2], "outline-style")], ["none", "none"]);
     assert!(s.page.engine.remove_sheet(own.unwrap()));
     assert_eq!([s.value(one, "opacity"), s.value(one, "color")], ["0.25", RED]);
+    let root = "::cue(:root) { opacity: .5 } ::cue(:not(:root)) { opacity: .75 } :root { color: blue }";
+    s.page.engine.add_captions_sheet(root, "::track-1").unwrap();
+    s.page.sheet(root);
+    assert_eq!([one, bold, other, plain].map(|id| s.value(id, "opacity")), ["0.5", "0.75", "0.5", "0.75"]);
+    assert_eq!([s.value(ids[0], "color"), s.value(one, "color")], [BLUE, RED]);
 }
 
 #[test]

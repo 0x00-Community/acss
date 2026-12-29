@@ -53,6 +53,7 @@ pub(crate) struct Ctx<'a, H: Host> {
     over_budget: bool,
     pub exhausted: bool,
     pseudo: bool,
+    cue_root: bool,
     pub scrollbar: ScrollbarState,
     pub highlight: &'a str,
     in_has: bool,
@@ -84,6 +85,7 @@ impl<'a, H: Host> Ctx<'a, H> {
             over_budget: false,
             exhausted: false,
             pseudo: false,
+            cue_root: false,
             scrollbar: ScrollbarState::default(),
             highlight: "",
             in_has: false,
@@ -336,12 +338,14 @@ pub(crate) fn matches_part<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, nod
     }
     let tree = ctx.shadow_host.take();
     ctx.pseudo = pseudo.is_some();
+    ctx.cue_root = parted.names.of_cue() && at.names.binary_search_by(|known| (**known).cmp(super::CUE)).is_ok();
     let cue = match parted.names {
         PartNames::Given(_) => true,
         PartNames::Cue(list) => matches_list(ctx, list, node),
     };
     let part = cue && parted.part.iter().all(|s| matches_simple(ctx, s, node));
     ctx.pseudo = false;
+    ctx.cue_root = false;
     ctx.shadow_host = tree;
     if !part {
         return false;
@@ -684,7 +688,7 @@ fn same_type(a: &Element, b: &Element) -> bool {
 
 fn structural<H: Host>(ctx: &mut Ctx<'_, H>, s: Structural, node: NodeId, e: &Element) -> bool {
     match s {
-        Structural::Root => ctx.tree.document_element == Some(node),
+        Structural::Root => ctx.cue_root || ctx.tree.document_element == Some(node),
         Structural::Empty => e.first_child.is_none() && e.text_children == 0,
         Structural::Nesting if ctx.nesting.is_some() => {
             let Some(nest) = ctx.nesting else { return false };
