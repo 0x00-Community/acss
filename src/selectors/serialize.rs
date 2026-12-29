@@ -202,6 +202,17 @@ fn compound(c: &Compound, out: &mut String) {
             Simple::Cue(list) => {
                 function("::cue(", list, out);
             }
+            Simple::Transition(of) => out.push_str(&of.text),
+            Simple::TransitionType(names) => {
+                out.push_str(":active-view-transition-type(");
+                for (i, attr) in names.iter().enumerate() {
+                    if i > 0 {
+                        out.push_str(", ");
+                    }
+                    ident(attr.name.text.strip_prefix(crate::VIEW_TRANSITION_TYPE).unwrap_or_default(), out);
+                }
+                out.push(')');
+            }
             Simple::Part(names) if names.iter().all(|name| name.starts_with("::")) => names.iter().for_each(|name| out.push_str(name)),
             Simple::Part(names) => {
                 out.push_str("::part(");

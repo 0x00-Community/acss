@@ -422,6 +422,13 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   `::slotted()` 的参数按所在的位置算, `:host-context()` 的参数还算作祖先 (改祖先的 class 会重算宿主). 
 - 共享样式: 宿主和宿主的 light 孩子不共享; 别的元素只和所在的树相同的共享.
 - 选择器 API: `query_all` / `query_first` / `matches` / `closest` 在起点所在的树里找, 不进影子根, 也不越过宿主.
+- 视图过渡 (`::view-transition` 和 `::view-transition-{group,image-pair,old,new,group-children}(名字.类…)`): 宿主把过渡的各层搭成元素, 挂在 `<html>` 的叠层里
+  (`Engine::attach_overlay`, 再 `insert_shadow`). 叠层是一种影子树: 里面的元素是宿主元素的部件, 但宿主元素原来的孩子不用插槽, 照旧是它的孩子; 用完 `detach_overlay`.
+  部件的 `part` 用 `TransitionPseudo::part(名字, 类)` 写, 一层一个词: 哪一种、叫什么、有哪些类; 名字里的空白和 `\` 转成别的写法 (`text` 写成伪元素的样子, `read` 读回来, 供脚本接口用). 选择器
+  (`Simple::Transition`) 要的词部件都有就配上, `*` 不要求名字. 特异性: 有名字或类就算一个伪元素, 只有 `*` 是零. 后面只能跟 `:only-child` (含
+  `:is()`、`:where()`、`:not()` 里的), `::view-transition` 后面什么都不能跟. 读回时 `.类` 前补 `*`. 都同 Chrome 159.
+- `:active-view-transition` 是宿主给 `<html>` 的状态位 `State::VIEW_TRANSITION`; `:active-view-transition-type(a, b)` 还要有其中一个类型, 类型是名字以
+  `VIEW_TRANSITION_TYPE` 开头的自定义状态.
 
 ## 命中列表
 

@@ -33,11 +33,11 @@ pub use cssom::{
 };
 pub use engine::{
     Audit, CUSTOM_STATES, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Highlight, HighlightOf, Host, InvalidSelector, Mismatch, RestyleStats, Restyled,
-    ScrollGeometry, Shared, SheetSetup, SheetStats, StyleChange, Surroundings,
+    ScrollGeometry, Shared, SheetSetup, SheetStats, StyleChange, Surroundings, VIEW_TRANSITION_TYPE,
 };
 pub use engine::{ease, parse_easing};
 pub use scroll_state::{Edges, ScrollState};
-pub use selectors::{Pseudo, ScrollbarState};
+pub use selectors::{Pseudo, ScrollbarState, TransitionPseudo};
 pub use source::{RuleCondition, RuleSource, ValueSource};
 pub use style::ComputedStyle;
 pub use stylesheets::Origin;

@@ -738,6 +738,7 @@ resolved_as_computed!(ContainerType, ContainerName);
 #[derive(Clone, PartialEq, Debug)]
 pub enum ViewTransitionName {
     None,
+    MatchElement,
     Named(Box<str>),
 }
 
@@ -749,7 +750,12 @@ fn transition_ident(input: &mut Parser) -> PResult<Box<str>> {
 impl Parse for ViewTransitionName {
     fn parse(input: &mut Parser) -> PResult<Self> {
         let name = transition_ident(input)?;
-        Ok(if name.eq_ignore_ascii_case("none") { ViewTransitionName::None } else { ViewTransitionName::Named(name) })
+        Ok(match name.to_ascii_lowercase().as_str() {
+            "none" => ViewTransitionName::None,
+            "match-element" => ViewTransitionName::MatchElement,
+            "auto" => return invalid(),
+            _ => ViewTransitionName::Named(name),
+        })
     }
 }
 
@@ -757,6 +763,7 @@ impl ToCss for ViewTransitionName {
     fn to_css(&self, dest: &mut String) {
         match self {
             ViewTransitionName::None => dest.push_str("none"),
+            ViewTransitionName::MatchElement => dest.push_str("match-element"),
             ViewTransitionName::Named(name) => {
                 let _ = cssparser::serialize_identifier(name, dest);
             }

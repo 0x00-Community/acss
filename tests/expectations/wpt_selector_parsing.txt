@@ -1,4 +1,4 @@
-passed 551
+passed 553
 css/css-forms/parsing/checkmark-pseudo-element.html: test_valid_selector("::slotted(*)::checkmark"): rejected
 css/css-multicol/parsing/column-pseudo-invalid.html: test_invalid_selector("::column:hover"): accepted, serialized as "::column:hover"
 css/css-multicol/parsing/column-pseudo-valid.html: test_valid_selector("::before::column"): rejected
@@ -21,8 +21,6 @@ css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scrol
 css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(right):enabled"): rejected
 css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(up):disabled"): rejected
 css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(up):enabled"): rejected
-css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):active-view-transition"): rejected
-css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):active-view-transition-type(mytype)"): rejected
 css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):xr-overlay"): rejected
 css/selectors/parsing/parse-class-prefix.tentative.html: test_valid_selector("*.foo-*"): rejected
 css/selectors/parsing/parse-class-prefix.tentative.html: test_valid_selector(".foo-* .bar"): rejected

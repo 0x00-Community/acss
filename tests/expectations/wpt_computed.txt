@@ -1,4 +1,4 @@
-passed 15606
+passed 15607
 css/css-anchor-position/anchor-ident-function.html	10		not judged: resolved value needs layout (not judged)
 css/css-anchor-position/anchor-ident-function.html	11		not judged: resolved value needs layout (not judged)
 css/css-anchor-position/anchor-ident-function.html	12		not judged: resolved value needs layout (not judged)
@@ -1290,7 +1290,6 @@ css/css-values/typed_arithmetic.html	5		not judged: resolved value needs layout 
 css/css-values/typed_arithmetic.html	6		not judged: other helper
 css/css-values/typed_arithmetic.html	7		not judged: other helper
 css/css-values/typed_arithmetic.html	8		not judged: resolved value needs layout (not judged)
-css/css-view-transitions/parsing/view-transition-name-computed.html	10	test_computed_value	fail
 css/css-viewport/zoom/parsing/zoom-computed-with-sign-expression.html	7	test_computed_value	fail
 css/css-viewport/zoom/parsing/zoom-computed-with-sign-expression.html	8	test_computed_value	fail
 css/css-viewport/zoom/svg-computed-style.html	20		not judged: resolved value needs layout (not judged)

@@ -2,7 +2,7 @@ use cssparser::{Delimiter, ParseError, Parser, Token, parse_nth, serialize_ident
 
 use super::{
     Attr, AttrOp, CUE, CaseFlag, Combinator, Complex, Compound, IMPLIED_STATE, LEGACY_PSEUDO_ELEMENTS, NEVER_PSEUDO_CLASSES, Name, Namespaces, NsMatch, Nth,
-    NthKind, PSEUDO_ELEMENTS, Pseudo, SCROLLBAR_STATES, STATE_PSEUDO_CLASSES, SelectorList, Simple, Specificity, Structural,
+    NthKind, PSEUDO_ELEMENTS, Pseudo, SCROLLBAR_STATES, STATE_PSEUDO_CLASSES, SelectorList, Simple, Specificity, Structural, TransitionPart, TransitionPseudo,
 };
 use crate::atom::{Atom, Atoms};
 use crate::limits;
@@ -70,6 +70,7 @@ enum Context {
     Part,
     Picker,
     Scrollbar,
+    Transition,
     Nothing,
 }
 
@@ -83,6 +84,8 @@ enum PseudoKind {
     Scrollbar,
     Highlight,
     InsideCue,
+    Transition,
+    Transitions,
     Other,
 }
 
@@ -110,6 +113,7 @@ impl Flags {
 const LIST_BOX: &str = "-acss-list-box";
 const HIGHLIGHT: &str = "::highlight(";
 const CUE_OF: &str = "::cue(";
+const TRANSITION_OF: &str = "::view-transition-group(";
 const USER_ACTION: &[&str] = &["hover", "active", "focus", "focus-visible", "focus-within"];
 const AFTER_SLOTTED: &[&str] = &[
     "::before",
@@ -191,6 +195,10 @@ fn pseudo_kind(text: &str) -> PseudoKind {
         PseudoKind::Highlight
     } else if text == CUE_OF {
         PseudoKind::InsideCue
+    } else if text == TRANSITION_OF {
+        PseudoKind::Transition
+    } else if text == TransitionPseudo::Root.name() {
+        PseudoKind::Transitions
     } else {
         PseudoKind::Other
     }
@@ -209,7 +217,9 @@ fn pseudo_element_may_follow(last: Option<PseudoKind>, next: &str) -> bool {
         Some(PseudoKind::BeforeAfter) => next == "::marker",
         Some(PseudoKind::Slotted) => AFTER_SLOTTED.contains(&next) || kind == PseudoKind::Picker || next.starts_with("::scroll-button("),
         Some(PseudoKind::Picker) => AFTER_PICKER.contains(&next) || kind == PseudoKind::Picker,
-        Some(PseudoKind::Scrollbar | PseudoKind::Highlight | PseudoKind::InsideCue | PseudoKind::Other) => false,
+        Some(PseudoKind::Scrollbar | PseudoKind::Highlight | PseudoKind::InsideCue | PseudoKind::Transition | PseudoKind::Transitions | PseudoKind::Other) => {
+            false
+        }
     }
 }
 
@@ -217,6 +227,7 @@ fn pseudo_class_allowed(context: Context, simple: &Simple) -> bool {
     match context {
         Context::Normal => true,
         Context::Scrollbar => matches!(simple, Simple::Scrollbar(..) | Simple::Is(_) | Simple::Where(_) | Simple::Not(_)),
+        Context::Transition => matches!(simple, Simple::Structural(Structural::OnlyChild) | Simple::Is(_) | Simple::Where(_) | Simple::Not(_)),
         Context::Nothing => matches!(simple, Simple::Is(_) | Simple::Where(_)),
         Context::UserAction => match simple {
             Simple::State(name, _) => USER_ACTION.contains(name),
@@ -234,6 +245,35 @@ pub(crate) fn parse_list(ctx: &mut ParseContext<'_>, text: &str) -> Option<Selec
     let list = selector_list(ctx, &mut parser, Flags::top()).ok()?;
     parser.expect_exhausted().ok()?;
     if list.0.is_empty() { None } else { Some(list) }
+}
+
+pub(crate) fn one_transition_pseudo(text: &str) -> Option<(TransitionPseudo, Box<str>)> {
+    let mut parser = Parser::new(text);
+    let mut read = || {
+        parser.expect_colon()?;
+        parser.expect_colon()?;
+        let (name, nested) = match parser.next_including_whitespace()?.clone() {
+            Token::Ident(name) => (name, false),
+            Token::Function(name) => (name, true),
+            _ => return Err(invalid(&parser)),
+        };
+        let same = |of: &TransitionPseudo| of.name().strip_prefix("::").is_some_and(|of| of.eq_ignore_ascii_case(&name));
+        let read = if nested {
+            let of = TransitionPseudo::NAMED.into_iter().find(same).ok_or_else(|| invalid(&parser))?;
+            parser.parse_nested_block(|p| {
+                let name = p.expect_ident()?.clone();
+                p.expect_exhausted()?;
+                Ok::<_, Error>((of, Box::from(&*name)))
+            })?
+        } else if same(&TransitionPseudo::Root) {
+            (TransitionPseudo::Root, Box::default())
+        } else {
+            return Err(invalid(&parser));
+        };
+        parser.expect_exhausted()?;
+        Ok::<_, Error>(read)
+    };
+    read().ok()
 }
 
 pub(crate) fn supports_selector(atoms: &mut Atoms, namespaces: Option<&Namespaces>, text: &str) -> bool {
@@ -431,8 +471,9 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                     None => flags.context,
                     Some(PseudoKind::Picker) if !ctx.user_agent => Context::Picker,
                     Some(PseudoKind::Part | PseudoKind::ElementBacked | PseudoKind::Picker) => Context::Part,
-                    Some(PseudoKind::Slotted | PseudoKind::Highlight | PseudoKind::InsideCue) => Context::Nothing,
+                    Some(PseudoKind::Slotted | PseudoKind::Highlight | PseudoKind::InsideCue | PseudoKind::Transitions) => Context::Nothing,
                     Some(PseudoKind::Scrollbar) => Context::Scrollbar,
+                    Some(PseudoKind::Transition) => Context::Transition,
                     Some(_) => Context::UserAction,
                 };
                 let simple = match (pseudo(ctx, p, Flags { context, ..flags })?, last_pseudo) {
@@ -446,6 +487,8 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                     Simple::Highlight(_) => Some(HIGHLIGHT),
                     Simple::Slotted(_) => Some("::slotted("),
                     Simple::Cue(_) => Some(CUE_OF),
+                    Simple::Transition(of) if of.text.ends_with(')') => Some(TRANSITION_OF),
+                    Simple::Transition(_) => Some(TransitionPseudo::Root.name()),
                     Simple::Part(names) => {
                         names.first().map(|name| if last_pseudo == Some(PseudoKind::Slotted) && name.starts_with("::") { &**name } else { part_text(name) })
                     }
@@ -726,6 +769,15 @@ fn functional<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, 
             let name = ctx.name(&ident);
             Simple::Attr(Box::new(Attr::new(NsMatch::Unspecified, name, AttrOp::CustomState, "".into(), CaseFlag::Sensitive)))
         }
+        "active-view-transition-type" => {
+            let names = p.parse_comma_separated(|p| {
+                let ident = p.expect_ident()?.clone();
+                count(ctx, p)?;
+                Ok::<_, Error>(ctx.name(&format!("{}{ident}", crate::VIEW_TRANSITION_TYPE)))
+            })?;
+            let one = |name| Attr::new(NsMatch::Unspecified, name, AttrOp::CustomState, "".into(), CaseFlag::Sensitive);
+            Simple::TransitionType(names.into_iter().map(one).collect())
+        }
         "heading" => {
             let levels = p.parse_comma_separated(|p| match p.next()? {
                 Token::Number { int_value: Some(v), .. } => Ok::<_, Error>(*v),
@@ -750,6 +802,10 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
             let lower = name.to_ascii_lowercase();
             if USER_AGENT_PARTS.contains(&lower.as_str()) {
                 return Ok(Simple::Part([format!("::{lower}").into()].into()));
+            }
+            if lower == "view-transition" {
+                let text = TransitionPseudo::Root.name();
+                return Ok(Simple::Transition(Box::new(TransitionPart { text: text.into(), names: [text.into()].into(), weighs: true })));
             }
             if PSEUDO_ELEMENTS.contains(&lower.as_str()) || (lower.starts_with("-webkit-") && !ctx.supports) {
                 let mut text = String::from("::");
@@ -810,20 +866,21 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
                 })?;
                 return Ok(Simple::Highlight(name));
             }
+            if let Some(of) = TransitionPseudo::NAMED.into_iter().find(|of| of.name().strip_prefix("::") == Some(&lower)) {
+                return p.parse_nested_block(|p| transition_part(ctx, p, of));
+            }
             let args = p.parse_nested_block(|p| {
                 p.skip_whitespace();
                 let mut out = String::new();
                 match lower.as_str() {
-                    "picker" | "scroll-button" | "view-transition-group" | "view-transition-image-pair" | "view-transition-new" | "view-transition-old" => {
-                        match p.next()?.clone() {
-                            Token::Ident(ident) if lower != "picker" => {
-                                let _ = serialize_identifier(&ident, &mut out);
-                            }
-                            Token::Ident(ident) if ident.eq_ignore_ascii_case("select") => out.push_str("select"),
-                            Token::Delim('*') if lower != "picker" => out.push('*'),
-                            _ => return Err(invalid(p)),
+                    "picker" | "scroll-button" => match p.next()?.clone() {
+                        Token::Ident(ident) if lower != "picker" => {
+                            let _ = serialize_identifier(&ident, &mut out);
                         }
-                    }
+                        Token::Ident(ident) if ident.eq_ignore_ascii_case("select") => out.push_str("select"),
+                        Token::Delim('*') if lower != "picker" => out.push('*'),
+                        _ => return Err(invalid(p)),
+                    },
                     _ => return Err(invalid(p)),
                 }
                 p.expect_exhausted()?;
@@ -841,6 +898,52 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
     }
 }
 
+fn transition_part<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, of: TransitionPseudo) -> Result<Simple, Error> {
+    let refused =
+        |ident: &str| ["default", "inherit", "initial", "revert", "revert-layer", "revert-rule", "unset"].iter().any(|word| ident.eq_ignore_ascii_case(word));
+    p.skip_whitespace();
+    let mut text = format!("{}(", of.name());
+    let mut names: Vec<Box<str>> = vec![of.name().into()];
+    let mut weighs = false;
+    let before = p.state();
+    match p.next()?.clone() {
+        Token::Ident(ident) if !refused(&ident) => {
+            let _ = serialize_identifier(&ident, &mut text);
+            names.push(super::transition_name(&ident).into());
+            weighs = true;
+        }
+        Token::Delim('*') => text.push('*'),
+        Token::Delim('.') => {
+            text.push('*');
+            p.reset(&before);
+        }
+        _ => return Err(invalid(p)),
+    }
+    loop {
+        match p.next_including_whitespace().ok().cloned() {
+            None => break,
+            Some(Token::Delim('.')) => {
+                let class = ident_now(p)?;
+                if refused(&class) {
+                    return Err(invalid(p));
+                }
+                count(ctx, p)?;
+                text.push('.');
+                let _ = serialize_identifier(&class, &mut text);
+                names.push(super::transition_class(&class).into());
+                weighs = true;
+            }
+            Some(Token::WhiteSpace(_)) => {
+                p.expect_exhausted()?;
+                break;
+            }
+            Some(_) => return Err(invalid(p)),
+        }
+    }
+    text.push(')');
+    Ok(Simple::Transition(Box::new(TransitionPart { text: text.into(), names: names.into(), weighs })))
+}
+
 fn compound_specificity(compound: &Compound) -> Specificity {
     compound.0.iter().fold(Specificity::default(), |acc, s| acc.add(specificity(s)))
 }
@@ -853,7 +956,9 @@ fn specificity(simple: &Simple) -> Specificity {
     match simple {
         Simple::Universal(_) | Simple::Where(_) | Simple::State(IMPLIED_STATE, _) => Specificity::default(),
         Simple::Highlight(None) => Specificity::default(),
-        Simple::Type(..) | Simple::PseudoElement(_) | Simple::Highlight(_) | Simple::Part(_) => TYPE,
+        Simple::Transition(of) if !of.weighs => Specificity::default(),
+        Simple::TransitionType(_) => CLASS,
+        Simple::Type(..) | Simple::PseudoElement(_) | Simple::Highlight(_) | Simple::Part(_) | Simple::Transition(_) => TYPE,
         Simple::Id(..) => ID,
         Simple::Class(..) | Simple::Attr(_) | Simple::State(..) | Simple::Scrollbar(..) | Simple::Structural(_) | Simple::Lang(_) | Simple::Dir(_) => CLASS,
         Simple::Unmatchable | Simple::Unparsed(_) => Specificity::default(),

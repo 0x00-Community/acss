@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::atom::Atom;
-use crate::hash::FastMap;
+use crate::hash::{FastMap, FastSet};
 use crate::properties::DeclarationBlock;
 use crate::style::ComputedStyle;
 
@@ -65,6 +65,7 @@ impl State {
     pub const SEEKING: State = State(1 << 34);
     pub const BUFFERING: State = State(1 << 35);
     pub const MUTED: State = State(1 << 36);
+    pub const VIEW_TRANSITION: State = State(1 << 37);
 
     pub const fn empty() -> Self {
         State(0)
@@ -241,6 +242,7 @@ pub struct Tree {
     detached: Option<(NodeId, Option<NodeId>)>,
     pub document_element: Option<NodeId>,
     shadows: FastMap<NodeId, Chain>,
+    overlays: FastSet<NodeId>,
     placed: FastMap<NodeId, NodeId>,
     assigned: FastMap<NodeId, Vec<NodeId>>,
 }
@@ -310,6 +312,7 @@ impl Tree {
             self.len = self.len.saturating_sub(1);
             let taken = cell.take();
             self.shadows.remove(&node);
+            self.overlays.remove(&node);
             taken
         } else {
             None
@@ -321,6 +324,7 @@ impl Tree {
         self.len = 0;
         self.document_element = None;
         self.shadows.clear();
+        self.overlays.clear();
         self.placed.clear();
         self.assigned.clear();
     }
@@ -331,6 +335,22 @@ impl Tree {
 
     pub fn is_shadow_host(&self, node: NodeId) -> bool {
         self.shadows.contains_key(&node)
+    }
+
+    pub fn is_overlay_host(&self, node: NodeId) -> bool {
+        self.overlays.contains(&node)
+    }
+
+    pub fn attach_overlay(&mut self, host: NodeId) {
+        if self.attach_shadow(host) {
+            self.overlays.insert(host);
+        }
+    }
+
+    pub fn detach_overlay(&mut self, host: NodeId) {
+        if self.shadows.get(&host).is_some_and(|chain| chain.first.is_none()) && self.overlays.remove(&host) {
+            self.shadows.remove(&host);
+        }
     }
 
     pub fn attach_shadow(&mut self, host: NodeId) -> bool {
@@ -411,7 +431,7 @@ impl Tree {
             return parent;
         }
         let above = parent?;
-        if self.shadows.contains_key(&above) {
+        if self.shadows.contains_key(&above) && !self.overlays.contains(&above) {
             return self.placed.get(&node).copied();
         }
         parent.filter(|p| !self.assigned.contains_key(p))

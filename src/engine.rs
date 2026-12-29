@@ -62,6 +62,7 @@ pub struct ElementFacts<'a> {
 }
 
 pub const CUSTOM_STATES: &str = "acss:custom-states";
+pub const VIEW_TRANSITION_TYPE: &str = "::view-transition-type:";
 
 pub trait Host {
     fn font_metrics(&self, _face: &FontFace, _size: f32) -> Option<FontMetrics> {

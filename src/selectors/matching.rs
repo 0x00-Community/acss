@@ -8,7 +8,7 @@ use crate::limits;
 use crate::properties::keywords::Direction;
 use crate::tree::{
     CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_NTH_OF_SELF, CHILD_NTH_OF_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE, CHILD_SIBLINGS_SELF,
-    CHILD_SIBLINGS_SUBTREE, Element, NodeId, Tree,
+    CHILD_SIBLINGS_SUBTREE, Element, NodeId, State, Tree,
 };
 
 const XML_NAMESPACE: &str = "http://www.w3.org/XML/1998/namespace";
@@ -627,7 +627,11 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
             false
         }
         Simple::Slotted(_) => true,
-        Simple::Part(_) | Simple::Cue(_) => false,
+        Simple::TransitionType(types) => {
+            ctx.element(node).is_some_and(|e| e.state.contains(State::VIEW_TRANSITION))
+                && types.iter().any(|one| ctx.host.attr(node, Some(crate::CUSTOM_STATES), &one.name.text).is_some())
+        }
+        Simple::Part(_) | Simple::Transition(_) | Simple::Cue(_) => false,
         Simple::Never(_) | Simple::Unmatchable | Simple::Unparsed(_) => false,
     }
 }

@@ -3949,7 +3949,7 @@ initial = "none"
 inherited = false
 group = "box"
 animation = "discrete"
-affects = "none"
+affects = "stacking"
 spec = "https://drafts.csswg.org/css-view-transitions-2/#propdef-view-transition-name"
 
 [[longhand]]

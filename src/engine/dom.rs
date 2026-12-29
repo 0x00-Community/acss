@@ -102,6 +102,18 @@ impl Engine {
         Ok(())
     }
 
+    pub fn attach_overlay(&mut self, host: NodeId) -> Result<(), Error> {
+        self.tree.get(host).ok_or(Error::UnknownNode)?;
+        self.tree.attach_overlay(host);
+        Ok(())
+    }
+
+    pub fn detach_overlay(&mut self, host: NodeId) -> Result<(), Error> {
+        self.tree.get(host).ok_or(Error::UnknownNode)?;
+        self.tree.detach_overlay(host);
+        Ok(())
+    }
+
     pub fn insert_shadow(&mut self, node: NodeId, host: NodeId, before: Option<NodeId>) -> Result<(), Error> {
         self.attach_shadow(host)?;
         self.insert_in(node, host, before, true)

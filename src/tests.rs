@@ -375,6 +375,7 @@ mod style_queries;
 mod svg_effects;
 mod timelines;
 mod values;
+mod view_transitions;
 mod webkit;
 
 #[test]

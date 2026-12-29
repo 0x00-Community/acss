@@ -349,7 +349,7 @@ impl Engine {
             let hosts = self.tree.is_shadow_host(node);
             let mut child = self.tree.get(node).and_then(|e| e.last_child);
             while let Some(e) = child.and_then(|c| self.tree.get(c)) {
-                let force = if hosts { Force::None } else { children };
+                let force = if hosts && !self.tree.is_overlay_host(node) { Force::None } else { children };
                 if force != Force::None || e.restyle != 0 {
                     stack.push((e.id, force));
                 }

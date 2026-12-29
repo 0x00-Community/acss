@@ -571,12 +571,14 @@ pub(crate) enum Simple {
     HostContext(Box<Compound>),
     Slotted(Box<Compound>),
     Part(Box<[Box<str>]>),
+    Transition(Box<TransitionPart>),
+    TransitionType(Box<[Attr]>),
     Cue(SelectorList),
 }
 
 impl Simple {
     pub(crate) fn is_pseudo_element(&self) -> bool {
-        matches!(self, Simple::PseudoElement(_) | Simple::Highlight(_) | Simple::Slotted(_) | Simple::Part(_) | Simple::Cue(_))
+        matches!(self, Simple::PseudoElement(_) | Simple::Highlight(_) | Simple::Slotted(_) | Simple::Part(_) | Simple::Transition(_) | Simple::Cue(_))
     }
 
     pub(crate) fn matches_featureless_host(&self) -> bool {
@@ -619,6 +621,82 @@ pub(crate) struct Parted<'a> {
     pub part: &'a [Simple],
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct TransitionPart {
+    pub(crate) text: Box<str>,
+    pub(crate) names: Box<[Box<str>]>,
+    pub(crate) weighs: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TransitionPseudo {
+    Root,
+    Group,
+    ImagePair,
+    Old,
+    New,
+    GroupChildren,
+}
+
+impl TransitionPseudo {
+    pub const NAMED: [TransitionPseudo; 5] =
+        [TransitionPseudo::Group, TransitionPseudo::ImagePair, TransitionPseudo::Old, TransitionPseudo::New, TransitionPseudo::GroupChildren];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            TransitionPseudo::Root => "::view-transition",
+            TransitionPseudo::Group => "::view-transition-group",
+            TransitionPseudo::ImagePair => "::view-transition-image-pair",
+            TransitionPseudo::Old => "::view-transition-old",
+            TransitionPseudo::New => "::view-transition-new",
+            TransitionPseudo::GroupChildren => "::view-transition-group-children",
+        }
+    }
+
+    pub fn part(self, name: &str, classes: &[Box<str>]) -> String {
+        let mut names = vec![self.name().to_owned()];
+        if self != TransitionPseudo::Root {
+            names.push(transition_name(name));
+            names.extend(classes.iter().map(|class| transition_class(class)));
+        }
+        names.join(" ")
+    }
+
+    pub fn text(self, name: &str) -> String {
+        let mut text = self.name().to_owned();
+        if self != TransitionPseudo::Root {
+            text.push('(');
+            let _ = cssparser::serialize_identifier(name, &mut text);
+            text.push(')');
+        }
+        text
+    }
+
+    pub fn read(text: &str) -> Option<(TransitionPseudo, Box<str>)> {
+        parse::one_transition_pseudo(text)
+    }
+}
+
+pub(crate) fn transition_name(name: &str) -> String {
+    one_word("::view-transition-name:", name)
+}
+
+pub(crate) fn transition_class(class: &str) -> String {
+    one_word("::view-transition-class:", class)
+}
+
+fn one_word(before: &str, name: &str) -> String {
+    let mut word = String::from(before);
+    for c in name.chars() {
+        if c.is_ascii_whitespace() || c == '\\' {
+            word.push_str(&format!("\\{:x};", u32::from(c)));
+        } else {
+            word.push(c);
+        }
+    }
+    word
+}
+
 pub(crate) const CUE: &str = "::cue";
 pub(crate) const INSIDE_CUE: &str = "::cue()";
 
@@ -644,10 +722,11 @@ impl<'a> PartNames<'a> {
 
 impl Compound {
     pub(crate) fn parted(&self) -> Option<Parted<'_>> {
-        let at = self.0.iter().position(|s| matches!(s, Simple::Part(_) | Simple::Cue(_)))?;
+        let at = self.0.iter().position(|s| matches!(s, Simple::Part(_) | Simple::Transition(_) | Simple::Cue(_)))?;
         let (host, rest) = self.0.split_at_checked(at)?;
         match rest.split_first()? {
             (Simple::Part(names), part) => Some(Parted { host, names: PartNames::Given(names), part }),
+            (Simple::Transition(of), part) => Some(Parted { host, names: PartNames::Given(&of.names), part }),
             (Simple::Cue(list), part) => Some(Parted { host, names: PartNames::Cue(list), part }),
             _ => None,
         }
@@ -657,6 +736,7 @@ impl Compound {
 pub(crate) const IMPLIED_STATE: &str = "";
 
 pub(crate) const STATE_PSEUDO_CLASSES: &[(&str, State)] = &[
+    ("active-view-transition", State::VIEW_TRANSITION),
     ("hover", State::HOVER),
     ("active", State::ACTIVE),
     ("focus", State::FOCUS),
@@ -730,7 +810,6 @@ pub(crate) const PSEUDO_ELEMENTS: &[&str] = &[
     "scroll-marker",
     "scroll-marker-group",
     "column",
-    "view-transition",
 ];
 
 pub(crate) const LEGACY_PSEUDO_ELEMENTS: &[&str] = &["before", "after", "first-letter", "first-line"];

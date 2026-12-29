@@ -4,6 +4,7 @@ use super::{Combinator, Complex, Nest, PartNames, Scope, SelectorList, Simple, S
 use crate::atom::Atom;
 use crate::hash::{FastMap, FastSet};
 use crate::limits;
+use crate::tree::State;
 
 pub(crate) const ROLE_OWN: u8 = 1;
 pub(crate) const ROLE_SUBTREE: u8 = 1 << 1;
@@ -285,6 +286,10 @@ impl HasDeps {
                         self.keys.attrs.insert(attr.name.lower);
                         self.keys.attrs.insert(attr.name.original);
                     }
+                    Simple::TransitionType(types) => {
+                        self.keys.attrs.extend(types.iter().map(|one| one.name.original));
+                        self.keys.states |= State::VIEW_TRANSITION.bits();
+                    }
                     Simple::State(_, state) => self.keys.states |= state.bits(),
                     Simple::Lang(_) => self.ancestors |= READS_LANG,
                     Simple::Dir(_) => self.ancestors |= READS_DIR,
@@ -485,6 +490,12 @@ impl Deps {
                     self.key(role, Key::State(1u64 << b), need);
                 }
             }
+            Simple::TransitionType(types) => {
+                for one in types.iter() {
+                    self.key(role, Key::Attr(one.name.original), need);
+                }
+                self.key(role, Key::State(State::VIEW_TRANSITION.bits()), need);
+            }
             Simple::Lang(_) => self.lang_roles |= role,
             Simple::Dir(_) => self.dir_roles |= role,
             Simple::Heading(_) => self.heading_roles |= role,
@@ -549,6 +560,10 @@ impl Deps {
                     Simple::Attr(attr) => {
                         self.has_keys.attrs.insert(attr.name.lower);
                         self.has_keys.attrs.insert(attr.name.original);
+                    }
+                    Simple::TransitionType(types) => {
+                        self.has_keys.attrs.extend(types.iter().map(|one| one.name.original));
+                        self.has_keys.states |= State::VIEW_TRANSITION.bits();
                     }
                     Simple::State(_, state) => self.has_keys.states |= state.bits(),
                     Simple::Lang(_) => self.has_ancestors |= READS_LANG,
