@@ -72,3 +72,4 @@
 | 0.24.1 | 2026-12-29 | `v0.24.1` | `-webkit-font-smoothing` 改变时要求重画 | 否 |
 | 0.25.0 | 2026-12-29 | `v0.25.0` | 宿主给出页面的语言 (`Host::default_language`), 没有 `lang` 的元素按它匹配 `:lang()` | 否 |
 | 0.26.0 | 2026-12-29 | `v0.26.0` | 视频字幕的样式: `::cue`、`::cue(…)`、`:past` / `:future` / `:current` (宿主给 `State::PAST`、`FUTURE`), 字幕文件自带的 `STYLE` 段用 `Engine::add_captions_sheet` 加进来 | 否 |
+| 0.27.0 | 2026-12-29 | `v0.27.0` | 媒体元素的状态: `:playing`、`:paused`、`:seeking`、`:buffering`、`:muted` (宿主给 `State`); `Engine::detached_style` 算没有元素的一串声明 (画布的字体、颜色和滤镜); `outline-color` 认 `-webkit-focus-ring-color` | 否 | 否 |
