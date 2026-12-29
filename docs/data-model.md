@@ -133,7 +133,7 @@
 #### 先算的属性和字体
 
 先算的 (`early`) 有 `writing-mode`、`direction`、`font-family`、`font-style`、`font-weight`、`font-width`、`math-style`、`math-depth`、`font-size`、
-`line-height`、`color-scheme`、`color`、`font-variation-settings`.
+`font-variation-settings`、`font-size-adjust`、`line-height`、`color-scheme`、`color`.
 
 - **`font-family`** 不带引号的族名: CSS 全局关键字和 `default` 只在单独成名时无效, 多个标识符里出现可以 (`foo initial`、`default bar`),
   通用族名不能打头 (`serif bongo` 无效); 照 Chrome 158 和 WPT `test_font_family_parsing`.
@@ -169,7 +169,8 @@
   `font-language-override`; 简写 `font-variant` (七个长写各至多一组值, 任意顺序; `normal` / `none` 只能单独写). `font-variant-numeric` 遇到不认识的
   关键字停下而不报错 (简写里后面还要接别的长写的值).
 - **`font-size-adjust` 的 `from-font`** 在计算值里换成元素自己的字体的比值 (度量 / 字号, 度量向宿主要: `x_height`、`cap_height`、`zero_advance`、
-  `ic_width`; 宿主没给时用 0.5 / 0.7 / 0.5 / 1, 和 `ex` / `cap` / `ch` / `ic` 单位的后备一样; `ic-height` 宿主不给竖排的度量, 总是 1), 孩子继承这个数.
+  `ic_width`、`ic_height`; 宿主没给时用 0.5 / 0.7 / 0.5 / 1 / 1, 前四个和 `ex` / `cap` / `ch` / `ic` 单位的后备一样), 孩子继承这个数. 这时问的是没有调过的字号
+  (`MetricsOf::OwnUnadjusted`); 别的长度里的 `ex`、`ch` 这些按调过的字号算 (`FontFace::size_adjust` 告诉宿主).
   WPT `font-size-adjust-computed.html` 期望 `from-font` 读出 `0.5`, 钉住的 Chrome 157 读出 `0.458984` (`cap-height from-font` 是 `cap-height 0.654785`).
 - **简写 `font-synthesis`**: 四个长写含 `font-synthesis-position` (webref 的 `font-synthesis` 长写表里没有它, 文法和 WPT 有; 例外文件记了一条),
   `none` 或 `weight || [style | oblique-only] || small-caps || position`, 写了的是 `auto` (`oblique-only` 给 `font-synthesis-style`), 没写的是 `none`;

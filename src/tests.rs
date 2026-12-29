@@ -78,6 +78,10 @@ impl Dom {
 
 impl Host for Dom {
     fn font_metrics(&self, face: &crate::FontFace, size: f32) -> Option<crate::FontMetrics> {
+        let size = match face.size_adjust {
+            Some(("ex-height", ratio)) => size * ratio / 0.4,
+            _ => size,
+        };
         let wide = face.family.is_monospace();
         self.font_metrics.then_some(crate::FontMetrics {
             line_spacing: Some(size * if wide { 1.5 } else { 1.25 }),
@@ -1945,8 +1949,21 @@ mod cascade {
         assert_eq!(p.value(ids[2], "font-size-adjust"), "cap-height 0.7");
         assert_eq!(p.value(ids[3], "font-size-adjust"), "ch-width 0.75");
         assert_eq!(p.value(ids[4], "font-size-adjust"), "ic-width 1.25");
-        assert_eq!(p.value(ids[5], "font-size-adjust"), "ic-height 1");
+        assert_eq!(p.value(ids[5], "font-size-adjust"), "ic-height 2");
         assert_eq!(p.value(ids[6], "font-size-adjust"), "none");
+    }
+
+    #[test]
+    fn units_of_the_font_are_those_of_its_adjusted_size() {
+        let css = "div { width: 10ex; height: 10em; font: 20px serif; font-size-adjust: 0.8 } \
+                   #a { font-size-adjust: 0.4 } #b { font-size-adjust: from-font } #c { font-size: 1ex }";
+        let spec: &[Spec] = &[("div", None, &[]), ("div", Some(0), &[("id", "a")]), ("div", Some(0), &[("id", "b")]), ("div", Some(0), &[("id", "c")])];
+        let (mut p, ids) = page(css, spec);
+        p.dom.font_metrics = true;
+        let widths: Vec<String> = ids.iter().map(|id| p.value(*id, "width")).collect();
+        assert_eq!(widths, ["160px", "80px", "80px", "128px"]);
+        assert_eq!(p.value(ids[2], "font-size-adjust"), "0.4", "that of the font without the one of the parent");
+        assert_eq!(p.value(ids[0], "height"), "200px");
     }
 
     #[test]

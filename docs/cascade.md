@@ -489,8 +489,8 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
 1. **摊平.** 命中的块按优先级从高到低, 每块里的条目从后往前, 摊成一串声明 (只取和这一项 important 一致的条目). 后面每个属性都是「先见到的赢」.
    `::first-line`、`::first-letter`、`::selection`、`::marker` 在这里丢掉它们不适用的属性 (见下「伪元素」).
 2. **自定义属性**, 见下「自定义属性和 `var()`」.
-3. **先算的属性.** 别的属性的计算要用的那 13 个 (属性表里 `early = true`: `writing-mode`、`direction`、字体族 / 风格 / 粗细 / 宽度、`math-style`、`math-depth`、
-   `font-size`、`line-height`、`color-scheme`、`color`、`font-variation-settings`), 按属性表的顺序算 (表里的顺序就是依赖顺序). 没有声明 (也没有动画值) 的直接跳过;
+3. **先算的属性.** 别的属性的计算要用的那 15 个 (属性表里 `early = true`: `writing-mode`、`direction`、`text-orientation`、字体族 / 风格 / 粗细 / 宽度、`math-style`、`math-depth`、
+   `font-size`、`font-variation-settings`、`font-size-adjust`、`line-height`、`color-scheme`、`color`), 按属性表的顺序算 (表里的顺序就是依赖顺序). 没有声明 (也没有动画值) 的直接跳过;
    字号除外: 没有声明时还要按等宽字体换算继承来的字号. `font-*` 属性 (除 `font-size` 自己已经这样) 里的 `em` 这类字体相对单位按父元素的字号算
    (WPT `using-font-relative-units-in-font-properties.html`).
 4. **其余属性.** 只看有声明 (或有动画值) 的长写, 按属性表的顺序 (第 3、4 步都按位集 `LonghandSet::iter()` 走置位的属性, 位的顺序就是属性表的顺序;

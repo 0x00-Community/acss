@@ -453,12 +453,12 @@ impl ToComputed for FontSizeAdjust {
 fn from_font(metric: &str, cx: &Context) -> f32 {
     cx.note(super::Uses::FONT.union(super::Uses::METRICS));
     let size = cx.font_size;
-    let m = cx.metrics.map(|get| get(super::font::MetricsOf::Own)).unwrap_or_default();
+    let m = cx.metrics.map(|get| get(super::font::MetricsOf::OwnUnadjusted)).unwrap_or_default();
     let (measured, fallback) = match metric {
         "cap-height" => (m.cap_height, 0.7),
         "ch-width" => (m.zero_advance, 0.5),
         "ic-width" => (m.ic_width, 1.0),
-        "ic-height" => (None, 1.0),
+        "ic-height" => (m.ic_height, 1.0),
         _ => (m.x_height, 0.5),
     };
     match measured {

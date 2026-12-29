@@ -80,6 +80,7 @@ pub struct FontFace {
     pub style: ComputedFontStyle,
     pub width: f32,
     pub variations: Vec<(Box<str>, f32)>,
+    pub size_adjust: Option<(&'static str, f32)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -109,6 +110,7 @@ impl FontMetrics {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MetricsOf {
     Own,
+    OwnUnadjusted,
     Parent,
     Root,
 }

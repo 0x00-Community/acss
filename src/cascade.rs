@@ -28,6 +28,7 @@ use crate::stylist::{
 };
 use crate::values::color::canvas_text;
 use crate::values::font::{ComputedFontSize, ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
+use crate::values::font_features::{AdjustOf, FontSizeAdjustOf};
 use crate::values::{AbsoluteColor, Color, Context, Device, Display, ForegroundColor, Uses};
 
 #[derive(Clone)]
@@ -404,6 +405,10 @@ fn face(groups: &Groups) -> (FontFace, f32) {
         style: *groups.font_style(),
         width: groups.font_width().0,
         variations,
+        size_adjust: match groups.font_size_adjust() {
+            FontSizeAdjustOf::Metric(metric, AdjustOf::Number(ratio)) => Some((metric, *ratio)),
+            FontSizeAdjustOf::None | FontSizeAdjustOf::Metric(_, AdjustOf::FromFont) => None,
+        },
     };
     (face, groups.font_size().px)
 }
@@ -418,7 +423,7 @@ struct Metrics<'a> {
     parent: Option<&'a ComputedStyle>,
     root: Option<&'a ComputedStyle>,
     query: MetricsQuery<'a>,
-    found: [Cell<Option<FontMetrics>>; 3],
+    found: [Cell<Option<FontMetrics>>; 4],
 }
 
 impl<'a> Metrics<'a> {
@@ -432,6 +437,7 @@ impl<'a> Metrics<'a> {
             MetricsOf::Own => (0, None),
             MetricsOf::Parent => (1, Some(self.parent)),
             MetricsOf::Root => (2, self.root.map(Some)),
+            MetricsOf::OwnUnadjusted => (3, None),
         };
         let Some(slot) = self.found.get(index) else { return FontMetrics::default() };
         if let Some(found) = slot.get() {
@@ -439,7 +445,12 @@ impl<'a> Metrics<'a> {
         }
         let metrics = match other {
             None => {
-                let found = (self.query)(&self.own.0, self.own.1).unwrap_or_default();
+                let (face, size) = &self.own;
+                let found = match which {
+                    MetricsOf::OwnUnadjusted => (self.query)(&FontFace { size_adjust: None, ..face.clone() }, *size),
+                    _ => (self.query)(face, *size),
+                };
+                let found = found.unwrap_or_default();
                 found.along_lines(self.own.1, self.stands.0, self.stands.1)
             }
             Some(None) => FontMetrics::default(),

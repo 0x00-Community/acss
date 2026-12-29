@@ -137,6 +137,28 @@ early = true
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-size"
 
 [[longhand]]
+name = "font-variation-settings"
+value = "FontVariationSettings"
+initial = "normal"
+inherited = true
+group = "font"
+animation = "interpolate"
+affects = "layout"
+early = true
+spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-variation-settings"
+
+[[longhand]]
+name = "font-size-adjust"
+value = "FontSizeAdjust"
+initial = "none"
+inherited = true
+group = "font"
+animation = "interpolate"
+affects = "layout"
+early = true
+spec = "https://drafts.csswg.org/css-fonts-5/#propdef-font-size-adjust"
+
+[[longhand]]
 name = "line-height"
 value = "LineHeight"
 initial = "normal"
@@ -3782,17 +3804,6 @@ affects = "layout"
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-feature-settings"
 
 [[longhand]]
-name = "font-variation-settings"
-value = "FontVariationSettings"
-initial = "normal"
-inherited = true
-group = "font"
-animation = "interpolate"
-affects = "layout"
-early = true
-spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-variation-settings"
-
-[[longhand]]
 name = "font-variant-ligatures"
 value = "FontVariantLigatures"
 initial = "normal"
@@ -3821,16 +3832,6 @@ group = "font"
 animation = "discrete"
 affects = "layout"
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-alternates"
-
-[[longhand]]
-name = "font-size-adjust"
-value = "FontSizeAdjust"
-initial = "none"
-inherited = true
-group = "font"
-animation = "interpolate"
-affects = "layout"
-spec = "https://drafts.csswg.org/css-fonts-5/#propdef-font-size-adjust"
 
 [[longhand]]
 name = "font-palette"
