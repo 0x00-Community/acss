@@ -920,6 +920,9 @@ mod font_faces {
         for (value, valid) in [("100%", true), ("0%", true), ("100000000000%", true), ("-100%", false), ("-1%", false)] {
             assert_eq!(!descriptor("size-adjust", value).is_empty(), valid, "size-adjust: {value}");
         }
+        for (name, value) in [("font-weight", "999.8 999.9"), ("font-style", "oblique 10.3deg 20.7deg")] {
+            assert_eq!(descriptor(name, value), value);
+        }
         for name in ["font-width", "font-stretch"] {
             for value in ["auto", "normal", "condensed", "125%", "75% 125%"] {
                 let (e, s) = sheet(&format!("@font-face {{ {name}: {value}; }}"));

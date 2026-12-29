@@ -63,6 +63,10 @@ fn number_text(v: f64) -> String {
     if v == v.trunc() && v.abs() < 1e15 { format!("{}", v as i64) } else { format!("{v}") }
 }
 
+fn short_text(v: f32) -> String {
+    if v == v.trunc() && v.abs() < 1e15 { format!("{}", v as i64) } else { format!("{v}") }
+}
+
 fn percentage_text(input: &mut Parser) -> PResult<f64> {
     let start = input.position();
     match input.next()? {
@@ -171,7 +175,7 @@ fn weight_text(input: &mut Parser) -> PResult<String> {
         let start = i.position();
         let v = weight(i)?;
         let written = i.slice_from(start).trim().to_ascii_lowercase();
-        Ok(if written == "normal" || written == "bold" { written } else { number_text(f64::from(v)) })
+        Ok(if written == "normal" || written == "bold" { written } else { short_text(v) })
     };
     if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
         return Ok("auto".into());
@@ -203,9 +207,9 @@ fn style_text(input: &mut Parser) -> PResult<String> {
         "auto" | "normal" | "italic" => Ok(word),
         "oblique" => {
             let Ok(first) = input.try_parse(angle) else { return Ok(word) };
-            let mut out = format!("oblique {}deg", number_text(f64::from(first)));
+            let mut out = format!("oblique {}deg", short_text(first));
             if let Ok(second) = input.try_parse(angle) {
-                out.push_str(&format!(" {}deg", number_text(f64::from(second))));
+                out.push_str(&format!(" {}deg", short_text(second)));
             }
             Ok(if out == "oblique 0deg" { "normal".to_owned() } else { out })
         }
