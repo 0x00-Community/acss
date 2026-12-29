@@ -433,6 +433,8 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   标记和按钮要有 `content` 才有样式, 组看元素的 `scroll-marker-group`, 分栏的两种只在多栏容器上算. 四个按钮的规则放在同一格 (`Pseudo::of_rules`),
   参数写的是哪一面到匹配时照元素自己的书写方向定 (`ScrollSide::read`). 它们有自己的状态 (`:hover`、`:disabled`、`:target-current` 等,
   `Engine::set_pseudo_state`), 和元素的状态是两回事: 写在伪元素后面的状态类解析成 `Simple::PseudoState`, 只看这一份. 哪种后面能跟哪些同 Chrome 159.
+  组和按钮排在滚动容器旁边, 所以变不变块级看容器外面的盒子, 容器查询和 `cq*` 单位也不看容器自己 (根元素的除外; `Engine::box_around`).
+  组总是块级的, `contain` 总带 `layout`, 在文档流里时还带 `size`.
 
 ## 命中列表
 

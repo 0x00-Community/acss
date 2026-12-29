@@ -117,6 +117,8 @@ impl<'a, H: Host> Ctx<'a, H> {
         }
         if let Pseudo::ScrollButton(side) = pseudo {
             self.scroll_button = Some((side, axes));
+            let enabled = !self.pseudo_state.intersects(State::DISABLED);
+            self.pseudo_state.set(State::ENABLED, enabled);
         }
     }
 

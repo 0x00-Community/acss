@@ -208,6 +208,26 @@ impl Contain {
             Contain::Flags(flags) => flags,
         }
     }
+
+    pub(crate) fn with_boxes_apart(self, in_flow: bool) -> Contain {
+        let flags = self.flags();
+        let size = flags.size || in_flow;
+        let all = ContainFlags { size, inline_size: flags.inline_size && !size, layout: true, ..flags };
+        Contain::Flags(all).shortened()
+    }
+
+    fn shortened(self) -> Contain {
+        match self {
+            Contain::Flags(f) if f.layout && f.style && f.paint && !f.inline_size => {
+                if f.size {
+                    Contain::Strict
+                } else {
+                    Contain::Content
+                }
+            }
+            other => other,
+        }
+    }
 }
 
 impl Parse for Contain {
@@ -264,16 +284,7 @@ impl ToCss for Contain {
 impl ToComputed for Contain {
     type Computed = Contain;
     fn to_computed(&self, _cx: &Context) -> Contain {
-        match self {
-            Contain::Flags(f) if f.layout && f.style && f.paint && !f.inline_size => {
-                if f.size {
-                    Contain::Strict
-                } else {
-                    Contain::Content
-                }
-            }
-            other => *other,
-        }
+        self.shortened()
     }
 }
 

@@ -209,12 +209,20 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
         Arc::make_mut(&mut groups.flow).r#float = Float::None;
     }
     let item = matches!(inputs.parent_box.map(|b| b.display), Some(Display::Pair { inside: Inside::Flex | Inside::Grid, .. }));
-    let blockify = inputs.is_root || out_of_flow || (float != Float::None && !out_of_flow) || item;
+    let group = inputs.pseudo == Some(crate::selectors::Pseudo::ScrollMarkerGroup);
+    let blockify = inputs.is_root || group || out_of_flow || (float != Float::None && !out_of_flow) || item;
     if blockify {
-        let new = display.blockified(inputs.is_root);
+        let new = match display {
+            Display::Contents if group => Display::BLOCK,
+            _ => display.blockified(inputs.is_root),
+        };
         if new != display {
             Arc::make_mut(&mut groups.flow).display = new;
         }
+    }
+    if group && display != Display::None {
+        let contain = groups.contain().with_boxes_apart(!out_of_flow);
+        Arc::make_mut(&mut groups.effects).contain = contain;
     }
     if !inputs.is_root && !out_of_flow && inputs.parent_box.is_some_and(|b| b.in_ruby) {
         if float != Float::None {

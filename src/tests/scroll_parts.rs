@@ -183,3 +183,37 @@ fn what_is_beside_a_container_does_not_ask_it_for_its_size() {
     assert_eq!(of_button("height").as_deref(), Some("7px"));
     assert_eq!(of_button("margin-left").as_deref(), Some("40px"));
 }
+
+#[test]
+fn a_group_of_markers_is_a_block_of_its_own_size() {
+    let of_group = |style: &str| {
+        let css = format!("div {{ scroll-marker-group: after }} ::scroll-marker-group {{ display: block; {style} }}");
+        let (mut p, ids) = page(&css, &[("div", None, &[])]);
+        ["display", "contain"].map(|name| p.engine.pseudo_computed_value(&p.dom, ids[0], Pseudo::ScrollMarkerGroup, name).unwrap()).join(" | ")
+    };
+    for (style, expected) in [
+        ("display: inline", "block | size layout"),
+        ("display: inline-flex", "flex | size layout"),
+        ("display: contents", "block | size layout"),
+        ("display: none", "none | none"),
+        ("contain: none", "block | size layout"),
+        ("contain: paint", "block | size layout paint"),
+        ("contain: inline-size", "block | size layout"),
+        ("contain: content", "block | strict"),
+        ("position: sticky", "block | size layout"),
+        ("position: absolute", "block | layout"),
+        ("position: fixed; contain: size", "block | size layout"),
+        ("position: fixed; contain: paint", "block | layout paint"),
+    ] {
+        assert_eq!(of_group(style), expected, "{style}");
+    }
+}
+
+#[test]
+fn a_button_is_enabled_unless_it_is_disabled() {
+    let css = "div::scroll-button(*) { content: ''; width: 1px } div::scroll-button(*):enabled { width: 2px } div::scroll-button(*):disabled { width: 3px }";
+    let (mut p, ids) = page(css, &[("div", None, &[])]);
+    p.engine.set_pseudo_state(ids[0], BUTTONS[1], State::DISABLED, true).unwrap();
+    p.engine.restyle(&p.dom);
+    assert_eq!(widths(&mut p, ids[0]), px([2, 3, 2, 2]));
+}
