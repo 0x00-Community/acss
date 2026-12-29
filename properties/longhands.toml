@@ -3840,7 +3840,7 @@ initial = "normal"
 inherited = true
 group = "font"
 animation = "interpolate"
-affects = "layout"
+affects = "repaint"
 spec = "https://drafts.csswg.org/css-fonts-4/#propdef-font-palette"
 
 [[longhand]]
