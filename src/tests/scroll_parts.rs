@@ -150,3 +150,36 @@ fn a_slotted_or_hosting_element_has_the_marker_its_tree_gives_it() {
     assert_eq!(width(&mut p, ids[0], Pseudo::ScrollMarker), Some("1px".into()));
     assert_eq!(width(&mut p, ids[1], Pseudo::ScrollMarker), Some("2px".into()));
 }
+
+#[test]
+fn a_part_is_styled_by_the_box_it_is_in() {
+    let css = "#row, #items { display: flex } ::scroll-marker, ::scroll-button(*) { content: ''; } #scroller { scroll-marker-group: after }";
+    let row: &[Listed<'_>] = &[("div", None, &[("id", "row")]), ("div", Some(0), &[("id", "scroller")]), ("div", Some(1), &[("id", "items")])];
+    let (mut p, ids) = page(css, row);
+    let mut display = |at: usize, pseudo| p.engine.pseudo_computed_value(&p.dom, ids[at], pseudo, "display");
+    assert_eq!(display(1, BUTTONS[0]).as_deref(), Some("block"));
+    assert_eq!(display(2, BUTTONS[0]).as_deref(), Some("inline"));
+    assert_eq!(display(2, Pseudo::ScrollMarker).as_deref(), Some("inline"));
+}
+
+#[test]
+fn what_is_beside_a_container_does_not_ask_it_for_its_size() {
+    let css = "div { display: block } html, #outer, #inner { container-type: inline-size; --of: x }
+        @container (width = 500px) { ::scroll-button(*) { content: ''; width: 1px } ::scroll-marker { content: ''; width: 1px } }
+        @container (width = 400px) { ::scroll-button(*) { content: ''; width: 2px } ::scroll-marker { content: ''; width: 2px } }
+        @container (width = 200px) { ::scroll-button(*) { content: ''; width: 3px } ::scroll-marker { content: ''; width: 3px } }
+        @container style(--of: inner) { ::scroll-button(*) { height: 7px } }
+        #inner { --of: inner } ::scroll-button(*) { margin-left: 10cqw }";
+    let mut p = Page::new();
+    p.sheet(css);
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[("id", "outer")]), ("div", Some(1), &[("id", "inner")])]);
+    for (id, width) in ids.iter().zip([500.0, 400.0, 200.0]) {
+        p.dom.sizes.insert(id.as_u64(), (width, 100.0));
+    }
+    p.engine.restyle(&p.dom);
+    assert_eq!([ids[0], ids[2]].map(|id| width(&mut p, id, BUTTONS[3])), [Some("1px".into()), Some("2px".into())]);
+    assert_eq!(width(&mut p, ids[2], Pseudo::ScrollMarker).as_deref(), Some("3px"));
+    let mut of_button = |name| p.engine.pseudo_computed_value(&p.dom, ids[2], BUTTONS[3], name);
+    assert_eq!(of_button("height").as_deref(), Some("7px"));
+    assert_eq!(of_button("margin-left").as_deref(), Some("40px"));
+}

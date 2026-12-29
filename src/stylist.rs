@@ -10,6 +10,7 @@ use crate::properties::registry::{RegisterError, Registration, Registry};
 use crate::properties::substitute::Environment;
 use crate::properties::{DeclarationBlock, LonghandId, WritingAxes};
 use crate::selectors::{AncestorAttrs, DepSubject, HasDeps, NsMatch, Structural};
+use crate::container::{BoxOf, chain_holds};
 use crate::selectors::{
     Change, Combinator, Complex, Compound, Ctx, Deps, Nest, NthCache, PartHost, Pseudo, ROLE_ALL, ROLE_OWN, Scope, ScrollbarState, SelectorList, Simple,
     complex_css, matches_one, matches_part, matches_pseudo, matches_scoped, matches_slotted, start_element,
@@ -2109,7 +2110,7 @@ fn match_part<'a, H: Host>(entry: &'a IndexEntry, ctx: &mut Ctx<'a, H>, complex:
             .map(|distance| (1 << PART_DEPTH_SHIFT) - 1 - distance.min((1 << PART_DEPTH_SHIFT) - 1)),
         None => matches_part(ctx, complex, node, pseudo, &at).then_some(0),
     })?;
-    let held = entry.containers.as_ref().is_none_or(|chain| crate::container::chain_holds(ctx, node, pseudo.is_some(), chain));
+    let held = entry.containers.as_ref().is_none_or(|chain| chain_holds(ctx, node, BoxOf::of(ctx.tree, node, pseudo), chain));
     held.then_some(((depth as u32) << PART_DEPTH_SHIFT) | near)
 }
 
@@ -2135,7 +2136,7 @@ fn match_unfiltered<'a, H: Host>(
         None => matches_subject(ctx, complex, node, pseudo).then_some(0),
     }?;
     match &entry.containers {
-        Some(chain) => crate::container::chain_holds(ctx, node, pseudo.is_some(), chain).then_some(proximity),
+        Some(chain) => chain_holds(ctx, node, BoxOf::of(ctx.tree, node, pseudo), chain).then_some(proximity),
         None => Some(proximity),
     }
 }

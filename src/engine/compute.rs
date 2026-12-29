@@ -114,9 +114,6 @@ fn effective_box(style: &ComputedStyle, parent: Option<ParentBox>) -> Option<Par
     if *style.groups.display() == Display::Contents { parent.or(Some(ParentBox::of(style))) } else { Some(ParentBox::of(style)) }
 }
 
-fn own_box(style: &ComputedStyle, above: impl FnOnce() -> Option<ParentBox>) -> Option<ParentBox> {
-    if *style.groups.display() == Display::Contents { above() } else { Some(ParentBox::of(style)) }
-}
 impl Engine {
     #[cfg(test)]
     pub(crate) fn substitution_stats(&self) -> crate::cascade::SubstitutionStats {
@@ -207,7 +204,7 @@ impl Engine {
             None => (own, self.around(node)?),
             Some(pseudo) => {
                 let current = element.pseudo_styles.as_ref()?.get(pseudo.index())?.clone()?;
-                let parent_box = own_box(&own, || self.parent_box(self.tree.flat_parent(node)));
+                let parent_box = self.box_around(node, &own, pseudo);
                 (current, OwnedAround { parent: Some(own), parent_box, ..self.around(node)? })
             }
         };
@@ -584,7 +581,8 @@ impl Engine {
         let nth = std::cell::RefCell::new(&mut self.nth_cache);
         let tree = &self.tree;
         let units = crate::container::UnitSizes::default();
-        let container = |width: bool| units.get(tree, host, node, pseudo.is_some(), width);
+        let of = crate::container::BoxOf::of(tree, node, pseudo);
+        let container = |width: bool| units.get(tree, host, node, of, width);
         let seed = self.random_seed;
         let identity = crate::values::random::element_identity((node, pseudo.map(Pseudo::index)));
         let random = |key: crate::values::random::RandomName| {
@@ -680,8 +678,6 @@ impl Engine {
         if style.is_display_none() {
             return None;
         }
-        let parent_box = own_box(style, || self.parent_box(self.tree.flat_parent(node)));
-        let around = Around { parent: Some(style), root, parent_box, device: None };
         let backdrop = *style.groups.overlay() == Overlay::Auto;
         let tick = tick.filter(|old| !old.is_display_none());
         let rises = backdrop && tick.is_some_and(|old| *old.groups.overlay() != Overlay::Auto);
@@ -699,6 +695,7 @@ impl Engine {
             if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
                 continue;
             }
+            let around = Around { parent: Some(style), root, parent_box: self.box_around(node, style, pseudo), device: None };
             let key = Key::pseudo(node, pseudo);
             let animates = Pseudo::ANIMATED.contains(&pseudo);
             let kept = match tick.filter(|_| pseudo != Pseudo::Backdrop || !rises) {
@@ -780,13 +777,12 @@ impl Engine {
     ) -> Option<Arc<ComputedStyle>> {
         let element = self.tree.get(node)?;
         let style = element.style.clone()?;
-        let parent = self.tree.flat_parent(node);
         if !self.stylist.has_pseudo_rules(&self.device, pseudo) {
             return None;
         }
         self.nth_cache.clear();
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
-        let parent_box = own_box(&style, || self.parent_box(parent));
+        let parent_box = self.box_around(node, &style, pseudo);
         let parent = Some(inherited.unwrap_or(&style));
         self.compute(host, node, Around { parent, root: root.as_ref(), parent_box, device: None }, Some((pseudo, eagerness)), trace)
     }
@@ -836,7 +832,7 @@ impl Engine {
         let style = self.style_of_undisplayed(host, node)?;
         self.nth_cache.clear();
         let root = self.tree.document_element.and_then(|r| self.tree.get(r)).and_then(|e| e.style.clone());
-        let parent_box = own_box(&style, || self.parent_box(self.tree.flat_parent(node)));
+        let parent_box = self.box_around(node, &style, pseudo);
         let around = Around { parent: Some(&style), root: root.as_ref(), parent_box, device: None };
         let base = self.compute(host, node, around, Some((pseudo, Eagerness::Ungenerated)), None)?;
         Some(self.animate_ungenerated(host, Key::pseudo(node, pseudo), around, base))
@@ -912,7 +908,7 @@ impl Engine {
             Some(p) => {
                 let element_style = self.style_of_undisplayed(host, node)?;
                 let style = self.pseudo_style_of(host, node, p)?;
-                let parent_box = own_box(&element_style, || self.parent_box(parent_node));
+                let parent_box = self.box_around(node, &element_style, p);
                 (style, Some(element_style), parent_box)
             }
             None => {
@@ -1013,6 +1009,15 @@ impl Engine {
             }
             cursor = if skip_children { None } else { self.tree.first_shadow(node).or_else(|| self.tree.get(node).and_then(|e| e.first_child)) }
                 .or_else(|| self.tree.after(node, root, true));
+        }
+    }
+
+    fn box_around(&self, node: NodeId, style: &ComputedStyle, pseudo: Pseudo) -> Option<ParentBox> {
+        let beside = pseudo.is_beside_element() && self.tree.document_element != Some(node);
+        match pseudo {
+            Pseudo::ScrollMarker | Pseudo::ColumnMarker => None,
+            _ if beside || *style.groups.display() == Display::Contents => self.parent_box(self.tree.flat_parent(node)),
+            _ => Some(ParentBox::of(style)),
         }
     }
 

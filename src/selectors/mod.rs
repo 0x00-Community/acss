@@ -451,6 +451,10 @@ impl Pseudo {
         matches!(self, Pseudo::ScrollMarkerGroup | Pseudo::ScrollMarker | Pseudo::ScrollButton(_) | Pseudo::ColumnMarker)
     }
 
+    pub(crate) fn is_beside_element(self) -> bool {
+        matches!(self, Pseudo::ScrollMarkerGroup | Pseudo::ScrollButton(_))
+    }
+
     pub(crate) fn of_scrollbar(self) -> bool {
         self.index() >= Pseudo::STORED && self != Pseudo::Highlight
     }

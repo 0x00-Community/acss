@@ -18,6 +18,23 @@ use crate::tree::{NodeId, Tree};
 use crate::values::Context;
 use crate::values::font::FontFace;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BoxOf {
+    Element,
+    InElement,
+    BesideElement,
+}
+
+impl BoxOf {
+    pub(crate) fn of(tree: &Tree, node: NodeId, pseudo: Option<crate::Pseudo>) -> BoxOf {
+        match pseudo {
+            None => BoxOf::Element,
+            Some(pseudo) if pseudo.is_beside_element() && tree.document_element != Some(node) => BoxOf::BesideElement,
+            Some(_) => BoxOf::InElement,
+        }
+    }
+}
+
 type UnitsAsked = std::cell::RefCell<Vec<(NodeId, Option<(f32, f32)>)>>;
 
 #[derive(Default)]
@@ -28,14 +45,14 @@ pub(crate) struct UnitSizes {
 }
 
 impl UnitSizes {
-    pub(crate) fn get(&self, tree: &Tree, host: &impl Host, node: NodeId, pseudo: bool, width: bool) -> Option<f32> {
+    pub(crate) fn get(&self, tree: &Tree, host: &impl Host, node: NodeId, of: BoxOf, width: bool) -> Option<f32> {
         let cell = if width { &self.width } else { &self.height };
-        *cell.get_or_init(|| unit_size(tree, host, node, pseudo, width, &self.queried))
+        *cell.get_or_init(|| unit_size(tree, host, node, of, width, &self.queried))
     }
 }
 
-fn unit_size(tree: &Tree, host: &impl Host, node: NodeId, pseudo: bool, width: bool, queried: &UnitsAsked) -> Option<f32> {
-    let mut current = if pseudo { Some(node) } else { tree.flat_parent(node) };
+fn unit_size(tree: &Tree, host: &impl Host, node: NodeId, of: BoxOf, width: bool, queried: &UnitsAsked) -> Option<f32> {
+    let mut current = if of == BoxOf::InElement { Some(node) } else { tree.flat_parent(node) };
     let mut steps = 0usize;
     while let Some(id) = current {
         steps += 1;
@@ -59,7 +76,7 @@ fn unit_size(tree: &Tree, host: &impl Host, node: NodeId, pseudo: bool, width: b
     None
 }
 
-pub(crate) fn chain_holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, chain: &ContainerChain) -> bool {
+pub(crate) fn chain_holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, of: BoxOf, chain: &ContainerChain) -> bool {
     let mut link = Some(chain);
     let mut depth = 0;
     while let Some(c) = link {
@@ -67,7 +84,7 @@ pub(crate) fn chain_holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: b
         if depth > limits::PARSE_NESTING as usize || !ctx.charge(c.rule.conditions.len()) {
             return false;
         }
-        if !c.rule.conditions.iter().any(|condition| holds(ctx, node, pseudo, condition) == Kleene::True) {
+        if !c.rule.conditions.iter().any(|condition| holds(ctx, node, of, condition) == Kleene::True) {
             return false;
         }
         link = c.outer.as_deref();
@@ -115,9 +132,14 @@ fn named(style: &ComputedStyle, name: Option<&str>) -> bool {
     name.is_none_or(|n| style.groups.container_name().0.iter().any(|own| &**own == n))
 }
 
-fn find<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &ContainerCondition) -> Option<NodeId> {
+fn find<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, of: BoxOf, condition: &ContainerCondition) -> Option<NodeId> {
     let tree = ctx.tree;
-    let mut current = if pseudo { Some(node) } else { tree.flat_parent(node) };
+    let inside = match of {
+        BoxOf::Element => false,
+        BoxOf::InElement => true,
+        BoxOf::BesideElement => condition.features.is_empty(),
+    };
+    let mut current = if inside { Some(node) } else { tree.flat_parent(node) };
     let mut steps = 0usize;
     while let Some(id) = current {
         steps += 1;
@@ -133,8 +155,8 @@ fn find<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &C
     None
 }
 
-fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &ContainerCondition) -> Kleene {
-    let Some(id) = find(ctx, node, pseudo, condition) else { return Kleene::Unknown };
+fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, of: BoxOf, condition: &ContainerCondition) -> Kleene {
+    let Some(id) = find(ctx, node, of, condition) else { return Kleene::Unknown };
     let sized = !condition.features.is_empty();
     let size = if sized { ctx.host.container_size(id) } else { None };
     let scroll = condition.scroll_state.then(|| ctx.host.scroll_state(id));
@@ -152,7 +174,7 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, pseudo: bool, condition: &
     let position = if condition.counts_siblings { ctx.sibling_position(id) } else { (1, 1) };
     let siblings = move || position;
     let units = UnitSizes::default();
-    let container = |width: bool| units.get(tree, host, id, false, width);
+    let container = |width: bool| units.get(tree, host, id, BoxOf::Element, width);
     let metrics = |face: &FontFace, size: f32| host.font_metrics(face, size);
     let attr = |namespace: &str, name: &str| {
         let name = tree.get(id)?.attribute_name(namespace, name);
