@@ -77,3 +77,4 @@
 | 0.28.1 | 2026-12-29 | `v0.28.1` | `::marker` 收 `text-orientation`、`text-autospace`; `::first-line` 和 `::first-letter` 收 `text-autospace`、`visibility`、`-webkit-font-smoothing`; `::first-letter` 不收 `ruby-position` | 否 | 否 |
 | 0.29.0 | 2026-12-29 | `v0.29.0` | 视图过渡的伪元素 (`::view-transition` 和它下面的五种, `TransitionPseudo`、`Engine::attach_overlay`)、`:active-view-transition(-type())` | 否 |
 | 0.30.0 | 2026-12-30 | `v0.30.0` | 登记过的自定义属性会过渡 (`AnimationKind::Transition` 的 `property` 改成名字)、`iterationComposite`、滚动标记、滚动按钮和 `::column` 的选择器、时长为 0 的过渡会等完延迟 | 是: `AnimationKind::Transition` 的 `property` 是名字 |
+| 0.31.0 | 2026-12-30 | `v0.31.0` | `@font-feature-values`、`@font-palette-values` 和 `palette-mix()` (`Engine::font_rules`)、字体的单位跟着 `font-size-adjust` (`FontFace` 多了 `size_adjust`)、`font-palette` 只重画、`font` 简写里 `calc()` 的宽度 | 是: 宿主按 `FontFace::size_adjust` 量字体 |
