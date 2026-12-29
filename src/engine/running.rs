@@ -184,7 +184,7 @@ impl Transition {
 
     fn eased(&self, now: f64) -> f64 {
         let active = self.active(now);
-        let progress = if self.duration > 0.0 { (active / self.duration).clamp(0.0, 1.0) } else { 1.0 };
+        let progress = if self.duration > 0.0 { (active / self.duration).clamp(0.0, 1.0) } else { f64::from(active >= 0.0) };
         self.easing.apply(progress, active < 0.0)
     }
 }

@@ -4325,6 +4325,18 @@ mod running_transitions {
     }
 
     #[test]
+    fn a_change_after_a_delay_waits_for_it() {
+        for timing in ["0s 1s", "0s step-start 1s"] {
+            let (mut p, div) =
+                page(&format!("div {{ opacity: 1; transition: visibility {timing}, opacity {timing} }} div.out {{ visibility: hidden; opacity: 0 }}"));
+            class(&mut p, div, "out");
+            assert_eq!((p.value(div, "visibility").as_str(), p.value(div, "opacity").as_str()), ("visible", "1"), "{timing}");
+            assert_eq!((at(&mut p, div, 999.0, "visibility").as_str(), p.value(div, "opacity").as_str()), ("visible", "1"), "{timing}");
+            assert_eq!((at(&mut p, div, 1000.0, "visibility").as_str(), p.value(div, "opacity").as_str()), ("hidden", "0"), "{timing}");
+        }
+    }
+
+    #[test]
     fn a_transitioning_element_still_follows_what_its_values_use() {
         let mut p = Page::new();
         p.sheet("p { height: calc(sibling-count() * 2px); transition: height 10s linear }");
