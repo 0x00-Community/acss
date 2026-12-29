@@ -27,6 +27,18 @@ early = true
 spec = "https://drafts.csswg.org/css-writing-modes-4/#propdef-direction"
 
 [[longhand]]
+name = "text-orientation"
+aliases = ["-webkit-text-orientation"]
+keywords = ["mixed", "upright", "sideways"]
+initial = "mixed"
+inherited = true
+early = true
+group = "inherited_box"
+animation = "none"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-writing-modes-4/#propdef-text-orientation"
+
+[[longhand]]
 name = "font-family"
 value = "FontFamily"
 initial = "serif"
@@ -3008,17 +3020,6 @@ group = "inherited_box"
 animation = "discrete"
 affects = "repaint"
 spec = "https://drafts.csswg.org/css-tables-3/#propdef-empty-cells"
-
-[[longhand]]
-name = "text-orientation"
-aliases = ["-webkit-text-orientation"]
-keywords = ["mixed", "upright", "sideways"]
-initial = "mixed"
-inherited = true
-group = "inherited_box"
-animation = "none"
-affects = "layout"
-spec = "https://drafts.csswg.org/css-writing-modes-4/#propdef-text-orientation"
 
 [[longhand]]
 name = "hyphens"

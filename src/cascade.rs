@@ -14,7 +14,7 @@ use std::sync::Arc;
 use crate::limits;
 use crate::properties::block::parse_property_value;
 use crate::properties::custom::CustomDeclaration;
-use crate::properties::keywords::Appearance;
+use crate::properties::keywords::{Appearance, TextOrientation, WritingMode};
 use crate::properties::registry::Registry;
 use crate::properties::substitute::Substitution;
 use crate::properties::{CssWide, Declaration, DeclarationBlock, Groups, LonghandId, LonghandSet, PropertyId, Unparsed, WritingAxes, apply, copy};
@@ -406,8 +406,13 @@ fn face(groups: &Groups) -> (FontFace, f32) {
     (face, groups.font_size().px)
 }
 
+fn stands(groups: &Groups) -> (WritingMode, TextOrientation) {
+    (*groups.writing_mode(), *groups.text_orientation())
+}
+
 struct Metrics<'a> {
     own: (FontFace, f32),
+    stands: (WritingMode, TextOrientation),
     parent: Option<&'a ComputedStyle>,
     root: Option<&'a ComputedStyle>,
     query: MetricsQuery<'a>,
@@ -417,7 +422,7 @@ struct Metrics<'a> {
 impl<'a> Metrics<'a> {
     fn new(inputs: &Surroundings<'a>, groups: &Groups) -> Self {
         let root = if inputs.is_root { None } else { inputs.root };
-        Metrics { own: face(groups), parent: inputs.parent, root, query: inputs.metrics, found: Default::default() }
+        Metrics { own: face(groups), stands: stands(groups), parent: inputs.parent, root, query: inputs.metrics, found: Default::default() }
     }
 
     fn get(&self, which: MetricsOf) -> FontMetrics {
@@ -431,14 +436,17 @@ impl<'a> Metrics<'a> {
             return found;
         }
         let metrics = match other {
-            None => (self.query)(&self.own.0, self.own.1),
-            Some(None) => None,
+            None => {
+                let found = (self.query)(&self.own.0, self.own.1).unwrap_or_default();
+                found.along_lines(self.own.1, self.stands.0, self.stands.1)
+            }
+            Some(None) => FontMetrics::default(),
             Some(Some(style)) => {
                 let (face, size) = face(&style.groups);
-                (self.query)(&face, size)
+                let (mode, orientation) = stands(&style.groups);
+                (self.query)(&face, size).unwrap_or_default().along_lines(size, mode, orientation)
             }
-        }
-        .unwrap_or_default();
+        };
         slot.set(Some(metrics));
         metrics
     }

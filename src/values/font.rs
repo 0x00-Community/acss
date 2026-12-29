@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use cssparser::{Parser, Token};
 
+use crate::properties::keywords::{TextOrientation, WritingMode};
+
 use super::calc::{Accept, ComputedLp, Unit, is_math_function, parse_math_function};
 use super::length::{LengthPercentage, Range};
 use super::number::NumberOrCalc;
@@ -87,6 +89,21 @@ pub struct FontMetrics {
     pub zero_advance: Option<f32>,
     pub cap_height: Option<f32>,
     pub ic_width: Option<f32>,
+    pub zero_height: Option<f32>,
+    pub ic_height: Option<f32>,
+}
+
+impl FontMetrics {
+    pub(crate) fn along_lines(mut self, size: f32, mode: WritingMode, orientation: TextOrientation) -> FontMetrics {
+        let mixes = matches!(mode, WritingMode::VerticalRl | WritingMode::VerticalLr);
+        if mixes && orientation == TextOrientation::Upright {
+            self.zero_advance = self.zero_height.or(self.zero_advance).or(Some(size));
+        }
+        if mixes && orientation != TextOrientation::Sideways {
+            self.ic_width = self.ic_height.or(self.ic_width);
+        }
+        self
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -85,6 +85,8 @@ impl Host for Dom {
             zero_advance: Some(size * if wide { 0.75 } else { 0.6 }),
             cap_height: None,
             ic_width: Some(size * if face.weight >= 700.0 { 1.25 } else { 1.0 }),
+            zero_height: Some(size * 1.5),
+            ic_height: Some(size * 2.0),
         })
     }
 

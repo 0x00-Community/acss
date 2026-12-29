@@ -189,6 +189,34 @@ fn root_units_follow_the_host_font_metrics() {
 }
 
 #[test]
+fn units_of_characters_are_as_long_as_these_take_of_the_line() {
+    let mut p = Page::new();
+    p.dom.font_metrics = true;
+    p.sheet("html { font-size: 20px } div { font-size: 10px; margin-left: 1ch; margin-right: 1ic; line-height: 2ch }");
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[])]);
+    for (style, ch, ic, line) in [
+        ("writing-mode: vertical-rl", "6px", "20px", "12px"),
+        ("writing-mode: vertical-lr; text-orientation: upright", "15px", "20px", "30px"),
+        ("writing-mode: vertical-rl; text-orientation: sideways", "6px", "10px", "12px"),
+        ("writing-mode: sideways-rl; text-orientation: upright", "6px", "10px", "12px"),
+        ("text-orientation: upright", "6px", "10px", "12px"),
+    ] {
+        for (own, of_root) in [(style, ""), ("", style)] {
+            p.engine.set_inline_style(ids[0], Some(of_root)).unwrap();
+            p.engine.set_inline_style(ids[1], Some(own)).unwrap();
+            p.engine.restyle(&p.dom);
+            let found = ["margin-left", "margin-right", "line-height"].map(|name| p.value(ids[1], name));
+            assert_eq!(found, [ch, ic, line], "{own} {of_root}");
+        }
+    }
+    p.dom.font_metrics = false;
+    p.engine.set_inline_style(ids[1], Some("writing-mode: vertical-rl; text-orientation: upright")).unwrap();
+    p.engine.font_metrics_changed();
+    p.engine.restyle(&p.dom);
+    assert_eq!(p.value(ids[1], "margin-left"), "10px");
+}
+
+#[test]
 fn calc_size_bases() {
     for (value, expected) in [
         ("calc-size(fit-content(1em), size + 1px)", "calc-size(fit-content(1em), 1px + size)"),
