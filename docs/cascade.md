@@ -651,8 +651,8 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   `cargo test --release` 里计时): 只有元素规则 24.8 ms; 七种伪元素全预先算 81.2 ms (存 25005 份伪元素样式).
 - 四种伪元素只收适用的属性, 别的声明在层叠前丢掉, 所以 `getComputedStyle` 读到的是初始值或继承值; 清单在 `selectors/accepted.rs`, 自定义属性都收.
   - `::first-line` (css-pseudo-4「Styling the ::first-line」): 字体、颜色、`opacity`、背景、行高、字距词距、`text-transform` / `text-justify`、文字装饰和
-    阴影、行内对齐 (`vertical-align` 的长写)、`ruby-position`、动画. 不收过渡、外边距、边框、`word-break`.
-  - `::first-letter`: 上面那些, 加外边距、内边距、边框、`box-shadow`、`float`、`initial-letter`.
+    阴影、`text-autospace`、`visibility`、行内对齐 (`vertical-align` 的长写)、`ruby-position`、动画. 不收过渡、外边距、边框、`word-break`.
+  - `::first-letter`: 上面那些除了 `ruby-position`, 加外边距、内边距、边框、`box-shadow`、`float`、`initial-letter`.
   - `::selection`: `color`、`background-color`、文字装饰、`text-shadow`、`-webkit-text-fill-color` / `-webkit-text-stroke`.
 - `::marker` 收的是 (字体、`line-height`、`white-space` 的长写、`color`、`content`、`quotes`、`direction`、`unicode-bidi`、动画和过渡、一组文字属性和
   `cursor`; 清单照 css-lists 和 WPT `css-pseudo/parsing/marker-supported-properties.html`, 代码里的 `MARKER`).

@@ -1822,6 +1822,20 @@ mod cascade {
     }
 
     #[test]
+    fn text_properties_of_markers_first_lines_and_first_letters() {
+        use crate::Pseudo;
+        let all = "text-orientation: upright; text-autospace: no-autospace; visibility: hidden; ruby-position: under; -webkit-font-smoothing: antialiased";
+        let css = format!("p::marker {{ {all} }} p::first-line {{ {all} }} p::first-letter {{ {all} }}");
+        let (mut p, ids) = page(&css, &[("p", None, &[])]);
+        p.engine.restyle(&p.dom);
+        let names = ["text-orientation", "text-autospace", "visibility", "ruby-position", "-webkit-font-smoothing"];
+        let mut values = |pseudo: Pseudo| names.map(|name| p.engine.pseudo_computed_value(&p.dom, ids[0], pseudo, name).unwrap_or_default());
+        assert_eq!(values(Pseudo::Marker), ["upright", "no-autospace", "visible", "alternate", "auto"]);
+        assert_eq!(values(Pseudo::FirstLine), ["mixed", "no-autospace", "hidden", "under", "antialiased"]);
+        assert_eq!(values(Pseudo::FirstLetter), ["mixed", "no-autospace", "hidden", "alternate", "antialiased"]);
+    }
+
+    #[test]
     fn font_shorthand_resets_the_feature_longhands() {
         let css = "div { font-kerning: none; font-feature-settings: 'liga' 0; font-variant: historical-forms jis78 slashed-zero; font-size-adjust: 0.5; font: 12px serif }";
         let (mut p, ids) = page(css, &[("div", None, &[])]);

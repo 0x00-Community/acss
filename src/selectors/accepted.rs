@@ -15,7 +15,9 @@ const MARKER: Accepted = Accepted {
         "text-wrap-mode",
         "text-wrap-style",
         "color",
+        "text-autospace",
         "text-combine-upright",
+        "text-orientation",
         "unicode-bidi",
         "direction",
         "content",
@@ -42,6 +44,7 @@ const FIRST_LINE: Accepted = Accepted {
         "opacity",
         "letter-spacing",
         "word-spacing",
+        "text-autospace",
         "text-justify",
         "text-shadow",
         "text-transform",
@@ -50,7 +53,9 @@ const FIRST_LINE: Accepted = Accepted {
         "baseline-source",
         "dominant-baseline",
         "ruby-position",
+        "-webkit-font-smoothing",
         "-webkit-text-fill-color",
+        "visibility",
     ],
     prefixes: &["font-", "background-", "animation-", "text-decoration-", "text-underline-", "text-emphasis-", "-webkit-text-stroke-"],
 };
@@ -60,7 +65,7 @@ const FIRST_LETTER: Accepted = Accepted {
     prefixes: &["margin-top", "margin-right", "margin-bottom", "margin-left", "margin-block-", "margin-inline-", "padding-", "border-"],
 };
 
-const NOT_OF_FIRST_LETTER: &[&str] = &["border-collapse", "border-spacing"];
+const NOT_OF_FIRST_LETTER: &[&str] = &["border-collapse", "border-spacing", "ruby-position"];
 
 const SELECTION: Accepted = Accepted { names: &["color", "background-color", "text-shadow"], prefixes: &["text-decoration-", "text-underline-"] };
 
@@ -95,7 +100,7 @@ impl Pseudo {
         static OF_MARKER: LazyLock<LonghandSet> = LazyLock::new(|| set_of(|name| MARKER.has(name)));
         static OF_FIRST_LINE: LazyLock<LonghandSet> = LazyLock::new(|| set_of(|name| FIRST_LINE.has(name)));
         static OF_FIRST_LETTER: LazyLock<LonghandSet> =
-            LazyLock::new(|| set_of(|name| FIRST_LINE.has(name) || (FIRST_LETTER.has(name) && !NOT_OF_FIRST_LETTER.contains(&name))));
+            LazyLock::new(|| set_of(|name| (FIRST_LINE.has(name) || FIRST_LETTER.has(name)) && !NOT_OF_FIRST_LETTER.contains(&name)));
         static OF_SELECTION: LazyLock<LonghandSet> = LazyLock::new(|| set_of(|name| SELECTION.has(name)));
         match self {
             Pseudo::Marker => Some(&OF_MARKER),
