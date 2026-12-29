@@ -196,6 +196,7 @@
 - `border-{top,right,bottom,left}-{width,style,color}` 和逻辑的 `border-{block,inline}-{start,end}-*`; 简写 `border-width` / `-style` / `-color`、
   `border-top`、`border-block-start` 这类 (`line`)、`border`、`border-block` / `-inline` (`line-repeat`). 宽度的计算值按设备像素取整 (不到 1 个设备像素的算 1 个),
   样式是 `none` / `hidden` 时宽度算成 0 (在层叠的修正里). `outline-width` 不这样: css-ui-4 的计算值在 `outline-style: none` 时留着写的宽度, Chrome 也是. 线宽的 `hairline` (css-borders-4) 是一个设备像素, 计算值 `1 / dppx` px.
+- `outline-color` 也认 `-webkit-focus-ring-color` (老样式表里的 `outline: 5px auto -webkit-focus-ring-color`), 指定值留原样, 计算值是 `rgb(0, 95, 204)`, 与 Chrome 相同; 别的颜色属性不认它, Chrome 也是
   `border` 也重置 `border-image-*` (`resets`; css-backgrounds 要求, WPT `border-shorthand.html` 查; webref 没列, 例外文件记了一条).
 - **边框图** (`values/border_image.rs`): `border-image-source`、`-slice`、`-width`、`-outset`、`-repeat` 和简写 `border-image` (序列化省掉初始值,
   全是初始值写 `none`; 宽是初始值而外扩不是时写 `切片 / / 外扩`).

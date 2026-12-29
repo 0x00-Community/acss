@@ -1566,7 +1566,7 @@ spec = "https://drafts.csswg.org/css-ui-4/#propdef-outline-width"
 
 [[longhand]]
 name = "outline-color"
-value = "AutoColor"
+value = "OutlineColor"
 initial = "auto"
 inherited = false
 group = "outline"

@@ -1,6 +1,6 @@
 use cssparser::Parser;
 
-use super::color::{Color, ComputedColor};
+use super::color::{AbsoluteColor, Color, ComputedColor, Space};
 use super::length::{LengthPercentage, Range};
 use super::{Context, PResult, Parse, ResolveContext, ToComputed, ToCss, ToResolved, invalid, write_number};
 
@@ -15,8 +15,7 @@ pub type ComputedAutoColor = AutoOr<ComputedColor>;
 
 impl Parse for AutoColor {
     fn parse(input: &mut Parser) -> PResult<Self> {
-        let words = ["auto", "-webkit-focus-ring-color"];
-        if words.iter().any(|word| input.try_parse(|i| i.expect_ident_matching(word)).is_ok()) {
+        if input.try_parse(|i| i.expect_ident_matching("auto")).is_ok() {
             return Ok(AutoOr::Auto);
         }
         Ok(AutoOr::Color(Color::parse(input)?))
@@ -47,6 +46,43 @@ impl ToResolved for ComputedAutoColor {
         match self {
             AutoOr::Auto => dest.push_str("auto"),
             AutoOr::Color(c) => c.to_resolved(cx, dest),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum OutlineColor {
+    FocusRing,
+    Of(AutoColor),
+}
+
+const FOCUS_RING: &str = "-webkit-focus-ring-color";
+const FOCUS_RING_COLOR: AbsoluteColor = AbsoluteColor { space: Space::Legacy, c0: 0.0, c1: 95.0 / 255.0, c2: 204.0 / 255.0, alpha: 1.0, missing: 0 };
+
+impl Parse for OutlineColor {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        if input.try_parse(|i| i.expect_ident_matching(FOCUS_RING)).is_ok() {
+            return Ok(OutlineColor::FocusRing);
+        }
+        Ok(OutlineColor::Of(AutoColor::parse(input)?))
+    }
+}
+
+impl ToCss for OutlineColor {
+    fn to_css(&self, dest: &mut String) {
+        match self {
+            OutlineColor::FocusRing => dest.push_str(FOCUS_RING),
+            OutlineColor::Of(color) => color.to_css(dest),
+        }
+    }
+}
+
+impl ToComputed for OutlineColor {
+    type Computed = ComputedAutoColor;
+    fn to_computed(&self, cx: &Context) -> ComputedAutoColor {
+        match self {
+            OutlineColor::FocusRing => AutoOr::Color(ComputedColor::Absolute(FOCUS_RING_COLOR)),
+            OutlineColor::Of(color) => color.to_computed(cx),
         }
     }
 }

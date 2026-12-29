@@ -371,6 +371,7 @@ animated!(
     super::Color => All,
     super::ForegroundColor => All,
     super::AutoColor => All,
+    super::OutlineColor => All,
     super::CaretColor => All,
     super::Paint => All,
 );
