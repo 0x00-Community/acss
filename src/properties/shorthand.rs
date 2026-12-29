@@ -701,6 +701,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         }
         Form::GridTemplate => return super::grid::parse_grid_template(input, longhands),
         Form::Grid => return super::grid::parse_grid(input, longhands),
+        Form::GridLanes => return super::grid::parse_grid_lanes(input, longhands),
         Form::Line => return parse_line(input, longhands),
         Form::AnyOrder | Form::AnyOrderShort => return parse_any_order(input, longhands),
         Form::Columns => return parse_columns(input, longhands),
@@ -771,6 +772,7 @@ fn parse_sets(id: ShorthandId, longhands: &'static [LonghandId], input: &mut Par
         | Form::WebkitBorderImage
         | Form::GridTemplate
         | Form::Grid
+        | Form::GridLanes
         | Form::FontVariant
         | Form::Columns
         | Form::FontSynthesis
@@ -991,6 +993,7 @@ fn join_sets(id: ShorthandId, texts: &[String]) -> String {
         }
         (Form::GridTemplate, [rows, columns, areas]) => super::grid::join_grid_template(rows, columns, areas),
         (Form::Grid, texts) => super::grid::join_grid(texts),
+        (Form::GridLanes, texts) => super::grid::join_grid_lanes(texts),
         (Form::Container, [name, kind]) => {
             if kind == initial(1) {
                 name.clone()

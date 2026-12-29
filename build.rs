@@ -135,6 +135,7 @@ const FORMS: &[(&str, &str)] = &[
     ("container", "Container"),
     ("grid-template", "GridTemplate"),
     ("grid", "Grid"),
+    ("grid-lanes", "GridLanes"),
     ("border-image", "BorderImage"),
     ("webkit-border-image", "WebkitBorderImage"),
     ("font-variant", "FontVariant"),

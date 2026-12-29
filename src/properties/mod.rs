@@ -245,6 +245,7 @@ pub enum Form {
     WebkitBorderImage,
     GridTemplate,
     Grid,
+    GridLanes,
     FontSynthesis,
     LegacyBreak,
     AnimationRange,

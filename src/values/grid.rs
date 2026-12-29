@@ -716,6 +716,67 @@ impl ToComputed for GridAutoFlow {
 
 resolved_as_computed!(GridAutoFlow);
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GridLanesDirection {
+    Normal,
+    Along { column: bool, track_reverse: bool, fill_reverse: bool, track_first: bool },
+}
+
+impl Parse for GridLanesDirection {
+    fn parse(input: &mut Parser) -> PResult<Self> {
+        let first = input.expect_ident()?.to_ascii_lowercase();
+        let column = match first.as_str() {
+            "normal" => return Ok(GridLanesDirection::Normal),
+            "row" => false,
+            "column" => true,
+            _ => return invalid(),
+        };
+        let (mut track_reverse, mut fill_reverse, mut track_first) = (false, false, false);
+        for _ in 0..2 {
+            if !track_reverse && input.try_parse(|i| i.expect_ident_matching("track-reverse")).is_ok() {
+                track_reverse = true;
+            } else if !fill_reverse && input.try_parse(|i| i.expect_ident_matching("fill-reverse")).is_ok() {
+                fill_reverse = true;
+                track_first = track_reverse;
+            }
+        }
+        Ok(GridLanesDirection::Along { column, track_reverse, fill_reverse, track_first })
+    }
+}
+
+impl ToCss for GridLanesDirection {
+    fn to_css(&self, dest: &mut String) {
+        let GridLanesDirection::Along { column, track_reverse, fill_reverse, track_first } = *self else {
+            dest.push_str("normal");
+            return;
+        };
+        dest.push_str(if column { "column" } else { "row" });
+        if track_first {
+            dest.push_str(" track-reverse");
+        }
+        if fill_reverse {
+            dest.push_str(" fill-reverse");
+        }
+        if track_reverse && !track_first {
+            dest.push_str(" track-reverse");
+        }
+    }
+}
+
+impl ToComputed for GridLanesDirection {
+    type Computed = GridLanesDirection;
+    fn to_computed(&self, _cx: &Context) -> GridLanesDirection {
+        match *self {
+            GridLanesDirection::Normal => GridLanesDirection::Normal,
+            GridLanesDirection::Along { column, track_reverse, fill_reverse, .. } => {
+                GridLanesDirection::Along { column, track_reverse, fill_reverse, track_first: false }
+            }
+        }
+    }
+}
+
+resolved_as_computed!(GridLanesDirection);
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum GridTemplateAreas {
     None,

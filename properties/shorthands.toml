@@ -448,6 +448,12 @@ form = "grid"
 spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid"
 
 [[shorthand]]
+name = "grid-lanes"
+longhands = ["grid-template-areas", "grid-template-columns", "grid-template-rows", "grid-lanes-direction"]
+form = "grid-lanes"
+spec = "https://drafts.csswg.org/css-grid-3/#propdef-grid-lanes"
+
+[[shorthand]]
 name = "container"
 longhands = ["container-name", "container-type"]
 form = "container"

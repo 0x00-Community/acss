@@ -5,7 +5,7 @@
       105
     ],
     "assert_initial": [
-      323,
+      324,
       324
     ],
     "assert_not_inherited": [
@@ -21,8 +21,8 @@
       26
     ],
     "test_computed_value": [
-      6617,
-      6708
+      6637,
+      6721
     ],
     "test_pseudo_computed_value": [
       69,
@@ -747,7 +747,7 @@
       5
     ],
     "display": [
-      111,
+      115,
       117
     ],
     "dominant-baseline": [
@@ -981,6 +981,14 @@
     "grid-gap": [
       11,
       11
+    ],
+    "grid-lanes-direction": [
+      11,
+      11
+    ],
+    "grid-lanes-pack": [
+      2,
+      2
     ],
     "grid-row": [
       21,
@@ -1271,7 +1279,7 @@
       5
     ],
     "overlay": [
-      5,
+      6,
       6
     ],
     "overscroll-behavior": [
@@ -1751,7 +1759,7 @@
       32
     ],
     "text-box": [
-      37,
+      38,
       38
     ],
     "text-box-edge": [
@@ -1807,7 +1815,7 @@
       3
     ],
     "text-emphasis-position": [
-      9,
+      10,
       10
     ],
     "text-emphasis-style": [
@@ -1951,7 +1959,7 @@
       11
     ],
     "view-transition-name": [
-      24,
+      25,
       25
     ],
     "visibility": [
@@ -2073,15 +2081,15 @@
     "judged": 996,
     "passed": 995
   },
-  "judged": 14749,
+  "judged": 14762,
   "not_judged": {
     "expected uses a run-time read of a value that needs layout (not judged)": 7,
     "expected uses a run-time read of an element the replay cannot find (not judged)": 2,
     "other helper": 24,
-    "property not in our table": 337,
-    "resolved value needs layout (not judged)": 775,
+    "property not in our table": 310,
+    "resolved value needs layout (not judged)": 789,
     "script changed the DOM outside a test (not replayable)": 317
   },
-  "passed": 14608,
+  "passed": 14629,
   "recorded": 16874
 }

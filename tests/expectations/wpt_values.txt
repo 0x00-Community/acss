@@ -1,4 +1,4 @@
-passed 29192
+passed 29293
 css/css-borders/corner-shape/corner-top-left-valid.html	test_shorthand_value	corner-top-left	"10px / 5px notch -> border-top-left-radius"	fail
 css/css-borders/corner-shape/corner-top-left-valid.html	test_shorthand_value	corner-top-left	"10px / 5px notch -> corner-top-left-shape"	fail
 css/css-borders/corner-shape/corner-top-left-valid.html	test_shorthand_value	corner-top-left	"10px / 5px notch"	fail
@@ -177,12 +177,8 @@ css/css-color/parsing/color-valid-color-layers-function.html	test_valid_value	co
 css/css-color/parsing/color-valid-color-layers-function.html	test_valid_value	color	"color-layers(soft-light, red, blue, green, orange, purple, black)"	fail
 css/css-color/parsing/color-valid-color-layers-function.html	test_valid_value	color	"color-layers(soft-light, rgb(from black r g b / 0.5), green)"	fail
 css/css-color/parsing/color-valid-color-layers-function.html	test_valid_value	color	"color-layers(soft-light, rgba(0, 0, 0, 0.5), color(display-p3 1 0.5 0))"	fail
-css/css-display/parsing/tentative/display-valid.html	test_valid_value	display	"block grid-lanes"	fail
-css/css-display/parsing/tentative/display-valid.html	test_valid_value	display	"grid-lanes block"	fail
 css/css-display/parsing/tentative/display-valid.html	test_valid_value	display	"grid-lanes inline"	fail
-css/css-display/parsing/tentative/display-valid.html	test_valid_value	display	"grid-lanes"	fail
 css/css-display/parsing/tentative/display-valid.html	test_valid_value	display	"inline grid-lanes"	fail
-css/css-display/parsing/tentative/display-valid.html	test_valid_value	display	"inline-grid-lanes"	fail
 css/css-display/reading-flow/reading-flow-grid-lanes-valid.tentative.html	test_valid_value	reading-flow	"grid-lanes-flow"	fail
 css/css-display/reading-flow/reading-flow-grid-lanes-valid.tentative.html	test_valid_value	reading-flow	"grid-lanes-order"	fail
 css/css-display/reading-flow/reading-flow-grid-lanes-valid.tentative.html	test_valid_value	reading-flow	"grid-lanes-track"	fail

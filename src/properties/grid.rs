@@ -2,9 +2,9 @@ use cssparser::{Parser, Token};
 
 use super::shorthand::value;
 use super::{Declaration, LonghandId, parse_longhand_value};
-use crate::values::grid::{BreadthOf, GridTemplate, GridTemplateOf, TrackItem, TrackSize, TrackSizeOf, line_names};
+use crate::values::grid::{BreadthOf, GridLanesDirection, GridTemplate, GridTemplateOf, TrackItem, TrackSize, TrackSizeOf, area_row, line_names};
 use crate::values::number::IntegerOrCalc;
-use crate::values::{PResult, Parse, invalid, write_string};
+use crate::values::{PResult, Parse, ToCss, invalid, write_string};
 
 fn template(input: &mut Parser, rows: LonghandId, columns: LonghandId, areas: LonghandId) -> PResult<Vec<Declaration>> {
     let none = input.try_parse(|i| {
@@ -131,6 +131,84 @@ pub fn parse_grid(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<D
         sizes,
         value(*flow, if dense { "column dense" } else { "column" })?,
     ])
+}
+
+pub fn parse_grid_lanes(input: &mut Parser, longhands: &[LonghandId]) -> PResult<Vec<Declaration>> {
+    let [areas, columns, rows, direction] = longhands else { return invalid() };
+    let (mut cells, mut tracks, mut along) = (None, None, None);
+    while !input.is_exhausted() {
+        if cells.is_none()
+            && let Ok(text) = input.try_parse(|i| i.expect_string().map(|s| s.as_ref().to_owned()))
+        {
+            cells = Some(text);
+        } else if along.is_none()
+            && let Ok(d) = input.try_parse(GridLanesDirection::parse)
+        {
+            along = Some(d);
+        } else if tracks.is_none() {
+            tracks = Some(GridTemplate::parse(input)?);
+        } else {
+            return invalid();
+        }
+    }
+    if cells.is_none() && tracks.is_none() && along.is_none() {
+        return invalid();
+    }
+    let along = along.unwrap_or(GridLanesDirection::Along { column: true, track_reverse: false, fill_reverse: false, track_first: false });
+    let in_rows = matches!(along, GridLanesDirection::Along { column: false, .. });
+    let cells = match cells {
+        None => value(*areas, "none")?,
+        Some(text) if !in_rows => {
+            let mut quoted = String::new();
+            write_string(&mut quoted, &text);
+            value(*areas, &quoted)?
+        }
+        Some(text) => {
+            let Some(row) = area_row(&text) else { return invalid() };
+            let mut quoted = String::new();
+            for cell in row {
+                write_string(&mut quoted, cell.as_deref().unwrap_or("."));
+                quoted.push(' ');
+            }
+            value(*areas, &quoted)?
+        }
+    };
+    let used = if in_rows { *rows } else { *columns };
+    let tracks = match tracks {
+        None => value(used, "none")?,
+        Some(tracks) => match Declaration::GridTemplateColumns(tracks).retarget(used) {
+            Some(tracks) => tracks,
+            None => return invalid(),
+        },
+    };
+    let (column_tracks, row_tracks) = if in_rows { (value(*columns, "none")?, tracks) } else { (tracks, value(*rows, "none")?) };
+    Ok(vec![cells, column_tracks, row_tracks, value(*direction, &along.css())?])
+}
+
+pub fn join_grid_lanes(texts: &[String]) -> String {
+    let [areas, columns, rows, direction] = texts else { return String::new() };
+    let in_rows = direction.starts_with("row");
+    let mut parts = Vec::new();
+    if areas != "none" {
+        let Some(strings) = area_strings(areas) else { return String::new() };
+        if in_rows {
+            let names: Vec<&str> = strings.iter().map(|s| s.trim_matches('"')).collect();
+            if names.iter().any(|n| n.contains(' ')) {
+                return String::new();
+            }
+            parts.push(format!("\"{}\"", names.join(" ")));
+        } else if strings.len() == 1 {
+            parts.push(areas.clone());
+        } else {
+            return String::new();
+        }
+    }
+    let tracks = if in_rows { rows } else { columns };
+    if tracks != "none" {
+        parts.push(tracks.clone());
+    }
+    parts.push(direction.clone());
+    parts.join(" ")
 }
 
 enum Piece {

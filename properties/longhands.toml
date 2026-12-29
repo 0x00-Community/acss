@@ -2755,6 +2755,26 @@ affects = "layout"
 spec = "https://drafts.csswg.org/css-grid-2/#propdef-grid-auto-flow"
 
 [[longhand]]
+name = "grid-lanes-direction"
+value = "GridLanesDirection"
+initial = "normal"
+inherited = false
+group = "grid"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-grid-3/#propdef-grid-lanes-direction"
+
+[[longhand]]
+name = "grid-lanes-pack"
+keywords = ["normal", "dense"]
+initial = "normal"
+inherited = false
+group = "grid"
+animation = "discrete"
+affects = "layout"
+spec = "https://drafts.csswg.org/css-grid-3/#propdef-grid-lanes-pack"
+
+[[longhand]]
 name = "grid-row-start"
 value = "GridLine"
 initial = "auto"

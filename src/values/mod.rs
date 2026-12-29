@@ -64,7 +64,7 @@ pub use font_features::{
     FontVariationSettings,
 };
 pub use gaps::{InsetValue, LineColorList, LineStyleList, LineWidthList};
-pub use grid::{GridAutoFlow, GridLine, GridTemplate, GridTemplateAreas, TrackSizes};
+pub use grid::{GridAutoFlow, GridLanesDirection, GridLine, GridTemplate, GridTemplateAreas, TrackSizes};
 pub use image::{Image, Images};
 pub use inline::{
     BlockStepSize, HangingPunctuation, HyphenateLimitChars, InitialLetter, InitialLetterAlign, InitialLetterWrap, MarginTrim, Page, ScrollMarkerGroup,

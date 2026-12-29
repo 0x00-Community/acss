@@ -1,4 +1,4 @@
-passed 15607
+passed 15624
 css/css-anchor-position/anchor-ident-function.html	10		not judged: resolved value needs layout (not judged)
 css/css-anchor-position/anchor-ident-function.html	11		not judged: resolved value needs layout (not judged)
 css/css-anchor-position/anchor-ident-function.html	12		not judged: resolved value needs layout (not judged)
@@ -142,10 +142,6 @@ css/css-color/system-color-consistency.html	4		not judged: expected uses a run-t
 css/css-color/system-color-consistency.html	7	test_computed_value	fail (expected from the engine's own read)
 css/css-content/inheritance.html	1		not judged: property not in our table
 css/css-content/inheritance.html	2		not judged: property not in our table
-css/css-display/parsing/tentative/display-computed.html	0	test_computed_value	fail
-css/css-display/parsing/tentative/display-computed.html	1	test_computed_value	fail
-css/css-display/parsing/tentative/display-computed.html	2	test_computed_value	fail
-css/css-display/parsing/tentative/display-computed.html	3	test_computed_value	fail
 css/css-display/parsing/tentative/display-computed.html	4	test_computed_value	fail
 css/css-display/parsing/tentative/display-computed.html	5	test_computed_value	fail
 css/css-display/reading-flow/reading-flow-grid-lanes-computed.tentative.html	0	test_computed_value	fail
@@ -499,33 +495,20 @@ css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.ht
 css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	7		not judged: resolved value needs layout (not judged)
 css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	8		not judged: resolved value needs layout (not judged)
 css/css-grid/grid-lanes/grid-lanes-grid-template-columns-computed-withcontent.html	9		not judged: resolved value needs layout (not judged)
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	0		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	1		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	10		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	2		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	3		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	4		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	5		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	6		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	7		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	8		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html	9		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-pack-computed.html	0		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-pack-computed.html	1		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	0		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	1		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	10		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	11		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	12		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	13		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	2		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	3		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	4		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	5		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	6		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	7		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	8		not judged: property not in our table
-css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	9		not judged: property not in our table
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	0		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	1		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	10		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	11		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	12		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	13		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	2		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	3		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	4		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	5		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	6		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	7		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	8		not judged: resolved value needs layout (not judged)
+css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html	9		not judged: resolved value needs layout (not judged)
 css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	0		not judged: resolved value needs layout (not judged)
 css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	1		not judged: resolved value needs layout (not judged)
 css/css-grid/grid-lanes/tentative/parsing/grid-subgridded-to-grid-lanes/grid-lanes-column-subgrid-computed.html	10		not judged: resolved value needs layout (not judged)

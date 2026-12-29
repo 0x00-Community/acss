@@ -7364,6 +7364,43 @@ fn grid_repeat_counts_take_calc_and_round_at_computed_time() {
 }
 
 #[test]
+fn grid_lanes_are_a_way_to_lay_out_what_is_inside() {
+    let mut page = Page::new();
+    page.sheet(
+        ".a { display: grid-lanes; grid-lanes: 'a b' 10% 20% row track-reverse fill-reverse } .b { display: inline-grid-lanes; grid-lanes-pack: dense } \
+         .c { grid-lanes: column 'a b' } .d { grid-lanes: none } .e { display: inline grid-lanes }",
+    );
+    let ids = page.tree(&[
+        ("body", None, &[]),
+        ("div", Some(0), &[("class", "a")]),
+        ("span", Some(1), &[]),
+        ("div", Some(1), &[("class", "b")]),
+        ("div", Some(0), &[("class", "c")]),
+        ("div", Some(0), &[("class", "d")]),
+        ("div", Some(0), &[("class", "e")]),
+    ]);
+    assert_eq!(page.value(ids[1], "display"), "grid-lanes");
+    assert_eq!(page.value(ids[1], "grid-template-rows"), "10% 20%");
+    assert_eq!(page.value(ids[1], "grid-template-areas"), "\"a\" \"b\"");
+    assert_eq!(page.value(ids[1], "grid-lanes-direction"), "row fill-reverse track-reverse");
+    assert_eq!(page.value(ids[1], "grid-lanes"), "\"a b\" 10% 20% row fill-reverse track-reverse");
+    assert_eq!(page.value(ids[2], "display"), "block");
+    assert_eq!(page.value(ids[3], "display"), "grid-lanes");
+    assert_eq!(page.value(ids[3], "grid-lanes-pack"), "dense");
+    assert_eq!(page.value(ids[4], "grid-lanes"), "\"a b\" column");
+    assert_eq!(page.value(ids[5], "grid-lanes"), "column");
+    assert_eq!(page.value(ids[6], "display"), "inline-grid-lanes");
+    let lanes = |text: &str| crate::properties::block::DeclarationBlock::parse(&format!("grid-lanes: {text}")).property_value("grid-lanes");
+    assert_eq!(lanes("normal repeat(2, 1fr)"), "repeat(2, 1fr) normal");
+    assert_eq!(lanes("row track-reverse fill-reverse"), "row track-reverse fill-reverse");
+    for refused in ["normal track-reverse", "10px 'a' 'b'", "row 10px column", "", "10px extra", "'a b' row 1px 'c'"] {
+        assert_eq!(lanes(refused), "", "{refused}");
+    }
+    let mixed = crate::properties::block::DeclarationBlock::parse("grid-lanes: 10px; grid-template-areas: 'a' 'b'");
+    assert_eq!(mixed.property_value("grid-lanes"), "");
+}
+
+#[test]
 fn fallbacks_start_after_leading_whitespace_and_comments() {
     let mut page = Page::new();
     page.sheet(

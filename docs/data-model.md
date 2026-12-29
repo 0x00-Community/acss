@@ -426,6 +426,10 @@
   自动重复最多一个, 有它时它外面的轨道都得是固定尺寸, 它里面的照 WPT 的期望可以是任意轨道尺寸; 两组线名不能挨着, 空的 `[]` 丢掉; 线名不能是
   `auto` / `span`. 解析值要排版 (给出每条轨道的实际宽度).
 - `grid-template-areas`: 每行一个字符串, 规整成单个空格分隔、一串点写成一个 `.`; 各行列数相同, 同名的格子要拼成矩形.
+- `display: grid-lanes` / `inline-grid-lanes` (css-grid-3, 瀑布流) 的项和网格项一样块化. `grid-lanes-direction` 是 `normal` 或 `row` / `column` 加
+  `fill-reverse`、`track-reverse` (任意次序; 指定值照写的次序, 计算值 `fill-reverse` 在前), `grid-lanes-pack` 是 `normal` / `dense`. 简写 `grid-lanes` (`parse_grid_lanes`):
+  一个区域字符串、一组轨道、一个方向, 任意次序, 至少一样; 方向省了是 `column`. 方向是 `row` 时轨道归 `grid-template-rows`、区域一格一行, 不然归
+  `grid-template-columns`; 序列化总写方向, 区域不止一条轨道宽的写不出来.
 - `grid-auto-columns` / `-rows`、`grid-auto-flow` (`row dense` 写成 `dense`)、`grid-row-start` / `-end`、`grid-column-start` / `-end` (`span`、整数、名字
   任意顺序, 序列化成「span 数 名字」; 带名字的 `span 1` 省掉 1), 简写 `grid-row`、`grid-column`、`grid-area` (`grid-lines`).
 - 简写 `grid-template` (`src/properties/grid.rs`): `none`、`行 / 列`、带区域字符串的写法: 每行「线名? 字符串 行高? 线名?」, 相邻两组线名并成一组,

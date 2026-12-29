@@ -16,6 +16,7 @@ pub enum Inside {
     Table,
     Flex,
     Grid,
+    GridLanes,
     Ruby,
     Math,
     WebkitBox,
@@ -58,12 +59,13 @@ const INTERNAL: [(Internal, &str); 12] = [
     (Internal::RubyTextContainer, "ruby-text-container"),
 ];
 
-const INSIDE: [(Inside, &str); 7] = [
+const INSIDE: [(Inside, &str); 8] = [
     (Inside::Flow, "flow"),
     (Inside::FlowRoot, "flow-root"),
     (Inside::Table, "table"),
     (Inside::Flex, "flex"),
     (Inside::Grid, "grid"),
+    (Inside::GridLanes, "grid-lanes"),
     (Inside::Ruby, "ruby"),
     (Inside::Math, "math"),
 ];
@@ -145,6 +147,7 @@ impl Parse for Display {
             "-webkit-flex" => Some(Display::Pair { outside: Outside::Block, inside: Inside::Flex, list_item: false }),
             "-webkit-inline-flex" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::Flex, list_item: false }),
             "inline-grid" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::Grid, list_item: false }),
+            "inline-grid-lanes" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::GridLanes, list_item: false }),
             "-webkit-box" => Some(Display::Pair { outside: Outside::Block, inside: Inside::WebkitBox, list_item: false }),
             "-webkit-inline-box" => Some(Display::Pair { outside: Outside::Inline, inside: Inside::WebkitBox, list_item: false }),
             other => INTERNAL.iter().find(|(_, n)| *n == other).map(|(i, _)| Display::Internal(*i)),
@@ -219,6 +222,8 @@ impl ToCss for Display {
                     (Outside::Inline, Inside::Flex) => "inline-flex",
                     (Outside::Block, Inside::Grid) => "grid",
                     (Outside::Inline, Inside::Grid) => "inline-grid",
+                    (Outside::Block, Inside::GridLanes) => "grid-lanes",
+                    (Outside::Inline, Inside::GridLanes) => "inline-grid-lanes",
                     (Outside::Inline, Inside::Ruby) => "ruby",
                     (Outside::Block, Inside::Ruby) => "block ruby",
                     (Outside::Inline, Inside::Math) => "math",

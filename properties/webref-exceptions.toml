@@ -145,3 +145,18 @@ reason = "an old WebKit name with old keywords for text-combine-upright (horizon
 property = "-webkit-ruby-position"
 field = "longhands"
 reason = "an old WebKit name with old keywords for ruby-position (before is over, after is under), which acss makes a legacy shorthand of it like page-break-*; no specification defines it, so webref does not list it; Chrome and Safari have it and much of the web sets it, so CSS.supports, the declared and the computed value answer as in Chrome (docs/data-model.md). Added on 2026-12-28 with the other -webkit- names of old pages"
+
+[[exception]]
+property = "grid-lanes-direction"
+field = "exists"
+reason = "css-grid-3 only names it in an issue (csswg-drafts 12803), so webref does not list it; the CSS Working Group resolved on it, WPT tests its grammar (css/css-grid/grid-lanes/tentative/parsing) and Chrome has it that way (docs/data-model.md). Added on 2026-12-30 with display: grid-lanes"
+
+[[exception]]
+property = "grid-lanes-pack"
+field = "exists"
+reason = "css-grid-3 only names it in an issue (csswg-drafts 12803), so webref does not list it; the CSS Working Group resolved on it, WPT tests its grammar (css/css-grid/grid-lanes/tentative/parsing) and Chrome has it that way (docs/data-model.md). Added on 2026-12-30 with display: grid-lanes"
+
+[[exception]]
+property = "grid-lanes"
+field = "longhands"
+reason = "css-grid-3 only names it in an issue (csswg-drafts 12803), so webref does not list it; the CSS Working Group resolved on it, WPT tests its grammar (css/css-grid/grid-lanes/tentative/parsing) and Chrome has it that way (docs/data-model.md). Added on 2026-12-30 with display: grid-lanes"
