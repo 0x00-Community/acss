@@ -1,5 +1,7 @@
 use super::deps::{ROLE_ALL, ROLE_NTH, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, has_key};
-use super::{AttrOp, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth, NthKind, Pseudo, Scope, ScrollbarState, SelectorList, Simple, Structural};
+use super::{
+    AttrOp, CaseFlag, Combinator, Complex, Compound, Nest, NsMatch, Nth, NthKind, PartNames, Pseudo, Scope, ScrollbarState, SelectorList, Simple, Structural,
+};
 use crate::atom::Atoms;
 use crate::engine::Host;
 use crate::limits;
@@ -328,13 +330,17 @@ pub(crate) fn matches_part<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, nod
         return false;
     }
     ctx.begin_match();
-    let named = complex.pseudo == pseudo && parted.names.iter().all(|name| ctx.charge(1) && at.names.binary_search(name).is_ok());
+    let named = complex.pseudo == pseudo && parted.names.iter().all(|name| ctx.charge(1) && at.names.binary_search_by(|known| (**known).cmp(name)).is_ok());
     if !named {
         return false;
     }
     let tree = ctx.shadow_host.take();
     ctx.pseudo = pseudo.is_some();
-    let part = parted.part.iter().all(|s| matches_simple(ctx, s, node));
+    let cue = match parted.names {
+        PartNames::Given(_) => true,
+        PartNames::Cue(list) => matches_list(ctx, list, node),
+    };
+    let part = cue && parted.part.iter().all(|s| matches_simple(ctx, s, node));
     ctx.pseudo = false;
     ctx.shadow_host = tree;
     if !part {
@@ -617,7 +623,7 @@ fn matches_simple<H: Host>(ctx: &mut Ctx<'_, H>, simple: &Simple, node: NodeId) 
             false
         }
         Simple::Slotted(_) => true,
-        Simple::Part(_) => false,
+        Simple::Part(_) | Simple::Cue(_) => false,
         Simple::Never(_) | Simple::Unmatchable | Simple::Unparsed(_) => false,
     }
 }

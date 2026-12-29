@@ -18,6 +18,7 @@ use crate::properties::keywords::Appearance;
 use crate::properties::registry::Registry;
 use crate::properties::substitute::Substitution;
 use crate::properties::{CssWide, Declaration, DeclarationBlock, Groups, LonghandId, LonghandSet, PropertyId, Unparsed, WritingAxes, apply, copy};
+use crate::selectors::accepted_by_cues;
 use crate::source::{AppliedSource, Trace, Won};
 use crate::style::{AuthorBox, ComputedStyle};
 use crate::stylesheets::Origin;
@@ -342,8 +343,10 @@ impl<'a> Sequence<'a> {
         for (from, a) in applied.iter().enumerate() {
             let from = u32::try_from(from).unwrap_or(u32::MAX);
             let base = a.base.as_deref().or(document);
+            let accepted = a.cue.then(accepted_by_cues);
+            let accepts = |decl: &Declaration| accepted.is_none_or(|set| decl.longhand().is_none_or(|id| set.contains(id)));
             for entry in a.block.entries().iter().rev() {
-                if entry.important == a.important {
+                if entry.important == a.important && accepts(&entry.decl) {
                     items.push(Item { decl: &entry.decl, priority: a.priority, base, from });
                 }
             }
@@ -732,6 +735,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
             block: h.clone(),
             base: None,
             base_select: false,
+            cue: false,
             source: AppliedSource::HINTS,
         });
     }
@@ -742,6 +746,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
             block: i.clone(),
             base: None,
             base_select: false,
+            cue: false,
             source: AppliedSource::INLINE,
         });
         if i.has_important() {
@@ -751,6 +756,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
                 block: i.clone(),
                 base: None,
                 base_select: false,
+                cue: false,
                 source: AppliedSource::INLINE,
             });
         }
@@ -762,6 +768,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
             block: a.clone(),
             base: None,
             base_select: false,
+            cue: false,
             source: AppliedSource::ANIMATION,
         });
     }
@@ -772,6 +779,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
             block: block.clone(),
             base: None,
             base_select: false,
+            cue: false,
             source: AppliedSource::POSITION_TRY,
         });
     }

@@ -466,6 +466,53 @@ fn a_vendor_pseudo_element_reaches_the_part_a_browser_made() {
 }
 
 #[test]
+fn cue_reaches_the_captions_of_a_video_and_what_they_mark() {
+    let mut page = Page::new();
+    page.sheet(
+        "::cue { color: red; width: 5px; background: blue; --x: 1 } .big::cue(b) { font-size: 20px; height: 3px } ::cue(#one) { opacity: .5 }
+         ::cue(v[voice=Ann], .loud) { color: green } ::cue(b:past) { visibility: hidden } ::cue(c:future) { color: rgb(1, 1, 1) } b { color: rgb(9, 9, 9) }",
+    );
+    let ids = page.tree(&[("html", None, &[]), ("div", Some(0), &[]), ("video", Some(1), &[])]);
+    let mut s = Shadow { page, body: ids[1], host: ids[2] };
+    let cue = s.shadow_child(ids[2], "span");
+    s.page.set_attr(cue, "part", Some("::cue ::cue()"));
+    s.page.set_attr(cue, "id", Some("one"));
+    let mut inside = |parent: NodeId, name: &str, attrs: &[(&str, &str)]| {
+        let node = s.child(parent, name, attrs);
+        s.page.set_attr(node, "part", Some("::cue()"));
+        node
+    };
+    let voice = inside(cue, "v", &[("voice", "Ann")]);
+    let loud = inside(voice, "c", &[("class", "loud")]);
+    let bold = inside(cue, "b", &[]);
+    assert_eq!([s.value(cue, "color"), s.value(cue, "background-color"), s.value(cue, "opacity")], ["rgb(255, 0, 0)", "rgb(0, 0, 255)", "0.5"]);
+    assert_eq!([s.value(cue, "width"), s.value(cue, "--x")], ["auto", "1"], "the rest of the rule's properties is not for cues");
+    assert_eq!([s.value(voice, "color"), s.value(loud, "color"), s.value(bold, "color")], [GREEN, GREEN, "rgb(255, 0, 0)"]);
+    assert_eq!([s.value(bold, "font-size"), s.value(bold, "opacity")], ["16px", "1"]);
+    s.page.set_attr(ids[2], "class", Some("big"));
+    assert_eq!([s.value(bold, "font-size"), s.value(bold, "height")], ["20px", "auto"]);
+    s.page.engine.set_state(bold, crate::State::PAST, true).unwrap();
+    s.page.engine.set_state(loud, crate::State::FUTURE, true).unwrap();
+    assert_eq!([s.value(bold, "visibility"), s.value(loud, "color")], ["hidden", "rgb(1, 1, 1)"]);
+    s.page.set_attr(voice, "voice", Some("Bob"));
+    assert_eq!(s.value(voice, "color"), "rgb(255, 0, 0)");
+}
+
+#[test]
+fn what_a_cue_selector_may_be() {
+    let mut page = Page::new();
+    let good = "::cue|::CUE|::cue(b)|::cue( b , i )|::cue(#a)|::cue(:past)|::cue(v[voice=\"x\"].y)|::cue(:not(:future))|::cue(*)|::cue:hover|::part(a)::cue|:past|:current|:is(:future)";
+    let bad = "::cue()|::cue(b i)|::cue(b > i)|::cue(::before)|::cue(::cue)|::cue:past|::cue(b):hover|::cue::before|::cue(b)::after|::cue(b,)|::cue(:has(b))|::slotted(video)::cue|:cue|::cue-region";
+    let mut supported =
+        |list: &str| list.split('|').filter(|s| page.engine.supports(&format!("selector({s})"))).map(str::to_string).collect::<Vec<_>>().join("|");
+    assert_eq!(supported(good), good);
+    assert_eq!(supported(bad), "");
+    let sheet = page.sheet("::CUE, video::cue( b.x , :past ), ::cue(i:not(:future)), ::cue(v[voice=x]) { color: red }");
+    let info = page.engine.rule_info(sheet, &[0]).unwrap();
+    assert_eq!(info.attribute("selectorText"), Some("::cue, video::cue(b.x, :past), ::cue(i:not(:future)), ::cue(v[voice=\"x\"])"));
+}
+
+#[test]
 fn details_content_is_the_part_a_browser_made_for_it() {
     let mut s = Shadow::new(
         "x-icon::details-content { color: rgb(1, 0, 0) } ::part(details-content) { color: red }

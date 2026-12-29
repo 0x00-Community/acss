@@ -199,6 +199,9 @@ fn compound(c: &Compound, out: &mut String) {
                 compound(inner, out);
                 out.push(')');
             }
+            Simple::Cue(list) => {
+                function("::cue(", list, out);
+            }
             Simple::Part(names) if names.iter().all(|name| name.starts_with("::")) => names.iter().for_each(|name| out.push_str(name)),
             Simple::Part(names) => {
                 out.push_str("::part(");

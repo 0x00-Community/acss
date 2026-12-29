@@ -299,6 +299,7 @@ struct IndexEntry {
 const SHADOW_INNER: u8 = 1;
 const SHADOW_SLOTTED: u8 = 1 << 1;
 const SHADOW_PART: u8 = 1 << 2;
+const SHADOW_CUE: u8 = 1 << 3;
 const PART_DEPTH_SHIFT: u32 = 24;
 
 const REVALIDATE_ALWAYS: u8 = 1;
@@ -322,7 +323,15 @@ fn applied(entry: &IndexEntry, id: u32, proximity: u32, important: bool) -> Appl
     } else {
         Priority { level: entry.normal, context, layer: entry.layer, specificity: entry.specificity, proximity, order: entry.order }
     };
-    Applied { priority, important, block: entry.block.clone(), base: entry.base.clone(), base_select: entry.base_select, source: AppliedSource::rule(id) }
+    Applied {
+        priority,
+        important,
+        block: entry.block.clone(),
+        base: entry.base.clone(),
+        base_select: entry.base_select,
+        cue: entry.shadow & SHADOW_CUE != 0,
+        source: AppliedSource::rule(id),
+    }
 }
 
 fn signature(e: &crate::tree::Element) -> u64 {
@@ -591,7 +600,7 @@ impl Rules {
             let host = complex.host_subject();
             let part = complex.part().is_some();
             if let Some(parted) = complex.part() {
-                self.browser_parts.extend(parted.names.iter().filter(|name| name.starts_with("::")).cloned());
+                self.browser_parts.extend(parted.names.iter().filter(|name| name.starts_with("::")).map(Box::from));
             }
             if complex.unknown_pseudo_element()
                 || (at.tree.is_none() && (slotted || host))
@@ -615,7 +624,9 @@ impl Rules {
                 scope: rule.scope.clone(),
                 containers: containers.clone(),
                 owner: at.owner,
-                shadow: if part {
+                shadow: if complex.part().is_some_and(|parted| parted.names.of_cue()) {
+                    SHADOW_PART | SHADOW_CUE
+                } else if part {
                     SHADOW_PART
                 } else if slotted {
                     SHADOW_INNER | SHADOW_SLOTTED
@@ -1004,6 +1015,7 @@ pub(crate) struct Applied {
     pub block: Arc<DeclarationBlock>,
     pub base: Option<Arc<url::Url>>,
     pub base_select: bool,
+    pub cue: bool,
     pub source: AppliedSource,
 }
 

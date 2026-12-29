@@ -4,6 +4,7 @@ mod parse;
 mod serialize;
 
 mod deps;
+pub(crate) use accepted::accepted_by_cues;
 pub(crate) use deps::{AncestorAttrs, Change, Deps, HasDeps, Lookup, ROLE_ALL, ROLE_NTH, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE, Subject as DepSubject};
 pub(crate) use matching::html_non_negative_integer;
 pub(crate) use matching::{
@@ -570,11 +571,12 @@ pub(crate) enum Simple {
     HostContext(Box<Compound>),
     Slotted(Box<Compound>),
     Part(Box<[Box<str>]>),
+    Cue(SelectorList),
 }
 
 impl Simple {
     pub(crate) fn is_pseudo_element(&self) -> bool {
-        matches!(self, Simple::PseudoElement(_) | Simple::Highlight(_) | Simple::Slotted(_) | Simple::Part(_))
+        matches!(self, Simple::PseudoElement(_) | Simple::Highlight(_) | Simple::Slotted(_) | Simple::Part(_) | Simple::Cue(_))
     }
 
     pub(crate) fn matches_featureless_host(&self) -> bool {
@@ -613,16 +615,40 @@ impl Complex {
 
 pub(crate) struct Parted<'a> {
     pub host: &'a [Simple],
-    pub names: &'a [Box<str>],
+    pub names: PartNames<'a>,
     pub part: &'a [Simple],
+}
+
+pub(crate) const CUE: &str = "::cue";
+pub(crate) const INSIDE_CUE: &str = "::cue()";
+
+#[derive(Clone, Copy)]
+pub(crate) enum PartNames<'a> {
+    Given(&'a [Box<str>]),
+    Cue(&'a SelectorList),
+}
+
+impl<'a> PartNames<'a> {
+    pub(crate) fn iter(self) -> impl Iterator<Item = &'a str> {
+        let (given, cue) = match self {
+            PartNames::Given(names) => (names, None),
+            PartNames::Cue(_) => (&[][..], Some(INSIDE_CUE)),
+        };
+        given.iter().map(|name| &**name).chain(cue)
+    }
+
+    pub(crate) fn of_cue(self) -> bool {
+        self.iter().any(|name| name == CUE || name == INSIDE_CUE)
+    }
 }
 
 impl Compound {
     pub(crate) fn parted(&self) -> Option<Parted<'_>> {
-        let at = self.0.iter().position(|s| matches!(s, Simple::Part(_)))?;
+        let at = self.0.iter().position(|s| matches!(s, Simple::Part(_) | Simple::Cue(_)))?;
         let (host, rest) = self.0.split_at_checked(at)?;
         match rest.split_first()? {
-            (Simple::Part(names), part) => Some(Parted { host, names, part }),
+            (Simple::Part(names), part) => Some(Parted { host, names: PartNames::Given(names), part }),
+            (Simple::Cue(list), part) => Some(Parted { host, names: PartNames::Cue(list), part }),
             _ => None,
         }
     }
@@ -664,9 +690,11 @@ pub(crate) const STATE_PSEUDO_CLASSES: &[(&str, State)] = &[
     ("out-of-range", State::OUT_OF_RANGE),
     ("user-valid", State::USER_VALID),
     ("user-invalid", State::USER_INVALID),
+    ("past", State::PAST),
+    ("future", State::FUTURE),
 ];
 
-pub(crate) const NEVER_PSEUDO_CLASSES: &[&str] = &["visited", "-webkit-drag"];
+pub(crate) const NEVER_PSEUDO_CLASSES: &[&str] = &["visited", "-webkit-drag", "current"];
 
 pub(crate) const PSEUDO_ELEMENTS: &[&str] = &[
     "before",

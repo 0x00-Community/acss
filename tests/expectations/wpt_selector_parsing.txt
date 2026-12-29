@@ -1,4 +1,4 @@
-passed 546
+passed 548
 css/css-forms/parsing/checkmark-pseudo-element.html: test_valid_selector("::slotted(*)::checkmark"): rejected
 css/css-multicol/parsing/column-pseudo-invalid.html: test_invalid_selector("::column:hover"): accepted, serialized as "::column:hover"
 css/css-multicol/parsing/column-pseudo-valid.html: test_valid_selector("::before::column"): rejected
@@ -23,8 +23,6 @@ css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scrol
 css/css-overflow/parsing/scroll-buttons-valid.html: test_valid_selector("::scroll-button(up):enabled"): rejected
 css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):active-view-transition"): rejected
 css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):active-view-transition-type(mytype)"): rejected
-css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):future"): rejected
-css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):past"): rejected
 css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):paused"): rejected
 css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):picture-in-picture"): rejected
 css/css-shadow/part/pseudo-classes-after-part.html: test_valid_selector("::part(mypart):playing"): rejected

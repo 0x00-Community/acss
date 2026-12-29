@@ -58,6 +58,8 @@ impl State {
     pub const USER_VALID: State = State(1 << 27);
     pub const USER_INVALID: State = State(1 << 28);
     pub const LIST_BOX: State = State(1 << 29);
+    pub const PAST: State = State(1 << 30);
+    pub const FUTURE: State = State(1 << 31);
 
     pub const fn empty() -> Self {
         State(0)

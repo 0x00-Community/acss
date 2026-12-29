@@ -1,7 +1,7 @@
 use cssparser::{Delimiter, ParseError, Parser, Token, parse_nth, serialize_identifier};
 
 use super::{
-    Attr, AttrOp, CaseFlag, Combinator, Complex, Compound, IMPLIED_STATE, LEGACY_PSEUDO_ELEMENTS, NEVER_PSEUDO_CLASSES, Name, Namespaces, NsMatch, Nth,
+    Attr, AttrOp, CUE, CaseFlag, Combinator, Complex, Compound, IMPLIED_STATE, LEGACY_PSEUDO_ELEMENTS, NEVER_PSEUDO_CLASSES, Name, Namespaces, NsMatch, Nth,
     NthKind, PSEUDO_ELEMENTS, Pseudo, SCROLLBAR_STATES, STATE_PSEUDO_CLASSES, SelectorList, Simple, Specificity, Structural,
 };
 use crate::atom::{Atom, Atoms};
@@ -82,6 +82,7 @@ enum PseudoKind {
     ElementBacked,
     Scrollbar,
     Highlight,
+    InsideCue,
     Other,
 }
 
@@ -108,6 +109,7 @@ impl Flags {
 
 const LIST_BOX: &str = "-acss-list-box";
 const HIGHLIGHT: &str = "::highlight(";
+const CUE_OF: &str = "::cue(";
 const USER_ACTION: &[&str] = &["hover", "active", "focus", "focus-visible", "focus-within"];
 const AFTER_SLOTTED: &[&str] = &[
     "::before",
@@ -164,6 +166,7 @@ const USER_AGENT_PARTS: &[&str] = &[
     "-webkit-slider-thumb",
     "-webkit-textfield-decoration-container",
     "checkmark",
+    "cue",
     "details-content",
     "picker-icon",
 ];
@@ -186,13 +189,15 @@ fn pseudo_kind(text: &str) -> PseudoKind {
         PseudoKind::Scrollbar
     } else if matches!(text, HIGHLIGHT | "::selection" | "::target-text" | "::spelling-error" | "::grammar-error") {
         PseudoKind::Highlight
+    } else if text == CUE_OF {
+        PseudoKind::InsideCue
     } else {
         PseudoKind::Other
     }
 }
 
 fn part_text(name: &str) -> &str {
-    if matches!(name, PICKER | "::picker-icon" | "::checkmark") { name } else { "::part(" }
+    if matches!(name, PICKER | "::picker-icon" | "::checkmark" | CUE) { name } else { "::part(" }
 }
 
 fn pseudo_element_may_follow(last: Option<PseudoKind>, next: &str) -> bool {
@@ -204,7 +209,7 @@ fn pseudo_element_may_follow(last: Option<PseudoKind>, next: &str) -> bool {
         Some(PseudoKind::BeforeAfter) => next == "::marker",
         Some(PseudoKind::Slotted) => AFTER_SLOTTED.contains(&next) || kind == PseudoKind::Picker || next.starts_with("::scroll-button("),
         Some(PseudoKind::Picker) => AFTER_PICKER.contains(&next) || kind == PseudoKind::Picker,
-        Some(PseudoKind::Scrollbar | PseudoKind::Highlight | PseudoKind::Other) => false,
+        Some(PseudoKind::Scrollbar | PseudoKind::Highlight | PseudoKind::InsideCue | PseudoKind::Other) => false,
     }
 }
 
@@ -426,7 +431,7 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                     None => flags.context,
                     Some(PseudoKind::Picker) if !ctx.user_agent => Context::Picker,
                     Some(PseudoKind::Part | PseudoKind::ElementBacked | PseudoKind::Picker) => Context::Part,
-                    Some(PseudoKind::Slotted | PseudoKind::Highlight) => Context::Nothing,
+                    Some(PseudoKind::Slotted | PseudoKind::Highlight | PseudoKind::InsideCue) => Context::Nothing,
                     Some(PseudoKind::Scrollbar) => Context::Scrollbar,
                     Some(_) => Context::UserAction,
                 };
@@ -440,6 +445,7 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
                     Simple::PseudoElement(text) => Some(&**text),
                     Simple::Highlight(_) => Some(HIGHLIGHT),
                     Simple::Slotted(_) => Some("::slotted("),
+                    Simple::Cue(_) => Some(CUE_OF),
                     Simple::Part(names) => {
                         names.first().map(|name| if last_pseudo == Some(PseudoKind::Slotted) && name.starts_with("::") { &**name } else { part_text(name) })
                     }
@@ -768,6 +774,14 @@ fn pseudo_element<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Fla
                 })?;
                 return Ok(Simple::Slotted(Box::new(inner)));
             }
+            if lower == "cue" {
+                let list = p.parse_nested_block(|p| {
+                    let list = selector_list(ctx, p, Flags { compound_only: true, in_has: true, ..flags.nested(false, false) })?;
+                    p.expect_exhausted()?;
+                    Ok::<_, Error>(list)
+                })?;
+                return Ok(Simple::Cue(list));
+            }
             if lower == "part" {
                 let names = p.parse_nested_block(|p| {
                     let mut names: Vec<Box<str>> = Vec::new();
@@ -848,6 +862,7 @@ fn specificity(simple: &Simple) -> Specificity {
         Simple::Host(inner) => CLASS.add(inner.as_deref().map(compound_specificity).unwrap_or_default()),
         Simple::HostContext(inner) => CLASS.add(compound_specificity(inner)),
         Simple::Slotted(inner) => TYPE.add(compound_specificity(inner)),
+        Simple::Cue(list) => TYPE.add(max(list)),
         Simple::Nth(nth) => CLASS.add(nth.of.as_ref().map(max).unwrap_or_default()),
         Simple::Is(list) | Simple::Not(list) | Simple::Has(list) => max(list),
     }

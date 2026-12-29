@@ -64,6 +64,11 @@ const NOT_OF_FIRST_LETTER: &[&str] = &["border-collapse", "border-spacing"];
 
 const SELECTION: Accepted = Accepted { names: &["color", "background-color", "text-shadow"], prefixes: &["text-decoration-", "text-underline-"] };
 
+const CUE: Accepted = Accepted {
+    names: &["color", "opacity", "visibility", "text-shadow", "line-height", "white-space-collapse", "text-wrap-mode", "text-combine-upright", "ruby-position"],
+    prefixes: &["font-", "background-", "outline-", "text-decoration-", "transition-", "animation-"],
+};
+
 impl Accepted {
     fn has(&self, name: &str) -> bool {
         self.names.contains(&name) || self.prefixes.iter().any(|prefix| name.starts_with(prefix))
@@ -78,6 +83,11 @@ fn set_of(accepts: impl Fn(&str) -> bool) -> LonghandSet {
         }
     }
     set
+}
+
+pub(crate) fn accepted_by_cues() -> &'static LonghandSet {
+    static OF_CUE: LazyLock<LonghandSet> = LazyLock::new(|| set_of(|name| CUE.has(name)));
+    &OF_CUE
 }
 
 impl Pseudo {

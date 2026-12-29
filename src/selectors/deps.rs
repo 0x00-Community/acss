@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use super::{Combinator, Complex, Nest, Scope, SelectorList, Simple, Structural};
+use super::{Combinator, Complex, Nest, PartNames, Scope, SelectorList, Simple, Structural};
 use crate::atom::Atom;
 use crate::hash::{FastMap, FastSet};
 use crate::limits;
@@ -449,6 +449,9 @@ impl Deps {
             let outer = if i == 0 { outer } else { None };
             if let Some(parted) = compound.parted() {
                 self.add_compound(parted.part, (role, distance), depth, nest, outer);
+                if let PartNames::Cue(list) = parted.names {
+                    self.add_list_at(list, role, distance, depth + 1, nest, None);
+                }
                 self.add_compound(parted.host, (ROLE_SUBTREE, 0), depth, nest, None);
                 previous = (ROLE_SUBTREE, 0);
                 continue;
