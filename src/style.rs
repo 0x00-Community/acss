@@ -346,6 +346,7 @@ pub(crate) fn root_context(device: &Device) -> Context<'_> {
         root_line_height: crate::values::font::ComputedLineHeight::Normal,
         for_font_size: false,
         for_line_height: false,
+        is_root: false,
         dark: device.is_dark(&crate::values::ColorScheme::Normal),
         parent_color: AbsoluteColor::BLACK,
         font,

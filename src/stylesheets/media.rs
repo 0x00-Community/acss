@@ -740,6 +740,7 @@ pub(crate) fn media_context(device: &Device) -> Context<'_> {
         root_line_height: crate::values::font::ComputedLineHeight::Normal,
         for_font_size: false,
         for_line_height: false,
+        is_root: false,
         dark: device.dark,
         parent_color: crate::values::AbsoluteColor::BLACK,
         font,

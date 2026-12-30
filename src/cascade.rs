@@ -362,6 +362,7 @@ pub(crate) struct Surroundings<'a> {
     pub device: &'a Device,
     pub parent: Option<&'a ComputedStyle>,
     pub root: Option<&'a ComputedStyle>,
+    pub initial: Option<&'a ComputedStyle>,
     pub is_root: bool,
     pub quirks: bool,
     pub metrics: MetricsQuery<'a>,
@@ -377,6 +378,7 @@ impl<'a> Inputs<'a> {
             device: self.device,
             parent: self.parent,
             root: self.root,
+            initial: Some(self.initial),
             is_root: self.is_root,
             quirks: self.quirks,
             metrics: self.metrics,
@@ -429,7 +431,7 @@ struct Metrics<'a> {
 impl<'a> Metrics<'a> {
     fn new(inputs: &Surroundings<'a>, groups: &Groups) -> Self {
         let root = if inputs.is_root { None } else { inputs.root };
-        Metrics { own: face(groups), stands: stands(groups), parent: inputs.parent, root, query: inputs.metrics, found: Default::default() }
+        Metrics { own: face(groups), stands: stands(groups), parent: inputs.parent.or(inputs.initial), root, query: inputs.metrics, found: Default::default() }
     }
 
     fn get(&self, which: MetricsOf) -> FontMetrics {
@@ -488,6 +490,7 @@ fn context<'a>(inputs: &Surroundings<'a>, groups: &Groups, metrics: &'a dyn Fn(M
         root_line_height: root_lh,
         for_font_size: false,
         for_line_height: false,
+        is_root: is_root || root.is_none(),
         dark: device.is_dark(groups.color_scheme()),
         parent_color: parent.map_or(crate::values::AbsoluteColor::BLACK, |p| *p.color()),
         font: crate::values::font::FontContext {

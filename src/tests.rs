@@ -2004,6 +2004,22 @@ mod cascade {
     }
 
     #[test]
+    fn lh_and_rlh_of_the_roots_own_font_are_those_of_the_initial_one() {
+        for unit in ["lh", "rlh"] {
+            let css = format!("html {{ font: 100px monospace; line-height: 2{unit}; width: 1{unit} }}");
+            let (mut p, ids) = page(&css, &[("html", None, &[])]);
+            p.dom.font_metrics = true;
+            assert_eq!(p.value(ids[0], "line-height"), "40px");
+            assert_eq!(p.value(ids[0], "width"), "40px");
+            let css = format!("html {{ line-height: 100px; font-size: 2{unit}; width: 1{unit} }}");
+            let (mut p, ids) = page(&css, &[("html", None, &[])]);
+            p.dom.font_metrics = true;
+            assert_eq!(p.value(ids[0], "font-size"), "40px");
+            assert_eq!(p.value(ids[0], "width"), "100px");
+        }
+    }
+
+    #[test]
     fn revert_rule_goes_to_the_previous_rule() {
         let one: &[Spec] = &[("div", None, &[("id", "t")])];
         let color = |css: &str| {

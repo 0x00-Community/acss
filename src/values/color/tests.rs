@@ -20,6 +20,7 @@ fn cx(device: &Device) -> Context<'_> {
         root_line_height: crate::values::font::ComputedLineHeight::Normal,
         for_font_size: false,
         for_line_height: false,
+        is_root: false,
         dark: false,
         parent_color: AbsoluteColor::BLACK,
         font: Default::default(),

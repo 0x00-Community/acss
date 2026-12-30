@@ -245,6 +245,7 @@ pub struct Context<'a> {
     pub root_line_height: font::ComputedLineHeight,
     pub for_font_size: bool,
     pub for_line_height: bool,
+    pub is_root: bool,
     pub dark: bool,
     pub parent_color: AbsoluteColor,
     pub font: font::FontContext,
@@ -279,6 +280,9 @@ impl Context<'_> {
 
     pub fn rlh(&self) -> f32 {
         self.note(Uses::LINE_HEIGHT.union(Uses::ROOT_FONT));
+        if self.is_root && (self.for_line_height || self.for_font_size) {
+            return self.lh();
+        }
         self.line_height_px(self.root_line_height, self.root_font_size, font::MetricsOf::Root)
     }
 
