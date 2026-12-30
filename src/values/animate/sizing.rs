@@ -1,19 +1,8 @@
 use super::{AnimateContext, Animation, Lerp, NotAnimatable, Procedure};
-use crate::values::calc::{ComputedLp, Leaf, Node, Unit, simplify};
+use crate::values::calc::{Leaf, Node, simplify};
 use crate::values::calc_size::{Basis, CalcSize, SizeKeyword, within_limits};
 use crate::values::flex::FlexBasisOf;
 use crate::values::length::{ComputedSize, SizeOf};
-
-fn lp_node(lp: &ComputedLp) -> Node {
-    match lp {
-        ComputedLp::Px(v) => Node::Leaf(Leaf { value: *v, unit: Unit::Px }),
-        ComputedLp::Percent(v) => Node::Leaf(Leaf { value: *v, unit: Unit::Percent }),
-        ComputedLp::Mixed { px, percent, .. } => {
-            Node::Sum(vec![Node::Leaf(Leaf { value: *percent, unit: Unit::Percent }), Node::Leaf(Leaf { value: *px, unit: Unit::Px })])
-        }
-        ComputedLp::Tree(node, _) => (**node).clone(),
-    }
-}
 
 fn keyword(size: &ComputedSize) -> Option<CalcSize> {
     let keyword = match size {
@@ -22,7 +11,7 @@ fn keyword(size: &ComputedSize) -> Option<CalcSize> {
         SizeOf::MaxContent => SizeKeyword::MaxContent,
         SizeOf::FitContent => SizeKeyword::FitContent,
         SizeOf::Stretch => SizeKeyword::Stretch,
-        SizeOf::FitContentFn(limit) => return Some(CalcSize { basis: Basis::FitContentFn(lp_node(limit)), calculation: Node::Size }),
+        SizeOf::FitContentFn(limit) => return Some(CalcSize { basis: Basis::FitContentFn(limit.to_node()), calculation: Node::Size }),
         SizeOf::None | SizeOf::Lp(_) | SizeOf::CalcSize(_) => return None,
     };
     Some(CalcSize::keyword(keyword))
@@ -31,7 +20,7 @@ fn keyword(size: &ComputedSize) -> Option<CalcSize> {
 fn upgraded(size: &ComputedSize) -> Option<CalcSize> {
     match size {
         SizeOf::CalcSize(calc) => Some((**calc).clone()),
-        SizeOf::Lp(lp) => Some(CalcSize::any(lp_node(lp))),
+        SizeOf::Lp(lp) => Some(CalcSize::any(lp.to_node())),
         other => keyword(other),
     }
 }
@@ -102,6 +91,7 @@ mod tests {
     use super::*;
     use crate::values::Device;
     use crate::values::ToCss;
+    use crate::values::calc::{ComputedLp, Unit};
 
     fn px(v: f32) -> ComputedSize {
         SizeOf::Lp(ComputedLp::Px(v))

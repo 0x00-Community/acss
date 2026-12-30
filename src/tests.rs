@@ -7933,6 +7933,23 @@ mod script_animations {
     }
 
     #[test]
+    fn lengths_that_wait_for_their_basis_go_over_into_each_other() {
+        let (mut p, node) = page("div { transition: height 1s linear; height: min(10px, 20%) } div.big { height: max(30px, 40%) }");
+        let frames = [frame(0.0, &[("width", "min(50px, 30%)")]), frame(1.0, &[("width", "max(75%, 100px)")])];
+        let id = animate(&mut p, node, &frames, Composite::Replace, &filled(1000.0, "both"));
+        assert_eq!(at(&mut p, node, 0.0, "width"), "min(50px, 30%)");
+        assert_eq!(at(&mut p, node, 250.0, "width"), "calc((0.75 * min(50px, 30%)) + (0.25 * max(75%, 100px)))");
+        assert_eq!(at(&mut p, node, 1000.0, "width"), "max(75%, 100px)");
+        p.engine.remove_animation(id, (node, None));
+        let added = [frame(0.0, &[("margin-left", "10px")]), frame(1.0, &[("margin-left", "min(10px, 2%)")])];
+        animate(&mut p, node, &added, Composite::Replace, &filled(1000.0, "both"));
+        assert_eq!(at(&mut p, node, 1500.0, "margin-left"), "calc(5px + (0.5 * min(10px, 2%)))");
+        p.set_attr(node, "class", Some("big"));
+        assert_eq!(at(&mut p, node, 1500.0, "height"), "min(10px, 20%)");
+        assert_eq!(at(&mut p, node, 2000.0, "height"), "calc((0.5 * min(10px, 20%)) + (0.5 * max(30px, 40%)))");
+    }
+
+    #[test]
     fn keyframes_at_one_offset_stay_apart_and_colors_add_up() {
         let (mut p, div) = page("div { width: 7px; background-color: rgb(128, 128, 128) }");
         let frames = [(0.0, "0px"), (0.5, "30px"), (0.5, "50px"), (0.5, "70px"), (1.0, "100px")].map(|(offset, width)| frame(offset, &[("width", width)]));

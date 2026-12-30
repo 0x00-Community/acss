@@ -2057,6 +2057,17 @@ impl ComputedLp {
         }
     }
 
+    pub(crate) fn to_node(&self) -> Node {
+        match self {
+            ComputedLp::Px(v) => Node::Leaf(Leaf { value: *v, unit: Unit::Px }),
+            ComputedLp::Percent(v) => Node::Leaf(Leaf { value: *v, unit: Unit::Percent }),
+            ComputedLp::Mixed { px, percent, .. } => {
+                Node::Sum(vec![Node::Leaf(Leaf { value: *percent, unit: Unit::Percent }), Node::Leaf(Leaf { value: *px, unit: Unit::Px })])
+            }
+            ComputedLp::Tree(node, _) => (**node).clone(),
+        }
+    }
+
     pub fn saturated(self, dppx: f32) -> ComputedLp {
         let limit = super::length_limit(dppx);
         let clamp = |v: f32| v.clamp(-limit, limit);
@@ -2123,10 +2134,7 @@ impl ToCss for ComputedLp {
                 write_number(dest, *v);
                 dest.push('%');
             }
-            ComputedLp::Mixed { px, percent, .. } => {
-                let node = Node::Sum(vec![Node::Leaf(Leaf { value: *percent, unit: Unit::Percent }), Node::Leaf(Leaf { value: *px, unit: Unit::Px })]);
-                write_math(&node, dest);
-            }
+            ComputedLp::Mixed { .. } => write_math(&self.to_node(), dest),
             ComputedLp::Tree(node, _) => write_math(node, dest),
         }
     }

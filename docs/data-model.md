@@ -622,6 +622,7 @@
 - 一族形状相同的值类型用所在模块的 `macro_rules!` 定义: `length.rs` 的 `size_type!`、`align.rs` 的 `align_type!`、`text.rs` 的 `spacing_type!`、
   `background.rs` 的 `keyword_item!`; 插值那边 `animate/mod.rs` 的 `animated!` (把 `Animated` 接到计算值的 `Lerp` 上, 带取值的范围 `Bound`:
   `All` / `NonNegative` / `AtLeastOne` / `Unit`)、`same_or_lerp!`、`discrete_for_now!`.
+- 长度百分比有一头是 `min()`、`max()` 这种要等基准的, 插值写成 `calc((0.75 * 头) + (0.25 * 尾))`; 套得超过 `CALC_NODES` / `CALC_SIZE_DEPTH` 就不能插值.
 - 按属性的分发 (按 `LonghandId` 解析、算、序列化、插值) 都是生成的 `match`.
 
 算的时候:

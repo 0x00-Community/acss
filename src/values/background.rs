@@ -434,17 +434,6 @@ impl ToCss for PositionY {
     }
 }
 
-fn lp_node(lp: &ComputedLp) -> Node {
-    match lp {
-        ComputedLp::Px(v) => Node::Leaf(Leaf { value: *v, unit: Unit::Px }),
-        ComputedLp::Percent(v) => Node::Leaf(Leaf { value: *v, unit: Unit::Percent }),
-        ComputedLp::Mixed { px, percent, .. } => {
-            Node::Sum(vec![Node::Leaf(Leaf { value: *percent, unit: Unit::Percent }), Node::Leaf(Leaf { value: *px, unit: Unit::Px })])
-        }
-        ComputedLp::Tree(node, _) => (**node).clone(),
-    }
-}
-
 fn parts(lp: &ComputedLp) -> Option<(f32, Option<f32>)> {
     match lp {
         ComputedLp::Px(v) => Some((*v, None)),
@@ -470,14 +459,14 @@ pub(crate) fn lp_add(a: &ComputedLp, b: &ComputedLp) -> ComputedLp {
         };
         return from_parts(a_px + b_px, percent);
     }
-    ComputedLp::from_node(simplify(Node::Sum(vec![lp_node(a), lp_node(b)]), &|l| l))
+    ComputedLp::from_node(simplify(Node::Sum(vec![a.to_node(), b.to_node()]), &|l| l))
 }
 
 pub(crate) fn from_end(offset: &ComputedLp) -> ComputedLp {
     if let Some((px, percent)) = parts(offset) {
         return from_parts(-px, Some(100.0 - percent.unwrap_or(0.0)));
     }
-    let node = Node::Sum(vec![Node::Leaf(Leaf { value: 100.0, unit: Unit::Percent }), Node::Negate(Box::new(lp_node(offset)))]);
+    let node = Node::Sum(vec![Node::Leaf(Leaf { value: 100.0, unit: Unit::Percent }), Node::Negate(Box::new(offset.to_node()))]);
     ComputedLp::from_node(simplify(node, &|l| l))
 }
 

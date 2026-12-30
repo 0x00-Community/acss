@@ -1,11 +1,12 @@
 use super::border::{ComputedLineWidth, snap};
-use super::calc::ComputedLp;
+use super::calc::{ComputedLp, Leaf, Node, simplify};
+use super::calc_size::within_limits;
 use super::color::{AbsoluteColor, ComputedColor};
 use super::decoration::{CornerOf, ThicknessOf};
 use super::flex::{ComputedNumber, GapOf};
 use super::font::{ComputedFontSize, ComputedLineHeight};
 use super::gaps::ComputedInsetValue;
-use super::length::ComputedMargin;
+use super::length::{ComputedMargin, Range};
 use super::number::{ComputedOpacity, ComputedZIndex};
 use super::outline::{AutoOr, CaretColorOf, ComputedOutlineOffset};
 use super::scroll::{AutoOrOf, Px};
@@ -159,14 +160,30 @@ impl Lerp for ComputedLp {
             (ComputedLp::Px(x), ComputedLp::Px(y)) => Ok(ComputedLp::Px(number(*x, *y, procedure, cx)?)),
             (ComputedLp::Percent(x), ComputedLp::Percent(y)) => Ok(ComputedLp::Percent(number(*x, *y, procedure, cx)?)),
             _ => {
-                let ((ax, ap), (bx, bp)) = (parts(self).ok_or(NotAnimatable)?, parts(other).ok_or(NotAnimatable)?);
+                let (Some((ax, ap)), Some((bx, bp))) = (parts(self), parts(other)) else { return combined(self, other, procedure) };
                 let free = cx.with(Bound::All);
                 let (px, percent) = (number(ax, bx, procedure, &free)?, number(ap, bp, procedure, &free)?);
-                let range = if cx.bound == Bound::NonNegative { super::length::Range::NonNegative } else { super::length::Range::All };
-                Ok(if px == 0.0 { ComputedLp::Percent(percent) } else { ComputedLp::Mixed { px, percent, range: super::length::Range::All } }.within(range))
+                let range = if cx.bound == Bound::NonNegative { Range::NonNegative } else { Range::All };
+                Ok(if px == 0.0 { ComputedLp::Percent(percent) } else { ComputedLp::Mixed { px, percent, range: Range::All } }.within(range))
             }
         }
     }
+}
+
+fn combined(a: &ComputedLp, b: &ComputedLp, procedure: Procedure) -> Animation<ComputedLp> {
+    let part = |lp: &ComputedLp, times: f64| Node::Product(vec![lp.to_node(), Node::Leaf(Leaf::number(times as f32))]);
+    let sum = match procedure {
+        Procedure::Interpolate { progress: 0.0 } => return Ok(a.clone()),
+        Procedure::Interpolate { progress: 1.0 } => return Ok(b.clone()),
+        Procedure::Interpolate { progress } => vec![part(a, 1.0 - progress), part(b, progress)],
+        Procedure::Add | Procedure::Accumulate { .. } => vec![a.to_node(), b.to_node()],
+    };
+    let sum = Node::Sum(sum);
+    if !within_limits(&sum) {
+        return Err(NotAnimatable);
+    }
+    let range = if [a, b].iter().any(|lp| lp.range() == Range::NonNegative) { Range::NonNegative } else { Range::All };
+    Ok(ComputedLp::from_node(simplify(sum, &|l| l)).within(range))
 }
 
 impl Lerp for AbsoluteColor {
