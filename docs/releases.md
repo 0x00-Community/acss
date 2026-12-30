@@ -80,3 +80,4 @@
 | 0.31.0 | 2026-12-30 | `v0.31.0` | `@font-feature-values`、`@font-palette-values` 和 `palette-mix()` (`Engine::font_rules`)、字体的单位跟着 `font-size-adjust` (`FontFace` 多了 `size_adjust`)、`font-palette` 只重画、`font` 简写里 `calc()` 的宽度 | 是: 宿主按 `FontFace::size_adjust` 量字体 |
 | 0.32.0 | 2026-12-30 | `v0.32.0` | `display: grid-lanes` 和 `inline-grid-lanes` (瀑布流)、`grid-lanes-direction`、`grid-lanes-pack`、`fit-tolerance`、`grid-lanes` 简写 | 是: `Display::GridLanes` 要排版 |
 | 0.33.0 | 2026-12-30 | `v0.33.0` | `:host`、文档片段和写坏的语言标签按浏览器匹配; 默认命名空间只放开嵌套选择器的主体; 表格的行、注音和 `display: contents` 没有隔离; `@supports named-feature()`; 绕中心的渐变省去 `at center` | 否 |
+| 0.34.0 | 2026-12-30 | `v0.34.0` | `content-visibility: auto` 让 `contain-intrinsic-size` 记住大小; 数兄弟的容器查询跟着增删; 根元素字体里的 `lh`/`rlh` 照初始字体; 脚本动画里物理属性压过逻辑属性; 半开的 `clamp()`、`pow()`、没算完的函数照 Chrome 写 | 否 |
