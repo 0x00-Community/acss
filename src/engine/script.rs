@@ -64,8 +64,12 @@ fn easing(text: &str) -> Option<Easing> {
 
 fn keyframes(frames: &[KeyframeValues]) -> Arc<KeyframesRule> {
     let weight = |name: &str| match PropertyId::parse(name) {
-        Some(PropertyId::Shorthand(id)) => usize::MAX - id.longhands().len(),
-        _ => usize::MAX,
+        Some(PropertyId::Shorthand(id)) => {
+            let longhands = id.longhands();
+            (0, longhands.iter().all(|l| l.logical().is_none()), usize::MAX - longhands.len())
+        }
+        Some(PropertyId::Longhand(id)) => (1, id.logical().is_none(), 0),
+        _ => (1, true, 0),
     };
     let blocks = frames.iter().take(limits::KEYFRAMES).map(|frame| {
         let mut values: Vec<&(String, String)> = frame.values.iter().collect();

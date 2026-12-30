@@ -7932,6 +7932,20 @@ mod script_animations {
     }
 
     #[test]
+    fn physical_properties_win_over_logical_ones_in_a_keyframe() {
+        let (mut p, div) = page("");
+        for (values, left, right) in [
+            ([("margin", "2px"), ("margin-inline", "1px")], "2px", "2px"),
+            ([("margin-left", "2px"), ("margin-inline", "1px")], "2px", "1px"),
+            ([("margin", "2px"), ("margin-inline-start", "1px")], "1px", "2px"),
+        ] {
+            let id = animate(&mut p, div, &[frame(0.0, &values), frame(1.0, &values)], Composite::Replace, &filled(1000.0, "both"));
+            assert_eq!([p.value(div, "margin-left"), p.value(div, "margin-right")], [left, right]);
+            p.engine.remove_animation(id, (div, None));
+        }
+    }
+
+    #[test]
     fn iterations_go_on_from_where_the_last_one_ended() {
         let (mut p, div) = page("@property --m { syntax: '<length>'; inherits: false; initial-value: 3px } div { width: 7px }");
         let moving = |from: &str, to: &str| {
