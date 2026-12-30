@@ -977,6 +977,23 @@ mod selectors {
     }
 
     #[test]
+    fn a_document_fragment_is_no_element() {
+        let mut p = Page::new();
+        let fragment = p.element("#document-fragment");
+        let (first, second) = (p.element("p"), p.element("p"));
+        p.append(fragment, first);
+        p.append(fragment, second);
+        let mut found = |selector: &str| p.engine.query_all(&p.dom, &[first, second], Some(fragment), selector).unwrap();
+        assert_eq!(found("p"), [first, second]);
+        assert_eq!(found("p + p"), [second]);
+        assert_eq!(found("p:last-child"), [second]);
+        for selector in [":scope", ":scope > p", "& > p", "* > p", ":not(b) p", ":root"] {
+            assert_eq!(found(selector), [], "{selector}");
+        }
+        assert_eq!(p.engine.closest(&p.dom, first, ":not(p)").unwrap(), None);
+    }
+
+    #[test]
     fn scope_matches_and_closest() {
         let mut doc = Doc::new();
         let main = doc.ids["main"];

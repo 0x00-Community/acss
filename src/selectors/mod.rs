@@ -26,6 +26,7 @@ pub(crate) struct Complex {
     pub relative: Option<Combinator>,
     pub specificity: Specificity,
     pub has_pseudo_element: bool,
+    pub may_be_host: bool,
     pub pseudo: Option<Pseudo>,
     pub implicit_scope: bool,
 }
@@ -681,16 +682,17 @@ impl Simple {
     }
 
     pub(crate) fn matches_featureless_host(&self) -> bool {
-        matches!(
-            self,
-            Simple::Host(_)
-                | Simple::HostContext(_)
-                | Simple::PseudoElement(_)
-                | Simple::ScrollButton(_)
-                | Simple::PseudoState(..)
-                | Simple::Highlight(_)
-                | Simple::Has(..)
-        )
+        self.names_host()
+            || matches!(self, Simple::PseudoElement(_) | Simple::ScrollButton(_) | Simple::PseudoState(..) | Simple::Highlight(_) | Simple::Has(..))
+    }
+
+    fn names_host(&self) -> bool {
+        match self {
+            Simple::Host(_) | Simple::HostContext(_) | Simple::Structural(Structural::Nesting) => true,
+            Simple::Is(list) | Simple::Where(list) => list.0.iter().any(|c| c.may_be_host),
+            Simple::Not(list) => !list.0.is_empty() && list.0.iter().all(|c| c.may_be_host),
+            _ => false,
+        }
     }
 }
 
@@ -699,8 +701,8 @@ impl Complex {
         self.compounds.first().is_some_and(|c| c.0.iter().any(|s| matches!(s, Simple::Host(_) | Simple::HostContext(_))))
     }
 
-    pub(crate) fn featureless_subject(&self) -> bool {
-        self.host_subject() && self.compounds.first().is_some_and(|c| c.0.iter().all(Simple::matches_featureless_host))
+    pub(crate) fn alone_as_host(&self) -> bool {
+        self.may_be_host && self.compounds.len() == 1
     }
 
     pub(crate) fn slotted(&self) -> Option<&Compound> {
@@ -721,6 +723,16 @@ impl Complex {
     pub(crate) fn unknown_pseudo_element(&self) -> bool {
         self.pseudo.is_none() && self.compounds.first().is_some_and(|c| c.0.iter().any(|s| matches!(s, Simple::PseudoElement(_))))
     }
+}
+
+impl Compound {
+    pub(crate) fn may_be_host(&self) -> bool {
+        may_be_host(&self.0)
+    }
+}
+
+pub(crate) fn may_be_host(simples: &[Simple]) -> bool {
+    simples.iter().any(Simple::names_host) && simples.iter().all(Simple::matches_featureless_host)
 }
 
 pub(crate) struct Parted<'a> {

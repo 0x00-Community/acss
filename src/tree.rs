@@ -116,6 +116,7 @@ pub struct Element {
     pub local: Atom,
     pub html: bool,
     pub xml: bool,
+    pub fragment: bool,
     pub dom_id: Option<Atom>,
     pub classes: Vec<Atom>,
     pub attributes: Vec<(Atom, Atom)>,

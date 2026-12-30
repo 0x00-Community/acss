@@ -62,6 +62,7 @@ pub struct ElementFacts<'a> {
 }
 
 pub const CUSTOM_STATES: &str = "acss:custom-states";
+pub const DOCUMENT_FRAGMENT: &str = "#document-fragment";
 pub const VIEW_TRANSITION_TYPE: &str = "::view-transition-type:";
 
 pub trait Host {

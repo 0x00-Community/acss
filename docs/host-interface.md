@@ -67,6 +67,9 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 
 通知只改表和标记, 不算样式, 代价是 O(改动); 算在 `restyle` 里.
 
+`create` 的名字是 `#document-fragment` (`DOCUMENT_FRAGMENT`) 的节点是文档片段, 不是元素: 哪个复合选择器都配不上它, 它的孩子之间照常算兄弟. 在片段里查询时 `:scope`
+什么都配不上 (和浏览器一样).
+
 ## 宿主要实现的
 
 一个 trait (`Host`), `restyle`、查询、对账时借给 acss 只读地用. blitz 的实现是 `acss_sync.rs` 里的 `Facts`.

@@ -33,8 +33,8 @@ pub use cssom::{
     style_attr_set_property,
 };
 pub use engine::{
-    Audit, CUSTOM_STATES, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Highlight, HighlightOf, Host, InvalidSelector, Mismatch, RestyleStats, Restyled,
-    ScrollGeometry, Shared, SheetSetup, SheetStats, StyleChange, Surroundings, VIEW_TRANSITION_TYPE,
+    Audit, CUSTOM_STATES, DOCUMENT_FRAGMENT, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Highlight, HighlightOf, Host, InvalidSelector, Mismatch,
+    RestyleStats, Restyled, ScrollGeometry, Shared, SheetSetup, SheetStats, StyleChange, Surroundings, VIEW_TRANSITION_TYPE,
 };
 pub use engine::{ease, parse_easing};
 pub use font_rules::{FontPaletteColors, FontRules};

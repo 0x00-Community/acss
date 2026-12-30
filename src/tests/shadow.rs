@@ -805,3 +805,70 @@ fn custom_states_match_by_their_exact_names() {
     let sheet = s.page.sheet("a:state(x y) { color: red } a:state(\\31 a) { color: red }");
     assert_eq!(s.page.engine.rule_info(sheet, &[0]).unwrap().attribute("selectorText"), Some("a:state(\\31 a)"));
 }
+
+#[test]
+fn a_host_is_matched_inside_is_and_not_where_only_it_is_named() {
+    let of = |css: &str| {
+        let mut s = Shadow::new("");
+        let host = s.host;
+        s.page.set_attr(host, "class", Some("own"));
+        let child = s.shadow_child(host, "p");
+        s.page.set_attr(child, "class", Some("t"));
+        s.shadow_sheet(host, css);
+        (s.value(host, "color") == GREEN, s.value(child, "background-color") == GREEN)
+    };
+    for (selector, matched) in [
+        (":is(:host, aside)", true),
+        (":where(:host)", true),
+        (":not(:not(:host))", true),
+        (":not(aside)", false),
+        (":not(.own:host)", false),
+        (":is(:not(body) > :host)", false),
+        (":is(:host:not(body))", false),
+        (":is(:host.own)", false),
+        (":host:not(body)", false),
+        (":is(:host(.own))", true),
+    ] {
+        let found = of(&format!("{selector} {{ color: green; .t {{ background-color: green }} }}"));
+        assert_eq!(found, (matched, matched), "{selector} with rules in it");
+        assert_eq!(of(&format!("{selector} .t {{ background-color: green }}")), (false, matched), "{selector} .t");
+    }
+    assert_eq!(of(":is(:host, .t) { color: green; background-color: green }"), (true, true));
+    assert_eq!(of(":not(:host) { color: green; background-color: green }"), (false, true));
+}
+
+#[test]
+fn a_default_namespace_leaves_a_host_out_but_where_it_is_alone() {
+    let foreign = "@namespace url(http://example.org/ns);";
+    let own = "@namespace url(http://www.w3.org/1999/xhtml);";
+    let prefixed = "@namespace ns url(http://example.org/ns);";
+    let of = |prelude: &str, selector: &str| {
+        let mut s = Shadow::new("");
+        let host = s.host;
+        s.page.set_attr(host, "class", Some("own"));
+        s.shadow_sheet(host, &format!("{prelude} {selector} {{ color: green }}"));
+        s.value(host, "color") == GREEN
+    };
+    for (selector, matched) in [
+        (":host", [true; 4]),
+        (":host:host", [true; 4]),
+        (":is(:host)", [true, false, false, true]),
+        (":not(:not(:host))", [true, false, false, true]),
+        (":host(.own)", [true, false, true, true]),
+    ] {
+        assert_eq!(["", foreign, own, prefixed].map(|prelude| of(prelude, selector)), matched, "{selector}");
+    }
+}
+
+#[test]
+fn a_host_has_its_own_tree_and_no_siblings() {
+    let mut s = Shadow::new("");
+    let host = s.host;
+    s.child(host, "p", &[("class", "x")]);
+    s.child(s.body, "p", &[("class", "x")]);
+    s.shadow_sheet(host, ":host:has(~ .x) { color: red } :host:has(.x) { color: green }");
+    assert_eq!(s.value(host, "color"), BLACK);
+    let inside = s.shadow_child(host, "p");
+    s.page.set_attr(inside, "class", Some("x"));
+    assert_eq!(s.value(host, "color"), GREEN);
+}

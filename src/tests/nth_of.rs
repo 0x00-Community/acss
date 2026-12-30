@@ -202,6 +202,17 @@ fn lang_inside_of_marks_the_siblings() {
 }
 
 #[test]
+fn a_malformed_language_tag_is_in_no_language() {
+    let html = ("html", None, &[][..]);
+    let tags = ["fr", "fr-FR", "fr-x-private", "fr-1", "fr-ninechars", "fr-ninechars-FR", "fr_FR", "fr-", " fr", "f1"];
+    let attrs: Vec<[(&str, &str); 1]> = tags.iter().map(|tag| [("lang", *tag)]).collect();
+    let spec: Vec<Spec> = std::iter::once(html).chain(attrs.iter().map(|attrs| ("p", Some(0), &attrs[..]))).collect();
+    let (mut p, ids) = page("", &spec);
+    let found = p.engine.query_all(&p.dom, &[ids[0]], None, ":lang(fr), :lang(f1), :lang(fr-ninechars)").unwrap();
+    assert_eq!(found, ids[1..5]);
+}
+
+#[test]
 fn state_inside_of_marks_the_siblings() {
     let css = "li { color: grey } li:nth-child(1 of :hover) { color: green }";
     let spec = list(&[&[], &[], &[]]);

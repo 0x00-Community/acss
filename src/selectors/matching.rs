@@ -460,11 +460,7 @@ fn matches_around<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, anch
             match c.compounds.get(level) {
                 Some(compound) => {
                     ctx.role = role_of(comb, outer);
-                    let matched = if ctx.shadow_host == Some(candidate) {
-                        matches_featureless(ctx, &compound.0, candidate)
-                    } else {
-                        matches_compound(ctx, compound, candidate)
-                    };
+                    let matched = matches_compound(ctx, compound, candidate);
                     ctx.role = outer;
                     matched
                 }
@@ -510,12 +506,17 @@ fn matches_around<H: Host>(ctx: &mut Ctx<'_, H>, c: &Complex, node: NodeId, anch
 }
 
 fn matches_compound<H: Host>(ctx: &mut Ctx<'_, H>, compound: &Compound, node: NodeId) -> bool {
+    if ctx.element(node).is_none_or(|e| e.fragment) {
+        return false;
+    }
+    if ctx.shadow_host == Some(node) {
+        return matches_featureless(ctx, &compound.0, node);
+    }
     compound.0.iter().all(|s| matches_simple(ctx, s, node))
 }
 
 fn matches_featureless<H: Host>(ctx: &mut Ctx<'_, H>, compound: &[Simple], node: NodeId) -> bool {
-    let host = compound.iter().any(|s| matches!(s, Simple::Host(_) | Simple::HostContext(_)));
-    host && compound.iter().all(|s| s.matches_featureless_host() && matches_simple(ctx, s, node))
+    super::may_be_host(compound) && compound.iter().all(|s| matches_simple(ctx, s, node))
 }
 
 fn matches_as_host<H: Host>(ctx: &mut Ctx<'_, H>, compound: &Compound, node: NodeId) -> bool {
@@ -856,6 +857,7 @@ fn matches_has<H: Host>(ctx: &mut Ctx<'_, H>, list: &SelectorList, anchor: NodeI
         let only_siblings = complex.combinators.iter().all(|c| matches!(c, Combinator::NextSibling | Combinator::LaterSibling));
         let shallow = (relative == Combinator::Child && complex.combinators.is_empty()) || (siblings && only_siblings);
         let mut root = match siblings {
+            true if ctx.shadow_host == Some(anchor) => None,
             true => a.next,
             false if ctx.shadow_host == Some(anchor) => tree.first_shadow(anchor),
             false => a.first_child,
@@ -1007,8 +1009,13 @@ fn matches_lang<H: Host>(ctx: &mut Ctx<'_, H>, ranges: &[super::LangRange], node
     false
 }
 
+fn is_language_tag(lang: &str) -> bool {
+    let is_subtag = |tag: &str| (1..=8).contains(&tag.len()) && tag.bytes().all(|b| b.is_ascii_alphanumeric());
+    lang.split('-').all(is_subtag) && !lang.split('-').take(1).any(|tag| tag.bytes().any(|b| b.is_ascii_digit()))
+}
+
 fn extended_filter(range: &str, lang: &str) -> bool {
-    if lang.is_empty() {
+    if !is_language_tag(lang) {
         return false;
     }
     let mut range = range.split('-');

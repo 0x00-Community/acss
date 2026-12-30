@@ -614,74 +614,74 @@ impl Rules {
             if let Some(parted) = complex.part() {
                 self.browser_parts.extend(parted.names.iter().filter(|name| name.starts_with("::")).map(Box::from));
             }
-            if complex.unknown_pseudo_element()
-                || (at.tree.is_none() && (slotted || host))
-                || (host && !part && (!complex.featureless_subject() || complex.compounds.len() > 1))
-            {
+            if complex.unknown_pseudo_element() || (at.tree.is_none() && (slotted || host)) || (host && !part && !complex.alone_as_host()) {
                 continue;
             }
-            let s = complex.specificity;
-            let entry = IndexEntry {
-                ancestors: if slotted { [AncestorKey::default(); ANCESTOR_KEYS] } else { ancestor_keys(complex) },
-                selectors: selectors.clone(),
-                complex: i,
-                specificity: (u64::from(s.ids) << 32) | (u64::from(s.classes) << 16) | u64::from(s.types),
-                normal: at.normal,
-                important: at.important,
-                layer,
-                order,
-                block: block.clone(),
-                base: base.cloned().or_else(|| at.base.clone()),
-                nest: rule.nest.clone(),
-                scope: rule.scope.clone(),
-                containers: containers.clone(),
-                owner: at.owner,
-                shadow: if complex.part().is_some_and(|parted| parted.names.of_cue()) {
-                    SHADOW_PART | SHADOW_CUE | if at.captions { SHADOW_CAPTIONS } else { 0 }
-                } else if part {
-                    SHADOW_PART
-                } else if slotted {
-                    SHADOW_INNER | SHADOW_SLOTTED
-                } else if host {
-                    SHADOW_INNER
-                } else {
-                    0
-                },
-                revalidate: if complex.subject_depends_on_surroundings()
-                    || rule.scope.is_some()
-                    || containers.is_some()
-                    || rule.nest.as_deref().is_some_and(Nest::depends_on_surroundings)
-                {
-                    REVALIDATE_ALWAYS
-                } else if complex.ancestors_depend_on_surroundings() {
-                    REVALIDATE_FOR_COUSINS
-                } else {
-                    0
-                },
-                starting,
-                base_select: complex.asks_base_select(),
-            };
-            let id = first.saturating_add(self.entries.len() as u32);
-            let slot = Slot { id, revalidate: entry.revalidate, starting, ancestors: entry.ancestors };
-            self.entries.push(entry);
-            self.contexts.push((at.sheet, conditions.clone()));
-            if let Some(tree) = at.tree {
-                self.tree_entries.push((id, tree));
-            }
-            let content = !starting && complex.pseudo.is_some() && block.longhands().contains(LonghandId::Content);
-            self.lower_origins |= at.tree.is_none() && at.normal < LEVEL_AUTHOR_NORMAL;
-            self.parts |= part;
-            self.slotted_parts |= part && slotted;
-            match at.tree {
-                None if part => self.doc_parts.add(complex, slot, content, false),
-                None => self.doc.add(complex, slot, content, true),
-                Some(tree) => {
-                    let rules = self.trees.entry(tree).or_default();
-                    match (slotted, host) {
-                        _ if part => rules.parts.add(complex, slot, content, false),
-                        (true, _) => rules.slotted.add(complex, slot, content, false),
-                        (false, true) => rules.host.add(complex, slot, content, false),
-                        (false, false) => rules.inside.add(complex, slot, content, true),
+            let also_host = at.tree.is_some() && !slotted && !host && !part && complex.alone_as_host();
+            for host in [host, true].into_iter().take(1 + usize::from(also_host)) {
+                let s = complex.specificity;
+                let entry = IndexEntry {
+                    ancestors: if slotted { [AncestorKey::default(); ANCESTOR_KEYS] } else { ancestor_keys(complex) },
+                    selectors: selectors.clone(),
+                    complex: i,
+                    specificity: (u64::from(s.ids) << 32) | (u64::from(s.classes) << 16) | u64::from(s.types),
+                    normal: at.normal,
+                    important: at.important,
+                    layer,
+                    order,
+                    block: block.clone(),
+                    base: base.cloned().or_else(|| at.base.clone()),
+                    nest: rule.nest.clone(),
+                    scope: rule.scope.clone(),
+                    containers: containers.clone(),
+                    owner: at.owner,
+                    shadow: if complex.part().is_some_and(|parted| parted.names.of_cue()) {
+                        SHADOW_PART | SHADOW_CUE | if at.captions { SHADOW_CAPTIONS } else { 0 }
+                    } else if part {
+                        SHADOW_PART
+                    } else if slotted {
+                        SHADOW_INNER | SHADOW_SLOTTED
+                    } else if host {
+                        SHADOW_INNER
+                    } else {
+                        0
+                    },
+                    revalidate: if complex.subject_depends_on_surroundings()
+                        || rule.scope.is_some()
+                        || containers.is_some()
+                        || rule.nest.as_deref().is_some_and(Nest::depends_on_surroundings)
+                    {
+                        REVALIDATE_ALWAYS
+                    } else if complex.ancestors_depend_on_surroundings() {
+                        REVALIDATE_FOR_COUSINS
+                    } else {
+                        0
+                    },
+                    starting,
+                    base_select: complex.asks_base_select(),
+                };
+                let id = first.saturating_add(self.entries.len() as u32);
+                let slot = Slot { id, revalidate: entry.revalidate, starting, ancestors: entry.ancestors };
+                self.entries.push(entry);
+                self.contexts.push((at.sheet, conditions.clone()));
+                if let Some(tree) = at.tree {
+                    self.tree_entries.push((id, tree));
+                }
+                let content = !starting && complex.pseudo.is_some() && block.longhands().contains(LonghandId::Content);
+                self.lower_origins |= at.tree.is_none() && at.normal < LEVEL_AUTHOR_NORMAL;
+                self.parts |= part;
+                self.slotted_parts |= part && slotted;
+                match at.tree {
+                    None if part => self.doc_parts.add(complex, slot, content, false),
+                    None => self.doc.add(complex, slot, content, true),
+                    Some(tree) => {
+                        let rules = self.trees.entry(tree).or_default();
+                        match (slotted, host) {
+                            _ if part => rules.parts.add(complex, slot, content, false),
+                            (true, _) => rules.slotted.add(complex, slot, content, false),
+                            (false, true) => rules.host.add(complex, slot, content, false),
+                            (false, false) => rules.inside.add(complex, slot, content, true),
+                        }
                     }
                 }
             }

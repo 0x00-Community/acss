@@ -103,16 +103,26 @@ struct Flags {
     forgiving: bool,
     pseudo_elements: bool,
     compound_only: bool,
+    of_host: bool,
     context: Context,
 }
 
 impl Flags {
     fn top() -> Self {
-        Flags { depth: 0, relative: false, in_has: false, forgiving: false, pseudo_elements: true, compound_only: false, context: Context::Normal }
+        Flags {
+            depth: 0,
+            relative: false,
+            in_has: false,
+            forgiving: false,
+            pseudo_elements: true,
+            compound_only: false,
+            of_host: false,
+            context: Context::Normal,
+        }
     }
 
     fn nested(self, relative: bool, forgiving: bool) -> Self {
-        Flags { depth: self.depth.saturating_add(1), relative, in_has: self.in_has || relative, forgiving, pseudo_elements: false, ..self }
+        Flags { depth: self.depth.saturating_add(1), relative, in_has: self.in_has || relative, forgiving, pseudo_elements: false, of_host: false, ..self }
     }
 }
 
@@ -364,6 +374,7 @@ fn selector_list<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flag
                             relative: None,
                             specificity: Specificity::default(),
                             has_pseudo_element: false,
+                            may_be_host: false,
                             pseudo: None,
                             implicit_scope: false,
                         });
@@ -470,7 +481,8 @@ fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> 
             _ => None,
         }
     });
-    Ok(Complex { compounds, combinators, relative, specificity, has_pseudo_element, pseudo, implicit_scope })
+    let may_be_host = compounds.first().is_some_and(Compound::may_be_host);
+    Ok(Complex { compounds, combinators, relative, specificity, has_pseudo_element, may_be_host, pseudo, implicit_scope })
 }
 
 fn count<'i>(ctx: &mut ParseContext<'_>, p: &Parser<'i>) -> Result<(), Error> {
@@ -569,9 +581,11 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
     }
     let typed = matches!(simples.first(), Some(Simple::Type(..) | Simple::Universal(_)));
     let nesting = simples.iter().any(|s| matches!(s, Simple::Structural(Structural::Nesting)));
-    if flags.depth == 0
+    let host = simples.iter().all(|s| matches!(s, Simple::Host(_) | Simple::HostContext(_) | Simple::PseudoElement(_)));
+    if (flags.depth == 0 || flags.of_host)
         && !typed
         && !nesting
+        && !host
         && let ns @ NsMatch::Url { .. } = ctx.default_namespace()
     {
         simples.insert(0, Simple::Universal(ns));
@@ -839,7 +853,7 @@ fn functional<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, 
             Simple::Heading(levels)
         }
         "host" | "host-context" => {
-            let (inner, _) = compound(ctx, p, Flags { compound_only: true, ..flags.nested(false, false) })?;
+            let (inner, _) = compound(ctx, p, Flags { compound_only: true, of_host: true, ..flags.nested(false, false) })?;
             p.skip_whitespace();
             if name == "host" { Simple::Host(Some(Box::new(inner))) } else { Simple::HostContext(Box::new(inner)) }
         }

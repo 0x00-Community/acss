@@ -184,6 +184,7 @@ impl Engine {
             let links = tree.links(node);
             let html = facts.namespace == HTML_NAMESPACE;
             let xml = host.in_xml_document(node);
+            let fragment = facts.local == crate::DOCUMENT_FRAGMENT;
             let namespace = self.atoms.intern(facts.namespace);
             let local = self.atoms.intern(facts.local);
             let dom_id = facts.id.filter(|s| !s.is_empty()).map(|s| self.atoms.intern_folded(s));
@@ -200,6 +201,7 @@ impl Engine {
                 local,
                 html,
                 xml,
+                fragment,
                 dom_id,
                 classes,
                 attributes,

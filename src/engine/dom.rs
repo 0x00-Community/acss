@@ -53,6 +53,7 @@ impl Engine {
             return Err(Error::SlotTaken);
         }
         let html = namespace == HTML_NAMESPACE;
+        let fragment = local == crate::DOCUMENT_FRAGMENT;
         let namespace = self.atoms.intern(namespace);
         let local = self.atoms.intern(local);
         self.tree.put(Element {
@@ -66,6 +67,7 @@ impl Engine {
             local,
             html,
             xml: false,
+            fragment,
             dom_id: None,
             classes: Vec::new(),
             attributes: Vec::new(),
