@@ -1270,6 +1270,22 @@ impl Stylist {
         before != self.sheets.len()
     }
 
+    pub fn is_before(&self, id: SheetId, before: Option<SheetId>) -> Option<bool> {
+        let at = self.sheets.iter().position(|s| s.id == id)?;
+        let before = before.filter(|b| self.sheets.iter().any(|s| s.id == *b));
+        Some(before == Some(id) || self.sheets.get(at + 1).map(|s| s.id) == before)
+    }
+
+    pub fn move_before(&mut self, id: SheetId, before: Option<SheetId>) {
+        let Some(at) = self.sheets.iter().position(|s| s.id == id) else { return };
+        let sheet = self.sheets.remove(at);
+        match before.and_then(|b| self.sheets.iter().position(|s| s.id == b)) {
+            Some(i) => self.sheets.insert(i, sheet),
+            None => self.sheets.push(sheet),
+        }
+        self.index = None;
+    }
+
     pub fn replace(&mut self, id: SheetId, sheet: Stylesheet, bytes: usize) -> bool {
         if !self.fits(bytes, Some(id)) {
             return false;

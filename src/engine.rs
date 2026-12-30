@@ -564,6 +564,18 @@ impl Engine {
         self.stylist.remove(id)
     }
 
+    pub fn move_sheet(&mut self, id: SheetId, before: Option<SheetId>) -> bool {
+        match self.stylist.is_before(id, before) {
+            None => return false,
+            Some(true) => return true,
+            Some(false) => {}
+        }
+        self.invalidate_sheet(id, SheetRules::Old);
+        self.stylist.move_before(id, before);
+        self.invalidate_sheet(id, SheetRules::New);
+        true
+    }
+
     pub fn set_sheet_text(&mut self, id: SheetId, text: &str) -> bool {
         if !self.stylist.fits(text.len(), Some(id)) {
             log::warn!("acss: new style sheet text was refused: the document is at its source size limit");

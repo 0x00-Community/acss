@@ -4973,6 +4973,28 @@ mod animation_events {
     }
 
     #[test]
+    fn a_sheet_that_moves_cascades_from_its_new_place() {
+        let mut p = Page::new();
+        let red = p.sheet("p { color: red } @keyframes k { from { width: 1px } } p { animation: k 1s steps(1) } @layer a, b;");
+        let blue = p.sheet("p { color: blue } @keyframes k { from { width: 2px } } @layer b { p { top: 1px } } @layer a { p { top: 2px } }");
+        let ids = p.tree(&[("body", None, &[]), ("p", Some(0), &[]), ("i", Some(0), &[])]);
+        let look = |p: &mut Page| {
+            p.engine.restyle(&p.dom);
+            p.assert_clean();
+            ["color", "width", "top"].map(|name| p.value(ids[1], name))
+        };
+        assert_eq!(look(&mut p), ["rgb(0, 0, 255)", "2px", "1px"]);
+        assert!(p.engine.move_sheet(red, None));
+        assert_eq!(look(&mut p), ["rgb(255, 0, 0)", "1px", "2px"], "last now, and its layers are named later");
+        assert!(p.engine.move_sheet(red, Some(blue)));
+        assert_eq!(look(&mut p), ["rgb(0, 0, 255)", "2px", "1px"]);
+        assert!(p.engine.move_sheet(red, Some(blue)) && p.engine.move_sheet(blue, None), "there already");
+        p.engine.remove_sheet(blue);
+        assert!(!p.engine.move_sheet(blue, None));
+        assert_eq!(look(&mut p), ["rgb(255, 0, 0)", "1px", "auto"]);
+    }
+
+    #[test]
     fn an_animation_alone_is_cancelled_when_its_element_stops_being_rendered() {
         let mut p = Page::new();
         p.sheet("@keyframes k { to { opacity: 0 } } div { animation: k 10s linear } div.gone { display: none }");
