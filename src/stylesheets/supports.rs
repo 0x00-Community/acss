@@ -9,6 +9,8 @@ pub type SelectorCheck<'a> = &'a mut dyn FnMut(&str) -> bool;
 
 pub const SUPPORTED_AT_RULES: &[&str] = &["media", "supports", "layer", "namespace", "import", "scope", "property", "keyframes", "-webkit-keyframes"];
 
+pub const NAMED_FEATURES: &[&str] = &["anchor-position-follows-transforms", "single-axis-scroll-container"];
+
 pub fn declaration_supported(name: &str, value: &str, mode: ParseMode) -> bool {
     let Some(id) = PropertyId::parse(name) else { return false };
     let mode = mode.for_name(name);
@@ -66,6 +68,7 @@ fn in_parens(input: &mut Parser, depth: u8, selector: SelectorCheck, mode: Parse
                 let text = crate::properties::custom::trim_css(i.slice_from(start)).to_owned();
                 Ok(match lower.as_str() {
                     "selector" => selector(&text),
+                    "named-feature" => NAMED_FEATURES.iter().any(|feature| text.eq_ignore_ascii_case(feature)),
                     _ => false,
                 })
             })

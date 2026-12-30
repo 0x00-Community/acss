@@ -371,6 +371,14 @@ impl Position {
         Ok(Position { axis, component: PositionComponent::Lp(LengthPercentage::parse_with(input, Range::All, true)?) })
     }
 
+    pub fn is_center(&self) -> bool {
+        match self.component {
+            PositionComponent::Center => true,
+            PositionComponent::Lp(LengthPercentage::Percentage(part)) => part == 50.0,
+            PositionComponent::Lp(_) | PositionComponent::Side(..) => false,
+        }
+    }
+
     pub fn x(component: PositionComponent) -> Position {
         Position { axis: Axis::X, component }
     }

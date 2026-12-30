@@ -23,7 +23,8 @@ UA 来源的选择器还多认一个伪类 `:-moz-table-border-nonzero` (blitz �
 
 各种 at 规则怎么进层叠:
 
-- `@supports` 在解析时求值, 含 `selector()` 和 `at-rule()`. `at-rule()` 只对 acss 当规则解析的 `@media` / `@supports` / `@layer` / `@namespace` / `@import` /
+- `@supports` 在解析时求值, 含 `selector()`、`at-rule()` 和 `named-feature()` (认得的名字在 `supports::NAMED_FEATURES`, 说的是宿主的排版:
+  两个轴各找各的滚动容器, 锚点按变换后的位置算). `at-rule()` 只对 acss 当规则解析的 `@media` / `@supports` / `@layer` / `@namespace` / `@import` /
   `@scope` / `@property` / `@keyframes` (含 `@-webkit-keyframes`) 给真 (`supports::SUPPORTED_AT_RULES`). `selector()` 比样式规则里的选择器严:
   只能是一个复合选择器, 用样式表的 `@namespace` 前缀, `:is()` 这类宽容列表里有一项不认得就是假, 不认得的 `::-webkit-*` 伪元素是假 (样式规则里照兼容规则收下它,
   只是从不匹配); WPT `css-conditional/at-supports-*`. 括号里的条件后面还跟着别的记号 (`((color: green) bad)`) 照 Conditional 3 当 general-enclosed, 是假,

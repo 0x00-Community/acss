@@ -3999,6 +3999,10 @@ mod cascade {
         let (mut p, _) = page("", &[("div", None, &[])]);
         assert!(p.engine.supports("at-rule(@supports) and at-rule(@media)"));
         assert!(!p.engine.supports("at-rule(@bogus)"));
+        assert!(p.engine.supports("named-feature( Single-axis-scroll-container ) and named-feature(anchor-position-follows-transforms)"));
+        for unknown in ["named-feature()", "named-feature(color)", "named-feature(single-axis-scroll-container x)"] {
+            assert!(!p.engine.supports(unknown), "{unknown}");
+        }
         assert!(p.engine.supports("selector(:is(.a))"));
         for strict in ["selector(:is(:foo, .a))", "selector(:where(:foo, .a))", "selector(:has(:foo, .a))", "selector(:not(:foo, .a))"] {
             assert!(!p.engine.supports(strict), "{strict}");
@@ -6814,6 +6818,20 @@ fn an_offset_path_with_a_url_takes_a_box() {
         page.set_attr(ids[0], "class", Some(&format!("c{n}")));
         page.engine.restyle(&page.dom);
         assert_eq!(page.engine.style(ids[0]).unwrap().value("offset-path").as_deref(), Some(expected), "{given}");
+    }
+}
+
+#[test]
+fn a_gradient_around_the_center_leaves_that_out() {
+    for (given, expected) in [
+        ("radial-gradient(ellipse farthest-corner at center, blue, green)", "radial-gradient(blue, green)"),
+        ("radial-gradient(circle at 50% center, blue, green)", "radial-gradient(circle, blue, green)"),
+        ("radial-gradient(at center top, blue, green)", "radial-gradient(at center top, blue, green)"),
+        ("radial-gradient(at 50px center, blue, green)", "radial-gradient(at 50px center, blue, green)"),
+        ("conic-gradient(from 10deg at 50% 50%, blue, green)", "conic-gradient(from 10deg, blue, green)"),
+    ] {
+        let block = crate::properties::DeclarationBlock::parse(&format!("background-image: {given}"));
+        assert_eq!(block.property_value("background-image"), expected);
     }
 }
 

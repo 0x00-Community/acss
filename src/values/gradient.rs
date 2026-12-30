@@ -390,8 +390,10 @@ trait Center {
 }
 
 impl Center for Positioned {
-    fn is_center(_pair: &(Self, Self)) -> bool {
-        false
+    fn is_center((x, y): &(Self, Self)) -> bool {
+        let (Positioned::X(PositionX(x)) | Positioned::Y(PositionY(x))) = x;
+        let (Positioned::X(PositionX(y)) | Positioned::Y(PositionY(y))) = y;
+        x.is_center() && y.is_center()
     }
 }
 
