@@ -780,6 +780,16 @@ mod imports {
     }
 
     #[test]
+    fn an_empty_address_or_a_fragment_does_not_name_the_page_itself() {
+        let (mut e, s) = sheet("@import url(); @import '#a'; @import '?b'; @font-face { font-family: f; src: url('') }");
+        e.set_sheet_base_url(s, Some("http://h.test/page#here"));
+        assert_eq!(e.pending_imports(s), [request(&[2], "http://h.test/page?b")]);
+        let url = String::new();
+        let faces: Vec<_> = e.font_faces(s).iter().map(|f| f.sources.clone()).collect();
+        assert_eq!(faces, [[crate::FontFaceSource::Url { url, format: None, tech: vec![] }]]);
+    }
+
+    #[test]
     fn imports_without_a_base_url_are_listed_as_written() {
         let (mut e, s) = sheet("@import 'rel.css'; @import 'http://abs.test/x.css';");
         assert_eq!(e.pending_imports(s), [request(&[0], "rel.css"), request(&[1], "http://abs.test/x.css")]);

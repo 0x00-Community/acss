@@ -355,7 +355,7 @@ fn sources(text: &str, base: Option<&url::Url>) -> Vec<FontFaceSource> {
             return Ok(FontFaceSource::Local(name));
         }
         let written = i.expect_url_or_string()?.as_ref().to_owned();
-        let url = base.and_then(|b| b.join(&written).ok()).map_or(written, |u| u.to_string());
+        let url = base.filter(|_| !written.is_empty()).and_then(|b| b.join(&written).ok()).map_or(written, |u| u.to_string());
         let format = i
             .try_parse(|i| {
                 i.expect_function_matching("format")?;

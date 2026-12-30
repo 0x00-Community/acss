@@ -686,6 +686,10 @@ fn resolve_url(base: Option<&url::Url>, written: &str) -> Option<url::Url> {
     }
 }
 
+fn same_document(a: &url::Url, b: &url::Url) -> bool {
+    a.as_str().split('#').next() == b.as_str().split('#').next()
+}
+
 struct ImportWalk<'a> {
     path: Vec<usize>,
     chain: Vec<url::Url>,
@@ -706,7 +710,7 @@ impl ImportWalk<'_> {
             self.path.push(index);
             match &import.state {
                 ImportState::Pending => {
-                    if resolved.as_ref().is_none_or(|url| !self.chain.contains(url)) {
+                    if resolved.as_ref().is_none_or(|url| !self.chain.iter().any(|open| same_document(open, url))) {
                         let url = resolved.map_or_else(|| import.url.to_string(), |u| u.to_string());
                         self.out.push(ImportRequest { path: self.path.clone(), url });
                     }
