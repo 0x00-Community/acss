@@ -158,3 +158,15 @@ fn the_initial_color_is_the_canvastext_of_the_elements_color_scheme() {
         assert_eq!(p.value(ids[0], "color"), WHITE, "{keyword}");
     }
 }
+
+#[test]
+fn what_is_skipped_far_off_remembers_its_size() {
+    let css = "div { contain-intrinsic-size: 10px 20px; content-visibility: auto }
+        .none { contain-intrinsic-size: none } .hidden { content-visibility: hidden }";
+    let spec: &[Spec] = &[("div", None, &[]), ("div", Some(0), &[("class", "none")]), ("div", Some(0), &[("class", "hidden")])];
+    let (mut p, ids) = page_of(css, spec);
+    let mut sizes = |id| ["contain-intrinsic-width", "contain-intrinsic-height"].map(|name| p.value(id, name));
+    assert_eq!(sizes(ids[0]), ["auto 10px", "auto 20px"]);
+    assert_eq!(sizes(ids[1]), ["auto none", "auto none"]);
+    assert_eq!(sizes(ids[2]), ["10px", "20px"]);
+}

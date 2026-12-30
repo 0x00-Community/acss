@@ -606,6 +606,7 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
   (css-position-4「The Top Layer」, Chrome 的 `StyleAdjuster` 也这样).
 - `writing-mode` 的值和父盒子 (最近的不是 `display: contents` 的祖先) 不同的 `display: inline` 变 `inline-block` (css-writing-modes-4「正交流」那一节;
   Chrome 158 实测: `vertical-rl` 里的 `sideways-rl` 也算不同, 父元素是 `contents` 时看再上面的盒子, 表格单元格保持 `table-cell`).
+- `content-visibility: auto` 时 `contain-intrinsic-width` / `-height` 都带上 `auto` (`10px` 算成 `auto 10px`, `none` 算成 `auto none`), 同 Chrome 159: 宿主记得住它上次的大小.
 - `overflow` 的一个轴是 `hidden` / `scroll` / `auto` 时另一个轴的 `visible` 变 `auto` (`clip` 不变, 照 WPT 现在的期望). 表格 (`table`、`inline-table`) 不滚动: 两个轴不都是 `hidden` 而有一个是 `hidden` / `scroll` / `auto` 时, 两个轴都算成 `visible`, 同 Chrome.
 - `-webkit-box` 竖排且 `continue` 收起时 (`-webkit-line-clamp` 的写法) 变 `flow-root`; 不在 MathML 元素上的 `display: math` 变 `flow`.
 - `text-align: match-parent` 取父的值, 父是 `start` / `end` 时按父的方向换成 `left` / `right` (没有父时是 `start`); `-moz-center-or-inherit`

@@ -33,6 +33,16 @@ fn fixup_overflow(groups: &mut Groups) {
     }
 }
 
+fn fixup_contain_intrinsic_size(groups: &mut Groups) {
+    use crate::properties::keywords::ContentVisibility;
+    let remembers = groups.contain_intrinsic_width().auto && groups.contain_intrinsic_height().auto;
+    if *groups.content_visibility() == ContentVisibility::Auto && !remembers {
+        let sized = Arc::make_mut(&mut groups.r#box);
+        sized.contain_intrinsic_width.auto = true;
+        sized.contain_intrinsic_height.auto = true;
+    }
+}
+
 fn fixup_justify_items(groups: &mut Groups, inputs: &Inputs) {
     if groups.justify_items().value != "legacy" {
         return;
@@ -185,6 +195,7 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
         Arc::make_mut(&mut groups.content).content = crate::values::content::ContentOf::Normal;
     }
     fixup_overflow(groups);
+    fixup_contain_intrinsic_size(groups);
     fixup_outline(groups);
     fixup_text_align(groups, inputs);
     fixup_justify_items(groups, inputs);
