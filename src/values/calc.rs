@@ -444,6 +444,11 @@ impl Func {
         }
     }
 
+    fn is_of_numbers(self) -> bool {
+        use Func::*;
+        matches!(self, Sin | Cos | Tan | Asin | Acos | Atan | Atan2 | Pow | Sqrt | Log | Exp)
+    }
+
     fn from_name(name: &str) -> Option<Func> {
         let lower = name.to_ascii_lowercase();
         Some(match lower.as_str() {
@@ -749,6 +754,16 @@ fn parse_function_body(input: &mut Parser, name: &str, state: &mut ParseState) -
         }
         if func == Func::Clamp && matches!(args.get(1), Some(Node::NoneArg)) {
             return invalid();
+        }
+        if func == Func::Clamp
+            && let [low, value, high] = args.as_slice()
+        {
+            let (func, sides) = match (*low == Node::NoneArg, *high == Node::NoneArg) {
+                (true, false) => (Func::Min, vec![value.clone(), high.clone()]),
+                (false, true) => (Func::Max, vec![low.clone(), value.clone()]),
+                _ => return Ok(Node::Func(func, args)),
+            };
+            return Ok(Node::Func(func, sides));
         }
         Ok(Node::Func(func, args))
     });
@@ -1241,6 +1256,11 @@ fn progress(value: f32, start: f32, end: f32, clamp: bool) -> f32 {
     (if clamp && !ratio.is_nan() { ratio.clamp(0.0, 1.0) } else { ratio }) as f32
 }
 
+fn power(base: f32, exponent: f32) -> f32 {
+    let has_no_limit = base.abs() == 1.0 && exponent.is_infinite();
+    if base.is_nan() || exponent.is_nan() || has_no_limit { f32::NAN } else { base.powf(exponent) }
+}
+
 fn evaluate(func: Func, args: &[Node], percent_comparable: bool) -> Option<Leaf> {
     let present: Vec<&Node> = args.iter().filter(|a| **a != Node::NoneArg).collect();
     let owned: Vec<Node> = present.iter().map(|n| (*n).clone()).collect();
@@ -1305,11 +1325,11 @@ fn evaluate(func: Func, args: &[Node], percent_comparable: bool) -> Option<Leaf>
         Func::Acos => degrees(first.acos()),
         Func::Atan => degrees(first.atan()),
         Func::Atan2 => degrees(first.atan2(second?)),
-        Func::Pow => number(first.powf(second?)),
+        Func::Pow => number(power(first, second?)),
         Func::Sqrt => number(first.sqrt()),
         Func::Hypot => leaf(values.iter().map(|v| v * v).sum::<f32>().sqrt()),
         Func::Log => match second {
-            Some(b) => number(first.ln() / b.ln()),
+            Some(b) => number(if b == 1.0 { f32::NAN } else { first.ln() / b.ln() }),
             None => number(first.ln()),
         },
         Func::Exp => number(first.exp()),
@@ -1690,6 +1710,11 @@ pub fn write_sum(node: &Node, dest: &mut String) {
 
 pub fn write_math(node: &Node, dest: &mut String) {
     match node {
+        Node::Func(func, _) if func.is_of_numbers() => {
+            dest.push_str("calc(");
+            write_node(node, dest, true);
+            dest.push(')');
+        }
         Node::Func(..) | Node::Random(_) | Node::Anchor(_) => write_node(node, dest, true),
         _ => {
             dest.push_str("calc(");

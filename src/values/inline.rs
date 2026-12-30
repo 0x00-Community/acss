@@ -653,18 +653,18 @@ impl Parse for ScrollMarkerGroup {
         if input.try_parse(|i| i.expect_ident_matching("none")).is_ok() {
             return Ok(ScrollMarkerGroup { after: None, tabs: None });
         }
-        let (mut after, mut tabs) = (None, None);
-        while let Ok(word) = input.try_parse(keyword) {
-            match word.as_str() {
-                "before" | "after" if after.is_none() => after = Some(word == "after"),
-                "links" | "tabs" if tabs.is_none() => tabs = Some(word == "tabs"),
-                _ => return invalid(),
-            }
-        }
-        if after.is_none() && tabs.is_none() {
-            return invalid();
-        }
-        Ok(ScrollMarkerGroup { after, tabs })
+        let after = match keyword(input)?.as_str() {
+            "before" => false,
+            "after" => true,
+            _ => return invalid(),
+        };
+        let tabs = match input.try_parse(keyword) {
+            Ok(word) if word == "links" => Some(false),
+            Ok(word) if word == "tabs" => Some(true),
+            Ok(_) => return invalid(),
+            Err(_) => None,
+        };
+        Ok(ScrollMarkerGroup { after: Some(after), tabs })
     }
 }
 

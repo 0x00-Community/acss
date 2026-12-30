@@ -1,4 +1,4 @@
-passed 29293
+passed 29309
 css/css-borders/corner-shape/corner-top-left-valid.html	test_shorthand_value	corner-top-left	"10px / 5px notch -> border-top-left-radius"	fail
 css/css-borders/corner-shape/corner-top-left-valid.html	test_shorthand_value	corner-top-left	"10px / 5px notch -> corner-top-left-shape"	fail
 css/css-borders/corner-shape/corner-top-left-valid.html	test_shorthand_value	corner-top-left	"10px / 5px notch"	fail
@@ -188,8 +188,6 @@ css/css-link-params/url-modifier-param-typed.html	test_valid_value	background-im
 css/css-link-params/url-modifier-param-typed.html	test_valid_value	background-image	"url(\"icon.svg\" param(--c type(<color>): green))"	fail
 css/css-overflow/parsing/line-clamp-valid.html	test_valid_value	line-clamp	"3 ellipsis auto -webkit-legacy"	fail
 css/css-overflow/parsing/line-clamp-valid.html	test_valid_value	line-clamp	"3 ellipsis auto"	fail
-css/css-overflow/parsing/scroll-markers-invalid.tentative.html	test_invalid_value	scroll-marker-group	"links after"	fail
-css/css-overflow/parsing/scroll-markers-invalid.tentative.html	test_invalid_value	scroll-marker-group	"tabs before"	fail
 css/css-scroll-snap/parsing/scroll-snap-stop-before.html	test_valid_value	scroll-snap-stop	"before"	fail
 css/css-shapes/shape-functions/ellipse-function-invalid.html	test_invalid_value	shape-outside	"ellipse(10px)"	fail
 css/css-shapes/shape-functions/ellipse-function-invalid.html	test_invalid_value	shape-outside	"ellipse(3% at 100% 0%)"	fail
@@ -207,17 +205,3 @@ css/css-transforms/parsing/transform-valid.html	test_valid_value	transform	"skew
 css/css-transforms/parsing/transform-valid.html	test_valid_value	transform	"skewX(90deg)"	fail
 css/css-transforms/parsing/transform-valid.html	test_valid_value	transform	"skewY(-90deg)"	fail
 css/css-transforms/parsing/transform-valid.html	test_valid_value	transform	"skewY(0)"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"calc(clamp(1em, 2px, none))"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"calc(clamp(1px, 2px, clamp(3em, 4px, none)))"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"calc(clamp(1px, 2px, clamp(none, 4px, 5em)))"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"calc(clamp(clamp(1em, 2px, none), 4px, clamp(none, 6px, 7em)))"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"calc(clamp(clamp(none, 2em, 3px), 4px, clamp(5em, 6px, none)))"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"calc(clamp(clamp(none, 2em, 3px), 4px, clamp(none, 6px, 7em)))"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"calc(clamp(none, 2px, 3em))"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"clamp(1em, 2px, none)"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"clamp(1px, 2px, clamp(3em, 4px, none))"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"clamp(1px, 2px, clamp(none, 4px, 5em))"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"clamp(clamp(1em, 2px, none), 4px, clamp(none, 6px, 7em))"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"clamp(clamp(none, 2em, 3px), 4px, clamp(5em, 6px, none))"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"clamp(clamp(none, 2em, 3px), 4px, clamp(none, 6px, 7em))"	fail
-css/css-values/clamp-partial-serialize.tentative.html	test_valid_value	margin-top	"clamp(none, 2px, 3em)"	fail

@@ -311,9 +311,8 @@
     `initial-letter-align`、`initial-letter-wrap`.
   - `hanging-punctuation` (按写的顺序保留, WPT 的解析测试要的就是原样)、`hyphenate-limit-chars` (一到三个 `auto` 或非负整数; 缺第二个是 `auto`、
     缺第三个同第二个, 序列化取最短)、`text-decoration-skip-spaces` (`start end` 的顺序固定)、`reading-order` (整数)、`margin-trim` (`block-start block-end`
-    写成 `block`)、`scroll-marker-group` (位置和种类任意顺序, 计算值里有位置没种类时补 `links`)、`page` (`auto` 或自定的名字, 不收 `default` 和全局关键字).
-  - 和 WPT 冲突照 webref 的: `reading-flow` 的 `grid-lanes-*` 三个值 (tentative 测试, webref 没有)、`scroll-marker-group` 种类写在位置前面
-    (`links after`、`tabs before`; webref 的文法是 `||`, 任意顺序都收, tentative 测试要拒).
+    写成 `block`)、`scroll-marker-group` (位置在前、种类可省, 同 Chrome 159 和 tentative 测试, webref 的文法是 `||`; 计算值里有位置没种类时补 `links`)、`page` (`auto` 或自定的名字, 不收 `default` 和全局关键字).
+  - 和 WPT 冲突照 webref 的: `reading-flow` 的 `grid-lanes-*` 三个值 (tentative 测试, webref 没有).
 - **关键字和小值**: `ruby-position` (`alternate` 单独写等于 `alternate over`, 序列化成 `alternate`)、`ruby-merge`、`ruby-overhang`、`caret-animation`、
   `caret-shape` 和简写 `caret` (`any-order-short`)、`text-align-all` (含字符串)、`hyphenate-limit-lines`、`word-space-transform` (按文法顺序写
   `space auto-phrase`)、`text-combine-upright` (计算值里 `digits` 补上默认的 2). `continue` 是 Rust 关键字, build.rs 给字段和读值的方法加 `r#`.
@@ -642,6 +641,7 @@
 - 算的时候尽量化简: 只剩加减乘除的, 化成「像素 + 百分比」两个数; 化不掉的留树. 乘积里夹着化不掉的项时, 两边的数和带单位的叶子照样合并
   (`sibling-index() * 2rad * pi` → `360deg * sibling-index()`). 只有一个参数的 `min()` / `max()` 化简成那个参数 (css-values-4「simplify a calculation
   tree」; `min(1px + 1%)` 写成 `calc(1% + 1px)`, WPT `minmax-length-percent-serialize.html`).
+- 一头是 `none` 的 `clamp()` 解析时就写成 `min()` / `max()`; 化不掉的三角、反三角、`pow()`、`sqrt()`、`log()`、`exp()` 在最外层时外面留着 `calc()` (都同 Chrome 159).
 - `min()` / `max()` / `clamp()` 这类比较 (还有 `round()`、`mod()`、`hypot()` 这些) 里的百分比不化简, 指定值和计算值都留着 (百分比的基准可能是负的,
   比如 `background-position` 的「容器减图片」, 那时 20% 小于 10%; WPT `minmax-percentage-serialize.html`), 只有一个参数的 `min(1%)` 写成 `calc(1%)`.
   例外是百分比本身就是值、没有长度基准的地方 (`<percentage>`, 如 `linear()` 的停靠点, 和 `opacity` 这类「数或百分比」), 照常比较化简

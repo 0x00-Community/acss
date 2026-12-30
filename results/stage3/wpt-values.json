@@ -5,7 +5,7 @@
       1999
     ],
     "test_invalid_value": [
-      8337,
+      8339,
       8344
     ],
     "test_shorthand_value": [
@@ -13,7 +13,7 @@
       1933
     ],
     "test_valid_value": [
-      17027,
+      17041,
       17239
     ]
   },
@@ -1291,7 +1291,7 @@
       129
     ],
     "margin-top": [
-      182,
+      196,
       196
     ],
     "margin-trim": [
@@ -1855,7 +1855,7 @@
       7
     ],
     "scroll-marker-group": [
-      18,
+      20,
       20
     ],
     "scroll-padding": [
@@ -2310,7 +2310,7 @@
   "failures_by_feature": {
     "color-layers()": 153,
     "display: grid-lanes (tentative)": 5,
-    "other": 47,
+    "other": 31,
     "relative color syntax": 17
   },
   "judged": 29515,
@@ -2319,6 +2319,6 @@
     "files with a script error (calls before it still count)": 1,
     "property not in our table": 691
   },
-  "passed": 29293,
+  "passed": 29309,
   "recorded": 45596
 }

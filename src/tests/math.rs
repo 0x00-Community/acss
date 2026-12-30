@@ -137,18 +137,32 @@ fn trigonometry_powers_and_logarithms() {
 #[test]
 fn functions_that_need_an_element_stay_in_the_specified_value() {
     let unresolved = "sign(1em - 10px)";
-    for function in ["sin", "cos", "tan", "sqrt", "log", "exp", "abs"] {
+    for function in ["sin", "cos", "tan", "sqrt", "log", "exp"] {
         let value = format!("{function}({unresolved})");
-        assert_eq!(specified("opacity", &value), value);
+        assert_eq!(specified("opacity", &value), format!("calc({value})"));
+        assert_eq!(specified("opacity", &format!("max(2, {value})")), format!("max(2, {value})"));
     }
     for function in ["asin", "acos", "atan"] {
         let value = format!("{function}({unresolved})");
-        assert_eq!(specified("rotate", &value), value);
+        assert_eq!(specified("rotate", &value), format!("calc({value})"));
     }
     for value in ["pow(sign(1em - 10px), 2)", "log(sign(1em - 10px), 2)"] {
+        assert_eq!(specified("opacity", value), format!("calc({value})"));
+    }
+    for value in ["abs(sign(1em - 10px))", "hypot(sign(1em - 10px), 2)"] {
         assert_eq!(specified("opacity", value), value);
     }
-    assert_eq!(specified("rotate", "atan2(1em, 2px)"), "atan2(1em, 2px)");
+    for (value, expected) in [
+        ("clamp(none, 2px, 3em)", "min(2px, 3em)"),
+        ("clamp(1px, 2px, clamp(3em, 4px, none))", "clamp(1px, 2px, max(3em, 4px))"),
+        ("clamp(none, 2em, none)", "calc(2em)"),
+    ] {
+        assert_eq!(specified("margin-top", value), expected);
+    }
+    for value in ["pow(1, infinity)", "pow(-1, -infinity)", "pow(NaN, 0)", "pow(1, NaN)", "log(2, 1)", "log(1, 1)"] {
+        assert_eq!(specified("scale", value), "calc(NaN)", "{value}");
+    }
+    assert_eq!(specified("rotate", "atan2(1em, 2px)"), "calc(atan2(1em, 2px))");
     for value in
         ["round(1em, 2px)", "round(up, 1em, 2px)", "round(down, 1em, 2px)", "round(to-zero, 1em, 2px)", "mod(1em, 2px)", "rem(1em, 2px)", "hypot(1em, 2px)"]
     {
