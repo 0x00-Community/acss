@@ -158,3 +158,19 @@ fn queries_nest_with_sizes_and_selectors() {
     assert!(p.engine.containers_changed(&p.dom));
     assert_eq!(p.value(ids[3], "color"), GREEN);
 }
+
+#[test]
+fn queries_that_count_the_containers_siblings_follow_them() {
+    let (mut p, ids) = page(
+        "@property --a { syntax: '<number>'; inherits: false; initial-value: 0 } #c { container-type: inline-size; --a: 2 } \
+         @container (width = calc(100px * sibling-count())) { p { color: green } } \
+         @container style(--a: calc(sibling-index())) { p { margin-left: 3px } }",
+    );
+    p.dom.sizes.insert(ids[2].as_u64(), (200.0, 10.0));
+    assert_eq!((p.value(ids[3], "color").as_str(), p.value(ids[3], "margin-left").as_str()), (BLACK, "0px"));
+    let extra = p.element("div");
+    p.insert(ids[1], extra, 0);
+    assert_eq!((p.value(ids[3], "color").as_str(), p.value(ids[3], "margin-left").as_str()), (GREEN, "3px"));
+    p.detach(extra);
+    assert_eq!((p.value(ids[3], "color").as_str(), p.value(ids[3], "margin-left").as_str()), (BLACK, "0px"));
+}

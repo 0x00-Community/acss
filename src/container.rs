@@ -14,7 +14,7 @@ use crate::style::ComputedStyle;
 use crate::stylesheets::container::{ContainerChain, ContainerCondition};
 use crate::stylesheets::media::{Facts, Kleene, Value, numeric};
 use crate::stylesheets::style_query::StyleQuery;
-use crate::tree::{NodeId, Tree};
+use crate::tree::{CHILD_SIBLING_USES, NodeId, Tree};
 use crate::values::Context;
 use crate::values::font::FontFace;
 
@@ -161,7 +161,7 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, of: BoxOf, condition: &Con
     let size = if sized { ctx.host.container_size(id) } else { None };
     let scroll = condition.scroll_state.then(|| ctx.host.scroll_state(id));
     if sized || scroll.is_some() {
-        ctx.containers.entry(id).or_default().merge(Asked { size: sized.then_some(size), scroll });
+        ctx.containers.entry(id).or_default().merge(Asked { size: sized.then_some(size), scroll, counted: false });
     }
     let Some(query) = &condition.query else { return Kleene::True };
     let (tree, host, environment) = (ctx.tree, ctx.host, ctx.environment);
@@ -172,7 +172,11 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, of: BoxOf, condition: &Con
     let style_of = |id: Option<NodeId>| id.and_then(|id| tree.get(id)).and_then(|e| e.style.as_deref());
     let parent = style_of(tree.flat_parent(id));
     let position = if condition.counts_siblings { ctx.sibling_position(id) } else { (1, 1) };
-    let siblings = move || position;
+    let counted = std::cell::Cell::new(false);
+    let siblings = || {
+        counted.set(true);
+        position
+    };
     let units = UnitSizes::default();
     let container = |width: bool| units.get(tree, host, id, BoxOf::Element, width);
     let metrics = |face: &FontFace, size: f32| host.font_metrics(face, size);
@@ -196,6 +200,7 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, of: BoxOf, condition: &Con
             device,
             parent,
             root: style_of(tree.document_element),
+            initial: None,
             is_root: tree.document_element == Some(id),
             quirks: ctx.atoms.quirks(),
             metrics: &metrics,
@@ -213,6 +218,12 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, of: BoxOf, condition: &Con
     let spent = (limits::STYLE_QUERY - element.budget.get()) / limits::STYLE_QUERY_STEP;
     for (id, size) in units.queried.take() {
         ctx.containers.entry(id).or_default().merge(Asked::size(size));
+    }
+    if counted.get()
+        && let Some(above) = ctx.tree.get(id).and_then(|e| e.parent)
+    {
+        ctx.containers.entry(id).or_default().counted = true;
+        ctx.child_flags.push((above, CHILD_SIBLING_USES));
     }
     if ctx.charge(spent) { result } else { Kleene::Unknown }
 }

@@ -338,6 +338,9 @@ impl Engine {
             if uses_siblings {
                 self.mark(*c, RESTYLE_SELF);
             }
+            if self.containers.get(c).is_some_and(|asked| asked.counted) {
+                self.mark(*c, RESTYLE_SUBTREE);
+            }
         }
         if flags & (CHILD_SIBLINGS_SELF | CHILD_SIBLINGS_SUBTREE) != 0
             && let Some(start) = next

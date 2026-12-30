@@ -658,7 +658,7 @@
   走选择器那份 nth 缓存 (一个父元素的兄弟一次走完, 两个方向的序号都记下), 所以没用到的元素不花钱. 用到的样式记 `Uses::SIBLINGS`, 兄弟增删时
   这些元素重算 ([incremental.md](incremental.md)). 没有元素的地方不收它们 (WPT `tree-counting/sibling-function-descriptors` / `-media-query`):
   `@page`、`@font-face`、`@counter-style` 的值里有就丢掉那一条 (`text::contains_function` 扫记号), 媒体查询里的特性值有就当不认识
-  (`Condition::Unknown`, 求值是未知); 容器查询照收 (按容器元素算).
+  (`Condition::Unknown`, 求值是未知); 容器查询照收 (按容器元素算), 问过序号的容器记在 `Asked::counted`, 它的兄弟增删时它下面重算.
 - **`progress()`** (css-values-5): `progress(no-clamp? 值, 起点, 终点)` 是 calc 的 `Func::Progress { clamp }`, 三个参数的类型要一致, 而且是数、单个维度
   (长度、角度…) 或百分比 (`10px * 10px` 这种平方不行), 结果是数. 三个参数化简成同一个单位的叶子时算掉: (值 − 起点) / (终点 − 起点), 默认夹到 0 到 1;
   起点等于终点时默认是 0, `no-clamp` 时按值等于 / 小于 / 大于起点给 0 / −∞ / +∞. 单位不同 (`em` 对 `px`) 时留着 (`progress(10em, 0px, 10em)` 照写),

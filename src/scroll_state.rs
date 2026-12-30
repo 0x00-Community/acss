@@ -99,19 +99,21 @@ impl ScrollState {
 pub(crate) struct Asked {
     pub size: Option<Option<(f32, f32)>>,
     pub scroll: Option<ScrollState>,
+    pub counted: bool,
 }
 
 impl Asked {
     pub fn size(size: Option<(f32, f32)>) -> Asked {
-        Asked { size: Some(size), scroll: None }
+        Asked { size: Some(size), ..Default::default() }
     }
 
     pub fn merge(&mut self, other: Asked) {
         self.size = other.size.or(self.size);
         self.scroll = other.scroll.or(self.scroll);
+        self.counted |= other.counted;
     }
 
     pub fn again(&self, host: &impl Host, node: NodeId) -> Asked {
-        Asked { size: self.size.map(|_| host.container_size(node)), scroll: self.scroll.map(|_| host.scroll_state(node)) }
+        Asked { size: self.size.map(|_| host.container_size(node)), scroll: self.scroll.map(|_| host.scroll_state(node)), counted: self.counted }
     }
 }
