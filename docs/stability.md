@@ -320,7 +320,7 @@ blitz-dom 的测试 `a_container_its_contents_size_stops_looping` 钉住这个�
   (含 `revert` / `revert-layer`)、`color-scheme`、`accent-color`, 设备那一步还改 `Device::page_color_schemes`. 参照照第二位的规矩 (从头算或整页重算).
   第一个字节又是奇数时另加文档设置 (上面三种文档里是哪种看第二个字节): 设备那一步改 `Device::fonts` 和标准字体族, 声明一半是相对的字号、`display`、不带单位的长度和不带 `#` 的颜色, 元素有 `select` / `textarea`,
   状态有链接, class、id 和选择器的大小写不同; 三份里两份是怪异模式 (另一份里那些值不合法、大小写不同的不匹配).
-  所有输入都另比 `has_author_background()`、`has_author_border()`、`uses_dark_scheme()`, 它们变了改动清单至少报重画.
+  所有输入都另比 `has_author_background()`、`has_author_border()`、`author_margins()`、`uses_dark_scheme()`, 它们变了改动清单至少报重画.
 - **统计和复现**: `INC_STATS=1` 打出增量引擎走整页和走标记的次数、在动画的元素和伪元素、时间线采样变了几次 (`ANIM`、`PSEUDO`、`TIMELINES`、`STATS` 行). 冒烟版报错时把输入写到
   `target/incremental-failure.bin`, `INC_REPLAY=<路径>` 跑 `incremental_replay` 重放.
 

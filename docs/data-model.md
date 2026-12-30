@@ -752,7 +752,7 @@ css-values-5「Generating Random Values」, `values/random.rs` 和 calc 的 `Nod
 - `axes` (书写模式定下的轴)、`uses` (上面「算的上下文」说的「用到了哪些相对的东西」的标记)、`parent_zoom` (父的有效缩放, 给 `effective_zoom()`)、
   `original_display` (块化之前的 `display`; 按行截断的 `-webkit-box` 计算成 `flow-root`, 这里仍是 `-webkit-box`).
 - 用的配色方案是不是深色 (`uses_dark_scheme()`), 见 [host-interface.md](host-interface.md)「宿主要实现的」的「配色方案」.
-- 作者有没有设背景、边框 (`has_author_background()`、`has_author_border()`), 见 [cascade.md](cascade.md)「作者的背景和边框」.
+- 作者有没有设背景、边框、各边的外边距 (`has_author_background()`、`has_author_border()`、`author_margins()`), 见 [cascade.md](cascade.md)「作者的背景和边框」.
 
 分组的原则:
 

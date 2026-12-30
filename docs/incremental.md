@@ -602,6 +602,7 @@ Web Animations 的 JS 接口 (`Animation`、`KeyframeEffect`、时间线、promi
   绝对定位的元素的静态位置看它原来是行内的还是块的 (WPT `position-absolute-dynamic-static-position-inline.html`).
 - `overflow-x` / `-y` / `-block` / `-inline`、`overflow-wrap`、`will-change` 是「排版」: 滚动容器、断行、包含块都改排版 (Gecko 的属性表和 stylo 也都当排版).
 - 作者有没有设背景或边框变了 (`has_author_background` / `has_author_border`, 值可以都没变) 至少是「重画」: 控件在原生的框和 CSS 的边框之间换.
+  外边距是不是作者的变了 (`author_margins`) 是「排版」.
 - 用的配色方案 (`uses_dark_scheme`) 变了至少是「重画」: 控件按它画, 值可以都没变.
 - 自定义属性自己变了不算影响, 用到它的属性变了自然会算进去.
 

@@ -117,7 +117,8 @@ pub(super) fn impact_of(old: Option<&Arc<ComputedStyle>>, new: Option<&Arc<Compu
             let affects = affects.unwrap_or(Affects::Nothing);
             let laid_out_again = o.effective_zoom() != n.effective_zoom()
                 || o.establishes_fixed_containing_block() != n.establishes_fixed_containing_block()
-                || o.establishes_absolute_containing_block() != n.establishes_absolute_containing_block();
+                || o.establishes_absolute_containing_block() != n.establishes_absolute_containing_block()
+                || o.author.margins != n.author.margins;
             let affects = if laid_out_again { affects.max(Affects::Layout) } else { affects };
             let affects = if o.author != n.author || o.dark != n.dark { affects.max(Affects::Repaint) } else { affects };
             let affects = if o.animates != n.animates { affects.max(Affects::Stacking) } else { affects };

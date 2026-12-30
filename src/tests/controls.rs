@@ -78,6 +78,34 @@ fn a_winning_author_declaration_marks_the_box_as_the_authors() {
 }
 
 #[test]
+fn margins_know_whether_the_author_set_them() {
+    let ua = "p { margin-block: 1em } h1 { margin: 21px 0 }";
+    let mut p = Page::new();
+    p.engine.add_sheet(ua, Origin::UserAgent, "", None).unwrap();
+    p.sheet(".a { margin-top: 1em } .b { margin: 0 } .c { margin-block-end: 3px } .d { margin: revert }");
+    let spec: &[Spec] = &[
+        ("div", None, &[]),
+        ("p", Some(0), &[("class", "a")]),
+        ("p", Some(0), &[("class", "b")]),
+        ("p", Some(0), &[("class", "c")]),
+        ("p", Some(0), &[("class", "d")]),
+        ("p", Some(0), &[]),
+    ];
+    let ids = p.tree(spec);
+    p.engine.restyle(&p.dom);
+    let of = |p: &Page, id| p.engine.style(id).unwrap().author_margins();
+    let none = [false; 4];
+    let want = [[true, false, false, false], [true; 4], [false, false, true, false], none, none];
+    assert_eq!(ids[1..].iter().map(|id| of(&p, *id)).collect::<Vec<_>>(), want);
+
+    p.engine.take_changes();
+    p.engine.set_inline_style(ids[5], Some("margin-top: 1em")).unwrap();
+    p.engine.restyle(&p.dom);
+    let changes: Vec<_> = p.engine.take_changes().0.iter().map(|c| (c.node, c.impact)).collect();
+    assert_eq!(changes, [(ids[5], Affects::Layout)]);
+}
+
+#[test]
 fn only_the_origin_that_wins_counts_for_the_author_box() {
     let (mut p, ids) = controls("button { background: red } @layer a { i { border-width: 1px } }", &[("button", None, &[]), ("i", Some(0), &[])]);
     assert_eq!(author_box(&mut p, ids[0]), BACKGROUND);

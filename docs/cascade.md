@@ -654,6 +654,8 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
 
 - 背景: `background-color`、`-image`、`-position-x` / `-y`、`-size`、`-attachment`、`-origin`、`-clip`. `background-repeat` 和 `background-blend-mode` 不算.
 - 边框: 四边的颜色、宽度、线型, 四个圆角, `border-image` 的五个长写. `corner-shape` 不算.
+- 外边距: 同样的规矩, 四边各记一位 (`author_margins()`, 上右下左, 物理边). 怪异模式里正文和单元格开头不留 UA 的外边距, 作者写了一样的值就留,
+  排版靠它分 (<https://html.spec.whatwg.org/#margin-collapsing-quirks>).
 - 动画和过渡的值不影响它: 照没有动画时赢的那条声明记, 所以动画值盖住的这些长写仍要挑一次声明.
 
 清单和动画的规矩是 Chrome 159 上逐个长写截图量的 (`<button>` 画原生的框还是 CSS 的斜面).

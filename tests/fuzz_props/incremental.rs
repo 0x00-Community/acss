@@ -934,8 +934,8 @@ fn style_text(engine: &Engine, node: NodeId, pseudo: Option<Pseudo>) -> Option<S
     Some(out)
 }
 
-fn host_reads(style: &acss::ComputedStyle) -> (bool, bool, bool) {
-    (style.has_author_background(), style.has_author_border(), style.uses_dark_scheme())
+fn host_reads(style: &acss::ComputedStyle) -> (bool, bool, [bool; 4], bool) {
+    (style.has_author_background(), style.has_author_border(), style.author_margins(), style.uses_dark_scheme())
 }
 
 fn first_difference(a: &str, b: &str, label: &str) -> String {

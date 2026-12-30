@@ -213,12 +213,14 @@ impl Animates {
 pub(crate) struct AuthorBox {
     pub background: bool,
     pub border: bool,
+    pub margins: [bool; 4],
 }
 
 #[derive(Clone, Copy)]
 enum BoxPart {
     Background,
     Border,
+    Margin(u8),
 }
 
 impl AuthorBox {
@@ -254,6 +256,10 @@ impl AuthorBox {
             | L::BorderImageWidth
             | L::BorderImageOutset
             | L::BorderImageRepeat => Some(BoxPart::Border),
+            L::MarginTop => Some(BoxPart::Margin(0)),
+            L::MarginRight => Some(BoxPart::Margin(1)),
+            L::MarginBottom => Some(BoxPart::Margin(2)),
+            L::MarginLeft => Some(BoxPart::Margin(3)),
             _ => None,
         }
     }
@@ -266,6 +272,11 @@ impl AuthorBox {
         match AuthorBox::part(id) {
             Some(BoxPart::Background) => self.background = true,
             Some(BoxPart::Border) => self.border = true,
+            Some(BoxPart::Margin(side)) => {
+                if let Some(margin) = self.margins.get_mut(usize::from(side)) {
+                    *margin = true;
+                }
+            }
             None => {}
         }
     }
@@ -424,6 +435,10 @@ impl ComputedStyle {
 
     pub fn has_author_border(&self) -> bool {
         self.author.border
+    }
+
+    pub fn author_margins(&self) -> [bool; 4] {
+        self.author.margins
     }
 
     pub fn writing_axes(&self) -> WritingAxes {
