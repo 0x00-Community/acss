@@ -65,6 +65,23 @@ pub(crate) struct Running {
     customs: Option<Arc<DeclarationBlock>>,
     transitioned: Option<Arc<DeclarationBlock>>,
     scripted: LonghandSet,
+    animated: LonghandSet,
+}
+
+#[derive(Default)]
+struct Led {
+    set: LonghandSet,
+    sources: Vec<(LonghandId, Arc<ComputedStyle>)>,
+}
+
+impl Led {
+    fn settle(&self, style: &Arc<ComputedStyle>, animated: &LonghandSet) -> Arc<ComputedStyle> {
+        let mut out = style.clone();
+        for (id, to) in self.sources.iter().filter(|(id, _)| !animated.contains(*id)) {
+            crate::properties::copy(&mut Arc::make_mut(&mut out).groups, *id, &to.groups);
+        }
+        out
+    }
 }
 
 type StateOfValues = (Option<LonghandSet>, Option<Arc<DeclarationBlock>>, LonghandSet);
@@ -626,6 +643,11 @@ impl Engine {
         let before = stored.or_else(|| self.before_change.remove(&key)).filter(|s| !s.is_display_none() && !key.unrendered(s));
         let mut running = self.running.remove(&key);
         let undisplayed = base.is_display_none() || key.unrendered(&base);
+        let led = if undisplayed || !declares_transitions(&base) { Led::default() } else { self.led_by_transitions(key, &inherited) };
+        let followed = match key.pseudo {
+            None if running.is_none() && before.is_some() => self.derived.get(&node).copied().unwrap_or_default(),
+            _ => LonghandSet::default(),
+        };
         let before = match before {
             Some(_) if self.settling && self.fresh.contains(&key) => {
                 self.forget_transitions(running.as_mut());
@@ -644,7 +666,7 @@ impl Engine {
         let names = !undisplayed && base.groups.animation_name().0.iter().any(|n| matches!(n, AnimationName::Name(_)));
         let transitions = before.is_some() && declares_transitions(&base);
         let scripted = self.scripted.contains_key(&key) || self.has_svg_effects(key);
-        if !names && !transitions && !scripted && running.as_ref().is_none_or(|r| r.transitions.is_empty() && r.css.is_empty()) {
+        if !names && !transitions && !scripted && led.set.is_empty() && running.as_ref().is_none_or(|r| r.transitions.is_empty() && r.css.is_empty()) {
             self.record_derived(key, inherited);
             return base;
         }
@@ -678,11 +700,13 @@ impl Engine {
         if !effects.is_empty() {
             self.scripted.insert(key, effects);
         }
+        let settled = led.settle(&after, &animated);
         match &before {
             Some(before) => {
-                let excluded =
-                    Moved { longhands: animated.union(&inherited).union(&scripted_before), customs: [running.customs.as_ref(), customs_before.as_ref()] };
-                self.update_transitions(key, (before, previous_after.as_ref()), (&after, &bare), &excluded, &mut running.transitions);
+                let own = animated.union(&scripted_before);
+                let longhands = own.union(&inherited.without(&led.set.without(&followed)));
+                let excluded = Moved { longhands, customs: [running.customs.as_ref(), customs_before.as_ref()] };
+                self.update_transitions(key, (before, previous_after.as_ref()), (&settled, &bare), &excluded, &mut running.transitions);
             }
             None => {
                 for t in std::mem::take(&mut running.transitions) {
@@ -698,14 +722,15 @@ impl Engine {
             }
         }
         let uses = after.uses;
-        running.after = Some(after.clone());
+        running.after = Some(settled);
+        running.animated = animated;
         let customs = running.customs.clone();
         let (style, transitioned, moving) = self.apply_transitions(host, (key, around), (after, animated, customs.as_ref()), &mut running.transitions);
         running.transitioned = moving;
         let style = with_uses(style, uses);
         let style = with_animates(style, self.animates(key, &running));
         self.record_derived(key, animated.union(&transitioned).union(&inherited));
-        if scripted || !running.css.is_empty() || !running.transitions.is_empty() {
+        if scripted || !running.css.is_empty() || !running.transitions.is_empty() || !led.set.is_empty() {
             self.running.insert(key, running);
         }
         style
@@ -750,6 +775,31 @@ impl Engine {
             }
         }
         out
+    }
+
+    fn led_by_transitions(&self, key: Key, inherited: &LonghandSet) -> Led {
+        let mut led = Led::default();
+        let mut left = *inherited;
+        let mut at = match key.pseudo {
+            Some(_) => Some(key.node),
+            None => self.tree.flat_parent(key.node),
+        };
+        while let Some(node) = at.filter(|n| !left.is_empty() && self.derived.contains_key(n)) {
+            if let Some(running) = self.running.get(&Key::element(node)) {
+                left = left.without(&running.animated);
+                for t in &running.transitions {
+                    if let TransitionOf::Longhand(id) = t.of
+                        && left.contains(id)
+                    {
+                        left.remove(id);
+                        led.set.insert(id);
+                        led.sources.push((id, t.to.clone()));
+                    }
+                }
+            }
+            at = self.tree.flat_parent(node);
+        }
+        led
     }
 
     fn record_derived(&mut self, key: Key, set: LonghandSet) {
@@ -1043,6 +1093,7 @@ impl Engine {
             if running.len() >= limits::TRANSITIONS_PER_ELEMENT {
                 continue;
             }
+            self.leads |= matches!(w.of, TransitionOf::Longhand(id) if id.inherited());
             running.push(Transition {
                 animation: self.next_animation_id(),
                 generation: self.generation,

@@ -17,6 +17,7 @@ enum Force {
     Animations,
     ParentReset,
     Cascade,
+    Led,
     Subtree,
 }
 
@@ -271,6 +272,7 @@ impl Engine {
             let mut children = if need == Force::Subtree { Force::Subtree } else { Force::None };
             if need != Force::None {
                 let old = element.style.clone();
+                self.leads = false;
                 let parent = self.tree.flat_parent(node);
                 let parent_style = parent.and_then(|p| self.tree.get(p)).and_then(|p| p.style.clone());
                 if node != root && parent_style.as_deref().is_none_or(ComputedStyle::is_display_none) {
@@ -292,6 +294,9 @@ impl Engine {
                         self.animate_style(host, Key::element(node), around, computed, false)
                     }
                 };
+                if self.leads || (need == Force::Led && self.derived.contains_key(&node)) {
+                    children = children.max(Force::Led);
+                }
                 let computed = keep_unchanged_custom(old.as_ref(), computed, &mut self.custom_memo);
                 let impact = impact_of(old.as_ref(), Some(&computed), &mut self.custom_memo);
                 let changed = impact.is_some();

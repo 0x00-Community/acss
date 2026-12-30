@@ -4788,6 +4788,92 @@ mod running_transitions {
     }
 
     #[test]
+    fn what_inherits_from_a_transition_goes_to_its_end_in_its_own_time() {
+        for variant in ["ticks", "own class", "full restyle"] {
+            let mut p = Page::new();
+            p.sheet(
+                "#o { color: rgb(0, 0, 0); transition: color 10s linear } #o.on { color: rgb(0, 0, 200) }
+                 #same { transition: color 10s linear } #slow { transition: color 20s linear } #quick { transition: color 4s linear }
+                 #late { transition: color 4s 2s linear } #own { color: rgb(200, 0, 0); transition: color 10s linear } .on #own { color: unset }
+                 #other { transition: width 1s }",
+            );
+            let ids = p.tree(&[
+                ("div", None, &[("id", "o")]),
+                ("section", Some(0), &[]),
+                ("p", Some(1), &[("id", "same")]),
+                ("p", Some(1), &[("id", "slow")]),
+                ("p", Some(1), &[("id", "quick")]),
+                ("p", Some(1), &[("id", "late")]),
+                ("p", Some(1), &[("id", "own")]),
+                ("p", Some(1), &[("id", "other")]),
+                ("b", Some(2), &[]),
+            ]);
+            p.engine.set_time(0.0);
+            p.engine.restyle(&p.dom);
+            p.set_attr(ids[0], "class", Some("on"));
+            let expected = |t: f64| {
+                let of = |from: f64, end: f64| 200.0 * ((t - from) / (end - from)).clamp(0.0, 1.0);
+                let blue = |v: f64| format!("rgb(0, 0, {})", v.round());
+                let around = of(0.0, 10.0);
+                let quick = if t < 4.0 { of(0.0, 4.0) } else { around };
+                let late = if t < 6.0 { of(2.0, 6.0) } else { around };
+                [
+                    blue(around),
+                    blue(around),
+                    blue(of(0.0, 20.0)),
+                    blue(quick),
+                    blue(late),
+                    format!("rgb({}, 0, {})", (200.0 - around).round(), around.round()),
+                    blue(around),
+                    blue(around),
+                ]
+            };
+            for frame in 0..=22u32 {
+                let t = f64::from(frame);
+                p.engine.set_time(t * 1000.0);
+                match variant {
+                    "own class" => {
+                        for &id in &ids[2..] {
+                            p.set_attr(id, "class", Some(if frame % 2 == 0 { "a" } else { "b" }));
+                        }
+                    }
+                    "full restyle" => p.engine.set_shortcuts(true),
+                    _ => {}
+                }
+                let values: Vec<String> = [0, 2, 3, 4, 5, 6, 7, 8].iter().map(|&i| p.value(ids[i], "color")).collect();
+                assert_eq!(values, expected(t), "{variant}, {t} s");
+            }
+            assert!(!p.engine.needs_tick());
+        }
+    }
+
+    #[test]
+    fn what_comes_to_a_transition_or_is_told_of_one_midway_follows_it() {
+        let mut p = Page::new();
+        p.sheet("div { color: rgb(0, 0, 0); transition: color 10s linear } div.on { color: rgb(0, 0, 200) } .t { transition: color 20s linear }");
+        let ids = p.tree(&[("div", None, &[]), ("p", Some(0), &[])]);
+        p.engine.set_time(0.0);
+        p.engine.restyle(&p.dom);
+        p.set_attr(ids[0], "class", Some("on"));
+        p.engine.restyle(&p.dom);
+        p.engine.set_time(2000.0);
+        p.engine.restyle(&p.dom);
+        p.set_attr(ids[1], "class", Some("t"));
+        let new = p.element("p");
+        p.set_attr(new, "class", Some("t"));
+        p.append(ids[0], new);
+        for t in 2..=12u32 {
+            p.engine.set_time(f64::from(t) * 1000.0);
+            let blue = format!("rgb(0, 0, {})", 20 * t.min(10));
+            assert_eq!([p.value(ids[0], "color"), p.value(ids[1], "color"), p.value(new, "color")], [blue.clone(), blue.clone(), blue], "{t} s");
+        }
+        p.set_attr(ids[0], "class", None);
+        p.engine.restyle(&p.dom);
+        p.engine.set_time(17000.0);
+        assert_eq!([p.value(ids[0], "color"), p.value(ids[1], "color")], ["rgb(0, 0, 100)", "rgb(0, 0, 150)"]);
+    }
+
+    #[test]
     fn a_reversal_in_the_same_frame_as_a_tick_starts_from_the_value_now() {
         let mut p = Page::new();
         p.sheet("div { opacity: 0; transition: opacity 10s linear } div.on { opacity: 1 }");
@@ -5508,16 +5594,28 @@ mod pseudo_element_animations {
     }
 
     #[test]
-    fn values_inherited_from_a_transitioning_element_start_no_transition_on_its_pseudo_element() {
+    fn a_pseudo_element_goes_to_what_it_inherits_with_a_transition_of_its_own() {
         let (mut p, div) = one(
             "div { color: rgb(0, 0, 0); transition: color 10s linear } div.on { color: rgb(0, 0, 200) } div::before { content: ''; transition: color 20s linear }",
         );
         events(&mut p);
         p.set_attr(div, "class", Some("on"));
         assert_eq!(at(&mut p, div, Pseudo::Before, 0.0, "color"), "rgb(0, 0, 0)");
-        assert_eq!(at(&mut p, div, Pseudo::Before, 5000.0, "color"), "rgb(0, 0, 100)");
+        assert_eq!(at(&mut p, div, Pseudo::Before, 5000.0, "color"), "rgb(0, 0, 50)");
         assert_eq!(p.value(div, "color"), "rgb(0, 0, 100)");
-        assert_eq!(events(&mut p), [(None, EventKind::TransitionRun, "color".into(), 0.0), (None, EventKind::TransitionStart, "color".into(), 0.0)]);
+        assert_eq!(at(&mut p, div, Pseudo::Before, 15000.0, "color"), "rgb(0, 0, 150)");
+        let told: Vec<_> = events(&mut p).into_iter().map(|e| (e.0, e.1, e.3)).collect();
+        let before = Some(Pseudo::Before);
+        assert_eq!(
+            told,
+            [
+                (None, EventKind::TransitionRun, 0.0),
+                (None, EventKind::TransitionStart, 0.0),
+                (before, EventKind::TransitionRun, 0.0),
+                (before, EventKind::TransitionStart, 0.0),
+                (None, EventKind::TransitionEnd, 10.0)
+            ]
+        );
     }
 
     #[test]

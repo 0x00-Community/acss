@@ -70,6 +70,14 @@ impl LonghandSet {
         out
     }
 
+    pub fn without(&self, other: &LonghandSet) -> LonghandSet {
+        let mut out = *self;
+        for (a, b) in out.0.iter_mut().zip(other.0.iter()) {
+            *a &= !b;
+        }
+        out
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = LonghandId> + '_ {
         self.0
             .iter()
