@@ -530,7 +530,8 @@ fn any_namespace_is_written_only_when_a_default_namespace_is_declared() {
             [("*|e", "*|e"), ("*|*", "*|*"), ("*|*.c", "*|*.c"), ("*|e:hover", "*|e:hover"), ("|e", "|e"), ("ns|e", "ns|e")],
         ),
     ] {
-        for (written, read) in cases {
+        let nested = [(":is(.a .b)", ":is(.a .b)"), (":nth-child(1 of .a)", ":nth-child(1 of .a)")];
+        for (written, read) in cases.into_iter().chain(nested) {
             let (e, s) = sheet(&format!("{prelude} {written} {{}}"));
             let last = e.rule_count(s, &[]).unwrap_or_default() - 1;
             assert_eq!(info(&e, s, &[last]).attribute("selectorText"), Some(read), "{prelude} {written}");

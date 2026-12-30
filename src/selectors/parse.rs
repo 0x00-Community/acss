@@ -103,7 +103,7 @@ struct Flags {
     forgiving: bool,
     pseudo_elements: bool,
     compound_only: bool,
-    of_host: bool,
+    takes_default: bool,
     context: Context,
 }
 
@@ -116,13 +116,25 @@ impl Flags {
             forgiving: false,
             pseudo_elements: true,
             compound_only: false,
-            of_host: false,
+            takes_default: false,
             context: Context::Normal,
         }
     }
 
+    fn has_default(&self) -> bool {
+        self.depth == 0 || self.takes_default
+    }
+
     fn nested(self, relative: bool, forgiving: bool) -> Self {
-        Flags { depth: self.depth.saturating_add(1), relative, in_has: self.in_has || relative, forgiving, pseudo_elements: false, of_host: false, ..self }
+        Flags {
+            depth: self.depth.saturating_add(1),
+            relative,
+            in_has: self.in_has || relative,
+            forgiving,
+            pseudo_elements: false,
+            takes_default: false,
+            ..self
+        }
     }
 }
 
@@ -450,6 +462,11 @@ fn complex<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) -> 
         if ended_with_pseudo_element || flags.compound_only {
             return Err(invalid(p));
         }
+        if let Some(around) = compounds.last_mut()
+            && !flags.has_default()
+        {
+            in_default_namespace(ctx, &mut around.0);
+        }
         combinators.push(combinator);
         p.skip_whitespace();
     }
@@ -579,16 +596,8 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
     if ctx.quirks() && (flags.depth == 0 || flags.relative) && !flags.compound_only && only_hover_or_active(&simples) {
         simples.push(Simple::State(IMPLIED_STATE, State::LINK));
     }
-    let typed = matches!(simples.first(), Some(Simple::Type(..) | Simple::Universal(_)));
-    let nesting = simples.iter().any(|s| matches!(s, Simple::Structural(Structural::Nesting)));
-    let host = simples.iter().all(|s| matches!(s, Simple::Host(_) | Simple::HostContext(_) | Simple::PseudoElement(_)));
-    if (flags.depth == 0 || flags.of_host)
-        && !typed
-        && !nesting
-        && !host
-        && let ns @ NsMatch::Url { .. } = ctx.default_namespace()
-    {
-        simples.insert(0, Simple::Universal(ns));
+    if flags.has_default() {
+        in_default_namespace(ctx, &mut simples);
     }
     if simples.iter().any(|s| match s {
         Simple::Id(atom, _) | Simple::Class(atom, _) => *atom == Atom::OVERFLOW,
@@ -600,6 +609,19 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
         simples.push(Simple::Unmatchable);
     }
     Ok((Compound(simples), last_pseudo.is_some()))
+}
+
+fn in_default_namespace(ctx: &ParseContext<'_>, simples: &mut Vec<Simple>) {
+    let typed = matches!(simples.first(), Some(Simple::Type(..) | Simple::Universal(_)));
+    let nesting = simples.iter().any(|s| matches!(s, Simple::Structural(Structural::Nesting)));
+    let host = simples.iter().all(|s| matches!(s, Simple::Host(_) | Simple::HostContext(_) | Simple::PseudoElement(_)));
+    if !typed
+        && !nesting
+        && !host
+        && let ns @ NsMatch::Url { .. } = ctx.default_namespace()
+    {
+        simples.insert(0, Simple::Universal(ns));
+    }
 }
 
 fn only_hover_or_active(simples: &[Simple]) -> bool {
@@ -801,7 +823,7 @@ fn functional<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, 
             p.skip_whitespace();
             let of = if matches!(kind, NthKind::Child | NthKind::LastChild) && !p.is_exhausted() {
                 p.expect_ident_matching("of")?;
-                Some(selector_list(ctx, p, flags.nested(false, false))?)
+                Some(selector_list(ctx, p, Flags { takes_default: true, ..flags.nested(false, false) })?)
             } else {
                 None
             };
@@ -853,7 +875,7 @@ fn functional<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags, 
             Simple::Heading(levels)
         }
         "host" | "host-context" => {
-            let (inner, _) = compound(ctx, p, Flags { compound_only: true, of_host: true, ..flags.nested(false, false) })?;
+            let (inner, _) = compound(ctx, p, Flags { compound_only: true, takes_default: true, ..flags.nested(false, false) })?;
             p.skip_whitespace();
             if name == "host" { Simple::Host(Some(Box::new(inner))) } else { Simple::HostContext(Box::new(inner)) }
         }

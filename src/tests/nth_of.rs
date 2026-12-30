@@ -202,6 +202,30 @@ fn lang_inside_of_marks_the_siblings() {
 }
 
 #[test]
+fn a_default_namespace_leaves_the_subject_of_a_nested_selector_free() {
+    let spec: &[Spec] = &[("html", None, &[]), ("div", Some(0), &[("class", "c")]), ("p", Some(1), &[("class", "a")])];
+    for (selector, matched) in [
+        (".a", false),
+        ("*|*:is(.a)", true),
+        ("*|*:is(.c .a)", false),
+        ("*|*:is(*|*.c .a)", true),
+        ("*|*:is(:is(.c) .a)", false),
+        ("*|*:is(:is(*|*.c .a))", true),
+        ("*|*:not(.c .a, *|*:not(.a))", true),
+        ("*|*.a:not(*|*:has(.a))", true),
+        ("*|*.c:not(*|*:has(.a)) *|*", false),
+        ("*|*.c:has(.c .a) *|*", false),
+        ("*|*:nth-child(1 of .a)", false),
+        ("*|*:nth-child(1 of *|*.a)", true),
+        ("*|*:nth-child(1 of :is(.a))", false),
+        (".c *|*", false),
+    ] {
+        let (mut p, ids) = page(&format!("@namespace url(http://example.org/ns); {selector} {{ color: green }}"), spec);
+        assert_eq!(!greens(&mut p, &ids[2..]).is_empty(), matched, "{selector}");
+    }
+}
+
+#[test]
 fn a_malformed_language_tag_is_in_no_language() {
     let html = ("html", None, &[][..]);
     let tags = ["fr", "fr-FR", "fr-x-private", "fr-1", "fr-ninechars", "fr-ninechars-FR", "fr_FR", "fr-", " fr", "f1"];
