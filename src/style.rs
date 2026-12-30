@@ -526,6 +526,11 @@ impl ComputedStyle {
         if skipping == ContentVisibility::Hidden {
             (flags.size, flags.inline_size) = (true, false);
         }
+        let display = *self.groups.display();
+        flags.style &= !matches!(display, crate::values::display::Display::Contents);
+        if !display.has_containment() {
+            (flags.layout, flags.paint, flags.size, flags.inline_size) = (false, false, false, false);
+        }
         flags
     }
 

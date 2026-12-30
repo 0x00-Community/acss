@@ -270,7 +270,8 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
   和值 (排在 `font-variant-*` 的里面, `font-feature-settings` 之前); `palette(&ComputedFontPalette, 族名, &[FontPaletteColors])` 是彩色字形要用的颜色, 宿主给出字体有的每个调色板
   (颜色, 标没标给亮的或暗的背景), 一个也没有时是 `None`.
 - 包含: `ComputedStyle::containment() -> ContainFlags { layout, style, paint, size, inline_size }` 是 `contain` 加上 `content-visibility` 带来的 (`auto` 有 layout、style、paint,
-  `hidden` 再加 size). 这两个属性管不管用还要看盒子 (表格的行、行内盒没有), 由宿主定.
+  `hidden` 再加 size). `display` 说它没有的已经去掉: 表格里除了单元格和标题的部分、注音的部分只剩 style, `display: contents` 一样也没有. 行内盒也没有
+  layout、paint 和 size, 但替换元素有, 所以由宿主定.
 - 高亮的文字 (选中的, 和 `::highlight(名字)` 的): `highlight_style(&host, node, HighlightOf, 上面那份) -> Option<Highlight>`, `HighlightOf` 是 `Selection` 或
   `Custom(名字)`. 高亮伪元素沿扁平树继承 (css-pseudo-4): 没写的、写成 `inherit` / `unset` 的属性取父元素那份高亮的, 不管它平时继不继承; 最上面没有可继承的, 取初始值,
   `color` 则是 `currentcolor`. 字号、行高和自定义属性仍是元素自己的. 宿主从根往下一层层地问, 每次把父元素的结果当「上面那份」传进来; 这一层没有规则时返回的就是传进来的那份.

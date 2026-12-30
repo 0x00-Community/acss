@@ -109,6 +109,13 @@ impl Display {
         }
     }
 
+    pub fn has_containment(self) -> bool {
+        match self {
+            Display::Pair { .. } | Display::Internal(Internal::TableCell | Internal::TableCaption) => true,
+            Display::Internal(_) | Display::Contents | Display::None => false,
+        }
+    }
+
     pub fn holds_ruby(self) -> bool {
         matches!(self, Display::Pair { inside: Inside::Ruby, .. } | Display::Internal(Internal::RubyText))
     }

@@ -6824,9 +6824,10 @@ fn skipped_contents_are_contained_and_rebuild_the_boxes() {
     let mut page = Page::new();
     page.sheet(
         ".auto { content-visibility: auto } .hidden { content-visibility: hidden } .part { contain: inline-size paint } \
-         .part.hidden { contain: inline-size }",
+         .part.hidden { contain: inline-size } .contents { display: contents } .table-row { display: table-row } \
+         .table-row-group { display: table-row-group } .ruby-text { display: ruby-text }",
     );
-    let ids = page.tree(&[("div", None, &[])]);
+    let ids = page.tree(&[("div", None, &[]), ("p", Some(0), &[])]);
     let none = ContainFlags { layout: false, style: false, paint: false, size: false, inline_size: false };
     let skipped = ContainFlags { layout: true, style: true, paint: true, ..none };
     for (class, flags, fixed) in [
@@ -6841,6 +6842,13 @@ fn skipped_contents_are_contained_and_rebuild_the_boxes() {
         let style = page.engine.style(ids[0]).unwrap();
         assert_eq!(style.containment(), flags, "{class}");
         assert_eq!(style.establishes_fixed_containing_block(), fixed, "{class}");
+    }
+    for display in ["contents", "table-row", "table-row-group", "ruby-text"] {
+        page.set_attr(ids[1], "class", Some(&format!("part auto {display}")));
+        page.engine.restyle(&page.dom);
+        let style = page.engine.style(ids[1]).unwrap();
+        assert_eq!(style.containment(), ContainFlags { style: display != "contents", ..none }, "{display}");
+        assert!(!style.establishes_fixed_containing_block(), "{display}");
     }
     page.engine.take_changes();
     page.set_attr(ids[0], "class", Some("part"));
