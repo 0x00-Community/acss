@@ -619,6 +619,69 @@ fn wide_trees_audit_in_linear_time() {
     });
 }
 
+fn emptied_and_filled(css: &str, count: usize) -> std::time::Duration {
+    let mut page = Page::new();
+    page.sheet(css);
+    let root = page.element("ul");
+    page.set_root(Some(root));
+    let fill = |page: &mut Page| -> Vec<NodeId> {
+        let items: Vec<NodeId> = (0..count).map(|_| page.element("li")).collect();
+        items.iter().for_each(|li| page.append(root, *li));
+        items
+    };
+    let old = fill(&mut page);
+    page.engine.restyle(&page.dom);
+    let (emptied, ()) = growth::timed(|| old.iter().for_each(|li| page.engine.remove(*li).unwrap()));
+    page.dom.node_mut(root).children.clear();
+    old.iter().for_each(|li| page.dom.node_mut(*li).parent = None);
+    let (filled, new) = growth::timed(|| {
+        let new = fill(&mut page);
+        page.engine.restyle(&page.dom);
+        new
+    });
+    page.assert_clean();
+    assert_eq!(page.value(new[1], "color"), "rgb(0, 128, 0)");
+    emptied + filled
+}
+
+#[test]
+fn a_list_whose_items_look_at_their_places_is_emptied_and_filled_in_linear_time() {
+    for css in ["li { color: grey } li:nth-child(even) { color: green }", "li { color: grey } li ~ li { color: green }"] {
+        growth::assert_linear(2000, |count| emptied_and_filled(css, count));
+    }
+}
+
+#[test]
+fn places_count_after_moves_between_parents_and_within_shadow_trees() {
+    let mut p = Page::new();
+    p.sheet("li { color: grey } li:nth-child(even) { color: green }");
+    let ids = p.tree(&[
+        ("html", None, &[]),
+        ("ul", Some(0), &[]),
+        ("li", Some(1), &[]),
+        ("li", Some(1), &[]),
+        ("li", Some(1), &[]),
+        ("ul", Some(0), &[]),
+        ("li", Some(5), &[]),
+        ("li", Some(5), &[]),
+    ]);
+    let greens = |p: &mut Page| -> Vec<usize> { (2..8).filter(|i| p.value(ids[*i], "color") == "rgb(0, 128, 0)").collect() };
+    assert_eq!(greens(&mut p), [3, 7]);
+    let full = p.engine.restyle_stats().full;
+    p.detach(ids[2]);
+    p.insert(ids[5], ids[2], 0);
+    assert_eq!(greens(&mut p), [4, 6]);
+    p.detach(ids[1]);
+    p.detach(ids[3]);
+    p.insert(ids[0], ids[1], 0);
+    p.detach(ids[6]);
+    p.append(ids[1], ids[6]);
+    p.append(ids[1], ids[3]);
+    assert_eq!(greens(&mut p), [6, 7]);
+    assert_eq!(p.engine.restyle_stats().full, full);
+    p.assert_clean();
+}
+
 #[test]
 fn atoms_are_swept_when_classes_churn() {
     let mut page = Page::new();

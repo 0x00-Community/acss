@@ -123,6 +123,7 @@
 | 依赖表里一段选择器的「别的要求」(class / id / 标签的个数, `DEP_NEED_ITEMS`, 见 [incremental.md](incremental.md)「什么变了标什么」) | 32 | 后面的不记 (要求少了, 只会多标); 同样的一段只存一份 |
 | 依赖表里一个键 (祖先 / 兄弟角色) 下不同的「别的要求」(`DEP_NEEDS_PER_KEY`) | 64 | 这个键退成「有就标」 |
 | 一次重算前记下的「从哪开始走」的元素 (`MARKED_STARTS`, 见 [incremental.md](incremental.md)「从标了的元素开始」) | 128 | 不再记, 这次从文档元素走 |
+| 一次重算前记下的「孩子还没标」的父元素 (`QUEUED_PARENTS`, 见 [incremental.md](incremental.md)「插删不按孩子数付钱」) | 4096 | 当场把记下的都标掉, 从头再记 |
 | 自定义属性表的层数 (`CUSTOM_LAYERS`, 每层是一个元素自己写的条目, 上面是父的表) | 8 | 下一次写入先压平成一张没有父的表 (查找最多走 9 层) |
 | `take_restyled` 两次之间记下的重算过样式的元素数 (`RESTYLED`) | 4096 | 当全部元素都重算过 (`Restyled::All`) |
 | 层叠结果缓存的项数 (`CASCADE_CACHE`, 一次重算之内) | 4096 | 整个清空, 接着缓存 |

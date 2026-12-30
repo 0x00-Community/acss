@@ -139,6 +139,7 @@ impl Engine {
             self.dirty = false;
             self.pending = false;
         } else if self.pending {
+            self.mark_queued();
             self.pending = false;
             self.apply_pending_sheets(host);
             if self.dirty {

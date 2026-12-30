@@ -117,6 +117,10 @@ stylo 里没有键到元素的表: 插一条规则后它把所有已有样式的
   也只收有锚记录的 (见「`:has()`」). 不这样的话往一个父下逐个加 n 个孩子是 O(n²)
   (WPT `css/selectors/invalidation/has-complexity.html` 在运行时里卡死; 这个测试在 acss 的测试 DOM 里: 每次过两遍孩子时 2.5 万个约 6 s, 现在 9 ms).
   测试 `appending_children_rechecks_only_children_that_use_sibling_positions` (去掉打标记那一步就报错).
+  要标「父的所有孩子」或「后面所有兄弟」 (规则里有 `~`) 时也不当场走: 父元素记进一张表 (`Engine::queued`, 每个父只记一次, `CHILDREN_QUEUED`),
+  孩子的位置变了的另打 `CHILDREN_MOVED`, 「从这个孩子起」的打在那个孩子上 (`FROM_HERE_ON_*`), 重算开始时每个父只走一遍孩子 (`mark_queued`).
+  父和孩子上的这些位只多不少: 打了 `FROM_HERE_ON_*` 的孩子被移到别的父下, 最多让那边多标.
+  不这样的话, 带 `:nth-child()` 或 `~` 的列表清空再填 n 个孩子要标 n² 次. 测试 `a_list_whose_items_look_at_their_places_is_emptied_and_filled_in_linear_time`.
 
 ### `:nth-child(… of S)`
 

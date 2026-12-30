@@ -232,6 +232,12 @@ pub const CHILD_ANCHORS: u16 = 1 << 6;
 pub const CHILD_SIBLING_USES: u16 = 1 << 7;
 pub const CHILD_NTH_OF_SELF: u16 = 1 << 8;
 pub const CHILD_NTH_OF_SUBTREE: u16 = 1 << 9;
+pub const CHILDREN_QUEUED: u16 = 1 << 10;
+pub const CHILDREN_QUEUED_SHADOW: u16 = 1 << 11;
+pub const FROM_HERE_ON_SELF: u16 = 1 << 12;
+pub const FROM_HERE_ON_SUBTREE: u16 = 1 << 13;
+pub const CHILDREN_MOVED: u16 = 1 << 14;
+pub const CHILDREN_MOVED_SHADOW: u16 = 1 << 15;
 
 pub struct Place {
     parent: Option<NodeId>,

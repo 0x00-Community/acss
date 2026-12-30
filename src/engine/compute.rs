@@ -19,7 +19,9 @@ use crate::selectors::{PICKER, Pseudo, ScrollSide, ScrollbarState};
 use crate::source::{SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylist::{Subject, origin_of};
-use crate::tree::{CHILD_ANCHORS, CHILD_SIBLING_USES, HasAnchors, NodeId, PseudoStyles};
+use crate::tree::{
+    CHILD_ANCHORS, CHILD_SIBLING_USES, CHILDREN_MOVED, CHILDREN_MOVED_SHADOW, CHILDREN_QUEUED, CHILDREN_QUEUED_SHADOW, HasAnchors, NodeId, PseudoStyles,
+};
 use crate::values::anchor::TryFallback;
 use crate::values::font::{FontFace, FontFamily, FontMetrics};
 use crate::values::list::ListStyleType;
@@ -958,6 +960,11 @@ impl Engine {
         self.containers.clear();
         self.marked.clear();
         self.marked_all = false;
+        for (parent, _) in std::mem::take(&mut self.queued) {
+            if let Some(parent) = self.tree.get_mut(parent) {
+                parent.child_flags &= !(CHILDREN_QUEUED | CHILDREN_QUEUED_SHADOW | CHILDREN_MOVED | CHILDREN_MOVED_SHADOW);
+            }
+        }
         if self.stylist.shortcuts {
             self.cache.begin(&self.device);
         }

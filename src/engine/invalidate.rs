@@ -5,7 +5,8 @@ use crate::selectors::{Change, ROLE_NTH, ROLE_OWN, ROLE_SIBLINGS, ROLE_SUBTREE};
 use crate::style::ComputedStyle;
 use crate::tree::{
     CHILD_ANCHORS, CHILD_EDGE_SELF, CHILD_EDGE_SUBTREE, CHILD_NTH_OF_SELF, CHILD_NTH_OF_SUBTREE, CHILD_POSITION_SELF, CHILD_POSITION_SUBTREE,
-    CHILD_SIBLING_USES, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, NodeId, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE,
+    CHILD_SIBLING_USES, CHILD_SIBLINGS_SELF, CHILD_SIBLINGS_SUBTREE, CHILDREN_MOVED, CHILDREN_MOVED_SHADOW, CHILDREN_QUEUED, CHILDREN_QUEUED_SHADOW,
+    FROM_HERE_ON_SELF, FROM_HERE_ON_SUBTREE, NodeId, RESTYLE_DESCENDANTS, RESTYLE_SELF, RESTYLE_SUBTREE,
 };
 use crate::values::Uses;
 
@@ -251,14 +252,25 @@ impl Engine {
 
     fn mark_later_siblings_with(&mut self, node: NodeId, reach: Option<u32>, how: u8) {
         let mut sibling = self.tree.get(node).and_then(|e| e.next);
-        let mut left = reach.unwrap_or(u32::MAX);
-        while let Some(s) = sibling {
-            if left == 0 {
-                break;
+        let Some(mut left) = reach else {
+            if let Some(start) = sibling {
+                self.mark_from_here_on(start, how);
             }
+            return;
+        };
+        while let Some(s) = sibling.filter(|_| left > 0) {
             left -= 1;
             self.mark(s, how);
             sibling = self.tree.get(s).and_then(|e| e.next);
+        }
+    }
+
+    fn mark_from_here_on(&mut self, start: NodeId, how: u8) {
+        self.mark(start, how);
+        let Some(element) = self.tree.get_mut(start) else { return };
+        element.child_flags |= if how == RESTYLE_SUBTREE { FROM_HERE_ON_SUBTREE } else { FROM_HERE_ON_SELF };
+        if let (Some(parent), shadow) = (element.parent, element.shadow_child) {
+            self.queue_children(parent, shadow, false);
         }
     }
 
@@ -299,19 +311,8 @@ impl Engine {
         if let Some(node) = inserted {
             self.mark(node, RESTYLE_SUBTREE);
         }
-        let mut children = Vec::new();
         if flags & (CHILD_POSITION_SELF | CHILD_POSITION_SUBTREE | CHILD_SIBLING_USES) != 0 {
-            let mut cursor = first;
-            while let Some(c) = cursor {
-                children.push(c);
-                cursor = self.tree.get(c).and_then(|e| e.next);
-            }
-        }
-        if flags & (CHILD_POSITION_SELF | CHILD_POSITION_SUBTREE) != 0 {
-            let how = if flags & CHILD_POSITION_SUBTREE != 0 { RESTYLE_SUBTREE } else { RESTYLE_SELF };
-            for c in &children {
-                self.mark(*c, how);
-            }
+            self.queue_children(parent, shadow, true);
         }
         if flags & (CHILD_EDGE_SELF | CHILD_EDGE_SUBTREE) != 0 {
             let how = if flags & CHILD_EDGE_SUBTREE != 0 { RESTYLE_SUBTREE } else { RESTYLE_SELF };
@@ -330,18 +331,6 @@ impl Engine {
                 self.mark(p, how);
             }
         }
-        for c in children.iter().filter(|_| flags & CHILD_SIBLING_USES != 0) {
-            let uses_siblings = self
-                .tree
-                .get(*c)
-                .is_some_and(|e| e.style.iter().chain(e.pseudo_styles.iter().flat_map(|p| p.iter().flatten())).any(|s| s.uses.contains(Uses::SIBLINGS)));
-            if uses_siblings {
-                self.mark(*c, RESTYLE_SELF);
-            }
-            if self.containers.get(c).is_some_and(|asked| asked.counted) {
-                self.mark(*c, RESTYLE_SUBTREE);
-            }
-        }
         if flags & (CHILD_SIBLINGS_SELF | CHILD_SIBLINGS_SUBTREE) != 0
             && let Some(start) = next
         {
@@ -349,6 +338,69 @@ impl Engine {
             let reach = self.stylist.sibling_reach(&self.device);
             self.mark(start, how);
             self.mark_later_siblings_with(start, reach, how);
+        }
+    }
+
+    fn queue_children(&mut self, parent: NodeId, shadow: bool, moved: bool) {
+        let (queued, places) = if shadow { (CHILDREN_QUEUED_SHADOW, CHILDREN_MOVED_SHADOW) } else { (CHILDREN_QUEUED, CHILDREN_MOVED) };
+        let Some(element) = self.tree.get_mut(parent) else { return };
+        if moved {
+            element.child_flags |= places;
+        }
+        if element.child_flags & queued != 0 {
+            return;
+        }
+        element.child_flags |= queued;
+        self.queued.push((parent, shadow));
+        self.pending = true;
+        if self.queued.len() >= limits::QUEUED_PARENTS {
+            self.mark_queued();
+        }
+    }
+
+    pub(super) fn mark_queued(&mut self) {
+        for (parent, shadow) in std::mem::take(&mut self.queued) {
+            let (queued, places) = if shadow { (CHILDREN_QUEUED_SHADOW, CHILDREN_MOVED_SHADOW) } else { (CHILDREN_QUEUED, CHILDREN_MOVED) };
+            let Some(element) = self.tree.get_mut(parent) else { continue };
+            let flags = if element.child_flags & places != 0 { element.child_flags } else { 0 };
+            element.child_flags &= !(queued | places);
+            if element.in_document {
+                self.mark_children(parent, shadow, flags);
+            }
+        }
+    }
+
+    fn mark_children(&mut self, parent: NodeId, shadow: bool, flags: u16) {
+        let positions = match flags & (CHILD_POSITION_SELF | CHILD_POSITION_SUBTREE) {
+            0 => None,
+            CHILD_POSITION_SELF => Some(RESTYLE_SELF),
+            _ => Some(RESTYLE_SUBTREE),
+        };
+        let mut from_here_on = 0;
+        let mut cursor = self.tree.chain(parent, shadow).first;
+        while let Some(child) = cursor {
+            if let Some(element) = self.tree.get_mut(child) {
+                from_here_on |= element.child_flags & (FROM_HERE_ON_SELF | FROM_HERE_ON_SUBTREE);
+                element.child_flags &= !(FROM_HERE_ON_SELF | FROM_HERE_ON_SUBTREE);
+            }
+            if let Some(how) = positions {
+                self.mark(child, how);
+            }
+            if from_here_on != 0 {
+                self.mark(child, if from_here_on & FROM_HERE_ON_SUBTREE != 0 { RESTYLE_SUBTREE } else { RESTYLE_SELF });
+            }
+            let Some(element) = self.tree.get(child) else { return };
+            cursor = element.next;
+            if flags & CHILD_SIBLING_USES == 0 {
+                continue;
+            }
+            let mut styles = element.style.iter().chain(element.pseudo_styles.iter().flat_map(|p| p.iter().flatten()));
+            if styles.any(|s| s.uses.contains(Uses::SIBLINGS)) {
+                self.mark(child, RESTYLE_SELF);
+            }
+            if self.containers.get(&child).is_some_and(|asked| asked.counted) {
+                self.mark(child, RESTYLE_SUBTREE);
+            }
         }
     }
 }
