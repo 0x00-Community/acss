@@ -79,3 +79,4 @@
 | 0.30.0 | 2026-12-30 | `v0.30.0` | 登记过的自定义属性会过渡 (`AnimationKind::Transition` 的 `property` 改成名字)、`iterationComposite`、滚动标记、滚动按钮和 `::column` 的选择器、时长为 0 的过渡会等完延迟 | 是: `AnimationKind::Transition` 的 `property` 是名字 |
 | 0.31.0 | 2026-12-30 | `v0.31.0` | `@font-feature-values`、`@font-palette-values` 和 `palette-mix()` (`Engine::font_rules`)、字体的单位跟着 `font-size-adjust` (`FontFace` 多了 `size_adjust`)、`font-palette` 只重画、`font` 简写里 `calc()` 的宽度 | 是: 宿主按 `FontFace::size_adjust` 量字体 |
 | 0.32.0 | 2026-12-30 | `v0.32.0` | `display: grid-lanes` 和 `inline-grid-lanes` (瀑布流)、`grid-lanes-direction`、`grid-lanes-pack`、`fit-tolerance`、`grid-lanes` 简写 | 是: `Display::GridLanes` 要排版 |
+| 0.33.0 | 2026-12-30 | `v0.33.0` | `:host`、文档片段和写坏的语言标签按浏览器匹配; 默认命名空间只放开嵌套选择器的主体; 表格的行、注音和 `display: contents` 没有隔离; `@supports named-feature()`; 绕中心的渐变省去 `at center` | 否 |
