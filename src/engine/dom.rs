@@ -162,6 +162,7 @@ impl Engine {
         }
         let parent_element = self.tree.get(parent).ok_or(Error::UnknownNode)?;
         let parent_in_document = parent_element.in_document;
+        let was_lifted = child.in_document;
         if self.tree.is_inclusive_ancestor(node, parent) {
             return Err(Error::Cycle);
         }
@@ -180,18 +181,33 @@ impl Engine {
             self.mark_in_document(node, true);
             let next = self.tree.get(node).and_then(|e| e.next);
             self.invalidate_structure(parent, node, Some(node), next, shadow);
+            if was_lifted {
+                self.mark(node, RESTYLE_SUBTREE);
+            }
+        } else if was_lifted {
+            self.mark_in_document(node, false);
         }
         Ok(())
     }
 
     pub fn remove(&mut self, node: NodeId) -> Result<(), Error> {
+        self.take_out(node, false)
+    }
+
+    pub fn lift(&mut self, node: NodeId) -> Result<(), Error> {
+        self.take_out(node, true)
+    }
+
+    fn take_out(&mut self, node: NodeId, lifted: bool) -> Result<(), Error> {
         let element = self.tree.get(node).ok_or(Error::UnknownNode)?;
         let Some(parent) = element.parent else { return Err(Error::NoParent) };
         let was_in_document = element.in_document;
         let (next, shadow) = (element.next, element.shadow_child);
         self.unlink(node);
         if was_in_document {
-            self.mark_in_document(node, false);
+            if !lifted {
+                self.mark_in_document(node, false);
+            }
             self.invalidate_structure(parent, node, None, next, shadow);
         }
         Ok(())
@@ -452,7 +468,11 @@ impl Engine {
 
     pub(super) fn mark_in_document(&mut self, root: NodeId, in_document: bool) {
         self.key_counts = None;
-        for node in self.tree.collect_subtree(root) {
+        let nodes = self.tree.collect_subtree(root);
+        if !in_document {
+            self.cancel_running(&nodes);
+        }
+        for node in nodes {
             if let Some(element) = self.tree.get_mut(node) {
                 element.in_document = in_document;
                 if !in_document {

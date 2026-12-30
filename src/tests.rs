@@ -268,13 +268,17 @@ impl Page {
     }
 
     fn detach(&mut self, child: NodeId) {
+        self.take_out(child, false);
+    }
+
+    fn take_out(&mut self, child: NodeId, lifted: bool) {
         let Some(parent) = self.dom.node(child).parent else { return };
         self.dom.assigned.values_mut().for_each(|list| list.retain(|c| *c != child));
         if let Some(list) = self.dom.shadow.get_mut(&parent.as_u64()) {
             list.retain(|c| *c != child);
         }
         if self.dom.is_element(child) && self.dom.is_element(parent) {
-            self.engine.remove(child).unwrap();
+            if lifted { self.engine.lift(child).unwrap() } else { self.engine.remove(child).unwrap() }
         }
         self.dom.node_mut(parent).children.retain(|c| *c != child);
         self.dom.node_mut(child).parent = None;
@@ -4911,6 +4915,61 @@ mod animation_events {
         p.set_attr(div3, "class", Some("off"));
         assert_eq!(tick(&mut p, 66.0), vec![(AnimationCancel, "k".into(), 0.066)]);
         let _ = div;
+    }
+
+    fn moving_page() -> (Page, Vec<NodeId>) {
+        let mut p = Page::new();
+        p.sheet(
+            "@keyframes k { to { opacity: 0 } } p { animation: k 10s linear; transition: width 10s linear, color 10s linear; width: 0px }
+             p.wide { width: 100px } p::before { content: ''; animation: k 10s linear } div { color: rgb(0, 0, 0) } #b { color: rgb(100, 0, 0) }",
+        );
+        let ids = p.tree(&[("body", None, &[]), ("div", Some(0), &[]), ("div", Some(0), &[("id", "b")]), ("p", Some(1), &[])]);
+        p.engine.set_time(0.0);
+        p.engine.restyle(&p.dom);
+        p.set_attr(ids[3], "class", Some("wide"));
+        p.engine.restyle(&p.dom);
+        tick(&mut p, 2000.0);
+        assert_eq!((p.value(ids[3], "width"), p.value(ids[3], "opacity")), ("20px".into(), "0.8".into()));
+        (p, ids)
+    }
+
+    #[test]
+    fn what_is_put_elsewhere_starts_its_animations_again_and_ends_its_transitions() {
+        let (mut p, ids) = moving_page();
+        p.detach(ids[3]);
+        p.append(ids[2], ids[3]);
+        let mut seen = tick(&mut p, 2000.0);
+        seen.sort_by_key(|(kind, name, elapsed)| format!("{kind:?}{name}{elapsed}"));
+        let events = [
+            (AnimationCancel, "k".to_owned(), 2.0),
+            (AnimationCancel, "k".to_owned(), 2.0),
+            (AnimationStart, "k".to_owned(), 0.0),
+            (AnimationStart, "k".to_owned(), 0.0),
+            (TransitionCancel, "width".to_owned(), 2.0),
+        ];
+        assert_eq!(seen, events);
+        tick(&mut p, 3000.0);
+        assert_eq!((p.value(ids[3], "width"), p.value(ids[3], "opacity")), ("100px".into(), "0.9".into()));
+        assert_eq!(p.value(ids[3], "color"), "rgb(100, 0, 0)");
+        p.assert_clean();
+    }
+
+    #[test]
+    fn what_is_lifted_and_put_down_keeps_its_animations_and_transitions() {
+        let (mut p, ids) = moving_page();
+        p.take_out(ids[3], true);
+        p.append(ids[2], ids[3]);
+        assert_eq!(tick(&mut p, 2000.0), vec![(TransitionRun, "color".to_owned(), 0.0), (TransitionStart, "color".to_owned(), 0.0)]);
+        tick(&mut p, 3000.0);
+        assert_eq!((p.value(ids[3], "width"), p.value(ids[3], "opacity")), ("30px".into(), "0.7".into()));
+        assert_eq!(p.value(ids[3], "color"), "rgb(10, 0, 0)");
+        p.assert_clean();
+        let loose = p.element("div");
+        p.take_out(ids[3], true);
+        p.append(loose, ids[3]);
+        assert_eq!(tick(&mut p, 3000.0).len(), 4, "all of it ends outside of the document");
+        assert!(!p.engine.needs_tick());
+        p.assert_clean();
     }
 
     #[test]

@@ -471,12 +471,28 @@ impl Engine {
             }
         }
         for key in gone {
-            let Some(state) = self.running.remove(&key) else { continue };
-            for a in &state.css {
-                self.cancel_animation(key, a);
-            }
-            for t in &state.transitions {
-                self.cancel_transition(key, t);
+            self.cancel_all(key);
+        }
+    }
+
+    fn cancel_all(&mut self, key: Key) {
+        let Some(state) = self.running.remove(&key) else { return };
+        for a in &state.css {
+            self.cancel_animation(key, a);
+        }
+        for t in &state.transitions {
+            self.cancel_transition(key, t);
+        }
+    }
+
+    pub(super) fn cancel_running(&mut self, nodes: &[NodeId]) {
+        if self.running.is_empty() && self.before_change.is_empty() {
+            return;
+        }
+        for &node in nodes {
+            for key in std::iter::once(Key::element(node)).chain(Pseudo::ANIMATED.into_iter().map(|p| Key::pseudo(node, p))) {
+                self.before_change.remove(&key);
+                self.cancel_all(key);
             }
         }
     }
