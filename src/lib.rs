@@ -7,6 +7,7 @@ mod counters;
 pub mod cssom;
 mod engine;
 mod font_rules;
+mod functions;
 mod hash;
 mod limits;
 pub mod properties;

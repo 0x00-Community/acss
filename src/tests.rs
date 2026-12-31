@@ -371,6 +371,7 @@ mod counters;
 mod cssom;
 mod document_settings;
 mod font_rules;
+mod functions;
 pub(crate) mod growth;
 mod keyframes;
 mod math;

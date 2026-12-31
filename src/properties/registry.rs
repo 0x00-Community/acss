@@ -123,6 +123,33 @@ impl Syntax {
         Some(Syntax::Components(components))
     }
 
+    pub(crate) fn is_one_component(&self) -> bool {
+        matches!(self, Syntax::Components(components) if components.len() == 1)
+    }
+
+    fn write(&self, out: &mut String) {
+        let Syntax::Components(components) = self else { return out.push('*') };
+        for (i, component) in components.iter().enumerate() {
+            if i > 0 {
+                out.push_str(" | ");
+            }
+            match &component.term {
+                Term::Type(kind) => {
+                    let name = KINDS.iter().find(|(_, k)| k == kind).map_or("", |(name, _)| *name);
+                    out.push('<');
+                    out.push_str(name);
+                    out.push('>');
+                }
+                Term::Ident(ident) => crate::values::write_ident(out, ident),
+            }
+            match component.multiplier {
+                Multiplier::One => {}
+                Multiplier::Space => out.push('+'),
+                Multiplier::Comma => out.push('#'),
+            }
+        }
+    }
+
     pub fn is_universal(&self) -> bool {
         matches!(self, Syntax::Universal)
     }
@@ -167,7 +194,7 @@ impl Syntax {
 pub struct TooLong;
 
 impl Syntax {
-    pub fn compute(&self, value: &str, cx: &crate::values::Context, color: &crate::values::AbsoluteColor) -> Result<Option<String>, TooLong> {
+    pub fn compute(&self, value: &str, cx: &crate::values::Context, color: Option<&crate::values::AbsoluteColor>) -> Result<Option<String>, TooLong> {
         let Syntax::Components(components) = self else { return Ok(None) };
         for c in components {
             let mut parser = Parser::new(value);
@@ -189,7 +216,7 @@ fn computed_component(
     input: &mut Parser,
     component: &Component,
     cx: &crate::values::Context,
-    color: &crate::values::AbsoluteColor,
+    color: Option<&crate::values::AbsoluteColor>,
     out: &mut String,
 ) -> PResult<()> {
     match component.multiplier {
@@ -244,7 +271,7 @@ fn computed_dimension(input: &mut Parser, base: Base, accept: Accept, cx: &crate
     Ok(())
 }
 
-fn computed_term(input: &mut Parser, term: &Term, cx: &crate::values::Context, color: &crate::values::AbsoluteColor, out: &mut String) -> PResult<()> {
+fn computed_term(input: &mut Parser, term: &Term, cx: &crate::values::Context, color: Option<&crate::values::AbsoluteColor>, out: &mut String) -> PResult<()> {
     use crate::values::{ToComputed, ToCss};
     let kind = match term {
         Term::Ident(wanted) => {
@@ -281,7 +308,13 @@ fn computed_term(input: &mut Parser, term: &Term, cx: &crate::values::Context, c
         Kind::Angle => computed_dimension(input, Base::Angle, Accept::Angle, cx, "deg", out)?,
         Kind::Time => computed_dimension(input, Base::Time, Accept::Time, cx, "s", out)?,
         Kind::Resolution => computed_dimension(input, Base::Resolution, Accept::Resolution, cx, "dppx", out)?,
-        Kind::Color => Color::parse(input)?.to_computed(cx).resolve(color).write(out),
+        Kind::Color => {
+            let computed = Color::parse(input)?.to_computed(cx);
+            match color {
+                Some(color) => computed.resolve(color).write(out),
+                None => computed.to_css(out),
+            }
+        }
         Kind::Url => {
             let url = crate::values::image::parse_url(input)?;
             crate::values::image::write_url(out, &crate::values::image::resolve_url(cx, &url));
@@ -526,6 +559,12 @@ pub enum RegisterError {
 }
 
 impl Registration {
+    pub(crate) fn typed(syntax: Syntax) -> Registration {
+        let mut text = String::new();
+        syntax.write(&mut text);
+        Registration { syntax, syntax_text: Arc::from(text), inherits: false, initial: None }
+    }
+
     pub fn new(syntax_text: &str, inherits: bool, initial: Option<&str>) -> Result<Registration, RegisterError> {
         let syntax = Syntax::parse(syntax_text).ok_or(RegisterError::Syntax)?;
         let initial = match initial {
@@ -575,7 +614,7 @@ fn normalized_initial(syntax: &Syntax, text: &str) -> Option<String> {
     }
     let device = crate::values::Device::default();
     let cx = crate::style::root_context(&device);
-    syntax.compute(text, &cx, &crate::values::AbsoluteColor::BLACK).ok().flatten()
+    syntax.compute(text, &cx, Some(&crate::values::AbsoluteColor::BLACK)).ok().flatten()
 }
 
 pub type Registry = HashMap<Name, Arc<Registration>>;

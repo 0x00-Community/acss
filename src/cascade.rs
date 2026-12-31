@@ -53,6 +53,7 @@ pub(crate) struct Inputs<'a> {
     pub parent_box: Option<ParentBox>,
     pub attr: &'a dyn Fn(&str, &str) -> Option<String>,
     pub env: &'a dyn Fn(&str) -> Option<String>,
+    pub calls: Option<&'a dyn crate::functions::Calls>,
     pub registry: Option<&'a Arc<Registry>>,
     pub base: Option<&'a Arc<url::Url>>,
     pub pseudo: Option<crate::selectors::Pseudo>,
@@ -356,6 +357,10 @@ impl<'a> Sequence<'a> {
         }
         Sequence { items, applied }
     }
+
+    fn source_of(&self, item: &Item) -> AppliedSource {
+        self.applied.get(item.from as usize).map_or(AppliedSource::INLINE, |a| a.source)
+    }
 }
 
 pub(crate) struct Surroundings<'a> {
@@ -521,7 +526,7 @@ struct Applier<'a> {
     revert_steps: usize,
     uses: Uses,
     substituted: Option<(*const Unparsed, Parsed)>,
-    element_owned: bool,
+    source: AppliedSource,
     author: AuthorBox,
 }
 
@@ -600,7 +605,8 @@ impl Applier<'_> {
         };
         let measure = |then: &mut dyn FnMut(&Context, &AbsoluteColor)| then(cx, color);
         let mut sub = Substitution::new(&self.customs.inherited, self.customs.own.as_deref(), &scope, self.budget, self.customs.taint.as_deref())
-            .with_namespaces(unparsed.namespaces.as_deref())
+            .with_namespaces(unparsed.namespaces.clone())
+            .called_from(self.inputs.calls.and_then(|calls| calls.tree_of(self.source)))
             .declared_by(unparsed.shorthand.map_or(declared.name(), |s| s.name()))
             .with_resolver(&resolve)
             .measured_by(&measure)
@@ -610,7 +616,7 @@ impl Applier<'_> {
             cache.for_registry(self.inputs.registry);
         }
         let representative = match cache.map(|c| c.try_borrow_mut()) {
-            Some(Ok(mut cache)) if self.element_owned => cache.representative(unparsed),
+            Some(Ok(mut cache)) if self.source == AppliedSource::INLINE => cache.representative(unparsed),
             _ => unparsed.clone(),
         };
         let key = (Arc::as_ptr(&representative) as usize, unparsed.shorthand.is_none().then_some(declared));
@@ -703,7 +709,7 @@ impl Applier<'_> {
             match pick {
                 Pick::Decided(item) => {
                     cx.base.set(item.base);
-                    self.element_owned = seq.applied.get(item.from as usize).is_none_or(|a| a.source == AppliedSource::INLINE);
+                    self.source = seq.source_of(item);
                     let Some(wide) = self.apply(groups, target, item.decl, cx) else {
                         if declared_by_author(item.priority.level) {
                             self.author.note(target);
@@ -861,7 +867,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
         };
 
         let mut font_uses = asked_uses;
-        let for_fonts = font_referenced(&seq, &custom);
+        let for_fonts = font_referenced(&seq, &custom, inputs.calls);
         if !for_fonts.is_empty() {
             let (fonts, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut custom.typed).into_iter().partition(|(name, _)| for_fonts.contains(name));
             custom.typed = fonts;
@@ -882,7 +888,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
             revert_steps: limits::VAR_REVERT_STEPS,
             uses: font_uses,
             substituted: None,
-            element_owned: true,
+            source: AppliedSource::INLINE,
             author: AuthorBox::default(),
         };
         for id in LonghandSet::EARLY.iter() {
@@ -949,7 +955,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
         revert_steps: state.1,
         uses: state.2,
         substituted: None,
-        element_owned: true,
+        source: AppliedSource::INLINE,
         author: AuthorBox::default(),
     };
 

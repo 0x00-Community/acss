@@ -11,7 +11,7 @@ fn pending_value(css: &str) -> Arc<super::super::custom::CustomValue> {
 fn run(text: &str, customs: &CustomMap) -> Option<String> {
     let attr = |ns: &str, n: &str| (ns.is_empty() && n == "data-x").then(|| "hi".to_owned());
     let env = |n: &str| (n == "titlebar-area-height").then(|| "33px".to_owned());
-    let scope = Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &attr, env: &env };
+    let scope = Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &attr, env: &env, calls: None };
     Substitution::new(customs, None, &scope, limits::VAR_ELEMENT, None).run(text)
 }
 
@@ -47,12 +47,12 @@ fn cycles_become_invalid() {
         (Name::new("--self"), Arc::from("var(--self)")),
     ]
     .into_iter()
-    .map(|(n, v): (Name, Arc<str>)| (n, Arc::new(super::super::custom::CustomValue::new(v, true))))
+    .map(|(n, v): (Name, Arc<str>)| (n, Arc::new(super::super::custom::CustomValue::new(v, true)), None))
     .collect();
     let mut budget = limits::VAR_ELEMENT;
     resolve_customs(
         &mut m,
-        &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None, env: &|_| None },
+        &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None, env: &|_| None, calls: None },
         pending,
         &mut budget,
         &mut Taint::new(),
@@ -68,12 +68,12 @@ fn cycles_become_invalid() {
 #[test]
 fn long_chains_do_not_recurse() {
     let mut m = CustomMap::new();
-    let pending: Vec<Pending> = (0..50_000).map(|i| (Name::new(&format!("--v{i}")), pending_value(&format!("var(--v{})", i + 1)))).collect();
+    let pending: Vec<Pending> = (0..50_000).map(|i| (Name::new(&format!("--v{i}")), pending_value(&format!("var(--v{})", i + 1)), None)).collect();
     m.insert(Name::new("--v50000"), Some(Arc::from("7")));
     let mut budget = limits::VAR_ELEMENT;
     resolve_customs(
         &mut m,
-        &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None, env: &|_| None },
+        &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None, env: &|_| None, calls: None },
         pending,
         &mut budget,
         &mut Taint::new(),
@@ -85,11 +85,11 @@ fn long_chains_do_not_recurse() {
 #[test]
 fn exponential_growth_is_cut_off() {
     let mut m = map(&[("--v0", "xxxxxxxxxxxxxxxx")]);
-    let pending: Vec<Pending> = (1..40).map(|i| (Name::new(&format!("--v{i}")), pending_value(&format!("var(--v{p}) var(--v{p})", p = i - 1)))).collect();
+    let pending: Vec<Pending> = (1..40).map(|i| (Name::new(&format!("--v{i}")), pending_value(&format!("var(--v{p}) var(--v{p})", p = i - 1)), None)).collect();
     let mut budget = limits::VAR_ELEMENT;
     resolve_customs(
         &mut m,
-        &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None, env: &|_| None },
+        &Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &|_, _| None, env: &|_| None, calls: None },
         pending,
         &mut budget,
         &mut Taint::new(),
@@ -119,7 +119,7 @@ struct Observed {
 fn observe(text: &str, customs: &CustomMap, taint: &Taint, readiness: Option<&dyn Fn(&Name) -> Readiness>, budget: usize, planned: bool) -> Option<Observed> {
     let attr = |_: &str, _: &str| None;
     let env = |_: &str| None;
-    let scope = Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &attr, env: &env };
+    let scope = Scope { parent: None, parent_own: None, parent_taint: None, registry: None, attr: &attr, env: &env, calls: None };
     let mut sub = Substitution::new(customs, None, &scope, budget, Some(taint)).recording();
     sub.readiness = readiness;
     let result = if planned { sub.run_plan(&plan(text)?) } else { sub.run(text) };

@@ -5,6 +5,7 @@ use crate::atom::{Atom, Atoms};
 use crate::container::{BoxOf, chain_holds};
 use crate::engine::Host;
 use crate::font_rules::{FontRule, FontRules};
+use crate::functions::{Function, Functions};
 use crate::hash::{FastMap, FastSet};
 use crate::limits;
 use crate::properties::custom::Name;
@@ -514,6 +515,7 @@ struct Index {
     shared: Option<Arc<Registry>>,
     keyframes: crate::hash::FastMap<Box<str>, Arc<KeyframesRule>>,
     order: u32,
+    functions: Option<Arc<Functions>>,
     author_root: u32,
     author_keyframes: usize,
     pending: Vec<(SheetId, usize)>,
@@ -559,7 +561,12 @@ fn appendable(rules: &[Rule], depth: usize) -> bool {
             | Rule::Container { rules, .. }
             | Rule::StartingStyle { rules } => appendable(rules, depth + 1),
             Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) | Rule::Keyframes(_) => true,
-            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Import(_) | Rule::Property { .. } => false,
+            Rule::LayerBlock { .. }
+            | Rule::LayerStatement(_)
+            | Rule::Import(_)
+            | Rule::Property { .. }
+            | Rule::Function { .. }
+            | Rule::FunctionDeclarations(_) => false,
         })
 }
 
@@ -1193,6 +1200,7 @@ struct Walk<'a> {
     keyframes: Vec<(Arc<KeyframesRule>, usize)>,
     position_tries: Vec<(PositionTryRule, usize)>,
     counter_styles: Vec<(CounterStyleRule, usize)>,
+    functions: Vec<(Arc<Function>, usize)>,
     font_rules: Vec<(FontRule, usize)>,
     tree: Option<NodeId>,
     conditions: Option<Arc<Conditions>>,
@@ -1331,6 +1339,15 @@ impl Stylist {
     pub fn registry(&mut self, device: &Device) -> Option<Arc<Registry>> {
         self.ensure_index(device);
         self.index.as_ref().and_then(|i| i.shared.clone())
+    }
+
+    pub fn functions(&mut self, device: &Device) -> Option<Arc<Functions>> {
+        self.ensure_index(device);
+        self.index.as_ref().and_then(|i| i.functions.clone())
+    }
+
+    pub fn tree_of_rule(&self, id: u32) -> Option<NodeId> {
+        self.index.as_ref()?.tree_of(id)
     }
 
     pub fn keyframes(&mut self, device: &Device, name: &str) -> Option<Arc<KeyframesRule>> {
@@ -1555,6 +1572,7 @@ impl Stylist {
                     | Rule::LayerBlock { rules, .. }
                     | Rule::Scope { rules, .. }
                     | Rule::Container { rules, .. }
+                    | Rule::Function { rules, .. }
                     | Rule::StartingStyle { rules } => self.walk(rules, depth + 1, imports),
                     Rule::Import(import) => match import.loaded() {
                         Some(loaded) if import.enabled() && imports < limits::IMPORT_DEPTH => {
@@ -1614,6 +1632,8 @@ impl Stylist {
                     | Rule::Keyframes(_)
                     | Rule::FontFace(_)
                     | Rule::PositionTry { .. }
+                    | Rule::Function { .. }
+                    | Rule::FunctionDeclarations(_)
                     | Rule::Margin { .. }
                     | Rule::Other(_) => {}
                 }
@@ -1675,6 +1695,7 @@ impl Stylist {
         let mut tries = PositionTries::default();
         let mut styles = crate::counters::CounterRules::default();
         let mut fonts = FontRules::default();
+        let mut functions = Functions::default();
         let active = |origin: Origin| -> Vec<&Sheet> { self.sheets.iter().filter(|s| s.origin == origin && !s.disabled && s.media.matches(device)).collect() };
         let ua = self.shared.as_ref().filter(|shared| {
             let sheets = active(Origin::UserAgent);
@@ -1709,11 +1730,18 @@ impl Stylist {
             }
             tries.extend(walked.position_tries.into_iter().map(|rule| (rule.name, rule.block)));
             styles.extend(walked.counter_styles.into_iter().map(|style| ((style.tree, style.name), style.rule)));
+            for function in walked.functions {
+                for block in &function.body {
+                    index.own.asks(block.containers.as_deref());
+                }
+                functions.add(function);
+            }
             walked.font_rules.into_iter().for_each(|rule| fonts.add(rule));
             for rule in walked.keyframes {
                 index.keyframes.insert(rule.name.clone(), rule);
             }
         }
+        index.functions = (!functions.is_empty()).then(|| Arc::new(functions));
         self.skipped_imports = skipped_imports;
         self.counters.set(styles);
         if fonts != *self.fonts {
@@ -2280,7 +2308,7 @@ impl Targets {
                 self.keyframes.insert(rule.name.clone());
                 true
             }
-            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Property { .. } => false,
+            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Property { .. } | Rule::Function { .. } | Rule::FunctionDeclarations(_) => false,
             Rule::Import(import) => import.loaded().is_none_or(|loaded| self.add_rules(&loaded.sheet.rules, depth + 1)),
             Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) => true,
         })
@@ -2525,6 +2553,7 @@ struct Walked {
     keyframes: Vec<Arc<KeyframesRule>>,
     position_tries: Vec<PositionTryRule>,
     counter_styles: Vec<CounterStyleRule>,
+    functions: Vec<Arc<Function>>,
     font_rules: Vec<FontRule>,
     root: u32,
     skipped_imports: usize,
@@ -2550,6 +2579,8 @@ fn walk_origin(device: Option<&Device>, sheets: &[(&Stylesheet, RuleAt)], emit: 
     position_tries.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
     let mut counter_styles = std::mem::take(&mut walk.counter_styles);
     counter_styles.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
+    let mut functions = std::mem::take(&mut walk.functions);
+    functions.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
     let mut font_rules = std::mem::take(&mut walk.font_rules);
     font_rules.sort_by_key(|(_, layer)| walk.layer_of_node.get(*layer).copied().unwrap_or(u32::MAX));
     walk.registering = false;
@@ -2564,6 +2595,7 @@ fn walk_origin(device: Option<&Device>, sheets: &[(&Stylesheet, RuleAt)], emit: 
         keyframes: keyframes.into_iter().map(|(rule, _)| rule).collect(),
         position_tries: position_tries.into_iter().map(|(rule, _)| rule).collect(),
         counter_styles: counter_styles.into_iter().map(|(rule, _)| rule).collect(),
+        functions: functions.into_iter().map(|(function, _)| function).collect(),
         font_rules: font_rules.into_iter().map(|(rule, _)| rule).collect(),
         root,
         skipped_imports,
@@ -2621,6 +2653,7 @@ impl<'a> Walk<'a> {
             keyframes: Vec::new(),
             position_tries: Vec::new(),
             counter_styles: Vec::new(),
+            functions: Vec::new(),
             font_rules: Vec::new(),
             tree: None,
             conditions: None,
@@ -2782,6 +2815,16 @@ impl Walk<'_> {
                     self.rules(rules, layer, emit, skipped_imports);
                     self.starting = outer;
                 }
+                Rule::Function { signature, rules } => {
+                    self.unshareable = true;
+                    if self.registering
+                        && self.functions.len() < limits::RULES
+                        && let Some(device) = self.device
+                    {
+                        self.functions.push((Arc::new(Function::new(signature, rules, self.tree, device)), layer));
+                    }
+                }
+                Rule::FunctionDeclarations(_) => {}
                 Rule::PositionTry { name, block } => {
                     self.unshareable |= self.requires != 0;
                     if self.registering && self.position_tries.len() < limits::RULES {

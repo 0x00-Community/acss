@@ -4,6 +4,7 @@ pub(crate) mod counter_style;
 pub(crate) mod cssom;
 pub mod font_face;
 pub(crate) mod font_palette;
+pub(crate) mod function;
 pub mod keyframes;
 pub mod media;
 pub(crate) mod page;
@@ -205,6 +206,8 @@ pub(crate) enum Rule {
     Keyframes(Arc<keyframes::KeyframesRule>),
     FontFace(Arc<FontFaceBody>),
     PositionTry { name: Box<str>, block: Arc<DeclarationBlock> },
+    Function { signature: Arc<function::Signature>, rules: Vec<Rule> },
+    FunctionDeclarations(Arc<function::FunctionDeclarations>),
     Margin { name: Box<str>, descriptors: Descriptors },
     Other(Box<OtherRule>),
 }
@@ -273,6 +276,7 @@ enum Prelude {
     StartingStyle,
     FontFace,
     PositionTry(Box<str>),
+    Function(function::Signature),
     Other(OtherKind, Box<str>),
 }
 
@@ -834,6 +838,7 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 Ok(Prelude::FontFace)
             }
             "position-try" if !self.in_style_rule() => Ok(Prelude::PositionTry(dashed_ident(input)?)),
+            "function" if !self.in_style_rule() => Ok(Prelude::Function(function::parse_signature(input)?)),
             "font-palette-values" if !self.in_style_rule() => {
                 let name = input.expect_ident()?.clone();
                 input.expect_exhausted()?;
@@ -956,6 +961,10 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
                 self.stats.ignored_at_rules += 1;
                 self.emit(Rule::PositionTry { name, block: Arc::new(block) });
             }
+            Prelude::Function(signature) => {
+                let rules = FunctionBody::read(self, input);
+                self.emit(Rule::Function { signature: Arc::new(signature), rules });
+            }
             Prelude::Other(kind, prelude) => {
                 let body = match kind {
                     OtherKind::Page => DescriptorBody::Page,
@@ -977,6 +986,89 @@ impl<'i> AtRuleParser<'i> for TopParser<'_> {
             _ => return invalid(),
         }
         Ok(None)
+    }
+}
+
+struct FunctionBody<'a, 'p> {
+    top: &'a mut TopParser<'p>,
+    pending: function::FunctionDeclarations,
+    out: Vec<Rule>,
+}
+
+impl<'a, 'p> FunctionBody<'a, 'p> {
+    fn new(top: &'a mut TopParser<'p>) -> FunctionBody<'a, 'p> {
+        FunctionBody { top, pending: function::FunctionDeclarations::default(), out: Vec::new() }
+    }
+
+    fn read(top: &'a mut TopParser<'p>, input: &mut Parser) -> Vec<Rule> {
+        let mut body = FunctionBody::new(top);
+        let mut invalid_rules = 0;
+        for item in RuleBodyParser::new(input, &mut body) {
+            if let Err((_, text, _)) = item {
+                invalid_rules += 1;
+                note_dropped(text);
+            }
+        }
+        body.flush();
+        body.top.stats.invalid_rules += invalid_rules;
+        body.out
+    }
+
+    fn flush(&mut self) {
+        if !self.pending.is_empty() {
+            self.out.push(Rule::FunctionDeclarations(Arc::new(std::mem::take(&mut self.pending).without_repeats())));
+        }
+    }
+}
+
+impl<'i> AtRuleParser<'i> for FunctionBody<'_, '_> {
+    type Prelude = Prelude;
+    type AtRule = ();
+    type Error = ();
+
+    fn parse_prelude(&mut self, name: CowRcStr<'i>, input: &mut Parser<'i>) -> PResult<Prelude> {
+        if ["media", "supports", "container"].iter().any(|allowed| name.eq_ignore_ascii_case(allowed)) {
+            AtRuleParser::parse_prelude(self.top, name, input)
+        } else {
+            invalid()
+        }
+    }
+
+    fn parse_block(&mut self, prelude: Prelude, _start: &ParserState, input: &mut Parser<'i>) -> PResult<()> {
+        let rules = FunctionBody::read(self.top, input);
+        self.flush();
+        self.out.push(match prelude {
+            Prelude::Media(media) => Rule::Media { media: Arc::new(media), rules },
+            Prelude::Supports(enabled, text) => Rule::Supports { enabled, text: Arc::from(text), rules },
+            Prelude::Container(rule) => Rule::Container { rule: Arc::new(rule), rules },
+            _ => return invalid(),
+        });
+        Ok(())
+    }
+}
+
+impl<'i> QualifiedRuleParser<'i> for FunctionBody<'_, '_> {
+    type Prelude = ();
+    type QualifiedRule = ();
+    type Error = ();
+}
+
+impl<'i> cssparser::DeclarationParser<'i> for FunctionBody<'_, '_> {
+    type Declaration = ();
+    type Error = ();
+
+    fn parse_value(&mut self, name: CowRcStr<'i>, input: &mut Parser<'i>, _start: &ParserState) -> PResult<()> {
+        self.pending.parse_one(&name, input, &self.top.namespaces)
+    }
+}
+
+impl<'i> RuleBodyItemParser<'i, (), ()> for FunctionBody<'_, '_> {
+    fn parse_declarations(&self) -> bool {
+        true
+    }
+
+    fn parse_qualified(&self) -> bool {
+        false
     }
 }
 
@@ -1110,6 +1202,8 @@ impl Stylesheet {
                     | Rule::Keyframes(_)
                     | Rule::FontFace(_)
                     | Rule::PositionTry { .. }
+                    | Rule::Function { .. }
+                    | Rule::FunctionDeclarations(_)
                     | Rule::Margin { .. }
                     | Rule::Other(_) => 0,
                 })
@@ -1137,6 +1231,8 @@ impl Stylesheet {
                     | Rule::Keyframes(_)
                     | Rule::FontFace(_)
                     | Rule::PositionTry { .. }
+                    | Rule::Function { .. }
+                    | Rule::FunctionDeclarations(_)
                     | Rule::Margin { .. }
                     | Rule::Other(_) => 0,
                 })
@@ -1158,6 +1254,7 @@ pub(crate) struct InsertContext {
     pub nest: Option<(Arc<Nest>, bool)>,
     pub in_style_rule: bool,
     pub scope: Option<Arc<Scope>>,
+    pub in_function: bool,
     pub top_level: bool,
     pub depth: usize,
 }
@@ -1201,6 +1298,10 @@ pub(crate) fn parse_rule_for_insert(
         seen_rule: false,
         out: Vec::new(),
     };
+    if ctx.in_function {
+        let rule = parse_in_function(text, &mut parser, &mut top, budget)?;
+        return Ok((rule, None, top.stats));
+    }
     let parsed = cssparser::parse_one_rule(&mut parser, &mut top).is_ok();
     let namespaces = (!Arc::ptr_eq(&top.namespaces, &ctx.namespaces)).then(|| top.namespaces.clone());
     let stats = top.stats;
@@ -1228,6 +1329,22 @@ pub(crate) fn parse_rule_for_insert(
         declarations_only: true,
     });
     Ok((rule, None, ParseStats::default()))
+}
+
+fn parse_in_function(text: &str, parser: &mut Parser, top: &mut TopParser, budget: u8) -> Result<Rule, InsertError> {
+    let mut body = FunctionBody::new(top);
+    if cssparser::parse_one_rule(parser, &mut body).is_ok()
+        && let Some(rule) = body.out.pop()
+    {
+        return Ok(rule);
+    }
+    let mut parser = Parser::new(text);
+    parser.set_nested_block_limit(budget);
+    let mut rules = FunctionBody::read(top, &mut parser);
+    match (rules.pop(), rules.is_empty()) {
+        (Some(rule @ Rule::FunctionDeclarations(_)), true) => Ok(rule),
+        _ => Err(InsertError::Syntax),
+    }
 }
 
 pub(crate) fn parse_selector_in(text: &str, ctx: &InsertContext, atoms: &mut Atoms) -> Option<Arc<SelectorList>> {

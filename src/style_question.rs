@@ -80,7 +80,10 @@ pub(crate) trait Element {
     fn value(&mut self, name: &Name) -> Option<Arc<str>>;
     fn substituted(&mut self, value: &CustomValue) -> Option<String>;
     fn registration(&self, name: &Name) -> Option<Arc<Registration>>;
-    fn parent_value(&self, name: &Name) -> Option<Arc<str>>;
+    fn initial(&mut self, name: &Name) -> Option<Arc<str>> {
+        self.registration(name).and_then(|r| r.initial.clone())
+    }
+    fn parent_value(&mut self, name: &Name) -> Option<Arc<str>>;
     fn measure<T>(&mut self, then: impl FnOnce(&Context, &AbsoluteColor) -> T) -> Option<T>;
 
     fn text(&mut self, value: &CustomValue) -> Option<Arc<str>> {
@@ -100,12 +103,10 @@ pub(crate) trait Element {
     }
 
     fn wide(&mut self, name: &Name, wide: CssWide) -> Wanted {
-        let registration = self.registration(name);
-        let initial = || registration.as_ref().and_then(|r| r.initial.clone());
-        let inherits = registration.as_ref().is_none_or(|r| r.inherits);
+        let inherits = self.registration(name).is_none_or(|r| r.inherits);
         match wide {
-            CssWide::Initial => Ok(initial()),
-            CssWide::Unset if !inherits => Ok(initial()),
+            CssWide::Initial => Ok(self.initial(name)),
+            CssWide::Unset if !inherits => Ok(self.initial(name)),
             CssWide::Inherit | CssWide::Unset => Ok(self.parent_value(name)),
             CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule => Err(Mismatch),
         }
@@ -129,7 +130,7 @@ pub(crate) trait Element {
         if !self.spend(registration.syntax.match_cost(&text)) {
             return Err(Mismatch);
         }
-        match self.measure(|cx, color| registration.syntax.compute(&text, cx, color)) {
+        match self.measure(|cx, color| registration.syntax.compute(&text, cx, Some(color))) {
             Some(Ok(Some(computed))) => Ok(Some(computed.into())),
             _ => Err(Mismatch),
         }
@@ -170,7 +171,7 @@ pub(crate) trait Element {
             StyleQuery::Or(items) => self.fold(items, Kleene::True, Kleene::or),
             StyleQuery::Has(name) => {
                 let value = self.value(name);
-                let initial = self.registration(name).and_then(|r| r.initial.clone());
+                let initial = self.initial(name);
                 match self.same(value.as_ref(), initial.as_ref()) {
                     Some(same) => Kleene::from_bool(value.is_some() && !same),
                     None => Kleene::Unknown,

@@ -16,7 +16,7 @@ use crate::properties::keywords::Overlay;
 use crate::properties::{DeclarationBlock, LonghandId, LonghandSet, ParseMode, PropertyId};
 use crate::scroll_state::Asked;
 use crate::selectors::{PICKER, Pseudo, ScrollSide, ScrollbarState};
-use crate::source::{SourceKind, Trace, ValueSource, Won};
+use crate::source::{AppliedSource, SourceKind, Trace, ValueSource, Won};
 use crate::style::ComputedStyle;
 use crate::stylist::{Subject, origin_of};
 use crate::tree::{
@@ -111,6 +111,62 @@ fn initial_style(key: InitialKey) -> Option<Arc<ComputedStyle>> {
     }
     cache.push((key, style.clone()));
     Some(style)
+}
+
+type AskedByCalls = (Vec<(NodeId, Asked)>, Vec<(NodeId, u16)>);
+
+struct CallsOf<'a, 'n, H: Host> {
+    functions: Arc<crate::functions::Functions>,
+    stylist: &'a crate::stylist::Stylist,
+    device: &'a Device,
+    tree: &'a crate::tree::Tree,
+    atoms: &'a crate::atom::Atoms,
+    host: &'a H,
+    nth: &'a std::cell::RefCell<&'n mut crate::selectors::NthCache>,
+    node: NodeId,
+    of: crate::container::BoxOf,
+    asked: std::cell::RefCell<AskedByCalls>,
+    answers: std::cell::RefCell<crate::hash::FastMap<*const crate::stylesheets::container::ContainerChain, bool>>,
+    steps: std::cell::Cell<u32>,
+    element_read: &'a std::cell::Cell<bool>,
+}
+
+impl<H: Host> crate::functions::Calls for CallsOf<'_, '_, H> {
+    fn find(&self, tree: Option<NodeId>, name: &crate::properties::custom::Name) -> Option<Arc<crate::functions::Function>> {
+        let mut scope = tree;
+        loop {
+            if let Some(function) = self.functions.get(scope, name) {
+                return Some(function.clone());
+            }
+            scope = self.tree.shadow_host_of(scope?, None);
+        }
+    }
+
+    fn tree_of(&self, source: AppliedSource) -> Option<NodeId> {
+        match source.kind() {
+            SourceKind::Rule(id) => self.stylist.tree_of_rule(id),
+            SourceKind::Hints | SourceKind::Inline | SourceKind::Animation => self.tree.shadow_host_of(self.node, None),
+        }
+    }
+
+    fn holds(&self, containers: &crate::stylesheets::container::ContainerChain) -> bool {
+        self.element_read.set(true);
+        let (Ok(mut nth), Ok(mut asked), Ok(mut answers)) = (self.nth.try_borrow_mut(), self.asked.try_borrow_mut(), self.answers.try_borrow_mut()) else {
+            return false;
+        };
+        if let Some(answer) = answers.get(&std::ptr::from_ref(containers)) {
+            return *answer;
+        }
+        let mut ctx = crate::selectors::Ctx::new(self.tree, self.atoms, self.host, None, &mut nth);
+        ctx.device = Some(self.device);
+        ctx.environment = Some(&self.stylist.environment);
+        ctx.recording = true;
+        let holds = crate::selectors::with_steps_of_element(&mut ctx, &self.steps, |ctx| crate::container::chain_holds(ctx, self.node, self.of, containers));
+        answers.insert(std::ptr::from_ref(containers), holds);
+        asked.0.extend(ctx.containers.drain());
+        asked.1.append(&mut ctx.child_flags);
+        holds
+    }
 }
 
 fn effective_box(style: &ComputedStyle, parent: Option<ParentBox>) -> Option<ParentBox> {
@@ -582,6 +638,7 @@ impl Engine {
             host.attr(node, Some(namespace), &name).map(str::to_owned)
         };
         let registry = self.stylist.registry(&self.device);
+        let functions = self.stylist.functions(&self.device);
         let env_read = std::cell::Cell::new(false);
         let env = |name: &str| {
             env_read.set(true);
@@ -608,6 +665,21 @@ impl Engine {
                 Err(_) => (1, 1),
             }
         };
+        let calls = functions.map(|functions| CallsOf {
+            functions,
+            stylist: &self.stylist,
+            device: &self.device,
+            tree,
+            atoms: &self.atoms,
+            host,
+            nth: &nth,
+            node,
+            of,
+            asked: std::cell::RefCell::default(),
+            answers: std::cell::RefCell::default(),
+            steps: std::cell::Cell::new(0),
+            element_read: &element_read,
+        });
         let declared_important = important.is_some().then(|| {
             let mut set = LonghandSet::default();
             let blocks = applied.iter().filter(|a| a.important).map(|a| &*a.block).chain(inline.as_deref().filter(|i| i.has_important()));
@@ -639,6 +711,7 @@ impl Engine {
             parent_box,
             attr: &attr,
             env: &env,
+            calls: calls.as_ref().map(|calls| calls as &dyn crate::functions::Calls),
             registry: registry.as_ref(),
             base: self.base.as_ref(),
             pseudo,
@@ -658,6 +731,13 @@ impl Engine {
             style.uses = style.uses.union(Uses::ENV);
         }
         let style = Arc::new(style);
+        let (asked, flags) = calls.map(|calls| calls.asked.into_inner()).unwrap_or_default();
+        for (container, asked) in asked {
+            if self.containers.len() < limits::WATCHED_CONTAINERS || self.containers.contains_key(&container) {
+                self.containers.entry(container).or_default().merge(asked);
+            }
+        }
+        self.record_child_flags(&flags);
         for (container, size) in units.queried.into_inner() {
             if self.containers.len() < limits::WATCHED_CONTAINERS || self.containers.contains_key(&container) {
                 self.containers.entry(container).or_default().merge(Asked::size(size));
@@ -897,6 +977,7 @@ impl Engine {
             parent_box: None,
             attr: &attr,
             env: &env,
+            calls: None,
             registry: registry.as_ref(),
             base: self.base.as_ref(),
             pseudo: None,

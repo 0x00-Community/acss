@@ -33,7 +33,7 @@ impl Queried<'_> {
         let style = self.style;
         let measure = |then: &mut dyn FnMut(&Context, &AbsoluteColor)| self.settled(|cx| then(cx, style.color()));
         let mut substitution = Substitution::new(&style.custom, style.custom_own.as_deref(), &self.scope, self.budget.get(), style.custom_taint.as_deref())
-            .with_namespaces(value.namespaces.as_deref())
+            .with_namespaces(value.namespaces.clone())
             .measured_by(&measure);
         let text = match value.plan.as_deref() {
             Some(plan) => substitution.run_plan(plan),
@@ -109,7 +109,7 @@ impl Element for Asked<'_, '_> {
         self.0.scope.registered(name).cloned()
     }
 
-    fn parent_value(&self, name: &Name) -> Option<Arc<str>> {
+    fn parent_value(&mut self, name: &Name) -> Option<Arc<str>> {
         self.0.scope.parent_value(name)
     }
 

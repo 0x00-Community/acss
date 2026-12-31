@@ -26,8 +26,8 @@ pub(crate) fn resolve_customs(
 ) -> Vec<(Name, CssWide)> {
     let mut reverted = Vec::new();
     let index: HashMap<&Name, usize> =
-        if pending.len() > PENDING_SCAN { pending.iter().enumerate().map(|(i, (n, _))| (n, i)).collect() } else { HashMap::new() };
-    let position = |name: &Name| if pending.len() > PENDING_SCAN { index.get(name).copied() } else { pending.iter().position(|(n, _)| n == name) };
+        if pending.len() > PENDING_SCAN { pending.iter().enumerate().map(|(i, (n, _, _))| (n, i)).collect() } else { HashMap::new() };
+    let position = |name: &Name| if pending.len() > PENDING_SCAN { index.get(name).copied() } else { pending.iter().position(|(n, _, _)| n == name) };
     let n = pending.len();
     let mut state = vec![Resolution::Unresolved; n];
     let mut cyclic = vec![false; n];
@@ -45,7 +45,7 @@ pub(crate) fn resolve_customs(
             *s = Resolution::InProgress;
         }
         while let Some(&v) = stack.last() {
-            let Some((name, value)) = pending.get(v) else {
+            let Some((name, value, tree)) = pending.get(v) else {
                 stack.pop();
                 continue;
             };
@@ -55,8 +55,10 @@ pub(crate) fn resolve_customs(
                     Some(Resolution::InProgress) => Readiness::InProgress,
                     _ => Readiness::Ready,
                 };
-                let mut sub =
-                    Substitution::new(map, None, scope, *budget, Some(&*taint)).with_namespaces(value.namespaces.as_deref()).declared_by(name.as_str());
+                let mut sub = Substitution::new(map, None, scope, *budget, Some(&*taint))
+                    .with_namespaces(value.namespaces.clone())
+                    .declared_by(name.as_str())
+                    .called_from(*tree);
                 sub.readiness = Some(&readiness);
                 sub.measure = measure;
                 sub.cyclic = cyclic.get(v) == Some(&true);

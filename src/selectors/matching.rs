@@ -190,6 +190,14 @@ pub(crate) fn start_element<H: Host>(ctx: &mut Ctx<'_, H>) {
     ctx.element_steps = 0;
 }
 
+pub(crate) fn with_steps_of_element<H: Host>(ctx: &mut Ctx<'_, H>, steps: &std::cell::Cell<u32>, ask: impl FnOnce(&mut Ctx<'_, H>) -> bool) -> bool {
+    ctx.element_steps = steps.get();
+    ctx.begin_match();
+    let holds = ask(ctx);
+    steps.set(ctx.element_steps);
+    holds && !ctx.over_budget
+}
+
 pub(crate) fn matches_one<H: Host>(ctx: &mut Ctx<'_, H>, complex: &Complex, node: NodeId) -> bool {
     if ctx.element_steps > limits::ELEMENT_MATCH_STEPS {
         ctx.exhausted = true;

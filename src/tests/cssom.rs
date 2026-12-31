@@ -1609,3 +1609,71 @@ fn an_import_with_a_bad_layer_is_kept_for_no_medium() {
         assert_eq!(info.css_text, format!("@import url(\"a.css\") {wanted};"));
     }
 }
+
+#[test]
+fn function_rules_are_written_like_chrome_writes_them() {
+    let written = |css: &str| {
+        let (e, s) = sheet(css);
+        (e.rule_count(s, &[]) == Some(1)).then(|| text(&e, s, &[0]))
+    };
+    for (css, expected) in [
+        ("@function --f(--x: {1px, 2px}) {}", "@function --f(--x: {1px, 2px}) { }"),
+        ("@function --f(--x:) {}", "@function --f(--x: ) { }"),
+        ("@function --f(--x, --x) {}", "@function --f(--x, --x) { }"),
+        ("@function --f(--x <length>  : 1PX  ) {}", "@function --f(--x <length>: 1PX) { }"),
+        ("@function --f(--x type( <length>|auto )) {}", "@function --f(--x type(<length> | auto)) { }"),
+        ("@function --f() { result:; }", "@function --f() { result: ; }"),
+        ("@function --f() { RESULT: 1px }", "@function --f() { result: 1px; }"),
+        ("@function --f() RETURNS <length> { }", "@function --f() returns <length> { }"),
+        ("@function --f() { --x: 1; margin: 0; --x: 2; result: 1 !important }", "@function --f() { --x: 2; }"),
+    ] {
+        assert_eq!(written(css).as_deref(), Some(expected), "{css}");
+    }
+    for css in [
+        "@function --f(--x <length>: initial) {}",
+        "@function --f(--x <length> +) {}",
+        "@function --f(--) {}",
+        "@function --f(--x \"a\") { }",
+        "@function --f (--x) { }",
+        "@function f() { }",
+        "@function --f() returns { }",
+        "p { @function --f() { } }",
+    ] {
+        assert!(written(css).is_none_or(|text| text.starts_with("p ") && !text.contains("function")), "{css}");
+    }
+}
+
+#[test]
+fn the_parts_of_a_function_rule_can_be_read_and_changed() {
+    let (mut e, s) = sheet("@function --f(--x <length>: 1px, --y) returns <color> { --z: 1; result: red; @media print { result: blue } .a { } }");
+    let rule = info(&e, s, &[0]);
+    assert_eq!(rule.interface, "CSSFunctionRule");
+    let attributes: Vec<(&str, &str)> = rule.attributes.iter().map(|(name, value)| (*name, value.as_str())).collect();
+    let expected = [
+        ("name", "--f"),
+        ("returnType", "<color>"),
+        ("parameterName", "--x"),
+        ("parameterType", "<length>"),
+        ("parameterDefault", "1px"),
+        ("parameterName", "--y"),
+        ("parameterType", "*"),
+    ];
+    assert_eq!(attributes, expected);
+    assert_eq!(e.rule_count(s, &[0]), Some(2));
+    assert_eq!(info(&e, s, &[0, 0]).interface, "CSSFunctionDeclarations");
+    assert_eq!(info(&e, s, &[0, 1]).interface, "CSSMediaRule");
+    assert_eq!(e.rule_style_property_names(s, &[0, 0]), Some(vec!["--z".to_owned(), "result".to_owned()]));
+    assert_eq!(e.rule_style_get_property(s, &[0, 0], "result"), Some(("red".to_owned(), false)));
+    assert_eq!(e.rule_style_set_property(s, &[0, 0], "result", "green", false), Ok(()));
+    assert_eq!(e.rule_style_set_property(s, &[0, 0], "margin", "0", false), Ok(()));
+    assert_eq!(e.rule_style_remove_property(s, &[0, 0], "--z"), Ok("1".to_owned()));
+    assert_eq!(text(&e, s, &[0, 0]), "result: green;");
+    assert_eq!(e.rule_style_set_css_text(s, &[0, 0], "--q: 2; color: red; result: 3"), Ok(()));
+    assert_eq!(text(&e, s, &[0, 0]), "--q: 2; result: 3;");
+    assert_eq!(e.insert_rule(s, &[0], "@supports (margin: 0) { result: 1 }", 2), Ok(2));
+    assert_eq!(e.insert_rule(s, &[0], "result: 9", 3), Ok(3));
+    assert!(e.insert_rule(s, &[0], ".a { color: red }", 0).is_err());
+    assert!(e.insert_rule(s, &[0], "@layer a { }", 0).is_err());
+    assert_eq!(e.delete_rule(s, &[0], 0), Ok(()));
+    assert_eq!(info(&e, s, &[0, 0]).interface, "CSSMediaRule");
+}

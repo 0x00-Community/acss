@@ -86,20 +86,20 @@ impl Substitution<'_> {
         let mut parser = Parser::new(&text);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
         let answer = parser.parse_entirely(|i| self.condition(i, depth));
-        if self.needs.is_some() || self.attribute_cycle.is_some() {
+        if self.aborts() {
             return Err(());
         }
         Ok(answer.is_ok_and(|answer| answer == Kleene::True))
     }
 
-    fn with_random_keys(&mut self, text: String) -> Result<String, ()> {
+    pub(super) fn with_random_keys(&mut self, text: String) -> Result<String, ()> {
         let Some(property) = self.property.filter(|_| may_contain_random(&text)) else { return Ok(text) };
         let (text, count) = simplify_keys_charged(&text, property, self.condition_randoms, &mut self.budget).ok_or(())?;
         self.condition_randoms = self.condition_randoms.saturating_add(count);
         Ok(text)
     }
 
-    fn walk_text(&mut self, text: &str, depth: u8) -> Result<String, ()> {
+    pub(super) fn walk_text(&mut self, text: &str, depth: u8) -> Result<String, ()> {
         let mut parser = Parser::new(text);
         parser.set_nested_block_limit(limits::PARSE_NESTING);
         let mut out = Out::new();
@@ -107,14 +107,14 @@ impl Substitution<'_> {
         Ok(out.text)
     }
 
-    fn separately(&mut self, then: impl FnOnce(&mut Self) -> Result<String, ()>) -> Result<Option<String>, ()> {
+    pub(super) fn separately(&mut self, then: impl FnOnce(&mut Self) -> Result<String, ()>) -> Result<Option<String>, ()> {
         let outer = std::mem::take(&mut self.invalid);
         let result = then(self);
         let invalid = std::mem::replace(&mut self.invalid, outer);
         self.invalid_result = false;
         match result {
             Ok(text) if !invalid => Ok(Some(text)),
-            _ if self.needs.is_some() || self.attribute_cycle.is_some() => Err(()),
+            _ if self.aborts() => Err(()),
             _ => Ok(None),
         }
     }
@@ -177,9 +177,10 @@ impl Substitution<'_> {
             Ok::<_, cssparser::ParseError<()>>(query)
         });
         let Ok(query) = query else { return Kleene::Unknown };
-        let outer = std::mem::replace(&mut self.within, depth.saturating_add(query.depth()));
+        let within = depth.saturating_add(query.depth());
+        let outer = (std::mem::replace(&mut self.within, within), std::mem::replace(&mut self.depth, within));
         let answer = self.answer(&query);
-        self.within = outer;
+        (self.within, self.depth) = outer;
         answer
     }
 
@@ -218,8 +219,8 @@ impl Element for Substitution<'_> {
         if self.needs.is_some() {
             return None;
         }
-        let (found, tainted) = self.settled(name, self.at).ok()?;
-        let text = found?.clone();
+        let (found, tainted) = self.variable(name, self.at).ok()?;
+        let text = found?;
         if tainted {
             self.taint_events += 1;
         }
@@ -227,7 +228,7 @@ impl Element for Substitution<'_> {
         if !self.spend(registration.syntax.match_cost(&text)) {
             return None;
         }
-        match self.measure(|cx, color| registration.syntax.compute(&text, cx, color)) {
+        match self.measure(|cx, color| registration.syntax.compute(&text, cx, Some(color))) {
             Some(Ok(Some(computed))) if *computed != *text => Some(computed.into()),
             Some(Ok(_)) => Some(text),
             _ => None,
@@ -249,11 +250,26 @@ impl Element for Substitution<'_> {
     }
 
     fn registration(&self, name: &Name) -> Option<Arc<Registration>> {
-        self.scope.registered(name).cloned()
+        self.registration_seen(name)
     }
 
-    fn parent_value(&self, name: &Name) -> Option<Arc<str>> {
-        self.scope.parent_value(name)
+    fn initial(&mut self, name: &Name) -> Option<Arc<str>> {
+        if !self.running.is_a_call() {
+            return self.registration_seen(name).and_then(|r| r.initial.clone());
+        }
+        let (found, tainted) = self.parameter(name).ok()?;
+        if tainted {
+            self.taint_events += 1;
+        }
+        found
+    }
+
+    fn parent_value(&mut self, name: &Name) -> Option<Arc<str>> {
+        let (found, tainted) = self.inherited_variable(name, self.at).ok()?;
+        if tainted {
+            self.taint_events += 1;
+        }
+        found
     }
 
     fn measure<T>(&mut self, then: impl FnOnce(&Context, &AbsoluteColor) -> T) -> Option<T> {

@@ -195,6 +195,7 @@ fn holds<H: Host>(ctx: &mut Ctx<'_, H>, node: NodeId, of: BoxOf, condition: &Con
             registry: style.registry.as_deref(),
             attr: &attr,
             env: &env,
+            calls: None,
         },
         around: Surroundings {
             device,

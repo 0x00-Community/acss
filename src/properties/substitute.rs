@@ -1,6 +1,7 @@
 mod conditional;
 mod customs;
 mod environment;
+mod functions;
 mod plan;
 
 pub(crate) use conditional::split_condition;
@@ -15,9 +16,11 @@ use cssparser::{Parser, Token, TokenSerializationType};
 use super::CssWide;
 use super::custom::{Name, trim_css};
 use super::registry::{Registration, Registry};
+use crate::functions::Calls;
 use crate::limits;
 use crate::selectors::Namespaces;
 use crate::style::{CustomMap, custom_lookup, custom_lookup_ref};
+use crate::tree::NodeId;
 
 pub struct Scope<'a> {
     pub parent: Option<&'a CustomMap>,
@@ -26,6 +29,7 @@ pub struct Scope<'a> {
     pub registry: Option<&'a Registry>,
     pub attr: &'a dyn Fn(&str, &str) -> Option<String>,
     pub env: &'a dyn Fn(&str) -> Option<String>,
+    pub(crate) calls: Option<&'a dyn Calls>,
 }
 
 impl Scope<'_> {
@@ -97,14 +101,18 @@ pub type Taint = std::collections::BTreeSet<Name>;
 
 const URL_FUNCTIONS: [&str; 7] = ["url", "src", "image-set", "-webkit-image-set", "image", "cross-fade", "-webkit-cross-fade"];
 
-pub(crate) type Pending = (Name, Arc<super::custom::CustomValue>);
+pub(crate) type Pending = (Name, Arc<super::custom::CustomValue>, Option<NodeId>);
 
 pub(crate) type Measure<'a> = &'a dyn Fn(&mut dyn FnMut(&crate::values::Context, &crate::values::AbsoluteColor));
 
 pub(crate) type CalcResolver<'a> = &'a dyn Fn(&crate::values::calc::Calc) -> Option<f32>;
 
 pub struct Substitution<'a> {
-    pub(crate) namespaces: Option<&'a Namespaces>,
+    namespaces: Option<Arc<Namespaces>>,
+    tree: Option<NodeId>,
+    running: functions::Running,
+    nesting: usize,
+    depth: u8,
     pub customs: &'a CustomMap,
     pub own: Option<&'a CustomMap>,
     pub scope: &'a Scope<'a>,
@@ -145,6 +153,10 @@ impl<'a> Substitution<'a> {
     pub fn new(customs: &'a CustomMap, own: Option<&'a CustomMap>, scope: &'a Scope<'a>, budget: usize, taint: Option<&'a Taint>) -> Self {
         Substitution {
             namespaces: None,
+            tree: None,
+            running: functions::Running::default(),
+            nesting: 0,
+            depth: 0,
             customs,
             own,
             scope,
@@ -193,6 +205,7 @@ impl<'a> Substitution<'a> {
             Readiness::InProgress => {
                 self.cycles.push(name.clone());
                 self.cyclic = true;
+                self.running.depends_on_a_running_property();
                 Ok((None, false))
             }
             Readiness::Ready => {
@@ -246,7 +259,7 @@ impl<'a> Substitution<'a> {
         self
     }
 
-    pub(crate) fn with_namespaces(mut self, namespaces: Option<&'a Namespaces>) -> Self {
+    pub(crate) fn with_namespaces(mut self, namespaces: Option<Arc<Namespaces>>) -> Self {
         self.namespaces = namespaces;
         self
     }
@@ -327,6 +340,13 @@ impl Substitution<'_> {
     }
 
     fn walk(&mut self, input: &mut Parser, out: &mut Out, depth: u8) -> Result<(), ()> {
+        let around = std::mem::replace(&mut self.depth, depth);
+        let walked = self.walk_tokens(input, out, depth);
+        self.depth = around;
+        walked
+    }
+
+    fn walk_tokens(&mut self, input: &mut Parser, out: &mut Out, depth: u8) -> Result<(), ()> {
         if depth > limits::PARSE_NESTING {
             return Err(());
         }
@@ -339,11 +359,11 @@ impl Substitution<'_> {
             let ty = token.serialization_type();
             match token {
                 Token::Function(ref name) if super::custom::is_reference_function(name) => {
-                    let lower = name.to_ascii_lowercase();
+                    let lower = if name.starts_with("--") { name.to_string() } else { name.to_ascii_lowercase() };
                     self.invalid_result = false;
                     let replaced = input.parse_nested_block(|i| self.reference(i, &lower, depth + 1).map_err(|()| cssparser::ParseError::<()>::custom(())));
                     let Ok((value, tainted)) = replaced else {
-                        if std::mem::take(&mut self.invalid_result) && self.readiness.is_some() && self.needs.is_none() {
+                        if std::mem::take(&mut self.invalid_result) && self.explores() && !self.aborts() {
                             self.invalid = true;
                             continue;
                         }
@@ -403,6 +423,9 @@ impl Substitution<'_> {
         if function == "if" {
             return self.conditional(input, depth);
         }
+        if function.starts_with("--") {
+            return self.call(input, function, depth);
+        }
         if !super::custom::has_reference_arguments(function) {
             return Err(());
         }
@@ -421,13 +444,13 @@ impl Substitution<'_> {
             "var" => {
                 let custom = custom_name(name)?;
                 let (found, tainted) = match custom.as_ref() {
-                    Some(custom) => self.settled(custom, input.position().byte_index())?,
+                    Some(custom) => self.variable(custom, input.position().byte_index())?,
                     None => (None, false),
                 };
                 found_tainted |= found.is_some() && tainted;
                 match found {
                     Some(v) => {
-                        self.fits(v)?;
+                        self.fits(&v)?;
                         Some(v.to_string())
                     }
                     None => None,
@@ -436,15 +459,18 @@ impl Substitution<'_> {
             "inherit" => {
                 self.element_dependent = true;
                 let custom = custom_name(name)?;
-                let found = match custom.as_ref().and_then(|custom| self.scope.parent_value(custom)) {
+                let (found, tainted) = match custom.as_ref() {
+                    Some(custom) => self.inherited_variable(custom, input.position().byte_index())?,
+                    None => (None, false),
+                };
+                found_tainted |= found.is_some() && tainted;
+                match found {
                     Some(v) => {
                         self.fits(&v)?;
                         Some(v.to_string())
                     }
                     None => None,
-                };
-                found_tainted |= found.is_some() && custom.as_ref().is_some_and(|c| self.scope.parent_taint.is_some_and(|t| t.contains(c)));
-                found
+                }
             }
             "env" => {
                 let mut parts = name.split_whitespace();
@@ -456,9 +482,10 @@ impl Substitution<'_> {
             "attr" => {
                 self.element_dependent = true;
                 let Some((prefix, attribute, kind)) = attr_spec(name) else { return Err(()) };
+                let namespaces = self.namespaces.clone();
                 let namespace = match prefix.as_deref() {
                     None | Some("") => Some(""),
-                    Some(p) => self.namespaces.and_then(|n| n.prefixes.get(p)).map(|(_, url)| &**url),
+                    Some(p) => namespaces.as_ref().and_then(|n| n.prefixes.get(p)).map(|(_, url)| &**url),
                 };
                 let key = (namespace.unwrap_or_default().to_owned(), attribute.clone());
                 if namespace.is_some() && self.attributes.contains(&key) {
@@ -491,7 +518,7 @@ impl Substitution<'_> {
                 while input.next_including_whitespace_and_comments().is_ok() {}
                 Ok((v, found_tainted))
             }
-            None if has_fallback && !(self.cyclic && self.readiness.is_some()) => {
+            None if has_fallback && !self.is_doomed() => {
                 skip_leading_blanks(input);
                 let events = self.taint_events;
                 let text = strip_braces(trim_css(&self.argument(input, depth)?)).to_owned();
@@ -751,14 +778,31 @@ fn strip_braces(text: &str) -> &str {
 }
 
 pub fn references(text: &str) -> Vec<Name> {
-    let mut found = Vec::new();
+    mentions(text).names
+}
+
+#[derive(Default)]
+pub(crate) struct Mentions {
+    pub names: Vec<Name>,
+    pub calls: Vec<Name>,
+}
+
+pub(crate) fn may_call(text: &str) -> bool {
+    text.split('(').rev().skip(1).any(|before| {
+        let name = before.rsplit(|c: char| c.is_whitespace() || matches!(c, ')' | ',' | '*' | '/' | '{' | '[' | ':')).next();
+        name.is_some_and(|name| name.contains("--") || name.contains('\\'))
+    })
+}
+
+pub(crate) fn mentions(text: &str) -> Mentions {
+    let mut found = Mentions::default();
     let mut parser = Parser::new(text);
     parser.set_nested_block_limit(limits::PARSE_NESTING);
     collect(&mut parser, &mut found, 0);
     found
 }
 
-fn collect(input: &mut Parser, found: &mut Vec<Name>, depth: u8) {
+fn collect(input: &mut Parser, found: &mut Mentions, depth: u8) {
     if depth > limits::PARSE_NESTING {
         return;
     }
@@ -768,7 +812,7 @@ fn collect(input: &mut Parser, found: &mut Vec<Name>, depth: u8) {
             Token::Function(ref name) if name.eq_ignore_ascii_case("style") => {
                 let _ = input.parse_nested_block(|i| {
                     let start = i.state();
-                    collect_queried(i, found, depth + 1);
+                    collect_queried(i, &mut found.names, depth + 1);
                     i.reset(&start);
                     collect(i, found, depth + 1);
                     Ok::<(), cssparser::ParseError<()>>(())
@@ -780,13 +824,18 @@ fn collect(input: &mut Parser, found: &mut Vec<Name>, depth: u8) {
                     if let Ok(Token::Ident(n)) = i.next().cloned()
                         && n.starts_with("--")
                     {
-                        found.push(Name::new(&n));
+                        found.names.push(Name::new(&n));
                     }
                     collect(i, found, depth + 1);
                     Ok::<(), cssparser::ParseError<()>>(())
                 });
             }
             Token::Function(_) | Token::ParenthesisBlock | Token::SquareBracketBlock | Token::CurlyBracketBlock => {
+                if let Token::Function(name) = &token
+                    && name.starts_with("--")
+                {
+                    found.calls.push(Name::new(name));
+                }
                 let _ = input.parse_nested_block(|i| {
                     collect(i, found, depth + 1);
                     Ok::<(), cssparser::ParseError<()>>(())

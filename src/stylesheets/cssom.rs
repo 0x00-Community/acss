@@ -45,7 +45,8 @@ pub(crate) fn children(rule: &Rule) -> Option<ListRef<'_>> {
         | Rule::LayerBlock { rules, .. }
         | Rule::Scope { rules, .. }
         | Rule::Container { rules, .. }
-        | Rule::StartingStyle { rules } => Some(ListRef::Rules(rules)),
+        | Rule::StartingStyle { rules }
+        | Rule::Function { rules, .. } => Some(ListRef::Rules(rules)),
         Rule::Other(other) if other.kind == OtherKind::Page => Some(ListRef::Rules(&other.rules)),
         Rule::Keyframes(k) => Some(ListRef::Keyframes(k)),
         Rule::Import(import) => import.readable().map(|loaded| ListRef::Rules(&loaded.sheet.rules)),
@@ -325,6 +326,8 @@ pub(crate) fn rule_css_text(rule: &Rule) -> String {
             write_ident(&mut head, name);
             braces(&head, &block.css_text())
         }
+        Rule::Function { signature, rules } => braces(&signature.css_text(), &rules.iter().map(rule_css_text).collect::<Vec<_>>().join(" ")),
+        Rule::FunctionDeclarations(declarations) => declarations.css_text(),
         Rule::Margin { name, descriptors } => braces(&format!("@{name}"), &descriptors.css_text()),
         Rule::Other(other) => other_css(other),
     }
@@ -454,6 +457,20 @@ pub(crate) fn rule_summary(node: &NodeRef) -> crate::cssom::CssRuleInfo {
         Rule::Keyframes(k) => ("CSSKeyframesRule", KEYFRAMES_RULE, vec![("name", k.name.to_string())]),
         Rule::FontFace(_) => ("CSSFontFaceRule", FONT_FACE_RULE, Vec::new()),
         Rule::PositionTry { name, .. } => ("CSSPositionTryRule", 0, vec![("name", name.to_string())]),
+        Rule::Function { signature, .. } => {
+            let mut attributes = vec![("name", signature.name.as_str().to_owned()), ("returnType", super::function::type_text(signature.returns.as_ref()))];
+            for parameter in &signature.parameters {
+                attributes.push(("parameterName", parameter.name.as_str().to_owned()));
+                attributes.push(("parameterType", super::function::type_text(parameter.kind.as_ref())));
+                if let Some(default) = &parameter.default {
+                    let mut text = String::new();
+                    default.to_css(&mut text);
+                    attributes.push(("parameterDefault", text));
+                }
+            }
+            ("CSSFunctionRule", 0, attributes)
+        }
+        Rule::FunctionDeclarations(_) => ("CSSFunctionDeclarations", 0, Vec::new()),
         Rule::Margin { name, .. } => ("CSSMarginRule", MARGIN_RULE, vec![("name", name.to_string())]),
         Rule::Other(other) => match other.kind {
             OtherKind::CounterStyle => {
@@ -478,7 +495,7 @@ pub(crate) fn rule_summary(node: &NodeRef) -> crate::cssom::CssRuleInfo {
             OtherKind::ViewTransition => ("CSSViewTransitionRule", 0, descriptor_attributes(&other.descriptors, VIEW_TRANSITION_ATTRIBUTES)),
         },
     };
-    let has_style = matches!(rule, Rule::Style(_) | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. })
+    let has_style = matches!(rule, Rule::Style(_) | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::FunctionDeclarations(_) | Rule::Margin { .. })
         || matches!(rule, Rule::Other(other) if other.kind == OtherKind::Page);
     let is_import = matches!(rule, Rule::Import(_));
     crate::cssom::CssRuleInfo {
@@ -505,7 +522,8 @@ fn children_mut(rule: &mut Rule) -> Option<ListMut<'_>> {
         | Rule::LayerBlock { rules, .. }
         | Rule::Scope { rules, .. }
         | Rule::Container { rules, .. }
-        | Rule::StartingStyle { rules } => Some(ListMut::Rules(rules)),
+        | Rule::StartingStyle { rules }
+        | Rule::Function { rules, .. } => Some(ListMut::Rules(rules)),
         Rule::Other(other) if other.kind == OtherKind::Page => Some(ListMut::Rules(&mut other.rules)),
         Rule::Keyframes(k) => Some(ListMut::Keyframes(k)),
         Rule::Import(import) => import.readable_mut().map(|loaded| ListMut::Rules(&mut loaded.sheet.rules)),
@@ -531,8 +549,15 @@ pub(crate) enum ListKind {
 }
 
 pub(crate) fn insert_context(sheet: &Stylesheet, path: &[usize]) -> Option<(super::InsertContext, ListKind)> {
-    let mut ctx =
-        super::InsertContext { namespaces: sheet.namespaces.clone(), nest: None, in_style_rule: false, scope: None, top_level: true, depth: path.len() };
+    let mut ctx = super::InsertContext {
+        namespaces: sheet.namespaces.clone(),
+        nest: None,
+        in_style_rule: false,
+        in_function: false,
+        scope: None,
+        top_level: true,
+        depth: path.len(),
+    };
     let mut kind = ListKind::TopLevel;
     let mut rules: &[Rule] = &sheet.rules;
     for &index in path {
@@ -551,12 +576,14 @@ pub(crate) fn insert_context(sheet: &Stylesheet, path: &[usize]) -> Option<(supe
                 ctx.scope = Some(scope.clone());
             }
             Rule::Keyframes(_) => kind = ListKind::Keyframes,
+            Rule::Function { .. } => ctx.in_function = true,
             Rule::Other(other) if other.kind == OtherKind::Page => kind = ListKind::Page,
             Rule::Import(import) => {
                 let loaded = import.readable()?;
                 ctx.namespaces = loaded.sheet.namespaces.clone();
                 ctx.nest = None;
                 ctx.in_style_rule = false;
+                ctx.in_function = false;
                 ctx.scope = None;
                 ctx.top_level = true;
                 kind = ListKind::TopLevel;

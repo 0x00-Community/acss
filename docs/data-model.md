@@ -571,6 +571,17 @@
     `@container` 里等于初始值, 这里不等于任何值. 有类型的注册属性两边都按元素的上下文算成计算值再比.
     `media()` 收一个媒体特性、条件或带类型的查询 (不收逗号列表); `supports()` 和 `@import` 的 `supports()` 一样, 声明按文档的模式 (怪异模式) 解析.
   - 读过的条件带污染 (`attr()`), 取到的值就带污染, 不管那个条件成不成立.
+- **自定义函数** (css-mixins, `@function --f(--x <类型>: 默认值) returns <类型> { … }`, 调用写 `--f(…)`; `substitute::functions`). 名字分大小写.
+  - 规则在 `stylesheets::function` 里解析: 参数和返回值的类型是一个语法分量或 `type(<语法>)`; 有类型的参数, 默认值要合语法、不能是全局关键字.
+    规则体里只认 `result` 描述符、自定义属性 (局部变量) 和 `@media` / `@supports` / `@container`; `!important` 的声明丢掉, 同名的后面的赢.
+  - 层叠时按「树、名字」查函数表 (`functions::Functions`, `Stylist` 建表时按层的先后放): 从写调用的那条声明所在的树找起, 往外到文档;
+    函数体里的调用从函数定义所在的树找起. `@media` 和 `@supports` 建表时就定下来, `@container` 每次调用按元素求值, 问过的容器和别的规则一样记账.
+  - 每次调用是两层帧 (参数一层, 局部变量一层). `var()` 从最里层的帧往外找, 经过调用者的帧, 最后是元素的自定义属性. 实参在调用者的帧里求值.
+    实参不合类型用默认值, 没有默认值是无效 (仍然挡住外面的同名变量); 没写的实参又没有默认值, 整个调用无效. 实参里的全局关键字是普通文字 (Chrome 159 这样). 局部变量写 `initial` 是参数的值, `inherit` 和 `inherit()` 是调用者看到的值,
+    别的全局关键字是无效. 实参多了、没有 `result`、结果不合返回类型, 整个调用在计算值时无效.
+  - 有类型的值按元素算成计算值 (`em` 按写调用的那个属性的规矩, 所以 `font-size` 里按父元素), 颜色里的 `currentcolor` 留着.
+  - 局部变量和默认值都要先求 (没用到的也求), 所以藏在里面的环也算数. 环从哪层开始, 那层往里全部无效, 后备也不用.
+  - 污染 (`attr()`) 跟着实参、局部变量和结果走. 有调用的值不进替换缓存.
 - **`attr()`** (css-values-5): `attr(名字 类型?, 后备?)`. 元素是 HTML 文档里的 HTML 元素时名字按小写查 (`attr(data-Name)` 读 `data-name`).
   - 不写类型或 `raw-string` 给属性值的字符串; 属性不存在又没后备时, 不写类型的是空串 (`content: attr(x)` 这种), 明写 `raw-string` 的在计算值时无效
     (WPT `attr-all-types.html`, Chrome、Firefox 都这样).
@@ -696,7 +707,7 @@ css-values-5「Generating Random Values」, `values/random.rs` 和 calc 的 `Nod
   (名字共享、`element-scoped` 每个元素不同、`property-scoped` 跨元素相同、步长、注册的 `<number>`、媒体查询里无效) 有单元测试
   (`src/tests.rs` 的 `random_values_share_by_cache_name`); `random-computed.tentative.html` 在 WPT 基线里跑 (不过的条目见
   `results/wpt/linux/css-css-values.json`).
-- 没做: `random-item()`; 自定义函数 (`@function`) 里的 `ua-函数名-…` 写法 (acss 没有自定义函数); `@property` 的 `initial-value` 里的 `random()`
+- 没做: `random-item()`; 自定义函数 (`@function`) 里的 `random()` 用 `ua-函数名-…` 这样的键 (现在按写调用的那个属性的名字); `@property` 的 `initial-value` 里的 `random()`
   (什么键都算) 不算与计算无关, 注册无效 (WPT `random-computed.tentative.html` 要这样).
 
 ### 颜色

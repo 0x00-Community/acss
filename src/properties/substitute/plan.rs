@@ -168,6 +168,12 @@ impl Substitution<'_> {
         Some(out.text)
     }
 
+    pub(super) fn plan_text(&mut self, plan: &Plan) -> Result<String, ()> {
+        let mut out = Out::new();
+        self.execute(plan, &mut out)?;
+        Ok(out.text)
+    }
+
     fn execute(&mut self, plan: &Plan, out: &mut Out) -> Result<(), ()> {
         for piece in &plan.pieces {
             match piece {
@@ -179,7 +185,7 @@ impl Substitution<'_> {
                 Piece::Var { name, at, fallback } => {
                     self.invalid_result = false;
                     let Ok((value, tainted)) = self.var_reference(name, *at, fallback.as_deref()) else {
-                        if std::mem::take(&mut self.invalid_result) && self.readiness.is_some() && self.needs.is_none() {
+                        if std::mem::take(&mut self.invalid_result) && self.explores() && !self.aborts() {
                             self.invalid = true;
                             continue;
                         }
@@ -202,11 +208,11 @@ impl Substitution<'_> {
     }
 
     fn var_reference(&mut self, custom: &Name, at: usize, fallback: Option<&str>) -> Result<(String, bool), ()> {
-        let (found, tainted) = self.settled(custom, at)?;
+        let (found, tainted) = self.variable(custom, at)?;
         let found_tainted = found.is_some() && tainted;
         match (found, fallback) {
             (Some(v), _) => Ok((v.to_string(), found_tainted)),
-            (None, Some(fallback)) if !(self.cyclic && self.readiness.is_some()) => Ok((fallback.to_owned(), false)),
+            (None, Some(fallback)) if !self.is_doomed() => Ok((fallback.to_owned(), false)),
             (None, _) => {
                 self.invalid_result = true;
                 Err(())

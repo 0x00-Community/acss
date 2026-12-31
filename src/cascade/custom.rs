@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use super::{Floor, Inputs, Pick, Sequence};
 
+use crate::functions::Calls;
 use crate::limits;
 use crate::properties::custom::{CustomDeclaration, Name};
 use crate::properties::substitute::{Measure, Scope, Taint, resolve_customs};
@@ -59,9 +60,22 @@ fn unit_edges(text: &str, is_root: bool) -> (bool, bool) {
     found
 }
 
-fn referenced(pick: Pick) -> Vec<Name> {
+type Read<'a> = dyn Fn(&Pick, &str) -> Vec<Name> + 'a;
+
+fn read_by_calls<'a>(seq: &'a Sequence, calls: Option<&'a dyn Calls>) -> impl Fn(&Pick, &str) -> Vec<Name> + 'a {
+    move |pick, text| match (calls, pick) {
+        (Some(calls), Pick::Decided(item)) => crate::functions::read_by_calls(calls, calls.tree_of(seq.source_of(item)), text),
+        _ => Vec::new(),
+    }
+}
+
+fn referenced(pick: Pick, read: &Read) -> Vec<Name> {
     match pick.get() {
-        Some(Declaration::Unparsed(_, u)) => crate::properties::substitute::references(&u.css),
+        Some(Declaration::Unparsed(_, u)) => {
+            let mut names = crate::properties::substitute::references(&u.css);
+            names.extend(read(&pick, &u.css));
+            names
+        }
         _ => Vec::new(),
     }
 }
@@ -73,6 +87,7 @@ fn unit_cycles<'s>(
     map: &CustomMap,
     scope: &Scope,
     is_root: bool,
+    read: &Read,
 ) -> Option<(Vec<Name>, UnitCycles)> {
     let (mut font, mut line) = (Pick::Undecided(Floor::Open), Pick::Undecided(Floor::Open));
     for item in &seq.items {
@@ -82,7 +97,7 @@ fn unit_cycles<'s>(
             _ => {}
         }
     }
-    let (font_refs, line_refs) = (referenced(font), referenced(line));
+    let (font_refs, line_refs) = (referenced(font, read), referenced(line, read));
     if !font_refs.iter().chain(&line_refs).any(|n| picks.contains_key(n)) {
         return None;
     }
@@ -91,10 +106,13 @@ fn unit_cycles<'s>(
     let (font_node, line_node) = (order.len(), order.len() + 1);
     let mut edges: Vec<Vec<usize>> = Vec::with_capacity(order.len() + 2);
     for name in order {
-        let mut out = match picks.get(name).and_then(|p| p.get()) {
-            Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => declared(&v.names),
-            _ => Vec::new(),
-        };
+        let mut out = Vec::new();
+        if let Some(pick) = picks.get(name)
+            && let Some(Declaration::Custom(_, CustomDeclaration::Value(v))) = pick.get()
+        {
+            out = declared(&v.names);
+            out.extend(declared(&read(pick, &v.css)));
+        }
         if scope.registration(name).is_some_and(|r| !r.syntax.is_universal())
             && let Some(Some(text)) = map.get(name)
         {
@@ -142,7 +160,7 @@ fn unit_cycles<'s>(
     (cycles.font_size || cycles.line_height).then_some((names, cycles))
 }
 
-pub(super) fn font_referenced(seq: &Sequence, custom: &Customs) -> FastSet<Name> {
+pub(super) fn font_referenced(seq: &Sequence, custom: &Customs, calls: Option<&dyn Calls>) -> FastSet<Name> {
     let mut found = FastSet::default();
     if custom.typed.is_empty() {
         return found;
@@ -159,13 +177,17 @@ pub(super) fn font_referenced(seq: &Sequence, custom: &Customs) -> FastSet<Name>
             }
         }
     }
-    let mut todo: Vec<Name> = fonts.into_values().flat_map(referenced).collect();
+    let read = read_by_calls(seq, calls);
+    let mut todo: Vec<Name> = fonts.into_values().flat_map(|pick| referenced(pick, &read)).collect();
     while let Some(name) = todo.pop() {
         if found.contains(&name) {
             continue;
         }
-        if let Some(Declaration::Custom(_, CustomDeclaration::Value(v))) = customs.get(&name).and_then(|p| p.get()) {
+        if let Some(pick) = customs.get(&name)
+            && let Some(Declaration::Custom(_, CustomDeclaration::Value(v))) = pick.get()
+        {
             todo.extend(v.names.iter().filter(|n| !found.contains(*n)).cloned());
+            todo.extend(read(pick, &v.css));
         }
         found.insert(name);
     }
@@ -194,7 +216,7 @@ pub(super) fn compute_typed<'s: 'c, 'c>(custom: &mut Customs<'s>, inputs: &Input
             None
         } else {
             *budget -= cost;
-            match registration.syntax.compute(source, cx, color) {
+            match registration.syntax.compute(source, cx, Some(color)) {
                 Ok(Some(computed)) if computed == **text => continue,
                 Ok(Some(computed)) if computed.len() <= *budget => Some(computed),
                 Ok(Some(_)) | Err(_) => None,
@@ -220,6 +242,7 @@ pub(super) fn scope<'a>(inputs: &'a Inputs) -> Scope<'a> {
         registry: inputs.registry.map(|r| &**r),
         attr: inputs.attr,
         env: inputs.env,
+        calls: inputs.calls,
     }
 }
 
@@ -273,7 +296,11 @@ pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut u
             }
             match pick.get() {
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) if v.references => {
-                    pending.push(((*name).clone(), v.clone()));
+                    let tree = match pick {
+                        Pick::Decided(item) => inputs.calls.and_then(|calls| calls.tree_of(seq.source_of(item))),
+                        _ => None,
+                    };
+                    pending.push(((*name).clone(), v.clone(), tree));
                 }
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => {
                     if scope.accepts(name, &v.css, budget) {
@@ -295,7 +322,7 @@ pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut u
         let reverted = resolve_customs(&mut map, &scope, pending, budget, &mut taint, Some(measure));
         if reverted.is_empty() || rounds == limits::VAR_REVERTS {
             if cycles.is_none() {
-                let found = unit_cycles(seq, &order, &picks, &map, &scope, inputs.is_root);
+                let found = unit_cycles(seq, &order, &picks, &map, &scope, inputs.is_root, &read_by_calls(seq, inputs.calls));
                 cycles = Some(found.as_ref().map(|(_, c)| *c).unwrap_or_default());
                 if let Some((names, _)) = found {
                     forced = names.into_iter().collect();

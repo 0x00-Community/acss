@@ -10,6 +10,7 @@ use crate::stylesheets::cssom::{
     resolve_rule_mut, rule_css_text, rule_info, rule_summary, sheet_css_text,
 };
 use crate::stylesheets::font_face::{self, FontFaceRule};
+use crate::stylesheets::function::{FunctionDeclarations, parse_declarations};
 use crate::stylesheets::keyframes::{KeyframeBlock, KeyframesRule, parse_keyframe, parse_keyframe_declarations};
 use crate::stylesheets::media::MediaList;
 use crate::stylesheets::{
@@ -297,6 +298,7 @@ enum StyleView {
     Block(DeclarationBlock),
     Descriptors(Descriptors),
     Page(Descriptors),
+    Function(Arc<FunctionDeclarations>),
 }
 
 impl StyleView {
@@ -305,6 +307,7 @@ impl StyleView {
             StyleView::Block(b) => b.css_text(),
             StyleView::Descriptors(d) => d.css_text(),
             StyleView::Page(d) => page::css_text(d),
+            StyleView::Function(d) => d.css_text(),
         }
     }
 
@@ -312,6 +315,7 @@ impl StyleView {
         match self {
             StyleView::Block(b) => (0..b.len()).filter_map(|i| b.item(i)).collect(),
             StyleView::Descriptors(d) | StyleView::Page(d) => d.0.iter().map(|d| d.name.to_string()).collect(),
+            StyleView::Function(d) => d.names(),
         }
     }
 
@@ -320,6 +324,7 @@ impl StyleView {
             StyleView::Block(b) => (b.property_value(property), b.property_priority(property) == "important"),
             StyleView::Descriptors(d) => d.get(property).map(|d| (d.value.to_string(), d.important)).unwrap_or_default(),
             StyleView::Page(d) => page::value(d, property),
+            StyleView::Function(d) => (d.get(property).unwrap_or_default(), false),
         }
     }
 }
@@ -331,6 +336,7 @@ fn style_view(node: &NodeRef) -> Option<StyleView> {
             Rule::Style(style) => StyleView::Block((*style.block).clone()),
             Rule::PositionTry { block, .. } => StyleView::Block((**block).clone()),
             Rule::FontFace(face) => StyleView::Descriptors(face.descriptors.clone()),
+            Rule::FunctionDeclarations(declarations) => StyleView::Function(declarations.clone()),
             Rule::Margin { descriptors, .. } => StyleView::Descriptors(descriptors.clone()),
             Rule::Other(other) if other.kind == OtherKind::Page => StyleView::Page(other.descriptors.clone()),
             _ => return None,
@@ -348,6 +354,7 @@ enum Touched {
     Nothing,
     Rule,
     Keyframes(Box<str>),
+    Function,
     Elsewhere,
 }
 
@@ -432,6 +439,25 @@ fn edit_descriptors(descriptors: &mut Descriptors, edit: &StyleEdit, rules: Desc
             changed
         }
     }
+}
+
+fn edit_function(declarations: &mut Arc<FunctionDeclarations>, edit: &StyleEdit, namespaces: &Arc<crate::selectors::Namespaces>) -> bool {
+    let mut next = (**declarations).clone();
+    let changed = match edit {
+        StyleEdit::Set(_, _, true) => false,
+        StyleEdit::Set(name, value, false) => next.set(name, value, namespaces),
+        StyleEdit::Remove(name) => next.remove(name),
+        StyleEdit::Text(text) => {
+            let parsed = parse_declarations(text, namespaces);
+            let changed = parsed != next;
+            next = parsed;
+            changed
+        }
+    };
+    if changed {
+        *declarations = Arc::new(next);
+    }
+    changed
 }
 
 fn edit_keyframe(block: &mut KeyframeBlock, edit: &StyleEdit, mode: crate::properties::ParseMode, namespaces: &Arc<crate::selectors::Namespaces>) -> bool {
@@ -527,6 +553,7 @@ impl Engine {
                         }
                         changed.then_some(Touched::Elsewhere)
                     }
+                    Some(Rule::FunctionDeclarations(declarations)) => edit_function(declarations, &edit, &namespaces).then_some(Touched::Function),
                     Some(Rule::Margin { descriptors, .. }) => edit_descriptors(descriptors, &edit, DescriptorRules::Any).then_some(Touched::Elsewhere),
                     Some(Rule::Other(other)) if other.kind == OtherKind::Page => {
                         edit_descriptors(&mut other.descriptors, &edit, DescriptorRules::Page).then_some(Touched::Elsewhere)
@@ -543,6 +570,10 @@ impl Engine {
             Touched::Keyframes(name) => {
                 self.after_edit(sheet, path, *index, SourceChange::Changed, None);
                 self.keyframes_edited([&*name]);
+            }
+            Touched::Function => {
+                self.after_edit(sheet, path, *index, SourceChange::Changed, None);
+                self.invalidate_targets(None, SheetRules::New);
             }
             Touched::Rule => {
                 self.after_edit(sheet, path, *index, SourceChange::Changed, None);

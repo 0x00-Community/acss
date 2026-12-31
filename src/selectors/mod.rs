@@ -9,6 +9,7 @@ pub(crate) use deps::{AncestorAttrs, Change, Deps, HasDeps, Lookup, ROLE_ALL, RO
 pub(crate) use matching::html_non_negative_integer;
 pub(crate) use matching::{
     Ctx, NthCache, PartHost, matches_element, matches_one, matches_part, matches_pseudo, matches_scoped, matches_slotted, sibling_position, start_element,
+    with_steps_of_element,
 };
 pub(crate) use parse::{PICKER, ParseContext, parse_list, parse_nested_list, parse_scope_end, parse_scope_start, supports_selector};
 
