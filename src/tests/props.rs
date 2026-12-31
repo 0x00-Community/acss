@@ -18,6 +18,20 @@ fn computed_texts_tell_what_the_resolved_ones_hide() {
 }
 
 #[test]
+fn references_to_registered_properties_read_their_computed_values() {
+    let css = "@property --len { syntax: '<length>'; inherits: true; initial-value: 0px } @property --list { syntax: '<length>#'; inherits: false; initial-value: 0px }
+        @property --any { syntax: '*'; inherits: false } @property --twice { syntax: '<length>'; inherits: true; initial-value: 0px }
+        div { font-size: 11px; --len: 10em; --a: var(--len); --b: calc(var(--a) + 1px); --list: 10em, calc(10em + 10px); --c: var(--list); --any: var(--b); --twice: calc(var(--a) * 2); --d: 2em }
+        p { font-size: 20px; width: var(--a); height: var(--twice); --e: var(--len) var(--d) }";
+    let (mut p, ids) = page(css, &[("div", None, &[]), ("p", Some(0), &[])]);
+    assert_eq!(
+        ["--a", "--b", "--c", "--any", "--twice", "--d"].map(|name| p.value(ids[0], name)),
+        ["110px", "calc(110px + 1px)", "110px, 120px", "calc(110px + 1px)", "220px", "2em"]
+    );
+    assert_eq!(["width", "height", "--e"].map(|name| p.value(ids[1], name)), ["110px", "220px", "110px 2em"]);
+}
+
+#[test]
 fn webkit_text_security() {
     for (value, expected) in [("none", "none"), ("circle", "circle"), ("disc", "disc"), ("square", "square"), ("DISC", "disc")] {
         assert_eq!(specified("-webkit-text-security", value), expected, "{value}");

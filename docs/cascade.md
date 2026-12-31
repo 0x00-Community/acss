@@ -556,6 +556,9 @@ slot 的分配由宿主算好, 用 `set_assigned(slot, 节点)` 报进来 (`None
 - **注册过的名字**: `initial` 回到注册的初始值, `unset` 按 `inherits` 当 `inherit` 或 `initial`, `inherit` 从父取 (父的不继承的值也取得到).
   值不合注册的语法、`var()` 找不到、成环, 都是「计算值时无效」: 语法是 `*` 的变成明确无效 (读出来是空), 有类型的当 `unset`
   (WPT `invalid-at-computed-value-time.html`). 不带 `var()` 的值在层叠时就查语法, 带的在解引用的那一步查, 依赖它的属性看到的是查过之后的值.
+- **引用注册属性读到的是计算值** (css-properties-values-api「substitution via var()」): `--a: var(--len)` 而 `--len: 10em` 注册成 `<length>` 时, `--a` 是 `110px`,
+  子元素字号不同也还是它. 类型化的值要等本元素的字体定了才算得出 (`compute_typed`), 所以先按写的替换一遍, 供本元素的字体用; 算完以后, 直接或间接引用了它们的自定义属性
+  (`Customs::readers`, 只有声明了类型化的注册属性时才找) 照计算值再替换一遍 (`read_computed`, 预算另算一份 `VAR_ELEMENT`). 值都和写的一样时不重来.
 - **经字体相对单位成的环** (css-properties-values-api「dependency cycles via relative units」, `cascade::custom::unit_cycles`): 语法不是 `*` 的注册属性, 替换后的值里有
   `em` / `ex` / `cap` / `ch` / `ic` (在根元素上还有 `rem` / `rex` / `rcap` / `rch` / `ric`) 就依赖 `font-size`, 有 `lh` (根元素上还有 `rlh`) 就依赖 `line-height`.
   `font-size` / `line-height` 胜出的声明带 `var()` 时, 把这两个属性当成图上的点, 和本元素声明的自定义属性一起找: 从它出发能走到、又能走回它的自定义属性都在环上,

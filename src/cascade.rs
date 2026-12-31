@@ -1,7 +1,7 @@
 mod custom;
 mod fixups;
 
-use custom::{Customs, compute_typed, customs, font_referenced, scope};
+use custom::{Customs, compute_typed, customs, font_referenced, read_computed, scope};
 pub(crate) use fixups::control_resets;
 use fixups::{fixup, fixup_control_line};
 
@@ -859,7 +859,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
     }
     let mut supposed = inherited.clone();
     let mut retried = false;
-    let (mut custom, mut groups, mut state) = loop {
+    let (mut custom, mut groups, mut state, mut typed_changed) = loop {
         let mut groups = inherited.clone();
         let mut budget = limits::VAR_ELEMENT;
         let (mut custom, asked, asked_uses) = {
@@ -876,6 +876,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
         };
 
         let mut font_uses = asked_uses;
+        let mut typed_changed = false;
         let for_fonts = font_referenced(&seq, &custom, inputs.calls, inputs.tree_of);
         if !for_fonts.is_empty() {
             let (fonts, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut custom.typed).into_iter().partition(|(name, _)| for_fonts.contains(name));
@@ -885,7 +886,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
             let mut cx = context(&around, &groups, &metrics);
             cx.for_font_size = true;
             let color = *groups.color();
-            compute_typed(&mut custom, &inputs, &cx, &color, &mut budget);
+            typed_changed = compute_typed(&mut custom, &inputs, &cx, &color, &mut budget);
             font_uses = font_uses.union(cx.uses.get());
             custom.typed = rest;
         }
@@ -944,18 +945,21 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
         let measured_otherwise =
             asked && (groups.font != supposed.font || groups.line_height() != supposed.line_height() || groups.color() != supposed.color());
         if !measured_otherwise || retried {
-            break (custom, groups, state);
+            break (custom, groups, state, typed_changed);
         }
         retried = true;
         supposed = groups;
     };
     let axes = WritingAxes::new(*groups.writing_mode(), *groups.direction());
-    if !custom.typed.is_empty() {
+    if !custom.typed.is_empty() || typed_changed {
         let source = Metrics::new(&around, &groups);
         let metrics = |which: MetricsOf| source.get(which);
         let cx = context(&around, &groups, &metrics);
         let color = *groups.color();
-        compute_typed(&mut custom, &inputs, &cx, &color, &mut state.0);
+        typed_changed |= compute_typed(&mut custom, &inputs, &cx, &color, &mut state.0);
+        if typed_changed {
+            read_computed(&mut custom, &inputs, &|then| then(&cx, &color));
+        }
         state.2 = state.2.union(cx.uses.get());
     }
     let mut applier = Applier {

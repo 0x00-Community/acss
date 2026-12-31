@@ -6,7 +6,7 @@ use super::{Floor, Inputs, Pick, Sequence};
 use crate::functions::{Calls, Reading};
 use crate::limits;
 use crate::properties::custom::{CustomDeclaration, Name};
-use crate::properties::substitute::{Measure, Scope, Taint, resolve_customs};
+use crate::properties::substitute::{Measure, Pending, Scope, Taint, resolve_customs};
 use crate::properties::{CssWide, Declaration, LonghandId};
 use crate::source::AppliedSource;
 use crate::style::CustomMap;
@@ -18,6 +18,7 @@ pub(super) struct Customs<'s> {
     pub(super) own: Option<Arc<CustomMap>>,
     pub(super) taint: Option<Arc<Taint>>,
     pub(super) typed: Vec<(Name, Option<&'s url::Url>)>,
+    pub(super) readers: Vec<Pending>,
     pub(super) cycles: UnitCycles,
 }
 
@@ -63,6 +64,75 @@ fn unit_edges(text: &str, is_root: bool) -> (bool, bool) {
 }
 
 type Read<'a> = dyn Fn(&Pick, &str) -> Vec<Name> + 'a;
+
+fn readers_of_typed(
+    typed: &[(Name, Option<&url::Url>)],
+    order: &[&Name],
+    picks: &FastMap<&Name, Pick>,
+    read: &Read,
+    value_of: &dyn Fn(&Name) -> Option<Pending>,
+) -> Vec<Pending> {
+    let mut reached: FastSet<&Name> = FastSet::default();
+    let mut readers: FastMap<Name, Vec<&Name>> = FastMap::default();
+    if typed.is_empty() {
+        return Vec::new();
+    }
+    for &name in order {
+        if let Some(pick) = picks.get(name)
+            && let Some(Declaration::Custom(_, CustomDeclaration::Value(v))) = pick.get()
+            && v.references
+        {
+            for source in v.names.iter().cloned().chain(read(pick, &v.css)) {
+                readers.entry(source).or_default().push(name);
+            }
+        }
+    }
+    let mut todo: Vec<&Name> = typed.iter().map(|(name, _)| name).collect();
+    while let Some(name) = todo.pop() {
+        for &reader in readers.get(name).into_iter().flatten() {
+            if reached.insert(reader) {
+                todo.push(reader);
+            }
+        }
+    }
+    for (name, _) in typed {
+        reached.remove(name);
+    }
+    order.iter().filter(|name| reached.contains(*name)).filter_map(|name| value_of(name)).collect()
+}
+
+pub(super) fn read_computed(custom: &mut Customs, inputs: &Inputs, measure: Measure) {
+    let readers = std::mem::take(&mut custom.readers);
+    if readers.is_empty() {
+        return;
+    }
+    let scope = scope(inputs);
+    let names: Vec<Name> = readers.iter().map(|(name, _, _)| name.clone()).collect();
+    let mut map = CustomMap::over(&custom.inherited);
+    for (name, value) in custom.own.iter().flat_map(|own| own.to_map()) {
+        map.insert(name, value);
+    }
+    let mut taint = custom.taint.as_deref().cloned().unwrap_or_default();
+    let mut budget = limits::VAR_ELEMENT;
+    let reverted = resolve_customs(&mut map, &scope, readers, &mut budget, &mut taint, Some(measure));
+    for name in names {
+        if reverted.iter().any(|(reverted, _)| *reverted == name) {
+            continue;
+        }
+        let target = match custom.own.as_mut() {
+            Some(own) if scope.registration(&name).is_some_and(|r| !r.inherits) => own,
+            _ => &mut custom.inherited,
+        };
+        let value = map.get(&name);
+        if target.get(&name) == value {
+            continue;
+        }
+        match value.cloned() {
+            Some(value) => Arc::make_mut(target).insert(name, value),
+            None => _ = Arc::make_mut(target).remove(&name),
+        }
+    }
+}
 
 type TreeOf<'a> = dyn Fn(AppliedSource) -> Option<NodeId> + 'a;
 
@@ -199,9 +269,16 @@ pub(super) fn font_referenced(seq: &Sequence, custom: &Customs, calls: Option<&d
     found
 }
 
-pub(super) fn compute_typed<'s: 'c, 'c>(custom: &mut Customs<'s>, inputs: &Inputs, cx: &Context<'c>, color: &crate::values::AbsoluteColor, budget: &mut usize) {
-    let Some(registry) = inputs.registry else { return };
+pub(super) fn compute_typed<'s: 'c, 'c>(
+    custom: &mut Customs<'s>,
+    inputs: &Inputs,
+    cx: &Context<'c>,
+    color: &crate::values::AbsoluteColor,
+    budget: &mut usize,
+) -> bool {
+    let Some(registry) = inputs.registry else { return false };
     let scope = scope(inputs);
+    let mut changed = false;
     for (name, base) in std::mem::take(&mut custom.typed) {
         cx.base.set(base);
         let Some(registration) = registry.get(&name) else { continue };
@@ -228,6 +305,7 @@ pub(super) fn compute_typed<'s: 'c, 'c>(custom: &mut Customs<'s>, inputs: &Input
                 Ok(None) => continue,
             }
         };
+        changed = true;
         match computed {
             Some(computed) => {
                 *budget -= computed.len();
@@ -237,6 +315,7 @@ pub(super) fn compute_typed<'s: 'c, 'c>(custom: &mut Customs<'s>, inputs: &Input
         }
     }
     cx.base.set(None);
+    changed
 }
 
 pub(super) fn scope<'a>(inputs: &'a Inputs) -> Scope<'a> {
@@ -281,10 +360,14 @@ pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut u
             (_, false) => Some(Arc::new(taint)),
         };
         if order.is_empty() {
-            return Customs { inherited: parent_map, own: None, taint: shared(taint), typed: Vec::new(), cycles: UnitCycles::default() };
+            return Customs { inherited: parent_map, own: None, taint: shared(taint), typed: Vec::new(), readers: Vec::new(), cycles: UnitCycles::default() };
         }
         let mut map = CustomMap::over(&parent_map);
         let mut pending = Vec::new();
+        let tree_of = |pick: &Pick| match pick {
+            Pick::Decided(item) => inputs.calls.and_then(|_| (inputs.tree_of)(seq.source_of(item))),
+            _ => None,
+        };
         for name in &order {
             let Some(pick) = picks.get(name) else { continue };
             let keeps_parent = match pick.get() {
@@ -301,11 +384,7 @@ pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut u
             }
             match pick.get() {
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) if v.references => {
-                    let tree = match pick {
-                        Pick::Decided(item) => inputs.calls.and_then(|_| (inputs.tree_of)(seq.source_of(item))),
-                        _ => None,
-                    };
-                    pending.push(((*name).clone(), v.clone(), tree));
+                    pending.push(((*name).clone(), v.clone(), tree_of(pick)));
                 }
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => {
                     if scope.accepts(name, &v.css, budget) {
@@ -343,7 +422,7 @@ pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut u
                     own.insert((*name).clone(), value);
                 }
             }
-            let typed = order
+            let typed: Vec<_> = order
                 .iter()
                 .filter(|n| scope.registration(n).is_some_and(|r| !r.syntax.is_universal()))
                 .map(|n| {
@@ -354,12 +433,20 @@ pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut u
                     ((*n).clone(), base)
                 })
                 .collect();
+            let readers = readers_of_typed(&typed, &order, &picks, &read_by_calls(seq, inputs.calls, inputs.tree_of), &|name| {
+                let pick = picks.get(name).filter(|_| !forced.contains(name))?;
+                match pick.get() {
+                    Some(Declaration::Custom(_, CustomDeclaration::Value(v))) => Some((name.clone(), v.clone(), tree_of(pick))),
+                    _ => None,
+                }
+            });
             let inherited = if map.adds_nothing_to(&parent_map) { parent_map.clone() } else { Arc::new(map) };
             return Customs {
                 inherited,
                 own: if own.is_empty() { None } else { Some(Arc::new(own)) },
                 taint: shared(taint),
                 typed,
+                readers,
                 cycles: cycles.unwrap_or_default(),
             };
         }
