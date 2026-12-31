@@ -168,6 +168,7 @@ fn offset(input: &mut Parser) -> PResult<KeyframeOffset> {
         }
         _ => return invalid(),
     };
+    let percent = if percent.is_nan() { 0.0 } else { percent.clamp(f64::from(f32::MIN), f64::from(f32::MAX)) };
     if range.is_some() || (0.0..=100.0).contains(&percent) { Ok(KeyframeOffset { range, at: percent / 100.0 }) } else { invalid() }
 }
 

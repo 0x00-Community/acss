@@ -664,3 +664,24 @@ fn delays_that_are_parts_of_the_range_leave_the_rest_to_the_animation() {
     assert_eq!(with(1.0, 1.0, None), "7px");
     assert_eq!(with(0.2, 0.0, Some(300.0)), "37.5px");
 }
+
+#[test]
+fn keyframes_far_outside_a_range_are_listed_without_disorder() {
+    let names = ["cover", "contain", "entry", "exit", "entry-crossing", "exit-crossing"];
+    let frame = |i: usize| match i % 3 {
+        0 => format!("{} {}1e999% {{ width: {i}px }}", names[i / 3 % names.len()], if i % 2 == 0 { "-" } else { "" }),
+        _ => format!("cover {}% {{ width: {i}px }}", i * 37 % 101),
+    };
+    let css = format!("@keyframes far {{ {} }}", (0..90).map(frame).collect::<String>());
+    let (mut p, ids) = document(&format!("{css} #scroller {{ overflow: auto }} #target {{ animation: far linear; animation-timeline: view() }}"));
+    let (scroller, target) = (ids[2], ids[3]);
+    p.dom.boxes.insert((target.as_u64(), scroller.as_u64()), [0.0, 400.0, 100.0, 100.0]);
+    geometry(&mut p, scroller, [0.0, 300.0], [0.0, 1000.0], [200.0, 200.0]);
+    sampled(&mut p, target, "width");
+    let id = p.engine.animations(Some(target))[0].id;
+    let frames = p.engine.animation_keyframes(&p.dom, id, (target, None));
+    assert!(frames.iter().all(|f| f.offset.is_finite()));
+    let near: Vec<f64> = frames.iter().filter(|f| f.range.is_some() && f.offset.abs() <= 1.0).map(|f| f.offset).collect();
+    assert_eq!(near.len(), 60);
+    assert!(near.is_sorted());
+}

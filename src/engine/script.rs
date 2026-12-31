@@ -400,7 +400,10 @@ impl Engine {
         };
         let plain = out.iter().take_while(|f| f.range.is_none()).count();
         if let Some(ranged) = out.get_mut(plain..) {
-            ranged.sort_by(|a, b| at(a).zip(at(b)).map_or(std::cmp::Ordering::Equal, |(a, b)| a.total_cmp(&b)));
+            ranged.sort_by(|a, b| match (at(a), at(b)) {
+                (Some(a), Some(b)) => a.total_cmp(&b),
+                (a, b) => a.is_none().cmp(&b.is_none()),
+            });
         }
         let replaces = |frame: &KeyframeValues| frame.composite.map_or(composition == Composition::Replace, |composite| composite == Composite::Replace);
         let reached: Vec<(LonghandId, f64, f64)> = all
