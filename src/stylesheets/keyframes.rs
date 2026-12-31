@@ -77,29 +77,28 @@ impl KeyframesRule {
     }
 
     pub(crate) fn new(name: Box<str>, blocks: Vec<KeyframeBlock>) -> KeyframesRule {
-        let mut frames: Vec<Frame> = Vec::new();
+        let mut frames: Vec<Option<Frame>> = Vec::new();
         let mut at: HashMap<(Option<&str>, u64), Vec<usize>> = HashMap::new();
         for b in &blocks {
             for KeyframeOffset { range, at: offset } in b.offsets.iter().copied() {
-                let same = at
-                    .get(&(range, offset.to_bits()))
-                    .and_then(|list| list.iter().copied().find(|i| frames.get(*i).is_some_and(|f| f.timing == b.timing && f.composition == b.composition)));
-                match same.and_then(|i| frames.get_mut(i)) {
-                    Some(frame) => {
-                        let mut merged = BlockBuilder::from((*frame.block).clone());
-                        for entry in b.block.entries() {
-                            merged.push_parsed(entry.decl.clone(), false);
+                let same = at.entry((range, offset.to_bits())).or_default();
+                let alike = |i: &usize| frames.get(*i).and_then(Option::as_ref).is_some_and(|f| f.timing == b.timing && f.composition == b.composition);
+                match same.iter().position(alike) {
+                    Some(place) if range.is_none() => {
+                        if let Some(Some(frame)) = same.get(place).and_then(|i| frames.get_mut(*i)) {
+                            frame.block = joined(&frame.block, &b.block);
                         }
-                        frame.block = Arc::new(merged.finish());
                     }
-                    None => {
-                        at.entry((range, offset.to_bits())).or_default().push(frames.len());
-                        frames.push(Frame { offset, range, timing: b.timing.clone(), composition: b.composition, block: b.block.clone() });
+                    place => {
+                        let earlier = place.map(|place| same.swap_remove(place)).and_then(|i| frames.get_mut(i)).and_then(Option::take);
+                        let block = earlier.map_or_else(|| b.block.clone(), |frame| joined(&frame.block, &b.block));
+                        same.push(frames.len());
+                        frames.push(Some(Frame { offset, range, timing: b.timing.clone(), composition: b.composition, block }));
                     }
                 }
             }
         }
-        KeyframesRule::sorted(name, blocks, frames)
+        KeyframesRule::sorted(name, blocks, frames.into_iter().flatten().collect())
     }
 
     pub(crate) fn apart(blocks: Vec<KeyframeBlock>) -> KeyframesRule {
@@ -123,6 +122,14 @@ impl KeyframesRule {
         frames.iter().flat_map(|f| f.block.longhands().iter()).for_each(|id| animates.note(id));
         KeyframesRule { name, blocks, frames, ranged, animates }
     }
+}
+
+fn joined(earlier: &DeclarationBlock, later: &DeclarationBlock) -> Arc<DeclarationBlock> {
+    let mut joined = BlockBuilder::from(earlier.clone());
+    for entry in later.entries() {
+        joined.push_parsed(entry.decl.clone(), false);
+    }
+    Arc::new(joined.finish())
 }
 
 pub(super) fn parse_name(input: &mut Parser) -> PResult<Box<str>> {
@@ -402,6 +409,13 @@ mod tests {
         let second = frames.get(1).map(|f| (f.offset, props(&f.block), f.timing.clone()));
         assert_eq!(second, Some((0.0, vec!["margin-left"], Some(Easing::Linear))));
         assert_eq!(frames.get(2).map(|f| f.offset), Some(1.0));
+    }
+
+    #[test]
+    fn a_merged_frame_stands_where_it_was_and_one_of_a_range_where_it_came_last() {
+        let order = |css: &str| parse(css).0.frames().iter().map(|f| props(&f.block)).collect::<Vec<_>>();
+        assert_eq!(order("0% { color: red } 0% { left: 1px; animation-timing-function: linear } 0% { opacity: 0 }"), [vec!["color", "opacity"], vec!["left"]]);
+        assert_eq!(order("entry 0% { color: red } contain 0% { left: 1px } entry 0% { opacity: 0 }"), [vec!["left"], vec!["color", "opacity"]]);
     }
 
     #[test]
