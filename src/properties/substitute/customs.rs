@@ -67,7 +67,8 @@ pub(crate) fn resolve_customs(
                     None => sub.run(&value.css),
                 };
                 *budget = sub.budget;
-                (result, sub.tainted, sub.needs, sub.cycles)
+                let reads_again = if sub.has_called() { value.css.len() } else { 0 };
+                (result, sub.tainted, sub.needs.map(|(name, walked)| (name, walked.max(reads_again))), sub.cycles)
             };
             let lowest = cycles.iter().filter_map(&position).filter_map(|w| stack_at.get(w).copied()).min();
             for u in lowest.and_then(|from| stack.get(from..)).unwrap_or_default() {

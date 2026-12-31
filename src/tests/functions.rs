@@ -118,6 +118,7 @@ fn the_body_may_have_conditions() {
     assert_eq!(value("@function --f(--x) { result: if(style(--x: 1): a; else: b) }", "--f(1) --f(2)"), "a b");
     let initial = "@function --f(--c: green) { result: if(style(--c: initial): a; else: b) } @function --g() { --c: red; result: --f() }";
     assert_eq!(value(initial, "--g()"), "a");
+    assert_eq!(value("@function --f(--x) { result: if(style(--x): a; else: b) } p { --x: var(--x) }", "--f(3px)"), "a");
 }
 
 #[test]
@@ -274,4 +275,31 @@ fn keyframes_call_functions() {
     p.engine.add_sheet_with(keyframes, crate::Origin::Author, "", None, setup).unwrap();
     assert_eq!(p.value(inside, "width"), "40px");
     assert_eq!(p.value(inside, "--l"), "40px");
+}
+
+#[test]
+fn work_behind_calls_is_bounded() {
+    with_room(|| {
+        let empty_blocks = "@container (width > 1px) { }".repeat(2000);
+        let chain: String = (0..300)
+            .map(|i| {
+                format!(
+                    "@function --c{i}(--n) {{ --l{i}: var(--o{i}); result: --c{}(var(--n)) var(--p{i}); {empty} }}",
+                    i + 1,
+                    empty = if i < 3 { &empty_blocks } else { "" }
+                )
+            })
+            .collect();
+        let customs: String = (0..3000).map(|i| format!("--v{i}: --c0(1) calc(1px + var(--w{i}));")).collect();
+        let typed: String = (0..3000).map(|i| format!("--w{i}: {i};")).collect();
+        let long = format!("--long: {} {};", "x ".repeat(200_000), (0..2000).map(|i| format!("--one(var(--w{i}))")).collect::<String>());
+        let css = format!(
+            "@property --t {{ syntax: '<length>'; inherits: true; initial-value: 1px }} {chain} @function --c300(--n) {{ result: var(--v2999, 1) }}
+         @function --one(--n) {{ result: var(--n) }} p {{ --t: 1em; {customs} {typed} {long} font-size: --c0(var(--t)); }}"
+        );
+        let (mut p, ids) = page(&css);
+        let start = std::time::Instant::now();
+        p.value(ids[2], "font-size");
+        assert!(start.elapsed().as_secs() < 10, "{:?}", start.elapsed());
+    });
 }

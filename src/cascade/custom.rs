@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use super::{Floor, Inputs, Pick, Sequence};
 
-use crate::functions::Calls;
+use crate::functions::{Calls, Reading};
 use crate::limits;
 use crate::properties::custom::{CustomDeclaration, Name};
 use crate::properties::substitute::{Measure, Scope, Taint, resolve_customs};
@@ -67,8 +67,9 @@ type Read<'a> = dyn Fn(&Pick, &str) -> Vec<Name> + 'a;
 type TreeOf<'a> = dyn Fn(AppliedSource) -> Option<NodeId> + 'a;
 
 fn read_by_calls<'a>(seq: &'a Sequence, calls: Option<&'a dyn Calls>, tree_of: &'a TreeOf) -> impl Fn(&Pick, &str) -> Vec<Name> + 'a {
-    move |pick, text| match (calls, pick) {
-        (Some(calls), Pick::Decided(item)) => crate::functions::read_by_calls(calls, tree_of(seq.source_of(item)), text),
+    let reading = calls.map(Reading::new);
+    move |pick, text| match (&reading, pick) {
+        (Some(reading), Pick::Decided(item)) => reading.names(tree_of(seq.source_of(item)), text),
         _ => Vec::new(),
     }
 }

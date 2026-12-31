@@ -26,6 +26,7 @@ pub(super) struct Running {
     frames: Vec<Frame>,
     contexts: Vec<Option<*const Function>>,
     pub cycle: Option<usize>,
+    called: bool,
 }
 
 struct Frame {
@@ -121,6 +122,10 @@ impl Substitution<'_> {
     pub(crate) fn called_from(mut self, tree: Option<NodeId>) -> Self {
         self.tree = tree;
         self
+    }
+
+    pub(super) fn has_called(&self) -> bool {
+        self.running.called
     }
 
     pub(super) fn explores(&self) -> bool {
@@ -289,6 +294,7 @@ impl Substitution<'_> {
 
     pub(super) fn call(&mut self, input: &mut Parser, name: &str, depth: u8) -> Result<(String, bool), ()> {
         self.element_dependent = true;
+        self.running.called = true;
         let mut arguments = Vec::new();
         if !input.is_exhausted() {
             loop {
@@ -315,7 +321,8 @@ impl Substitution<'_> {
             self.invalid_result = true;
             return Err(());
         };
-        if !self.spend(limits::FUNCTION_CALL) {
+        let work = limits::FUNCTION_CALL.saturating_add(function.body.len()).saturating_add(function.signature.parameters.len());
+        if !self.spend(work) {
             return Err(());
         }
         let Some(entered) = self.enter() else { return Err(()) };

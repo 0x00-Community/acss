@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::sync::Arc;
 
 use crate::hash::{FastMap, FastSet};
@@ -82,42 +83,72 @@ impl Function {
     }
 }
 
-pub(crate) fn read_by_calls(calls: &dyn Calls, tree: Option<NodeId>, text: &str) -> Vec<Name> {
-    let mut read = Vec::new();
-    if may_call(text) {
-        let called = mentions(text).calls;
-        follow(calls, tree, &called, &FastSet::default(), &mut FastSet::default(), 0, &mut read);
-    }
-    read
+pub(crate) struct Reading<'a> {
+    calls: &'a dyn Calls,
+    left: Cell<usize>,
 }
 
-fn follow(
-    calls: &dyn Calls,
-    tree: Option<NodeId>,
-    called: &[Name],
-    bound: &FastSet<Name>,
-    seen: &mut FastSet<*const Function>,
-    depth: usize,
-    read: &mut Vec<Name>,
-) {
-    if depth > usize::from(limits::PARSE_NESTING) {
-        return;
+impl<'a> Reading<'a> {
+    pub fn new(calls: &'a dyn Calls) -> Reading<'a> {
+        Reading { calls, left: Cell::new(limits::FUNCTION_READING) }
     }
-    for function in called.iter().filter_map(|name| calls.find(tree, name)) {
-        if !seen.insert(Arc::as_ptr(&function)) {
-            continue;
+
+    pub fn names(&self, tree: Option<NodeId>, text: &str) -> Vec<Name> {
+        let mut read = FastSet::default();
+        if self.spend(text.len()) && may_call(text) {
+            let called = mentions(text).calls;
+            self.follow(tree, &called, &FastSet::default(), &mut FastSet::default(), 0, &mut read);
         }
-        let mut within = bound.clone();
-        within.extend(function.bound().cloned());
-        for (name, declaration) in function.declarations() {
-            match declaration {
-                CustomDeclaration::Wide(CssWide::Inherit) if !bound.contains(name) => read.push(name.clone()),
-                CustomDeclaration::Value(value) if value.references => {
-                    let found = mentions(&value.css);
-                    read.extend(found.names.into_iter().filter(|name| !within.contains(name)));
-                    follow(calls, function.tree, &found.calls, &within, seen, depth + 1, read);
+        read.into_iter().collect()
+    }
+
+    fn spend(&self, amount: usize) -> bool {
+        let left = self.left.get().checked_sub(amount);
+        self.left.set(left.unwrap_or_default());
+        left.is_some()
+    }
+
+    fn follow(
+        &self,
+        tree: Option<NodeId>,
+        called: &[Name],
+        bound: &FastSet<Name>,
+        seen: &mut FastSet<*const Function>,
+        depth: usize,
+        read: &mut FastSet<Name>,
+    ) {
+        if depth > usize::from(limits::PARSE_NESTING) {
+            return;
+        }
+        for name in called {
+            if !self.spend(limits::FUNCTION_CALL) {
+                return;
+            }
+            let Some(function) = self.calls.find(tree, name) else { continue };
+            if !seen.insert(Arc::as_ptr(&function)) {
+                continue;
+            }
+            let work = function.bound().count().saturating_add(function.body.len()).saturating_add(bound.len());
+            if !self.spend(work) {
+                return;
+            }
+            let mut within = bound.clone();
+            within.extend(function.bound().cloned());
+            for (name, declaration) in function.declarations() {
+                match declaration {
+                    CustomDeclaration::Wide(CssWide::Inherit) if !bound.contains(name) => {
+                        read.insert(name.clone());
+                    }
+                    CustomDeclaration::Value(value) if value.references => {
+                        if !self.spend(value.css.len()) {
+                            return;
+                        }
+                        let found = mentions(&value.css);
+                        read.extend(found.names.into_iter().filter(|name| !within.contains(name)));
+                        self.follow(function.tree, &found.calls, &within, seen, depth + 1, read);
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
         }
     }

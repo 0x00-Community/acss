@@ -17,6 +17,7 @@ pub const FUNCTION_PARAMETERS: usize = 1024;
 pub const FUNCTION_DECLARATIONS: usize = 1024;
 pub const FUNCTION_NESTING: usize = 768;
 pub const FUNCTION_CALL: usize = 256;
+pub const FUNCTION_READING: usize = 1 << 20;
 pub const VAR_ELEMENT: usize = 16 * 1024 * 1024;
 pub const STYLE_QUERY: usize = 1024 * 1024;
 pub const STYLE_QUERY_STEP: usize = 64;

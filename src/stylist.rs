@@ -501,7 +501,7 @@ pub(crate) struct SharedRules {
     media: Vec<Arc<MediaList>>,
     sheets: usize,
     registry: Vec<(Name, Arc<Registration>)>,
-    keyframes: Vec<(Option<NodeId>, Arc<KeyframesRule>)>,
+    keyframes: Vec<KeyframesOfTree>,
     order: u32,
 }
 
@@ -521,6 +521,8 @@ struct Index {
     author_keyframes: usize,
     pending: Vec<(SheetId, usize)>,
 }
+
+type KeyframesOfTree = (Option<NodeId>, Arc<KeyframesRule>);
 
 type KeyframesByName = crate::hash::FastMap<Box<str>, Arc<KeyframesRule>>;
 
@@ -1200,7 +1202,7 @@ struct Walk<'a> {
     registering: bool,
     layer_of_node: Vec<u32>,
     properties: Vec<(Name, Arc<Registration>, usize)>,
-    keyframes: Vec<((Option<NodeId>, Arc<KeyframesRule>), usize)>,
+    keyframes: Vec<(KeyframesOfTree, usize)>,
     position_tries: Vec<(PositionTryRule, usize)>,
     counter_styles: Vec<(CounterStyleRule, usize)>,
     functions: Vec<(Arc<Function>, usize)>,
@@ -2555,7 +2557,7 @@ impl Buckets {
 
 struct Walked {
     properties: Vec<(Name, Arc<Registration>)>,
-    keyframes: Vec<(Option<NodeId>, Arc<KeyframesRule>)>,
+    keyframes: Vec<KeyframesOfTree>,
     position_tries: Vec<PositionTryRule>,
     counter_styles: Vec<CounterStyleRule>,
     functions: Vec<Arc<Function>>,

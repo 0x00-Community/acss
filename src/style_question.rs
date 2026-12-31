@@ -171,7 +171,7 @@ pub(crate) trait Element {
             StyleQuery::Or(items) => self.fold(items, Kleene::True, Kleene::or),
             StyleQuery::Has(name) => {
                 let value = self.value(name);
-                let initial = self.initial(name);
+                let initial = self.registration(name).and_then(|r| r.initial.clone());
                 match self.same(value.as_ref(), initial.as_ref()) {
                     Some(same) => Kleene::from_bool(value.is_some() && !same),
                     None => Kleene::Unknown,
