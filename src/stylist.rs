@@ -1355,10 +1355,17 @@ impl Stylist {
         self.index.as_ref()?.tree_of(id)
     }
 
-    pub fn keyframes(&mut self, device: &Device, tree: Option<NodeId>, name: &str) -> Option<Arc<KeyframesRule>> {
+    pub fn keyframes(&mut self, device: &Device, tree: &Tree, scope: Option<NodeId>, name: &str) -> Option<Arc<KeyframesRule>> {
         self.ensure_index(device);
         let index = self.index.as_ref()?;
-        index.keyframes.get(&tree).and_then(|rules| rules.get(name)).or_else(|| index.common_keyframes.get(name)).cloned()
+        let mut at = scope;
+        loop {
+            if let Some(rule) = index.keyframes.get(&at).and_then(|rules| rules.get(name)) {
+                return Some(rule.clone());
+            }
+            let Some(host) = at else { return index.common_keyframes.get(name).cloned() };
+            at = tree.shadow_host_of(host, None);
+        }
     }
 
     pub fn position_try(&mut self, device: &Device, name: &str) -> Option<Arc<DeclarationBlock>> {

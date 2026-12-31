@@ -826,7 +826,7 @@ impl Engine {
             if timeline == TimelineOf::None {
                 continue;
             }
-            let Some(rule) = self.stylist.keyframes(&self.device, base.animation_tree, name) else { continue };
+            let Some(rule) = self.stylist.keyframes(&self.device, &self.tree, base.animation_tree, name) else { continue };
             let mut t = Timing::of(base, index);
             let mut animation = match old.iter().position(|a| *a.name == **name) {
                 Some(found) => old.remove(found),

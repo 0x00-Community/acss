@@ -133,7 +133,7 @@ CSSOM 看得见的规则都在 `Rule` 里, 层叠的遍历跳过不管的那些;
 媒体匹配的表, 里面不匹配的 `@media` 和假的 `@supports` 里的不算. 同一来源里按 layer 的顺序排 (稳定排序, 同一层里后写的赢), 不在 layer 里的排最后,
 所以赢过所有 layer 里的 (css-cascade-5「Layering name-defining at-rules」); 来源之间作者的盖用户的盖 UA 的. 名字精确比较.
 作者的 `@keyframes` 按表所在的树分开放. `animation-name` 赢的那条声明写在哪棵树 (`ComputedStyle::animation_tree`; 内联样式是元素自己的树, `inherit` 连树一起继承),
-就只查那棵树的, 找不到不往外层找 (Chrome 159 这样), 只退到用户和 UA 的. 所以两个组件里同名的动画互不相干, `::part()`、`:host`、`::slotted()` 的规则用它自己那张表那边的.
+先查那棵树的, 没有就查宿主所在的树, 一层层到文档, 最后才是用户和 UA 的 (css-scoping「tree-scoped names」; Chrome 159 不往外层找, Firefox 和 Safari 找). 所以两个组件里同名的动画互不相干, `::part()`、`:host`、`::slotted()` 的规则用它自己那张表那边的.
 加、删、改、换媒体、启停一张含 `@keyframes` 的表 (在条件块里也算) 只重算 `animation-name` 用到这些名字的元素 ([incremental.md](incremental.md)「规则变了」);
 `@property` 还是整页重算 (`Targets::add_rules` 遇到它返回假).
 

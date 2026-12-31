@@ -815,7 +815,7 @@ impl Engine {
     }
 
     pub fn keyframes(&mut self, name: &str) -> Option<Arc<KeyframesRule>> {
-        self.stylist.keyframes(&self.device, None, name)
+        self.stylist.keyframes(&self.device, &self.tree, None, name)
     }
 
     pub fn styles_part(&mut self, prefix: &str) -> bool {

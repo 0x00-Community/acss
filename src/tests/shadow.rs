@@ -891,7 +891,7 @@ fn keyframes_belong_to_the_tree_of_the_declaration_that_names_them() {
     assert_eq!(s.value(in_second, "width"), "12px");
     assert_eq!(s.value(second, "width"), "12px", "the rule for the host is in the shadow tree");
     let outer = s.shadow_child(first, "i");
-    assert_eq!(s.value(outer, "width"), "7px", "keyframes of the document are not seen from the shadow tree");
+    assert_eq!(s.value(outer, "width"), "2px", "a name the shadow tree does not have is looked up around it");
     s.page.set_attr(first, "class", Some("named"));
     assert_eq!(s.value(first, "width"), "1px", "the rule for the element is in the document");
     let inherits = s.shadow_child(first, "b");
@@ -907,4 +907,20 @@ fn keyframes_belong_to_the_tree_of_the_declaration_that_names_them() {
     let same = s.child(s.body, "u", &[]);
     let _ = s.page.engine.set_inline_style(same, Some("animation: k 9s"));
     assert_eq!(s.value(same, "width"), "1px");
+}
+
+#[test]
+fn keyframes_of_the_trees_around_are_the_last_choice() {
+    let mut s = Shadow::new("@keyframes k { from, to { width: 1px } }");
+    let host = s.host;
+    let inner = s.shadow_child(host, "x-icon");
+    s.shadow_sheet(host, "");
+    let leaf = s.shadow_child(inner, "div");
+    s.shadow_sheet(inner, "div { width: 7px; animation: k 9s }");
+    assert_eq!(s.value(leaf, "width"), "1px");
+    s.shadow_sheet(host, "@keyframes k { from, to { width: 2px } }");
+    assert_eq!(s.value(leaf, "width"), "2px");
+    s.shadow_sheet(inner, "@keyframes k { from, to { width: 3px } }");
+    assert_eq!(s.value(leaf, "width"), "3px");
+    s.page.assert_clean();
 }
