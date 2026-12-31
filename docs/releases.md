@@ -86,3 +86,4 @@
 | 0.37.0 | 2026-12-31 | `v0.37.0` | 拿出去又放回来的元素重新开始动画、结束过渡; `Engine::lift` 让 `moveBefore()` 挪的元素保住它们; `Engine::move_sheet` 把样式表挪到层叠里的新位置; 从正在过渡的祖先继承的值按自己的过渡走到终点 | 是: 挪 `<style>` 时调 `move_sheet`, `moveBefore()` 时调 `lift` |
 | 0.38.0 | 2026-12-31 | `v0.38.0` | `@import ''`、`@import '#a'`、`url()`、`url(#a)` 不再当成样式表自己的地址去取 | 否 |
 | 0.39.0 | 2026-12-31 | `v0.39.0` | 只有伪元素的选择器 (`::before`) 也受默认 `@namespace` 限制, 只有 `:host` 一类的例外 | 否 |
+| 0.40.0 | 2026-12-31 | `v0.40.0` | 公式 (MathML) 里的东西都成块级, 不浮动; `math-depth` 缩小字号时用字体 `MATH` 表里的比例 (`FontMetrics::script_scales`), 没有时用 0.71 | 是: 填 `script_scales` |
