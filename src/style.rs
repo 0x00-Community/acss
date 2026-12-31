@@ -469,6 +469,10 @@ impl ComputedStyle {
         if physical == LonghandId::AnimationDuration && matches!(self.groups.animation_timeline().0.as_slice(), [crate::values::animation::TimelineOf::Auto]) {
             return self.document_timeline_durations();
         }
+        self.written(physical)
+    }
+
+    fn written(&self, physical: LonghandId) -> String {
         let cx = ResolveContext { color: self.color(), font_size: self.font_size() };
         let mut out = String::new();
         write_computed(&self.groups, physical, &cx, &mut out);
@@ -499,8 +503,26 @@ impl ComputedStyle {
         }
     }
 
+    pub fn computed_text(&self, name: &str) -> Option<String> {
+        use crate::values::ToCss;
+        use crate::values::font::ComputedLineHeight;
+        let longhand = |id: LonghandId| match (self.axes.to_physical(id), self.groups.line_height()) {
+            (LonghandId::LineHeight, ComputedLineHeight::Number(n)) => n.css(),
+            (physical, _) => self.written(physical),
+        };
+        match PropertyId::parse(name)? {
+            PropertyId::Longhand(id) => Some(longhand(id)),
+            PropertyId::Custom(_) => self.value(name),
+            PropertyId::Shorthand(s) => Some(crate::properties::decoration::read_as(name, self.shorthand_of(s, longhand))),
+        }
+    }
+
     fn shorthand_css(&self, id: ShorthandId) -> String {
-        let texts: Vec<String> = id.longhands().iter().map(|l| self.longhand_css(*l)).collect();
+        self.shorthand_of(id, |longhand| self.longhand_css(longhand))
+    }
+
+    fn shorthand_of(&self, id: ShorthandId, longhand: impl Fn(LonghandId) -> String) -> String {
+        let texts: Vec<String> = id.longhands().iter().map(|l| longhand(*l)).collect();
         let current = crate::values::ToCss::css(self.color());
         crate::properties::shorthand::join_computed(id, &texts, &current)
     }

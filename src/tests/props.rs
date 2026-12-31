@@ -7,6 +7,17 @@ fn computed(property: &str, value: &str) -> String {
 }
 
 #[test]
+fn computed_texts_tell_what_the_resolved_ones_hide() {
+    let css = "div { border-top-width: 3px; line-height: 1.5; font-size: 20px; padding: 2em; --x: a }";
+    let (mut p, ids) = page(css, &[("div", None, &[])]);
+    let names = ["border-top-width", "line-height", "animation-duration", "padding", "--x"];
+    assert_eq!(names.map(|name| p.value(ids[0], name)), ["0px", "30px", "0s", "40px", "a"]);
+    let style = p.engine.style(ids[0]).expect("styled");
+    assert_eq!(names.map(|name| style.computed_text(name).unwrap_or_default()), ["3px", "1.5", "auto", "40px", "a"]);
+    assert_eq!(style.computed_text("bogus"), None);
+}
+
+#[test]
 fn webkit_text_security() {
     for (value, expected) in [("none", "none"), ("circle", "circle"), ("disc", "disc"), ("square", "square"), ("DISC", "disc")] {
         assert_eq!(specified("-webkit-text-security", value), expected, "{value}");

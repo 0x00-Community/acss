@@ -775,6 +775,10 @@ impl Engine {
         }
     }
 
+    pub fn registered_syntax(&mut self, name: &str) -> Option<Arc<str>> {
+        self.stylist.registry(&self.device)?.get(&Name::new(name)).map(|r| r.syntax_text.clone())
+    }
+
     pub fn register_property(&mut self, name: &str, syntax: &str, inherits: bool, initial: Option<&str>) -> Result<(), RegisterError> {
         if !crate::properties::custom::is_custom_name(name) {
             return Err(RegisterError::Syntax);
