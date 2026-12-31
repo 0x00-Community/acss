@@ -5,7 +5,6 @@ use crate::limits;
 use crate::properties::CssWide;
 use crate::properties::custom::{CustomDeclaration, Name};
 use crate::properties::substitute::{may_call, mentions};
-use crate::source::AppliedSource;
 use crate::stylesheets::Rule;
 use crate::stylesheets::container::ContainerChain;
 use crate::stylesheets::function::{FunctionDeclarations, Signature};
@@ -68,7 +67,6 @@ impl Functions {
 
 pub(crate) trait Calls {
     fn find(&self, tree: Option<NodeId>, name: &Name) -> Option<Arc<Function>>;
-    fn tree_of(&self, source: AppliedSource) -> Option<NodeId>;
     fn holds(&self, containers: &ContainerChain) -> bool;
 }
 

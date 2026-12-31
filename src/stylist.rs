@@ -501,7 +501,7 @@ pub(crate) struct SharedRules {
     media: Vec<Arc<MediaList>>,
     sheets: usize,
     registry: Vec<(Name, Arc<Registration>)>,
-    keyframes: Vec<Arc<KeyframesRule>>,
+    keyframes: Vec<(Option<NodeId>, Arc<KeyframesRule>)>,
     order: u32,
 }
 
@@ -513,13 +513,16 @@ struct Index {
     own: Rules,
     registry: Registry,
     shared: Option<Arc<Registry>>,
-    keyframes: crate::hash::FastMap<Box<str>, Arc<KeyframesRule>>,
+    keyframes: crate::hash::FastMap<Option<NodeId>, KeyframesByName>,
+    common_keyframes: KeyframesByName,
     order: u32,
     functions: Option<Arc<Functions>>,
     author_root: u32,
     author_keyframes: usize,
     pending: Vec<(SheetId, usize)>,
 }
+
+type KeyframesByName = crate::hash::FastMap<Box<str>, Arc<KeyframesRule>>;
 
 type PositionTries = crate::hash::FastMap<Box<str>, Arc<DeclarationBlock>>;
 
@@ -1197,7 +1200,7 @@ struct Walk<'a> {
     registering: bool,
     layer_of_node: Vec<u32>,
     properties: Vec<(Name, Arc<Registration>, usize)>,
-    keyframes: Vec<(Arc<KeyframesRule>, usize)>,
+    keyframes: Vec<((Option<NodeId>, Arc<KeyframesRule>), usize)>,
     position_tries: Vec<(PositionTryRule, usize)>,
     counter_styles: Vec<(CounterStyleRule, usize)>,
     functions: Vec<(Arc<Function>, usize)>,
@@ -1350,9 +1353,10 @@ impl Stylist {
         self.index.as_ref()?.tree_of(id)
     }
 
-    pub fn keyframes(&mut self, device: &Device, name: &str) -> Option<Arc<KeyframesRule>> {
+    pub fn keyframes(&mut self, device: &Device, tree: Option<NodeId>, name: &str) -> Option<Arc<KeyframesRule>> {
         self.ensure_index(device);
-        self.index.as_ref().and_then(|i| i.keyframes.get(name).cloned())
+        let index = self.index.as_ref()?;
+        index.keyframes.get(&tree).and_then(|rules| rules.get(name)).or_else(|| index.common_keyframes.get(name)).cloned()
     }
 
     pub fn position_try(&mut self, device: &Device, name: &str) -> Option<Arc<DeclarationBlock>> {
@@ -1671,9 +1675,9 @@ impl Stylist {
                 let mut named = Walk::new(Some(device), true);
                 named.tree = sheet.tree;
                 named.rules(rules, 0, &mut |_, _, _, _| {}, &mut 0);
-                for (rule, _) in named.keyframes.into_iter().take(limits::RULES.saturating_sub(index.author_keyframes)) {
+                for ((tree, rule), _) in named.keyframes.into_iter().take(limits::RULES.saturating_sub(index.author_keyframes)) {
                     index.author_keyframes += 1;
-                    index.keyframes.insert(rule.name.clone(), rule);
+                    index.keyframes.entry(tree).or_default().insert(rule.name.clone(), rule);
                 }
                 for (rule, _) in named.position_tries {
                     if position_tries.len() < limits::RULES {
@@ -1707,8 +1711,8 @@ impl Stylist {
             for (name, registration) in &ua.registry {
                 index.registry.insert(name.clone(), registration.clone());
             }
-            for rule in &ua.keyframes {
-                index.keyframes.insert(rule.name.clone(), rule.clone());
+            for (_, rule) in &ua.keyframes {
+                index.common_keyframes.insert(rule.name.clone(), rule.clone());
             }
             index.first = ua.rules.entries.len() as u32;
             index.order = ua.order;
@@ -1737,8 +1741,9 @@ impl Stylist {
                 functions.add(function);
             }
             walked.font_rules.into_iter().for_each(|rule| fonts.add(rule));
-            for rule in walked.keyframes {
-                index.keyframes.insert(rule.name.clone(), rule);
+            for (tree, rule) in walked.keyframes {
+                let rules = if origin == Origin::Author { index.keyframes.entry(tree).or_default() } else { &mut index.common_keyframes };
+                rules.insert(rule.name.clone(), rule);
             }
         }
         index.functions = (!functions.is_empty()).then(|| Arc::new(functions));
@@ -2550,7 +2555,7 @@ impl Buckets {
 
 struct Walked {
     properties: Vec<(Name, Arc<Registration>)>,
-    keyframes: Vec<Arc<KeyframesRule>>,
+    keyframes: Vec<(Option<NodeId>, Arc<KeyframesRule>)>,
     position_tries: Vec<PositionTryRule>,
     counter_styles: Vec<CounterStyleRule>,
     functions: Vec<Arc<Function>>,
@@ -2807,7 +2812,7 @@ impl Walk<'_> {
                 Rule::Keyframes(rule) => {
                     self.unshareable |= self.requires != 0;
                     if self.registering && self.keyframes.len() < limits::RULES {
-                        self.keyframes.push((rule.clone(), layer));
+                        self.keyframes.push(((self.tree, rule.clone()), layer));
                     }
                 }
                 Rule::StartingStyle { rules } => {

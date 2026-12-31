@@ -26,6 +26,7 @@ use crate::stylist::{
     Applied, CONTEXT_OWN, LEVEL_ANIMATION, LEVEL_AUTHOR_IMPORTANT, LEVEL_HINTS, LEVEL_INLINE_IMPORTANT, LEVEL_INLINE_NORMAL, LEVEL_POSITION_TRY,
     LEVEL_TRANSITION, LEVEL_UA_IMPORTANT, LEVEL_USER_IMPORTANT, Priority, context_important, declared_by_author, origin_of,
 };
+use crate::tree::NodeId;
 use crate::values::color::canvas_text;
 use crate::values::font::{ComputedFontSize, ComputedLineHeight, FontFace, FontMetrics, MetricsOf, MetricsQuery};
 use crate::values::font_features::{AdjustOf, FontSizeAdjustOf};
@@ -54,6 +55,7 @@ pub(crate) struct Inputs<'a> {
     pub attr: &'a dyn Fn(&str, &str) -> Option<String>,
     pub env: &'a dyn Fn(&str) -> Option<String>,
     pub calls: Option<&'a dyn crate::functions::Calls>,
+    pub tree_of: &'a dyn Fn(AppliedSource) -> Option<NodeId>,
     pub registry: Option<&'a Arc<Registry>>,
     pub base: Option<&'a Arc<url::Url>>,
     pub pseudo: Option<crate::selectors::Pseudo>,
@@ -527,6 +529,7 @@ struct Applier<'a> {
     uses: Uses,
     substituted: Option<(*const Unparsed, Parsed)>,
     source: AppliedSource,
+    animation_tree: Option<NodeId>,
     author: AuthorBox,
 }
 
@@ -575,6 +578,9 @@ impl Applier<'_> {
             self.uses = self.uses.union(Uses::PARENT_RESET);
         }
         let from = if inherit { self.inputs.parent.unwrap_or(self.inputs.initial) } else { self.inputs.initial };
+        if target == LonghandId::AnimationName {
+            self.animation_tree = from.animation_tree;
+        }
         copy(groups, target, &from.groups);
     }
 
@@ -606,7 +612,7 @@ impl Applier<'_> {
         let measure = |then: &mut dyn FnMut(&Context, &AbsoluteColor)| then(cx, color);
         let mut sub = Substitution::new(&self.customs.inherited, self.customs.own.as_deref(), &scope, self.budget, self.customs.taint.as_deref())
             .with_namespaces(unparsed.namespaces.clone())
-            .called_from(self.inputs.calls.and_then(|calls| calls.tree_of(self.source)))
+            .called_from(self.inputs.calls.and_then(|_| (self.inputs.tree_of)(self.source)))
             .declared_by(unparsed.shorthand.map_or(declared.name(), |s| s.name()))
             .with_resolver(&resolve)
             .measured_by(&measure)
@@ -688,9 +694,12 @@ impl Applier<'_> {
         None
     }
 
-    fn typed(&self, groups: &mut Groups, target: LonghandId, decl: &Declaration, cx: &Context) {
+    fn typed(&mut self, groups: &mut Groups, target: LonghandId, decl: &Declaration, cx: &Context) {
         if let Some(trace) = self.inputs.trace.filter(|_| target == LonghandId::Color) {
             trace.color_from_text.set(matches!(decl, Declaration::Color(ForegroundColor(Color::CurrentColor))));
+        }
+        if target == LonghandId::AnimationName {
+            self.animation_tree = (self.inputs.tree_of)(self.source);
         }
         apply(groups, target, decl, cx);
     }
@@ -867,7 +876,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
         };
 
         let mut font_uses = asked_uses;
-        let for_fonts = font_referenced(&seq, &custom, inputs.calls);
+        let for_fonts = font_referenced(&seq, &custom, inputs.calls, inputs.tree_of);
         if !for_fonts.is_empty() {
             let (fonts, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut custom.typed).into_iter().partition(|(name, _)| for_fonts.contains(name));
             custom.typed = fonts;
@@ -889,6 +898,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
             uses: font_uses,
             substituted: None,
             source: AppliedSource::INLINE,
+            animation_tree: None,
             author: AuthorBox::default(),
         };
         for id in LonghandSet::EARLY.iter() {
@@ -956,6 +966,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
         uses: state.2,
         substituted: None,
         source: AppliedSource::INLINE,
+        animation_tree: None,
         author: AuthorBox::default(),
     };
 
@@ -1007,7 +1018,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
             copy(&mut groups, id, animated.groups);
         }
     }
-    let (uses, author) = (applier.uses, applier.author);
+    let (uses, author, animation_tree) = (applier.uses, applier.author, applier.animation_tree);
 
     if let Some(anchors) = anchors {
         anchors.flip(&mut groups);
@@ -1034,6 +1045,7 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
         base_select,
         in_ruby,
         animates: Default::default(),
+        animation_tree,
     }
 }
 

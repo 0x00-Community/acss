@@ -113,6 +113,8 @@ fn initial_style(key: InitialKey) -> Option<Arc<ComputedStyle>> {
     Some(style)
 }
 
+type AnswersOfChains = crate::hash::FastMap<*const crate::stylesheets::container::ContainerChain, bool>;
+
 type AskedByCalls = (Vec<(NodeId, Asked)>, Vec<(NodeId, u16)>);
 
 struct CallsOf<'a, 'n, H: Host> {
@@ -126,7 +128,7 @@ struct CallsOf<'a, 'n, H: Host> {
     node: NodeId,
     of: crate::container::BoxOf,
     asked: std::cell::RefCell<AskedByCalls>,
-    answers: std::cell::RefCell<crate::hash::FastMap<*const crate::stylesheets::container::ContainerChain, bool>>,
+    answers: std::cell::RefCell<AnswersOfChains>,
     steps: std::cell::Cell<u32>,
     element_read: &'a std::cell::Cell<bool>,
 }
@@ -139,13 +141,6 @@ impl<H: Host> crate::functions::Calls for CallsOf<'_, '_, H> {
                 return Some(function.clone());
             }
             scope = self.tree.shadow_host_of(scope?, None);
-        }
-    }
-
-    fn tree_of(&self, source: AppliedSource) -> Option<NodeId> {
-        match source.kind() {
-            SourceKind::Rule(id) => self.stylist.tree_of_rule(id),
-            SourceKind::Hints | SourceKind::Inline | SourceKind::Animation => self.tree.shadow_host_of(self.node, None),
         }
     }
 
@@ -665,6 +660,16 @@ impl Engine {
                 Err(_) => (1, 1),
             }
         };
+        let stylist = &self.stylist;
+        let tree_of = |source: AppliedSource| match source.kind() {
+            SourceKind::Rule(id) => stylist.tree_of_rule(id),
+            SourceKind::Hints | SourceKind::Inline | SourceKind::Animation => {
+                if tree.has_shadow() {
+                    element_read.set(true);
+                }
+                tree.shadow_host_of(node, None)
+            }
+        };
         let calls = functions.map(|functions| CallsOf {
             functions,
             stylist: &self.stylist,
@@ -712,6 +717,7 @@ impl Engine {
             attr: &attr,
             env: &env,
             calls: calls.as_ref().map(|calls| calls as &dyn crate::functions::Calls),
+            tree_of: &tree_of,
             registry: registry.as_ref(),
             base: self.base.as_ref(),
             pseudo,
@@ -978,6 +984,7 @@ impl Engine {
             attr: &attr,
             env: &env,
             calls: None,
+            tree_of: &|_| None,
             registry: registry.as_ref(),
             base: self.base.as_ref(),
             pseudo: None,

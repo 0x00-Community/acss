@@ -8,7 +8,9 @@ use crate::limits;
 use crate::properties::custom::{CustomDeclaration, Name};
 use crate::properties::substitute::{Measure, Scope, Taint, resolve_customs};
 use crate::properties::{CssWide, Declaration, LonghandId};
+use crate::source::AppliedSource;
 use crate::style::CustomMap;
+use crate::tree::NodeId;
 use crate::values::Context;
 
 pub(super) struct Customs<'s> {
@@ -62,9 +64,11 @@ fn unit_edges(text: &str, is_root: bool) -> (bool, bool) {
 
 type Read<'a> = dyn Fn(&Pick, &str) -> Vec<Name> + 'a;
 
-fn read_by_calls<'a>(seq: &'a Sequence, calls: Option<&'a dyn Calls>) -> impl Fn(&Pick, &str) -> Vec<Name> + 'a {
+type TreeOf<'a> = dyn Fn(AppliedSource) -> Option<NodeId> + 'a;
+
+fn read_by_calls<'a>(seq: &'a Sequence, calls: Option<&'a dyn Calls>, tree_of: &'a TreeOf) -> impl Fn(&Pick, &str) -> Vec<Name> + 'a {
     move |pick, text| match (calls, pick) {
-        (Some(calls), Pick::Decided(item)) => crate::functions::read_by_calls(calls, calls.tree_of(seq.source_of(item)), text),
+        (Some(calls), Pick::Decided(item)) => crate::functions::read_by_calls(calls, tree_of(seq.source_of(item)), text),
         _ => Vec::new(),
     }
 }
@@ -160,7 +164,7 @@ fn unit_cycles<'s>(
     (cycles.font_size || cycles.line_height).then_some((names, cycles))
 }
 
-pub(super) fn font_referenced(seq: &Sequence, custom: &Customs, calls: Option<&dyn Calls>) -> FastSet<Name> {
+pub(super) fn font_referenced(seq: &Sequence, custom: &Customs, calls: Option<&dyn Calls>, tree_of: &TreeOf) -> FastSet<Name> {
     let mut found = FastSet::default();
     if custom.typed.is_empty() {
         return found;
@@ -177,7 +181,7 @@ pub(super) fn font_referenced(seq: &Sequence, custom: &Customs, calls: Option<&d
             }
         }
     }
-    let read = read_by_calls(seq, calls);
+    let read = read_by_calls(seq, calls, tree_of);
     let mut todo: Vec<Name> = fonts.into_values().flat_map(|pick| referenced(pick, &read)).collect();
     while let Some(name) = todo.pop() {
         if found.contains(&name) {
@@ -297,7 +301,7 @@ pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut u
             match pick.get() {
                 Some(Declaration::Custom(_, CustomDeclaration::Value(v))) if v.references => {
                     let tree = match pick {
-                        Pick::Decided(item) => inputs.calls.and_then(|calls| calls.tree_of(seq.source_of(item))),
+                        Pick::Decided(item) => inputs.calls.and_then(|_| (inputs.tree_of)(seq.source_of(item))),
                         _ => None,
                     };
                     pending.push(((*name).clone(), v.clone(), tree));
@@ -322,7 +326,7 @@ pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut u
         let reverted = resolve_customs(&mut map, &scope, pending, budget, &mut taint, Some(measure));
         if reverted.is_empty() || rounds == limits::VAR_REVERTS {
             if cycles.is_none() {
-                let found = unit_cycles(seq, &order, &picks, &map, &scope, inputs.is_root, &read_by_calls(seq, inputs.calls));
+                let found = unit_cycles(seq, &order, &picks, &map, &scope, inputs.is_root, &read_by_calls(seq, inputs.calls, inputs.tree_of));
                 cycles = Some(found.as_ref().map(|(_, c)| *c).unwrap_or_default());
                 if let Some((names, _)) = found {
                     forced = names.into_iter().collect();

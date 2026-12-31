@@ -872,3 +872,39 @@ fn a_host_has_its_own_tree_and_no_siblings() {
     s.page.set_attr(inside, "class", Some("x"));
     assert_eq!(s.value(host, "color"), GREEN);
 }
+
+#[test]
+fn keyframes_belong_to_the_tree_of_the_declaration_that_names_them() {
+    let keyframes = |px: u32| format!("@keyframes k {{ from, to {{ width: {px}px }} }}");
+    let mut s = Shadow::new(&format!(
+        "{} @keyframes outer {{ from, to {{ width: 2px }} }} .named {{ animation: k 9s }} x-icon::part(p) {{ animation: k 9s }}
+         .inner {{ animation: inner 9s }} p, div {{ width: 7px }}",
+        keyframes(1)
+    ));
+    let first = s.host;
+    let second = s.child(s.body, "x-icon", &[]);
+    let rules = "div { width: 7px; animation: k 9s } i { width: 7px; animation: outer 9s } b { width: 7px; animation-name: inherit; animation-duration: 9s }";
+    s.shadow_sheet(first, &format!("{} {rules}", keyframes(11)));
+    s.shadow_sheet(second, &format!("{} {rules} :host {{ animation: k 9s }} @keyframes inner {{ from, to {{ width: 5px }} }}", keyframes(12)));
+    let (in_first, in_second) = (s.shadow_child(first, "div"), s.shadow_child(second, "div"));
+    assert_eq!(s.value(in_first, "width"), "11px");
+    assert_eq!(s.value(in_second, "width"), "12px");
+    assert_eq!(s.value(second, "width"), "12px", "the rule for the host is in the shadow tree");
+    let outer = s.shadow_child(first, "i");
+    assert_eq!(s.value(outer, "width"), "7px", "keyframes of the document are not seen from the shadow tree");
+    s.page.set_attr(first, "class", Some("named"));
+    assert_eq!(s.value(first, "width"), "1px", "the rule for the element is in the document");
+    let inherits = s.shadow_child(first, "b");
+    assert_eq!(s.value(inherits, "width"), "1px", "the name is inherited with its tree");
+    let part = s.shadow_child(first, "em");
+    s.page.set_attr(part, "part", Some("p"));
+    assert_eq!(s.value(part, "width"), "1px");
+    let plain = s.child(s.body, "div", &[("class", "inner")]);
+    assert_eq!(s.value(plain, "width"), "7px", "keyframes of a shadow tree are not seen from the document");
+    let inline = s.shadow_child(second, "u");
+    let _ = s.page.engine.set_inline_style(inline, Some("animation: k 9s"));
+    assert_eq!(s.value(inline, "width"), "12px");
+    let same = s.child(s.body, "u", &[]);
+    let _ = s.page.engine.set_inline_style(same, Some("animation: k 9s"));
+    assert_eq!(s.value(same, "width"), "1px");
+}

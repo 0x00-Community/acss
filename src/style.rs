@@ -168,6 +168,7 @@ pub struct ComputedStyle {
     pub(crate) in_ruby: bool,
     pub(crate) is_root: bool,
     pub animates: Animates,
+    pub(crate) animation_tree: Option<crate::tree::NodeId>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -311,6 +312,7 @@ impl ComputedStyle {
             in_ruby,
             is_root,
             animates,
+            animation_tree,
             groups: _,
         } = self;
         let own = match (custom_own, &other.custom_own) {
@@ -328,6 +330,7 @@ impl ComputedStyle {
             && *base_select == other.base_select
             && *in_ruby == other.in_ruby
             && *animates == other.animates
+            && *animation_tree == other.animation_tree
             && same_shared(registry, &other.registry)
             && custom_eq(custom, &other.custom)
             && own
@@ -396,6 +399,7 @@ impl ComputedStyle {
             base_select: false,
             in_ruby: false,
             animates: Animates::default(),
+            animation_tree: None,
         })
     }
 

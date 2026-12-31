@@ -129,9 +129,11 @@ CSSOM 看得见的规则都在 `Rule` 里, 层叠的遍历跳过不管的那些;
   `getKeyframes()` 一样), 排序稳定.
 - 上限: 一个关键帧块的选择器数 (`KEYFRAME_SELECTORS`), 一条规则的关键帧数 (`KEYFRAMES`, 每个偏移算一个), 见 [stability.md](stability.md)「上限」.
 
-**名字表.** `Stylist::keyframes(device, name)` / `Engine::keyframes(name)` 给这个名字赢的那条. 和 `@property` 的注册一起在建索引的第一遍收: 只看启用的、
+**名字表.** `Stylist::keyframes(device, 树, name)` 给这个名字在这棵树里赢的那条, `Engine::keyframes(name)` 给文档的. 和 `@property` 的注册一起在建索引的第一遍收: 只看启用的、
 媒体匹配的表, 里面不匹配的 `@media` 和假的 `@supports` 里的不算. 同一来源里按 layer 的顺序排 (稳定排序, 同一层里后写的赢), 不在 layer 里的排最后,
 所以赢过所有 layer 里的 (css-cascade-5「Layering name-defining at-rules」); 来源之间作者的盖用户的盖 UA 的. 名字精确比较.
+作者的 `@keyframes` 按表所在的树分开放. `animation-name` 赢的那条声明写在哪棵树 (`ComputedStyle::animation_tree`; 内联样式是元素自己的树, `inherit` 连树一起继承),
+就只查那棵树的, 找不到不往外层找 (Chrome 159 这样), 只退到用户和 UA 的. 所以两个组件里同名的动画互不相干, `::part()`、`:host`、`::slotted()` 的规则用它自己那张表那边的.
 加、删、改、换媒体、启停一张含 `@keyframes` 的表 (在条件块里也算) 只重算 `animation-name` 用到这些名字的元素 ([incremental.md](incremental.md)「规则变了」);
 `@property` 还是整页重算 (`Targets::add_rules` 遇到它返回假).
 
