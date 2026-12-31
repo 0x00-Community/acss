@@ -88,3 +88,4 @@
 | 0.39.0 | 2026-12-31 | `v0.39.0` | 只有伪元素的选择器 (`::before`) 也受默认 `@namespace` 限制, 只有 `:host` 一类的例外 | 否 |
 | 0.40.0 | 2026-12-31 | `v0.40.0` | 公式 (MathML) 里的东西都成块级, 不浮动; `math-depth` 缩小字号时用字体 `MATH` 表里的比例 (`FontMetrics::script_scales`), 没有时用 0.71 | 是: 填 `script_scales` |
 | 0.41.0 | 2026-12-31 | `v0.41.0` | 自定义函数 (`@function` 和 `--f(…)`), CSSOM 里是 `CSSFunctionRule` / `CSSFunctionDeclarations`; `@keyframes` 从声明 `animation-name` 的那棵树开始往外层找, 不同组件里同名的动画互不相干; `animation_keyframes` 给计算值 | 是: `animation_keyframes` 多收 `host` |
+| 0.42.0 | 2026-12-31 | `v0.42.0` | `var()` 引用注册过的自定义属性时拿到算出来的值 (`10em` 变成像素); 从父元素取来的值留着 `attr()` 的标记; `ComputedStyle::computed_text` 和 `Engine::registered_syntax` | 否 (要给脚本 CSS Typed OM 时接后两个) |
