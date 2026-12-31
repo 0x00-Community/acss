@@ -15,7 +15,7 @@ pub use audit::{Audit, Field, Mismatch};
 use compute::CascadeCache;
 use running::Key;
 pub use script::{ease, parse_easing};
-pub use timelines::ScrollGeometry;
+pub use timelines::{ScrollGeometry, StickyRoom};
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -101,6 +101,9 @@ pub trait Host {
     }
     fn box_in_scroller(&self, _subject: NodeId, _scroller: NodeId) -> Option<[f32; 4]> {
         None
+    }
+    fn sticky_in_scroller(&self, _subject: NodeId, _scroller: NodeId, _vertical: bool) -> Vec<StickyRoom> {
+        Vec::new()
     }
 }
 

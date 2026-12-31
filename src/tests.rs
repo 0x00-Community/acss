@@ -34,6 +34,7 @@ struct Dom {
     shadow: HashMap<u64, Vec<NodeId>>,
     assigned: HashMap<u64, Vec<NodeId>>,
     scrolls: HashMap<u64, crate::ScrollGeometry>,
+    sticky: HashMap<u64, Vec<crate::StickyRoom>>,
     language: Option<String>,
     boxes: HashMap<(u64, u64), [f32; 4]>,
 }
@@ -155,6 +156,9 @@ impl Host for Dom {
         self.first_strong(node)
     }
 
+    fn sticky_in_scroller(&self, subject: NodeId, _scroller: NodeId, vertical: bool) -> Vec<crate::StickyRoom> {
+        self.sticky.get(&subject.as_u64()).filter(|_| vertical).cloned().unwrap_or_default()
+    }
     fn scroll_geometry(&self, scroller: NodeId) -> Option<crate::ScrollGeometry> {
         self.scrolls.get(&scroller.as_u64()).copied()
     }

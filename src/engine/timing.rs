@@ -9,6 +9,7 @@ pub(super) struct Timing {
     pub(super) duration: f64,
     pub(super) delay: f64,
     pub(super) end_delay: f64,
+    pub(super) parts: [f64; 2],
     pub(super) iteration_start: f64,
     pub(super) iterations: f64,
     pub(super) direction: Direction,
@@ -26,6 +27,7 @@ impl Default for Timing {
             duration: 0.0,
             delay: 0.0,
             end_delay: 0.0,
+            parts: [0.0; 2],
             iteration_start: 0.0,
             iterations: 1.0,
             direction: Direction::Normal,
@@ -75,12 +77,16 @@ pub(super) struct Overrides {
     fill: Option<FillMode>,
     overall: Option<ComputedEasing>,
     accumulates: Option<bool>,
+    parts: [Option<f64>; 2],
 }
 
 impl Overrides {
     pub(super) fn add(&mut self, change: &TimingChange, easing: impl Fn(&str) -> Option<ComputedEasing>) -> bool {
         let finite = |v: Option<f64>| v.is_none_or(f64::is_finite);
         let positive = |v: Option<f64>| v.is_none_or(|v| v >= 0.0);
+        if !finite(change.delay_part) || !finite(change.end_delay_part) {
+            return false;
+        }
         if !finite(change.delay) || !finite(change.end_delay) || !finite(change.iteration_start) || !positive(change.iteration_start) {
             return false;
         }
@@ -102,6 +108,7 @@ impl Overrides {
         self.fill = fill.flatten().or(self.fill);
         self.overall = overall.flatten().or_else(|| self.overall.take());
         self.accumulates = change.accumulates.or(self.accumulates);
+        self.parts = [change.delay_part.or(self.parts[0]), change.end_delay_part.or(self.parts[1])];
         true
     }
 
@@ -118,6 +125,7 @@ impl Overrides {
         t.direction = self.direction.unwrap_or(t.direction);
         t.fill = self.fill.unwrap_or(t.fill);
         t.accumulates = self.accumulates.unwrap_or(t.accumulates);
+        t.parts = self.parts.map(|part| part.unwrap_or(0.0));
         if let Some(overall) = &self.overall {
             t.overall = overall.clone();
         }
@@ -147,6 +155,10 @@ impl Timing {
             paused: cycle(&g.animation_play_state().0, index) == Some(PlayState::Paused),
             ..Timing::default()
         }
+    }
+
+    pub(super) fn end(&self) -> f64 {
+        (self.delay + self.active_duration() + self.end_delay).max(0.0)
     }
 
     pub(super) fn active_duration(&self) -> f64 {
@@ -236,15 +248,17 @@ pub(super) fn by_scroll(t: &Timing, auto: bool, progress: Option<Progress>, play
     };
     let moving = progress.zip(start).map(|(p, start)| (p.at - start) * rate);
     let length = progress.map_or(100.0, |p| p.to - p.from).max(0.0);
-    let zeroed = Timing { duration: 0.0, delay: 0.0, end_delay: 0.0, ..t.clone() };
-    let (timing, per_ms) = if auto {
+    let [delay, end_delay] = t.parts.map(|part| part * length);
+    let length = (length - delay - end_delay).max(0.0);
+    let zeroed = Timing { duration: 0.0, delay, end_delay, ..t.clone() };
+    let (timing, per_ms) = if auto || t.duration == f64::INFINITY {
         let duration = if t.iterations.is_finite() && t.iterations > 0.0 { length / t.iterations } else { 0.0 };
         (Timing { duration, ..zeroed }, None)
     } else {
         let total = t.delay + t.active_duration() + t.end_delay;
         let per_ms = length / total;
         if total.is_finite() && total > 0.0 && per_ms.is_finite() {
-            (Timing { duration: t.duration * per_ms, delay: t.delay * per_ms, end_delay: t.end_delay * per_ms, ..zeroed }, Some(per_ms))
+            (Timing { duration: t.duration * per_ms, delay: delay + t.delay * per_ms, end_delay: end_delay + t.end_delay * per_ms, ..zeroed }, Some(per_ms))
         } else {
             (zeroed, None)
         }

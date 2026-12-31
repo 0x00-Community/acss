@@ -183,7 +183,14 @@ impl Engine {
             keyframe_styles: HashMap::new(),
         };
         match list.get_mut(place).filter(|_| present) {
-            Some(slot) => *slot = fresh,
+            Some(slot) => {
+                let before = std::mem::replace(slot, fresh);
+                if let (Some(old), Some(new)) = (before.scroll, &mut slot.scroll)
+                    && old.driver == new.driver
+                {
+                    new.progress = old.progress;
+                }
+            }
             None => list.insert(place, fresh),
         }
         self.mark(node, RESTYLE_ANIMATIONS);
@@ -305,11 +312,14 @@ impl Engine {
     }
 
     fn info_of_css(&self, key: Key, running: &Running, a: &CssAnimation) -> AnimationInfo {
+        let mut playback = a.playback;
         let scroll = a.scroll.as_ref().map(|scroll| {
+            playback.hold = playback.hold.or(scroll.stands.then_some(0.0));
             let (timeline, range) = self.drive_of(key, running.base_style().as_deref(), &scroll.driver);
-            ScrollDrive { timeline, range, auto_duration: scroll.auto_duration, aligned: scroll.aligned }
+            let name = self.timeline_name(key, &scroll.driver, timeline.is_some());
+            ScrollDrive { timeline, name, range, auto_duration: scroll.auto_duration, aligned: scroll.aligned, placed: scroll.progress.is_some() }
         });
-        info_of_animation(key, a, scroll)
+        AnimationInfo { playback, ..info_of_animation(key, a, scroll) }
     }
 
     pub fn animations(&self, node: Option<NodeId>) -> Vec<AnimationInfo> {
@@ -348,6 +358,7 @@ impl Engine {
         }
         let Some(a) = running.css.iter().find(|a| a.id == id) else { return Vec::new() };
         let (rule, easing, composition) = (a.rule.clone(), a.timing.easing.css(), a.timing.composition);
+        let progress = a.scroll.as_ref().and_then(|scroll| scroll.progress);
         let (Some(base), Some(around)) = (running.base_style(), self.around_animated(key)) else { return Vec::new() };
         let mut out: Vec<KeyframeValues> = Vec::new();
         let mut all: Vec<LonghandId> = Vec::new();
@@ -383,23 +394,37 @@ impl Engine {
                 values,
             });
         }
+        let at = |f: &KeyframeValues| match &f.range {
+            Some(range) => progress?.place(range, f.offset),
+            None => Some(f.offset),
+        };
+        let plain = out.iter().take_while(|f| f.range.is_none()).count();
+        if let Some(ranged) = out.get_mut(plain..) {
+            ranged.sort_by(|a, b| at(a).zip(at(b)).map_or(std::cmp::Ordering::Equal, |(a, b)| a.total_cmp(&b)));
+        }
         let replaces = |frame: &KeyframeValues| frame.composite.map_or(composition == Composition::Replace, |composite| composite == Composite::Replace);
+        let reached: Vec<(LonghandId, f64, f64)> = all
+            .iter()
+            .filter_map(|id| {
+                let of = out.iter().filter(|f| f.values.iter().any(|(name, _)| name == id.name()));
+                of.filter_map(at)
+                    .fold(None, |ends, at| Some(ends.map_or((at, at), |(low, high): (f64, f64)| (low.min(at), high.max(at)))))
+                    .map(|(low, high)| (*id, low, high))
+            })
+            .collect();
         for (offset, first) in [(0.0, true), (1.0, false)] {
-            let missing: Vec<LonghandId> = all
-                .iter()
-                .copied()
-                .filter(|id| !out.iter().any(|f| f.range.is_none() && f.offset == offset && f.values.iter().any(|(name, _)| name == id.name())))
-                .collect();
+            let missing: Vec<LonghandId> =
+                reached.iter().filter(|(_, low, high)| if first { *low > offset } else { *high < offset }).map(|(id, _, _)| *id).collect();
             if missing.is_empty() {
                 continue;
             }
             let values: Vec<(String, String)> = missing.iter().map(|id| (id.name().to_owned(), base.longhand_css(*id))).collect();
-            let place = out.iter().position(|f| f.range.is_none() && f.offset == offset && replaces(f) && f.easing.as_deref() == Some(easing.as_str()));
+            let place = out.iter().position(|f| at(f) == Some(offset) && replaces(f) && f.easing.as_deref() == Some(easing.as_str()));
             match place.and_then(|at| out.get_mut(at)) {
                 Some(frame) => frame.values.extend(values),
                 None => {
                     let frame = KeyframeValues { offset, range: None, easing: Some(easing.clone()), composite: Some(Composite::Replace), values };
-                    let at = if first { out.iter().take_while(|f| f.range.is_none() && f.offset <= 0.0).count() } else { out.len() };
+                    let at = out.iter().take_while(|f| f.range.is_none() && (!first || f.offset <= 0.0)).count();
                     out.insert(at, frame);
                 }
             }

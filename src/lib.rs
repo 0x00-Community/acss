@@ -25,7 +25,7 @@ pub mod values;
 pub use anchoring::{AnchorSource, AnchoredBox, Anchoring, Flip};
 pub use animation::{
     AnimationEvent, AnimationId, AnimationInfo, AnimationKind, Composite, Driver, EffectTiming, EventKind, Keyframe, KeyframeValues, Playback, Sample,
-    ScrollDrive, ScrollProgress, ScrollTimeline, SvgEffect, TimingChange,
+    ScrollDrive, ScrollProgress, ScrollTimeline, SvgEffect, TimelineName, TimingChange,
 };
 pub use counters::CounterText;
 pub use cssom::{
@@ -35,7 +35,7 @@ pub use cssom::{
 };
 pub use engine::{
     Audit, CUSTOM_STATES, DOCUMENT_FRAGMENT, ElementFacts, Engine, Error, Field, HTML_NAMESPACE, Highlight, HighlightOf, Host, InvalidSelector, Mismatch,
-    RestyleStats, Restyled, ScrollGeometry, Shared, SheetSetup, SheetStats, StyleChange, Surroundings, VIEW_TRANSITION_TYPE,
+    RestyleStats, Restyled, ScrollGeometry, Shared, SheetSetup, SheetStats, StickyRoom, StyleChange, Surroundings, VIEW_TRANSITION_TYPE,
 };
 pub use engine::{ease, parse_easing};
 pub use font_rules::{FontPaletteColors, FontRules};

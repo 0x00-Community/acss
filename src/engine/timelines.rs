@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 
-use super::running::Key;
+use super::running::{Key, Running};
 use super::{Engine, Host};
-use crate::animation::{ScrollProgress, ScrollTimeline};
+use crate::animation::{AnimationId, ScrollProgress, ScrollTimeline, TimelineName};
 use crate::limits;
 use crate::properties::keywords::{Overflow, Position};
+use crate::selectors::Pseudo;
 use crate::style::ComputedStyle;
 use crate::tree::{NodeId, RESTYLE_ANIMATIONS};
 use crate::values::anchor::NameScope;
@@ -12,8 +13,11 @@ use crate::values::animation::{
     ComputedTimeline, RANGE_NAMES, RangeEdgeOf, RangeEnd, RangeStart, TimelineInset, TimelineOf, compute_inset, inset_pair_css, timeline_inset,
 };
 use crate::values::calc::ComputedLp;
+use crate::values::effects::Contain;
 use crate::values::scroll::{AutoOrOf, TimelineAxis};
 use crate::values::{PResult, Parse, ToComputed, ToCss};
+
+const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct ScrollGeometry {
@@ -23,12 +27,50 @@ pub struct ScrollGeometry {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
+pub struct StickyRoom {
+    pub until: f64,
+    pub back: f64,
+    pub from: f64,
+    pub on: f64,
+}
+
+impl StickyRoom {
+    fn each(self, f: impl Fn(f64) -> f64) -> StickyRoom {
+        StickyRoom { until: f(self.until), back: f(self.back), from: f(self.from), on: f(self.on) }
+    }
+
+    fn mirrored(self, max: f64) -> StickyRoom {
+        StickyRoom { until: max - self.from, back: self.on, from: max - self.until, on: self.back }
+    }
+
+    fn earliest(self, at: f64) -> f64 {
+        if at <= self.until {
+            at - self.back
+        } else if at <= self.from {
+            at
+        } else {
+            at + self.on
+        }
+    }
+
+    fn latest(self, at: f64) -> f64 {
+        if at < self.until {
+            at - self.back
+        } else if at < self.from {
+            at
+        } else {
+            at + self.on
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Progress {
     pub(crate) at: f64,
     pub(crate) from: f64,
     pub(crate) to: f64,
     pub(crate) at_edge: bool,
-    pub(crate) named: Option<[[f64; 2]; 7]>,
+    pub(crate) named: [[f64; 2]; 7],
 }
 
 impl Progress {
@@ -38,16 +80,19 @@ impl Progress {
 
     pub(super) fn place(&self, range: &str, at: f64) -> Option<f64> {
         let index = RANGE_NAMES.iter().position(|name| *name == range)?;
-        let [from, to] = *self.named?.get(index)?;
+        let [from, to] = *self.named.get(index)?;
         Some((from + (to - from) * at - self.from) / (self.to - self.from)).filter(|v| v.is_finite())
     }
 }
 
-type Edges = (RangeEdgeOf<ComputedLp, false>, RangeEdgeOf<ComputedLp, true>);
+type Start = RangeEdgeOf<ComputedLp, false>;
+type End = RangeEdgeOf<ComputedLp, true>;
+type Edges = (Start, End);
+pub(super) type OwnRange = (Option<Start>, Option<End>);
 
 #[derive(Clone, PartialEq, Debug)]
 pub(super) enum Driver {
-    Css(ComputedTimeline, usize),
+    Css(ComputedTimeline, usize, Box<OwnRange>),
     Script(Box<Scripted>),
 }
 
@@ -67,6 +112,7 @@ enum Source {
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Ranges {
     at: f64,
+    max: f64,
     whole: (f64, f64),
     view: Option<View>,
 }
@@ -75,9 +121,8 @@ struct Ranges {
 struct View {
     cover: (f64, f64),
     contain: (f64, f64),
-    crossing: (f64, f64),
-    size: f64,
-    max: f64,
+    entered: f64,
+    leaving: f64,
 }
 
 impl Ranges {
@@ -87,9 +132,9 @@ impl Ranges {
             "contain" => v.contain,
             "entry" => (v.cover.0, v.contain.0),
             "exit" => (v.contain.1, v.cover.1),
-            "entry-crossing" => (v.cover.0, v.cover.0 + v.size),
-            "exit-crossing" => v.crossing,
-            "scroll" => (0.0, v.max),
+            "entry-crossing" => (v.cover.0, v.entered),
+            "exit-crossing" => (v.leaving, v.cover.1),
+            "scroll" => (0.0, self.max),
             _ => v.cover,
         }
     }
@@ -101,12 +146,10 @@ impl Ranges {
             at: part(self.at),
             from: part(self.edge(start)),
             to: part(self.edge(end)),
-            at_edge: self.at <= from || self.at >= to,
-            named: self.view.map(|_| {
-                RANGE_NAMES.map(|name| {
-                    let (a, b) = self.named(name);
-                    [part(a), part(b)]
-                })
+            at_edge: self.at <= 0.0 || self.at >= self.max,
+            named: RANGE_NAMES.map(|name| {
+                let (a, b) = self.named(name);
+                [part(a), part(b)]
             }),
         };
         [p.at, p.from, p.to].iter().all(|v| v.is_finite()).then_some(p)
@@ -139,12 +182,28 @@ fn cycle<T: Clone>(list: &[T], index: usize) -> Option<T> {
     if list.is_empty() { None } else { list.get(index % list.len()).cloned() }
 }
 
+fn at_or_last<T: Clone>(list: &[T], index: usize) -> Option<T> {
+    list.get(index).or(list.last()).cloned()
+}
+
 fn scrolls(o: Overflow) -> bool {
     matches!(o, Overflow::Hidden | Overflow::Scroll | Overflow::Auto)
 }
 
 impl Engine {
+    pub fn has_scroll_driven_animations(&self) -> bool {
+        self.running.values().any(Running::has_scroll_driven) || self.scripted.values().any(|list| list.iter().any(|a| a.scroll.is_some()))
+    }
+
     pub fn timelines_changed(&mut self, host: &impl Host) -> bool {
+        self.sample_timelines(host, true)
+    }
+
+    pub fn placed_timelines_changed(&mut self, host: &impl Host) -> bool {
+        self.sample_timelines(host, false)
+    }
+
+    fn sample_timelines(&mut self, host: &impl Host, new: bool) -> bool {
         let keys: Vec<Key> = self.running.iter().filter(|(_, r)| r.has_scroll_driven()).map(|(k, _)| *k).collect();
         let scripted: Vec<Key> = self.scripted.iter().filter(|(_, list)| list.iter().any(|a| a.scroll.is_some())).map(|(k, _)| *k).collect();
         if keys.is_empty() && scripted.is_empty() {
@@ -154,7 +213,7 @@ impl Engine {
         let mut changed = Vec::new();
         for key in scripted {
             let Some(list) = self.scripted.get(&key) else { continue };
-            let drivers = list.iter().map(|a| a.scroll.as_ref().map(|s| &s.driver));
+            let drivers = list.iter().map(|a| a.scroll.as_ref().filter(|s| new || s.progress.is_some()).map(|s| &s.driver));
             let wanted: Vec<Option<Progress>> = drivers.map(|d| d.and_then(|d| self.progress(host, key, None, d, &mut lookups))).collect();
             let list = self.scripted.get_mut(&key).into_iter().flatten().filter_map(|a| a.scroll.as_mut());
             let mut moved = false;
@@ -170,7 +229,7 @@ impl Engine {
             let Some(running) = self.running.get(&key) else { continue };
             let Some(base) = running.base_style() else { continue };
             let wanted: Vec<(usize, Option<Progress>)> =
-                running.scroll_driven().map(|(slot, driver)| (slot, self.progress(host, key, Some(&base), driver, &mut lookups))).collect();
+                running.scroll_driven(new).map(|(slot, driver)| (slot, self.progress(host, key, Some(&base), driver, &mut lookups))).collect();
             let Some(running) = self.running.get_mut(&key) else { continue };
             if running.set_progress(&wanted) {
                 changed.push(key.node);
@@ -184,9 +243,9 @@ impl Engine {
 
     fn progress(&self, host: &impl Host, key: Key, base: Option<&ComputedStyle>, driver: &Driver, lookups: &mut Lookups) -> Option<Progress> {
         match driver {
-            Driver::Css(timeline, index) => {
+            Driver::Css(timeline, index, own) => {
                 let source = self.source(key, timeline, lookups)?;
-                self.ranges(host, &source, lookups)?.progress(&css_edges(base?, *index))
+                self.ranges(host, &source, lookups)?.progress(&css_edges(base?, *index, own))
             }
             Driver::Script(scripted) => self.ranges(host, &scripted.source, lookups)?.progress(&scripted.edges),
         }
@@ -219,12 +278,31 @@ impl Engine {
         Some(Driver::Script(Box::new(Scripted { timeline: timeline.clone(), source, edges })))
     }
 
+    pub fn change_range(&mut self, id: AnimationId, (node, pseudo): (NodeId, Option<Pseudo>), [start, end]: [Option<&str>; 2]) -> bool {
+        let start = start.map(|text| parsed(text, RangeStart::parse));
+        let end = end.map(|text| parsed(text, RangeEnd::parse));
+        if start == Some(None) || end == Some(None) {
+            return false;
+        }
+        let (start, end) = self.em_context(Some(node), |cx| (start.flatten().map(|e| e.to_computed(cx)), end.flatten().map(|e| e.to_computed(cx))));
+        let Some(a) = self.running.get_mut(&Key { node, pseudo }).and_then(|r| r.css.iter_mut().find(|a| a.id == id)) else { return false };
+        a.own_range = (start.or(a.own_range.0.take()), end.or(a.own_range.1.take()));
+        if let Some(scroll) = &mut a.scroll
+            && let Driver::Css(_, _, own) = &mut scroll.driver
+        {
+            **own = a.own_range.clone();
+            scroll.progress = None;
+        }
+        self.mark(node, RESTYLE_ANIMATIONS);
+        true
+    }
+
     pub fn timeline_source(&self, timeline: &ScrollTimeline) -> Option<NodeId> {
         if !timeline.view {
             return Some(timeline.node);
         }
-        self.style_of(timeline.node)?;
-        self.nearest_scroller(timeline.node, self.tree.flat_parent(timeline.node))
+        self.style_of(timeline.node).filter(|s| !s.is_display_none())?;
+        self.nearest_scroller(timeline.node, self.tree.flat_parent(timeline.node), axis_of(&timeline.axis)).map(|(scroller, _)| scroller)
     }
 
     pub fn scroll_progress(&self, host: &impl Host, timeline: &ScrollTimeline, range: [&str; 2], target: Option<NodeId>) -> Option<ScrollProgress> {
@@ -237,7 +315,7 @@ impl Engine {
     pub(super) fn drive_of(&self, key: Key, base: Option<&ComputedStyle>, driver: &Driver) -> (Option<ScrollTimeline>, [String; 2]) {
         match driver {
             Driver::Script(scripted) => (Some(scripted.timeline.clone()), [scripted.edges.0.css(), scripted.edges.1.css()]),
-            Driver::Css(timeline, index) => {
+            Driver::Css(timeline, index, own) => {
                 let found = self.source(key, timeline, &mut Lookups::default()).map(|source| match source {
                     Source::Scroll { scroller, axis } => ScrollTimeline { node: scroller, view: false, axis: axis.keyword().to_owned(), inset: String::new() },
                     Source::View { subject, axis, inset } => {
@@ -247,7 +325,7 @@ impl Engine {
                 let range = base.map_or_else(
                     || ["normal"; 2].map(str::to_owned),
                     |base| {
-                        let (start, end) = css_edges(base, *index);
+                        let (start, end) = css_edges(base, *index, own);
                         [start.css(), end.css()]
                     },
                 );
@@ -267,10 +345,10 @@ impl Engine {
             TimelineOf::Auto | TimelineOf::None => None,
             TimelineOf::Scroll { scroller, axis } => {
                 let axis = axis_of(axis);
-                let scroller = match *scroller {
-                    "root" => self.tree.document_element?,
-                    "self" => node,
-                    _ => self.nearest_scroller(node, from)?,
+                let (scroller, axis) = match *scroller {
+                    "root" => (self.tree.document_element?, axis),
+                    "self" => (node, axis),
+                    _ => self.nearest_scroller(node, from, axis)?,
                 };
                 Some(Source::Scroll { scroller, axis })
             }
@@ -283,12 +361,12 @@ impl Engine {
         let g = &self.style_of(node)?.groups;
         let scroll = g.scroll_timeline_name().0.iter().position(|n| n.as_deref() == Some(name));
         if let Some(i) = scroll {
-            let axis = cycle(&g.scroll_timeline_axis().0, i).unwrap_or(TimelineAxis::Block);
+            let axis = at_or_last(&g.scroll_timeline_axis().0, i).unwrap_or(TimelineAxis::Block);
             return Some(Source::Scroll { scroller: node, axis });
         }
         let i = g.view_timeline_name().0.iter().position(|n| n.as_deref() == Some(name))?;
-        let axis = cycle(&g.view_timeline_axis().0, i).unwrap_or(TimelineAxis::Block);
-        let inset = cycle(&g.view_timeline_inset().0, i).unwrap_or([TimelineInset::Auto, TimelineInset::Auto]);
+        let axis = at_or_last(&g.view_timeline_axis().0, i).unwrap_or(TimelineAxis::Block);
+        let inset = at_or_last(&g.view_timeline_inset().0, i).unwrap_or([TimelineInset::Auto, TimelineInset::Auto]);
         Some(Source::View { subject: node, axis, inset })
     }
 
@@ -311,7 +389,8 @@ impl Engine {
             if let Some(source) = self.declared(id, name) {
                 return Some(source);
             }
-            if self.scopes(id, name) {
+            let above = self.tree.flat_parent(id);
+            if above.is_none() || self.scopes(id, name) {
                 let key = (id, Box::<str>::from(name));
                 let found = match lookups.scoped.get(&key) {
                     Some(found) => *found,
@@ -323,9 +402,15 @@ impl Engine {
                 };
                 return found.and_then(|d| self.declared(d, name));
             }
-            current = self.tree.flat_parent(id);
+            current = above;
         }
         None
+    }
+
+    pub(super) fn timeline_name(&self, key: Key, driver: &Driver, found: bool) -> TimelineName {
+        let Driver::Css(TimelineOf::Named(name), ..) = driver else { return TimelineName::None };
+        let around = std::iter::successors(Some(key.node), |id| self.tree.flat_parent(*id)).take(self.tree.len());
+        if found || around.into_iter().any(|id| self.scopes(id, name)) { TimelineName::Known } else { TimelineName::Unknown }
     }
 
     fn scoped_declaration(&self, scope: NodeId, name: &str) -> Option<NodeId> {
@@ -346,9 +431,6 @@ impl Engine {
                 continue;
             }
             if self.declared(id, name).is_some() {
-                if found.is_some() {
-                    return None;
-                }
                 found = Some(id);
             }
             if !self.scopes(id, name) {
@@ -362,11 +444,32 @@ impl Engine {
         if self.tree.document_element == Some(node) {
             return true;
         }
-        let Some(style) = self.style_of(node) else { return false };
+        let (Some(style), Some(element)) = (self.style_of(node), self.tree.get(node)) else { return false };
+        let drawn = self.atoms.name(element.namespace) == Some(SVG_NAMESPACE) && self.atoms.name(element.local) != Some("foreignObject");
+        if drawn || !style.groups.display().can_scroll() {
+            return false;
+        }
         if !(scrolls(*style.groups.overflow_x()) || scrolls(*style.groups.overflow_y())) {
             return false;
         }
         !self.overflow_goes_to_viewport(node)
+    }
+
+    fn scrolls_along(&self, node: NodeId, k: usize) -> bool {
+        let along = |s: &ComputedStyle| if k == 0 { *s.groups.overflow_x() } else { *s.groups.overflow_y() };
+        self.style_of(node).is_some_and(|s| scrolls(along(s)))
+    }
+
+    fn first_body(&self, root: NodeId) -> Option<NodeId> {
+        let mut child = self.tree.get(root).and_then(|e| e.first_child);
+        for _ in 0..self.tree.len() {
+            let e = self.tree.get(child?)?;
+            if e.html && self.atoms.name(e.local) == Some("body") {
+                return Some(e.id);
+            }
+            child = e.next;
+        }
+        None
     }
 
     fn overflow_goes_to_viewport(&self, node: NodeId) -> bool {
@@ -375,23 +478,16 @@ impl Engine {
         if element.parent != Some(root) || !element.html || self.atoms.name(element.local) != Some("body") {
             return false;
         }
-        let first_body = {
-            let mut child = self.tree.get(root).and_then(|e| e.first_child);
-            let mut steps = 0usize;
-            loop {
-                steps += 1;
-                match child.and_then(|c| self.tree.get(c)) {
-                    Some(e) if e.html && self.atoms.name(e.local) == Some("body") => break Some(e.id),
-                    Some(e) if steps <= self.tree.len() => child = e.next,
-                    _ => break None,
-                }
-            }
-        };
-        first_body == Some(node) && self.style_of(root).is_some_and(|r| !scrolls(*r.groups.overflow_x()) && !scrolls(*r.groups.overflow_y()))
+        self.first_body(root) == Some(node) && self.style_of(root).is_some_and(|r| !scrolls(*r.groups.overflow_x()) && !scrolls(*r.groups.overflow_y()))
     }
 
-    fn nearest_scroller(&self, node: NodeId, from: Option<NodeId>) -> Option<NodeId> {
+    fn nearest_scroller(&self, node: NodeId, from: Option<NodeId>, axis: TimelineAxis) -> Option<(NodeId, TimelineAxis)> {
         let root = self.tree.document_element?;
+        let mut along: Option<usize> = None;
+        let found = |id: NodeId, along: Option<usize>| match along {
+            Some(k) if self.physical(id, axis).0 != k => (id, if k == 0 { TimelineAxis::X } else { TimelineAxis::Y }),
+            _ => (id, axis),
+        };
         let mut position = self.style_of(node).map_or(Position::Static, |s| s.position());
         let mut current = from;
         let mut steps = 0usize;
@@ -401,7 +497,7 @@ impl Engine {
                 return None;
             }
             if id == root {
-                return Some(root);
+                break;
             }
             let style = self.style_of(id);
             let contains = match position {
@@ -411,13 +507,16 @@ impl Engine {
             };
             if contains {
                 if self.is_scroll_container(id) {
-                    return Some(id);
+                    let k = *along.get_or_insert_with(|| self.physical(id, axis).0);
+                    if self.scrolls_along(id, k) {
+                        return Some(found(id, along));
+                    }
                 }
                 position = style.map_or(Position::Static, |s| s.position());
             }
             current = self.tree.flat_parent(id);
         }
-        Some(root)
+        Some(found(root, along))
     }
 
     fn geometry(&self, host: &impl Host, scroller: NodeId, lookups: &mut Lookups) -> Option<ScrollGeometry> {
@@ -443,16 +542,17 @@ impl Engine {
                     return None;
                 }
                 let offset = f64::from(*g.offset.get(k)?).clamp(0.0, max);
-                Some(Ranges { at: if reversed { max - offset } else { offset }, whole: (0.0, max), view: None })
+                Some(Ranges { at: if reversed { max - offset } else { offset }, max, whole: (0.0, max), view: None })
             }
             Source::View { subject, axis, inset } => {
-                let from = self.tree.flat_parent(*subject);
-                let scroller = self.nearest_scroller(*subject, from)?;
+                self.style_of(*subject).filter(|s| !s.is_display_none())?;
+                let (scroller, axis) = self.nearest_scroller(*subject, self.tree.flat_parent(*subject), *axis)?;
                 let g = self.geometry(host, scroller, lookups)?;
                 let zoom = self.style_of(scroller).map_or(1.0, |s| s.effective_zoom());
                 let b = host.box_in_scroller(*subject, scroller)?;
-                let b = b.map(|x| f64::from(if zoom > 0.0 { x / zoom } else { x }));
-                let (k, reversed) = self.physical(scroller, *axis);
+                let unzoom = |x: f64| if zoom > 0.0 { x / f64::from(zoom) } else { x };
+                let b = b.map(|x| unzoom(f64::from(x)));
+                let (k, reversed) = self.physical(scroller, axis);
                 let max = f64::from(*g.max.get(k)?).max(0.0);
                 let port = f64::from(*g.port.get(k)?).max(0.0);
                 let offset = f64::from(*g.offset.get(k)?).clamp(0.0, max);
@@ -465,28 +565,38 @@ impl Engine {
                 };
                 let [inset_start, inset_end] = self.insets(scroller, (k, reversed), inset, port);
                 let effective = port - inset_start - inset_end;
-                let cover = (start - effective - inset_start, start + size - inset_start);
-                let entered = start + size - effective - inset_start;
-                let leaving = start - inset_start;
-                let contain = (entered.min(leaving), entered.max(leaving));
-                let crossing = (leaving, leaving + size);
+                let mut sticky = host.sticky_in_scroller(*subject, scroller, k == 1);
+                for room in &mut sticky {
+                    *room = room.each(unzoom);
+                    if reversed {
+                        *room = room.mirrored(max);
+                    }
+                }
+                let earliest = |at: f64| sticky.iter().rev().fold(at, |at, room| room.earliest(at));
+                let latest = |at: f64| sticky.iter().rev().fold(at, |at, room| room.latest(at));
+                let (entering, entered) = (start - effective - inset_start, start + size - effective - inset_start);
+                let (leaving, left) = (start - inset_start, start + size - inset_start);
+                let cover = (latest(entering), earliest(left));
+                let contain = (earliest(entered.min(leaving)), latest(entered.max(leaving)));
+                let (entered, leaving) = (earliest(entered), latest(leaving));
                 if cover.1 - cover.0 <= 0.0 || ![at, cover.0, cover.1, contain.0, contain.1].iter().all(|v| v.is_finite()) {
                     return None;
                 }
-                Some(Ranges { at, whole: cover, view: Some(View { cover, contain, crossing, size, max }) })
+                Some(Ranges { at, max, whole: cover, view: Some(View { cover, contain, entered, leaving }) })
             }
         }
     }
 
     fn physical(&self, scroller: NodeId, axis: TimelineAxis) -> (usize, bool) {
-        let axes = self.style_of(scroller).map(|s| s.axes).unwrap_or_default();
+        let contained = |node: &NodeId| self.style_of(*node).is_none_or(|s| *s.groups.contain() != Contain::None);
+        let body = Some(scroller).filter(|id| self.tree.document_element == Some(*id) && !contained(id)).and_then(|root| self.first_body(root));
+        let principal = body.filter(|body| !contained(body)).unwrap_or(scroller);
+        let axes = self.style_of(principal).map(|s| s.axes).unwrap_or_default();
         match axis {
-            TimelineAxis::X => (0, false),
-            TimelineAxis::Y => (1, false),
-            TimelineAxis::Block if axes.vertical => (0, !axes.vertical_lr),
-            TimelineAxis::Block => (1, false),
-            TimelineAxis::Inline if axes.vertical => (1, axes.rtl != axes.sideways_lr),
-            TimelineAxis::Inline => (0, axes.rtl),
+            TimelineAxis::X | TimelineAxis::Block if axes.vertical => (0, !axes.vertical_lr),
+            TimelineAxis::Y | TimelineAxis::Inline if axes.vertical => (1, axes.rtl != axes.sideways_lr),
+            TimelineAxis::X | TimelineAxis::Inline => (0, axes.rtl),
+            TimelineAxis::Y | TimelineAxis::Block => (1, false),
         }
     }
 
@@ -524,10 +634,10 @@ fn axis_of(word: &str) -> TimelineAxis {
     }
 }
 
-fn css_edges(base: &ComputedStyle, index: usize) -> Edges {
+fn css_edges(base: &ComputedStyle, index: usize, own: &OwnRange) -> Edges {
     let g = &base.groups;
-    let start = cycle(&g.animation_range_start().0, index).unwrap_or(RangeEdgeOf::Normal);
-    let end = cycle(&g.animation_range_end().0, index).unwrap_or(RangeEdgeOf::Normal);
+    let start = own.0.clone().or_else(|| cycle(&g.animation_range_start().0, index)).unwrap_or(RangeEdgeOf::Normal);
+    let end = own.1.clone().or_else(|| cycle(&g.animation_range_end().0, index)).unwrap_or(RangeEdgeOf::Normal);
     (start, end)
 }
 

@@ -85,7 +85,8 @@ class 列表) 和两边要保持一致, 所以有「对账和重建」.
 | `in_xml_document(node) -> bool` (默认 `false`) | 同上, 只在对账和重建时调: 对账时和 `set_xml_document` 报的不一样算 `Name` 不一致, 重建时照它设 |
 | `shadow_children(node) -> Option<Vec<node>>`、`assigned(slot) -> Option<Vec<node>>` (默认 `None`) | 同上: 影子根的元素孩子 (`None` 是没有影子根) 和 slot 收的元素, 对账时不一样算 `ShadowChild` / `Children` 不一致, 重建时照它设 |
 | `scroll_geometry(滚动容器) -> Option<ScrollGeometry>` (默认 `None`) | 滚动和视图时间线采样 (下面「滚动和视图时间线」): `ScrollGeometry { offset, max, port }`, 各是 `[x, y]`, 排版的像素 (带着滚动容器自己的 `zoom`, acss 除以它的有效缩放). `offset` 是现在的滚动位置, 从可滚区域的左上角量起 (不是负数, 右到左的内容也一样); `max` 是最大的滚动位置; `port` 是滚动视口 (内边距框去掉滚动条). 对根元素答视口的滚动. 还没排过或不是滚动容器是 `None` |
-| `box_in_scroller(主体, 滚动容器) -> Option<[x, y, 宽, 高]>` (默认 `None`) | 视图时间线采样: 主体的边框盒在滚动容器的可滚区域里的位置 (滚动位置是 0 时, 相对可滚区域左上角), 同样是排版的像素. 还没排过是 `None` |
+| `box_in_scroller(主体, 滚动容器) -> Option<[x, y, 宽, 高]>` (默认 `None`) | 视图时间线采样: 主体的边框盒在滚动容器的可滚区域里的位置 (滚动位置是 0 时, 相对可滚区域左上角), 同样是排版的像素, 没取整. 在 `position: sticky` 的盒子里时是没贴住的位置. 还没排过是 `None` |
+| `sticky_in_scroller(主体, 滚动容器, 竖向) -> Vec<StickyRoom>` (默认空) | 视图时间线采样: 主体和滚动容器之间每一层粘住的盒子在这个轴上能挪多少, 从外到里 ([incremental.md](incremental.md)「时间线」) |
 | `default_language() -> Option<&str>` (默认 `None`) | 匹配 `:lang()` 时, 自己和祖先都没有 `lang` 的元素的语言: HTML 的 pragma-set default language (`<meta http-equiv=content-language>`, 没有时是响应的 `Content-Language`). 变了要宿主报 `default_language_changed` |
 | `auto_direction(node) -> Option<Direction>` (默认 `None`) | 匹配 `:dir()` 时, 对 `dir=auto` 和没有合法 `dir` 的 `<bdi>` 问: HTML 的 auto directionality (文本里第一个强方向字符, 跳过带 `dir` 的、`<bdi>`、`<script>`、`<style>`、`<textarea>` 后代; 表单控件看它的值). 没有强方向字符是 `None` (acss 当 `ltr`). 文本变了要宿主报 `direction_changed` |
 
@@ -312,11 +313,12 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
 | `remove_animation(id, 元素) -> bool` | 拿掉脚本的动画 |
 | `set_playback(id, 元素, Playback, own_play_state) -> bool` | 播放、暂停、跳转、改速度; 三种动画都行. CSS 动画给 idle 的是取消 (出 cancel 事件), 过渡给 idle 的删掉 |
 | `align_playback(id, 元素, rate, own_play_state) -> bool` | 按滚动走的动画从范围的起点 (或终点) 开始, 以后跟着范围走 |
-| `scroll_progress(&host, &ScrollTimeline, [起, 止], 目标) -> Option<ScrollProgress>` | 时间线现在的位置和两端 (像素)、动画那段的百分比、视图时间线各个有名字的范围 (百分比, 顺序同 `RANGE_NAMES`). 不活跃时是 `None` |
+| `scroll_progress(&host, &ScrollTimeline, [起, 止], 目标) -> Option<ScrollProgress>` | 时间线现在的位置和两端 (像素)、动画那段的百分比、各个有名字的范围 (百分比, 顺序同 `RANGE_NAMES`; 滚动时间线的每个都是整段). 不活跃时是 `None` |
 | `timeline_source(&ScrollTimeline) -> Option<节点>` | 视图时间线的滚动容器 |
+| `change_range(id, 元素, [起, 止]) -> bool` | 改按滚动走的动画的范围, CSS 动画的从此盖住样式表里的; `None` 的那一头不动 |
 | `change_timing` / `change_keyframes(id, 元素, …) -> bool` | 改 CSS 动画的时间 / 关键帧, 从此盖住样式表里的 |
 | `release_transition(id, 元素) -> bool` | 过渡归了脚本 (改了效果或目标): 从元素上拿掉, 不出事件, 宿主自己接着放 |
-| `animation(id, 元素)` / `animations(Option<节点>) -> AnimationInfo` | CSS 动画和过渡现在的样子; `generation` 是 `animation-name` 上一次变的那次重算, 排先后用; 按滚动走的带 `scroll`: 时间线是谁、范围、是不是还跟着范围走 |
+| `animation(id, 元素)` / `animations(Option<节点>) -> AnimationInfo` | CSS 动画和过渡现在的样子; `generation` 是 `animation-name` 上一次变的那次重算, 排先后用; 按滚动走的带 `scroll`: 时间线是谁、按什么名字找的 (`TimelineName`: 不按名字、没人声明、找得到)、范围、是不是还跟着范围走、有没有位置 (`placed`) |
 | `animation_keyframes(&host, id, 元素) -> Vec<KeyframeValues>` | CSS 动画或过渡的关键帧: 位置 (在有名字的范围里时带 `range`)、缓动、合成, 和声明在这个元素上的计算值 |
 | `animated_properties` / `animated_values(…)` | 见 [incremental.md](incremental.md)「脚本的动画」; 伪元素上的值是 `None` |
 | `parse_easing(文字) -> Option<String>`、`ease(文字, 进度, before) -> Option<f64>` | `acss::` 下的函数: `easing` 的规范写法 (不合法是 `None`), 和它在某个进度的值 |
@@ -381,12 +383,12 @@ blitz 的做法 (`acss_sync/relayout.rs` 的 `acss_settle_containers`, 规则见
 `animation-timeline` 不是 `auto` 的动画按滚动进度跑, 进度从宿主的滚动位置和排版来, 层叠时不问宿主:
 
 1. 宿主调 `timelines_changed(&host) -> bool`: acss 对每个按滚动跑的动画找时间线的来源, 问 `Host::scroll_geometry` (和视图时间线的
-   `Host::box_in_scroller`), 算出这一帧的进度存在动画上; 进度变了的元素标成重跑动画, 返回有没有要重算的. 来源怎么找、进度怎么算见
+   `Host::box_in_scroller`、`Host::sticky_in_scroller`), 算出这一帧的进度存在动画上; 进度变了的元素标成重跑动画, 返回有没有要重算的. 来源怎么找、进度怎么算见
    [incremental.md](incremental.md)「时间线」.
 2. 之后的 `restyle` 用存下的进度采样. 新出现的动画还没有进度, 这次重算不出值, 等下一次 `timelines_changed`.
 
-时机照 scroll-animations-1 的「帧里的顺序」: 进度取帧开头的滚动位置和上一次排版. blitz (acdom 的 `resolve`) 每帧重算前调一次 (这一帧之前的滚动生效);
-排完版再调一次, 返回真就当场再重算、再排一次版 (只多一轮), 免得新动画或刚变了的几何差一帧. 滚动本身已经让宿主出帧 (`write_scroll_offset` 要重画),
+时机照 scroll-animations-1 的「帧里的顺序」: 进度取帧开头的滚动位置和上一次排版. blitz (acdom 的 `resolve`) 每帧重算前调一次 `placed_timelines_changed` (这一帧之前的滚动生效; 只管已经有位置的动画);
+排完版再调 `timelines_changed`, 返回真就当场再重算、再排一次版 (只多一轮), 免得新动画或刚变了的几何差一帧. 滚动本身已经让宿主出帧 (`write_scroll_offset` 要重画),
 所以按滚动跑的动画不要 `needs_tick`, `set_time` 也不标它们.
 
 ### 锚点定位

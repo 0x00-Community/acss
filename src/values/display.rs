@@ -116,6 +116,13 @@ impl Display {
         }
     }
 
+    pub fn can_scroll(self) -> bool {
+        match self {
+            Display::Pair { outside: Outside::Inline, inside: Inside::Flow | Inside::Ruby, .. } | Display::Pair { inside: Inside::Table, .. } => false,
+            other => other.has_containment(),
+        }
+    }
+
     pub fn holds_ruby(self) -> bool {
         matches!(self, Display::Pair { inside: Inside::Ruby, .. } | Display::Internal(Internal::RubyText))
     }

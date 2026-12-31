@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use super::animate::{after_iterations, blend, composite_with, repeated};
 use super::script::Scripted;
-use super::timelines::{Driver as Driven, Progress};
+use super::timelines::{Driver as Driven, OwnRange, Progress};
 use super::timing::{Converted, Overrides, Phase, Position, Seen, Timing, animation_events, by_scroll, cycle};
 use super::{AnimationLayer, Around, Eagerness, Engine, Host};
 use crate::animation::{AnimationEvent, AnimationId, Driver, EventKind, Playback};
@@ -106,8 +106,9 @@ impl Running {
         self.base.clone()
     }
 
-    pub(super) fn scroll_driven(&self) -> impl Iterator<Item = (usize, &Driven)> {
-        self.css.iter().enumerate().filter_map(|(slot, a)| a.scroll.as_ref().map(|s| (slot, &s.driver)))
+    pub(super) fn scroll_driven(&self, new: bool) -> impl Iterator<Item = (usize, &Driven)> {
+        let taken = move |s: &&ScrollDriven| new || s.progress.is_some();
+        self.css.iter().enumerate().filter_map(move |(slot, a)| a.scroll.as_ref().filter(taken).map(|s| (slot, &s.driver)))
     }
 
     pub(super) fn set_progress(&mut self, wanted: &[(usize, Option<Progress>)]) -> bool {
@@ -329,6 +330,7 @@ pub(super) struct CssAnimation {
     pub(super) overrides: Overrides,
     pub(super) own_keyframes: Option<(Arc<KeyframesRule>, Composition)>,
     pub(super) own_play_state: bool,
+    pub(super) own_range: OwnRange,
     paused: bool,
     ticking: bool,
     applies: bool,
@@ -368,15 +370,17 @@ pub(super) struct ScrollDriven {
     pub(super) progress: Option<Progress>,
     pub(super) aligned: bool,
     pub(super) auto_duration: bool,
+    pub(super) stands: bool,
     elapsed: f64,
 }
 
 impl ScrollDriven {
     pub(super) fn new(driver: Driven, aligned: bool, auto_duration: bool) -> ScrollDriven {
-        ScrollDriven { driver, progress: None, aligned, auto_duration, elapsed: 0.0 }
+        ScrollDriven { driver, progress: None, aligned, auto_duration, stands: false, elapsed: 0.0 }
     }
 
     pub(super) fn converted(&self, t: &Timing, playback: Playback) -> Converted {
+        let playback = Playback { hold: playback.hold.or(self.stands.then_some(0.0)), ..playback };
         by_scroll(t, self.auto_duration, self.progress, playback, self.aligned)
     }
 }
@@ -856,11 +860,9 @@ impl Engine {
         for (index, name) in list.iter().enumerate().take(limits::ANIMATIONS_PER_ELEMENT) {
             let AnimationName::Name(name) = name else { continue };
             let timeline = cycle(&base.groups.animation_timeline().0, index).unwrap_or(TimelineOf::Auto);
-            if timeline == TimelineOf::None {
-                continue;
-            }
             let Some(rule) = self.stylist.keyframes(&self.device, &self.tree, base.animation_tree, name) else { continue };
             let mut t = Timing::of(base, index);
+            let fresh = !old.iter().any(|a| *a.name == **name);
             let mut animation = match old.iter().position(|a| *a.name == **name) {
                 Some(found) => old.remove(found),
                 None => CssAnimation {
@@ -873,6 +875,7 @@ impl Engine {
                     overrides: Overrides::default(),
                     own_keyframes: None,
                     own_play_state: false,
+                    own_range: (None, None),
                     paused: false,
                     ticking: true,
                     applies: true,
@@ -898,10 +901,19 @@ impl Engine {
             animation.rule = rule;
             animation.timing = t.clone();
             let converted = if timeline == TimelineOf::Auto {
-                if animation.scroll.take().is_some() {
-                    animation.playback = Playback::started(now);
-                    animation.paused = false;
-                    animation.seen = None;
+                if let Some(scroll) = animation.scroll.take() {
+                    let left = scroll.converted(&t, animation.playback);
+                    let kept = left.local.map(|local| local / left.timing.end() * t.end()).filter(|local| local.is_finite());
+                    let rate = animation.playback.rate;
+                    animation.playback = match kept {
+                        Some(local) if animation.playback.hold.is_some() || rate == 0.0 => Playback { start: None, hold: Some(local), rate },
+                        Some(local) => Playback { start: Some(now - local / rate), hold: None, rate },
+                        None => Playback::started(now),
+                    };
+                    if kept.is_none() {
+                        animation.paused = false;
+                        animation.seen = None;
+                    }
                 }
                 if t.paused != animation.paused {
                     animation.paused = t.paused;
@@ -918,27 +930,36 @@ impl Engine {
                 Converted { local: animation.playback.local(now), rate: animation.playback.rate, timing: t, per_ms: None, at_edge: false }
             } else {
                 let auto = cycle(&base.groups.animation_duration().0, index) == Some(ComputedAnimationDuration::Auto) && !animation.overrides.set_duration();
-                let driver = Driven::Css(timeline, index);
+                let still = timeline == TimelineOf::None;
+                let driver = Driven::Css(timeline, index, Box::new(animation.own_range.clone()));
                 let rate = animation.playback.rate;
                 let scroll = match &mut animation.scroll {
                     Some(scroll) => scroll,
                     none => {
-                        animation.playback = Playback { start: None, hold: None, rate };
-                        animation.paused = false;
-                        none.insert(ScrollDriven::new(driver.clone(), true, auto))
+                        let held = animation.playback.hold.filter(|_| animation.paused && !still);
+                        let held = held.map(|local| local / t.end() * 100.0).map(|percent| if percent.is_finite() { percent } else { 0.0 });
+                        animation.playback = Playback { start: None, hold: held, rate };
+                        animation.paused = held.is_some();
+                        none.insert(ScrollDriven { stands: fresh && still, ..ScrollDriven::new(driver.clone(), !still && held.is_none(), auto) })
                     }
                 };
                 scroll.auto_duration = auto;
+                if still != matches!(scroll.driver, Driven::Css(TimelineOf::None, ..)) {
+                    scroll.stands = false;
+                    if !animation.own_play_state {
+                        scroll.aligned = !still && !animation.paused;
+                    }
+                }
                 if scroll.driver != driver {
                     scroll.driver = driver;
                     scroll.progress = None;
                 }
                 if t.paused != animation.paused && !animation.own_play_state {
                     let local = scroll.converted(&t, animation.playback).local;
-                    if !t.paused || local.is_some() {
+                    if local.is_some() || !(t.paused || still) {
                         animation.paused = t.paused;
                         animation.playback = Playback { start: None, hold: local.filter(|_| t.paused), rate };
-                        scroll.aligned = !t.paused;
+                        scroll.aligned = !t.paused && !still;
                     }
                 }
                 scroll.converted(&t, animation.playback)
@@ -986,7 +1007,9 @@ impl Engine {
             let observed = t.position(local, converted.rate, converted.at_edge);
             let scroll_driven = animation.scroll.is_some();
             animation.ticking = observed.ticking && !scroll_driven;
-            for (kind, elapsed) in animation_events(animation.seen, &observed, t) {
+            let waits = animation.scroll.as_ref().is_some_and(|s| s.stands);
+            let events = if waits { Vec::new() } else { animation_events(animation.seen, &observed, t) };
+            for (kind, elapsed) in events {
                 let (elapsed, at) = match (scroll_driven, converted.per_ms) {
                     (false, _) => {
                         let turned_back = matches!((animation.seen.map(|s| s.phase), observed.seen.phase), (Some(Phase::After), _) | (_, Phase::Before));
@@ -1006,8 +1029,8 @@ impl Engine {
                     _ => 0.0,
                 };
             }
-            animation.seen = Some(observed.seen);
-            animation.applies = observed.at.is_some() || is_current(observed.seen.phase, converted.rate);
+            animation.seen = (!waits).then_some(observed.seen);
+            animation.applies = observed.at.is_some() || animation.scroll.is_some() || is_current(observed.seen.phase, converted.rate);
             animation.active_span = (t.delay, t.active_duration());
             let Some(at) = observed.at else {
                 animation.keyframe_styles.clear();
@@ -1033,7 +1056,8 @@ impl Engine {
             let observed = local.map(|local| timing.position(local, animation.playback.rate, at_edge));
             animation.applied = true;
             animation.ticking = converted.is_none() && observed.as_ref().is_some_and(|o| o.ticking);
-            animation.applies = observed.as_ref().is_some_and(|o| o.at.is_some() || is_current(o.seen.phase, animation.playback.rate));
+            animation.applies =
+                observed.as_ref().is_some_and(|o| o.at.is_some() || animation.scroll.is_some() || is_current(o.seen.phase, animation.playback.rate));
             let Some(at) = observed.and_then(|o| o.at).filter(|_| !stopped) else {
                 animation.keyframe_styles.clear();
                 continue;

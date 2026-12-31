@@ -436,24 +436,35 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
   进度由宿主每帧经 `timelines_changed` 给 ([host-interface.md](host-interface.md)「滚动和视图时间线」). 没有时间线或时间线不活跃时照
   css-animations-2 和 Web Animations, 当前时间未定: 不出值、不出事件, 元素用基础样式 (测试 `src/tests/timelines.rs`). 不能拿文档时钟代替
   (时长多半是 `auto`, 按文档时钟一开始就到了结尾).
-  - 来源: `scroll(nearest)` 和 `view()` 的滚动容器是沿包含块链往上第一个滚动容器 (绝对定位的跳过不定位、不建包含块的祖先, 固定定位的只认建固定包含块的祖先,
-    都找不到是根); `scroll(root)` 是根元素, `scroll(self)` 是元素自己. 滚动容器是 `overflow-x` / `-y` 有一个是 `hidden` / `scroll` / `auto` 的元素,
-    根元素总是 (它滚视口); 根的 `overflow` 两个都是 `visible` / `clip` 时 `<body>` 的 `overflow` 归视口, `<body>` 不算. 带 `--` 的名字从元素自己往上找:
-    哪个祖先的 `scroll-timeline-name` 或 `view-timeline-name` 有这个名字就用它 (同一个元素两个都有时滚动时间线优先, 轴和 inset 按名字的下标循环取);
-    先碰到 `timeline-scope` 列了这个名字 (或 `all`) 的祖先时, 在它的后代里找声明这个名字的元素 (不进同样列了这个名字的内层作用域),
-    正好一个就用它, 没有或不止一个时引用不活跃. 伪元素从它的元素开始找. 找来源的每一步都在元素表里走, 步数以元素数为上限, 不递归.
+  - 来源: `scroll(nearest)` 和 `view()` 沿包含块链往上找 (绝对定位的跳过不定位、不建包含块的祖先, 固定定位的只认建固定包含块的祖先).
+    碰到的第一个滚动容器按自己的书写方向定下要的是横还是竖, 然后用第一个在这个方向上能滚的 (`overflow: clip scroll` 只滚一个方向); 都没有是根.
+    两者书写方向不同时轴报成 `x` / `y`. `scroll(root)` 是根元素, `scroll(self)` 是元素自己. 滚动容器是 `overflow-x` / `-y` 有一个是 `hidden` / `scroll` / `auto`
+    而且 `overflow` 对它起作用的元素: 行内盒、ruby 的盒、表格和它的行、行组、列 (`Display::can_scroll`)、`foreignObject` 以外的 SVG 元素都不是.
+    根元素总是 (它滚视口); 根的 `overflow` 两个都是 `visible` / `clip` 时 `<body>` 的 `overflow` 归视口, `<body>` 不算.
+  - 带 `--` 的名字从元素自己往上找: 哪个祖先的 `scroll-timeline-name` 或 `view-timeline-name` 有这个名字就用它 (同一个元素两个都有时滚动时间线优先,
+    轴和 inset 按名字的下标取, 不够时用最后一个). 走到 `timeline-scope` 列了这个名字 (或 `all`) 的祖先, 或走到顶时, 在那下面找声明这个名字的元素,
+    有几个时用文档里最后的那个; 不进同样列了这个名字的内层作用域, 所以作用域里的名字外面看不见, 别的名字全文档可见. 伪元素从它的元素开始找.
+    找来源的每一步都在元素表里走, 步数以元素数为上限, 不递归.
   - 进度: 轴按滚动容器的书写方向换成横竖 (`block` 在竖排里是横的, `vertical-rl` 从右起; `inline` 在 `direction: rtl` 里从右起), 从起点那一边量.
-    滚动时间线的范围是 0 到最大滚动位置, 最大是 0 时不活跃. 视图时间线按主体在滚动容器里的位置: inset 缩小滚动视口 (`auto` 取滚动容器那一边的
+    滚动时间线的范围是 0 到最大滚动位置, 最大是 0 时不活跃. 视图时间线按主体在滚动容器里的位置 (行内元素和 SVG 元素也能当主体, 位置由宿主答): inset 缩小滚动视口 (`auto` 取滚动容器那一边的
     `scroll-padding`, 百分比按滚动视口), `cover` 从主体刚露头到刚完全出去, `contain` 是完全在里面的那段 (主体比视口大时是盖满视口的那段),
     `entry` / `exit` 是两头, `entry-crossing` / `exit-crossing` 是主体越过视口尾 / 头的那段, `scroll` 是滚动容器从头到尾; 时间线的整段是 `cover`. `animation-range-start` / `-end`
     在这上面定出动画的那段: `normal` 是整段, 长度百分比从整段的起点量 (百分比按整段长), 范围名带偏移的按那个范围量 (滚动时间线没有范围名, 一律当整段).
   - 关键帧能写在有名字的范围里 (`entry 0%`、`exit -5%`, 偏移可以在 0% 到 100% 外): 按视图时间线把它换成动画那一段里的位置再排序, 结果记在动画上,
     范围变了才重算; 不按视图时间线走的动画没有这些帧 (`KeyframesRule::placed`).
-  - 时间换成比例: 时长是 `auto` 时一次迭代占那段的 1/迭代次数 (`infinite` 时是 0), 延迟当 0; 时长是时间时把「延迟 + 时长 × 次数 + 结束延迟」缩放成那段的长度
-    (总长不是正的有限数时都当 0). 本地时间是滚动位置减去那段的起点, 之后照下面「时间到进度」. 时间线在整段的起点或终点时阶段的边界算进行中
-    (Web Animations 2 的 progress timeline boundary), 没有 `fill` 的动画也停在最后一个关键帧. `animation-play-state: paused` 时留住暂停那一刻在那段里的比例.
+  - 主体在 `position: sticky` 的盒子里 (或自己是) 时, 盒子的位置跟着滚动变. 宿主给没贴住时的位置, 和每一层粘住的盒子的 `StickyRoom`, 从外到里:
+    滚动位置到 `until` 为止盒子往回挪 `back` (贴在尾边), 过了 `from` 往前挪 `on` (贴在头边), 中间在原位. 范围的起止由此解出来:
+    起点取最早、终点取最晚能让主体到那条边的滚动位置, 所以贴住的时候进度照样往前走, 范围不抖.
+  - 时间换成比例: 时长是 `auto` 时一次迭代占那段的 1/迭代次数 (`infinite` 时是 0), 延迟当 0; 脚本给的百分比延迟 (`TimingChange::delay_part`、`end_delay_part`) 直接占那段的一部分, 其余的再照这里分; 时长是时间时把「延迟 + 时长 × 次数 + 结束延迟」缩放成那段的长度
+    (总长不是正的有限数时都当 0). 本地时间是滚动位置减去那段的起点, 之后照下面「时间到进度」. 滚动容器在头或尾时阶段的边界算进行中
+    (Web Animations 2 的 progress timeline boundary; `cover` 在滚到一半时结束的不算), 没有 `fill` 的动画也停在最后一个关键帧. `animation-play-state: paused` 时留住暂停那一刻在那段里的比例.
     事件照常出, 经过的秒数按缩放换回动画自己的时间 (`auto` 时长时是 0).
-  - 时间线换了 (例如从 `scroll()` 换成 `auto`) 动画重新开始. 按滚动跑的动画不要下一帧 (`needs_tick` 不算它们), `set_time` 也不标只有这种动画的元素.
+  - 时间线换了时动画不重新开始, 照 css-animations-2 和 Chrome: 从滚动换到文档时钟的保住进度, 从文档时钟换到滚动的重新跟着范围走, 暂停的保住进度.
+    `animation-timeline: none` 一开始就有的停在 0; 本来有时间线、后来变成 `none` 的没有当前时间.
+  - 位置一帧量一次: 帧开头只给已经有位置的动画重新采样 (`placed_timelines_changed`), 新出现的等这一帧排完版 (`timelines_changed`) 才有位置,
+    在那之前没有当前时间. 脚本在一个任务里强制重算不挪动它们.
+  - 按滚动走的动画跑到头也还作数 (时间线能倒着走): 照样出值, `animations()` 也列着.
+  - 按滚动跑的动画不要下一帧 (`needs_tick` 不算它们), `set_time` 也不标只有这种动画的元素.
 - **时间到进度**: 照 Web Animations 的时间模型: 本地时间 = 现在 (暂停了就是暂停时刻) − 开始时间; 延迟、阶段 (之前 / 进行中 / 之后)、
   `animation-fill-mode`、迭代次数 (含 `infinite` 和 0)、时长 0、方向 (`alternate` 按迭代奇偶) 算出迭代内进度. CSS 动画整体的缓动是线性的,
   缓动用在关键帧之间: 每个属性只看声明了它的关键帧 (属性各自的关键帧), 缺 0% / 100% 的补成元素现在的值 (中性), 进度落在哪一段就用那一段起点关键帧的
@@ -586,7 +597,7 @@ Web Animations 的 JS 接口 (`Animation`、`KeyframeEffect`、时间线、promi
   其中脚本动画给了值的长写不开始过渡, 脚本动画刚撤掉的那次也不.
 - **脚本接管 CSS 动画**: `set_playback` 的 `own_play_state` 为真以后不再跟 `animation-play-state`; `change_timing` 改过的项 (`Overrides`) 盖住对应的 `animation-*`;
   `change_keyframes` 给过关键帧以后不再跟 `@keyframes`. 名字从 `animation-name` 里没了照旧取消.
-- **关键帧**: 脚本的关键帧照原样排, 同一个位置的几帧不合并 (0.5 处的前后两帧是跳变); `@keyframes` 里同一位置、同一缓动、同一合成的合成一帧.
+- **关键帧**: 脚本的关键帧照原样排, 同一个位置的几帧不合并 (0.5 处的前后两帧是跳变); `@keyframes` 里同一位置、同一缓动、同一合成的合成一帧, 排在先出现的那一处; 位置写在有名字的范围里的排在后出现的那一处 (和 Chrome 一样).
   读 CSS 动画的关键帧 (`animation_keyframes`) 时照 css-animations-2 补 0% 和 100%.
   值是把这一帧的声明当动画层算一遍样式得来的计算值 (`em` 按这一帧自己的 `font-size`, `inherit` 看父元素此刻的样式, 伪元素看宿主的), 所以每次读都重算, 跟着样式变.
   缺的属性用没有动画时的值, 并进同一位置上缓动和动画自己的一样、合成是 `replace` 的那一帧; 没有这样的帧才另加一帧, 合成写明 `replace` (Chrome 159 同).
@@ -641,8 +652,8 @@ Web Animations 的 JS 接口 (`Animation`、`KeyframeEffect`、时间线、promi
     字体装好了、`@font-face` 变了都没有通知 (设计里是让用了字体度量单位的元素重新层叠).
   - 够到锚的子树外面的 `:has()` 精确失效 (像 Blink 那样给这种参数另建失效表); 现在整页重算.
   - `:nth-child(… of S)` 的下标没有缓存: 标了一串兄弟以后每个兄弟各数一遍, 一串 n 个是 O(n²) 次匹配 `S`.
-- **滚动和视图时间线**: JS 的 `ScrollTimeline` / `ViewTimeline`, 按滚动跑的 CSS 动画不在 `animations()` 里 (WPT `scroll-animations/css` 有一半测试靠它们);
-  `::before` / `::after` 上的视图时间线用它的元素的盒子; 右到左内容的滚动位置照 blitz 从左量起 (CSSOM 的负数 `scrollLeft` 没有).
+- **滚动和视图时间线**: `::before` / `::after` 上的视图时间线用它的元素的盒子; 右到左内容的滚动位置照宿主从左量起 (CSSOM 的负数 `scrollLeft` 由宿主换);
+  时间线的名字不分影子树 (`:host`、`::slotted` 里声明的名字全文档可见).
 - **遍历**: 设计里是无栈 (靠元素表的链接), 走的时候维护祖先过滤 (进一个元素把它的哈希加进去, 出来时减掉); 现在用栈,
   祖先过滤在匹配时按元素现建 ([cascade.md](cascade.md)「缓存」).
 - **动画**

@@ -109,6 +109,8 @@ pub struct TimingChange {
     pub fill: Option<String>,
     pub easing: Option<String>,
     pub accumulates: Option<bool>,
+    pub delay_part: Option<f64>,
+    pub end_delay_part: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -146,12 +148,22 @@ pub struct ScrollTimeline {
     pub inset: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TimelineName {
+    #[default]
+    None,
+    Unknown,
+    Known,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScrollDrive {
     pub timeline: Option<ScrollTimeline>,
+    pub name: TimelineName,
     pub range: [String; 2],
     pub auto_duration: bool,
     pub aligned: bool,
+    pub placed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -160,7 +172,7 @@ pub struct ScrollProgress {
     pub start: f64,
     pub end: f64,
     pub range: [f64; 2],
-    pub named: Option<[[f64; 2]; 7]>,
+    pub named: [[f64; 2]; 7],
 }
 
 #[derive(Clone, Debug, PartialEq)]
