@@ -8188,7 +8188,7 @@ mod script_animations {
     fn animate(p: &mut Page, node: NodeId, frames: &[KeyframeValues], how: Composite, timing: &TimingChange) -> AnimationId {
         let id = p.engine.create_animation();
         let start = Playback::started(p.engine.time());
-        assert!(p.engine.set_animation(id, (node, None), (frames, how), timing, start));
+        assert!(p.engine.set_animation(id, (node, None), (frames, how), timing, start, None));
         id
     }
 
@@ -8325,7 +8325,7 @@ mod script_animations {
         let id = p.engine.create_animation();
         let frames = [frame(0.0, &[("width", "0px")]), frame(1.0, &[("width", "100px")])];
         let playback = Playback { start: None, hold: Some(500.0), rate: 1.0 };
-        assert!(p.engine.set_animation(id, (div, Some(crate::Pseudo::Before)), (&frames, Composite::Replace), &lasting(1000.0), playback));
+        assert!(p.engine.set_animation(id, (div, Some(crate::Pseudo::Before)), (&frames, Composite::Replace), &lasting(1000.0), playback, None));
         assert_eq!(value(&mut p, crate::Pseudo::Before, "width").as_deref(), Some("50px"));
         assert!(p.engine.pseudo_style(div, crate::Pseudo::Before).is_none());
     }
@@ -8419,7 +8419,7 @@ mod script_animations {
             TimingChange { direction: Some("up".into()), ..Default::default() },
         ] {
             let id = p.engine.create_animation();
-            assert!(!p.engine.set_animation(id, (div, None), (&ends, Composite::Replace), &bad, Playback::started(0.0)), "{bad:?}");
+            assert!(!p.engine.set_animation(id, (div, None), (&ends, Composite::Replace), &bad, Playback::started(0.0), None), "{bad:?}");
         }
     }
 
@@ -8672,7 +8672,7 @@ mod script_animations {
             animate(&mut p, div, &ends, Composite::Replace, &lasting(1000.0));
         }
         let id = p.engine.create_animation();
-        assert!(!p.engine.set_animation(id, (div, None), (&ends, Composite::Replace), &lasting(1000.0), Playback::started(0.0)));
+        assert!(!p.engine.set_animation(id, (div, None), (&ends, Composite::Replace), &lasting(1000.0), Playback::started(0.0), None));
         p.value(div, "width");
     }
 }

@@ -470,13 +470,24 @@ fn key_text_and_keyframes_name_setters() {
     let (mut e, s) = sheet("@keyframes k { from { top: 0 } to { top: 1px } 50% { top: 2px } 25%, 75% { top: 3px } } @keyframes empty {}");
     let key = |e: &Engine, i: usize| info(e, s, &[0, i]).attribute("keyText").map(str::to_owned);
     assert_eq!([0, 1, 2, 3].map(|i| key(&e, i)), [Some("0%"), Some("100%"), Some("50%"), Some("25%, 75%")].map(|k| k.map(String::from)));
-    for (set, want) in [("10%", "10%"), ("from", "0%"), ("to", "100%"), ("10%, 90%", "10%, 90%"), ("from, to", "0%, 100%")] {
+    for (set, want) in [
+        ("10%", "10%"),
+        ("from", "0%"),
+        ("to", "100%"),
+        ("10%, 90%", "10%, 90%"),
+        ("from, to", "0%, 100%"),
+        ("ENTRY 10%, exit -5%", "entry 10%, exit -5%"),
+        ("cover calc(150%)", "cover 150%"),
+        ("scroll 10%", "scroll 10%"),
+    ] {
         e.keyframe_set_key_text(s, &[0, 0], set).unwrap();
         assert_eq!(key(&e, 0).as_deref(), Some(want));
     }
     e.keyframe_set_key_text(s, &[0, 0], "50%").unwrap();
     assert_eq!(e.keyframe_set_key_text(s, &[0, 0], "invalid"), Err(CssomError::Syntax));
-    assert_eq!(e.keyframe_set_key_text(s, &[0, 0], ""), Err(CssomError::Syntax));
+    for bad in ["", "entry", "entry from", "10% entry", "nowhere 10%", "110%", "entry 10px"] {
+        assert_eq!(e.keyframe_set_key_text(s, &[0, 0], bad), Err(CssomError::Syntax), "{bad}");
+    }
     assert_eq!(key(&e, 0).as_deref(), Some("50%"));
     e.keyframes_set_name(s, &[1], "bar").unwrap();
     assert_eq!(info(&e, s, &[1]).attribute("name"), Some("bar"));

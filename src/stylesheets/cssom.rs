@@ -1,6 +1,6 @@
 use cssparser::serialize_string;
 
-use super::keyframes::{KeyframeBlock, KeyframesRule};
+use super::keyframes::{KeyframeBlock, KeyframeOffset, KeyframesRule};
 use super::{Descriptors, ImportRule, LayerName, OtherKind, OtherRule, Rule, StyleRule, Stylesheet};
 use crate::properties::{CssWide, DeclarationBlock};
 use crate::values::{write_ident, write_number};
@@ -103,13 +103,17 @@ pub(crate) fn keyframes_name(name: &str) -> String {
     out
 }
 
-pub(crate) fn key_text(offsets: &[f64]) -> String {
+pub(crate) fn key_text(offsets: &[KeyframeOffset]) -> String {
     let mut out = String::new();
     for (i, offset) in offsets.iter().enumerate() {
         if i > 0 {
             out.push_str(", ");
         }
-        write_number(&mut out, (offset * 100.0) as f32);
+        if let Some(range) = offset.range {
+            out.push_str(range);
+            out.push(' ');
+        }
+        write_number(&mut out, (offset.at * 100.0) as f32);
         out.push('%');
     }
     out

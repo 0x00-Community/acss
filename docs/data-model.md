@@ -380,7 +380,7 @@
   WPT 的简写测试查这两个; webref 不列, 例外文件记了), 它们不是 `normal` 时同样读不出 `animation`.
 - `scroll([<scroller>] || [<axis>])`: 序列化省掉默认的 `nearest` 和 `block`, 两项都写时先写滚动容器. `view([<axis>] || [<inset>{1,2}])`: inset 每项是
   `auto` 或长度百分比, 两项相同时只写一项, 都是 `auto` 时不写.
-- `animation-range-start` / `-end`: `normal`、长度百分比, 或范围名 (`cover`、`contain`、`entry`、`exit`、`entry-crossing`、`exit-crossing`) 跟一个可省的偏移;
+- `animation-range-start` / `-end`: `normal`、长度百分比, 或范围名 (`cover`、`contain`、`entry`、`exit`、`entry-crossing`、`exit-crossing`、`scroll`) 跟一个可省的偏移;
   偏移等于默认值时省掉 (start 是 0%, end 是 100%, 计算值算完再比一次, 所以 `calc(50% + 50%)` 的计算值也省掉). 简写 `animation-range` 每项是
   「start [end]」, 省掉 end 时: start 带范围名就是同名范围的 100%, 不然是 `normal`; 序列化时 end 正好等于这个隐含值 (或 start 没有范围名时 end 是 `100%`)
   就不写. 两个长写项数不同时读不出简写.

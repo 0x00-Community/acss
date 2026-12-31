@@ -360,3 +360,82 @@ fn a_fractional_iteration_count_reports_whole_iterations_on_the_document_timelin
     at(&mut p, div, 2600.0);
     assert_eq!(elapsed(&mut p), vec!["AnimationEnd 2.5"]);
 }
+
+fn drive(node: NodeId, view: bool, range: [&str; 2], aligned: bool) -> crate::ScrollDrive {
+    let timeline = crate::ScrollTimeline { node, view, axis: "block".into(), inset: "auto".into() };
+    crate::ScrollDrive { timeline: Some(timeline), range: range.map(str::to_owned), auto_duration: true, aligned }
+}
+
+fn width_frames(offsets: [(Option<&str>, f64); 2]) -> Vec<crate::KeyframeValues> {
+    let frame = |(range, offset): (Option<&str>, f64), width: &str| crate::KeyframeValues {
+        offset,
+        range: range.map(str::to_owned),
+        values: vec![("width".to_owned(), width.to_owned())],
+        ..Default::default()
+    };
+    vec![frame(offsets[0], "0px"), frame(offsets[1], "100px")]
+}
+
+const FILL_BOTH: fn() -> crate::TimingChange = || crate::TimingChange { fill: Some("both".into()), ..Default::default() };
+
+#[test]
+fn an_animation_of_a_script_goes_by_the_scroll_position() {
+    use crate::{Composite, Playback};
+    let (mut p, ids) = document("#target { width: 7px }");
+    geometry(&mut p, ids[0], [0.0, 300.0], [0.0, 1000.0], [800.0, 600.0]);
+    let id = p.engine.create_animation();
+    let frames = width_frames([(None, 0.0), (None, 1.0)]);
+    let play = |start: Option<f64>, hold: Option<f64>, rate: f64| Playback { start, hold, rate };
+    let how = (&frames[..], Composite::Replace);
+    let by = drive(ids[0], false, ["normal", "normal"], true);
+    assert!(p.engine.set_animation(id, (ids[3], None), how, &FILL_BOTH(), play(None, None, 1.0), Some(&by)));
+    assert_eq!(sampled(&mut p, ids[3], "width"), "30px");
+    assert!(!p.engine.needs_tick());
+    scroll_to(&mut p, ids[0], [0.0, 450.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "45px");
+    assert!(p.engine.align_playback(id, (ids[3], None), -1.0, false));
+    assert_eq!(sampled(&mut p, ids[3], "width"), "55px", "backwards it starts at the end");
+    assert!(p.engine.set_playback(id, (ids[3], None), play(None, Some(20.0), 1.0), false));
+    scroll_to(&mut p, ids[0], [0.0, 600.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "20px", "held");
+    assert!(p.engine.set_playback(id, (ids[3], None), play(Some(10.0), None, 1.0), false));
+    assert_eq!(sampled(&mut p, ids[3], "width"), "50px");
+    let by = drive(ids[0], false, ["40%", "calc(100% - 100px)"], true);
+    assert!(p.engine.set_animation(id, (ids[3], None), how, &FILL_BOTH(), play(None, None, 1.0), Some(&by)));
+    assert_eq!(sampled(&mut p, ids[3], "width"), "40px");
+    let bad = drive(ids[0], false, ["nowhere 40%", "normal"], true);
+    assert!(!p.engine.set_animation(id, (ids[3], None), how, &FILL_BOTH(), play(None, None, 1.0), Some(&bad)));
+}
+
+#[test]
+fn a_script_reads_and_changes_an_animation_that_goes_by_scrolling() {
+    use crate::Playback;
+    let (mut p, ids) = document("#target { width: 7px; animation: slide auto linear both; animation-timeline: scroll(root y); animation-range: 10% 90% }");
+    geometry(&mut p, ids[0], [0.0, 300.0], [0.0, 1000.0], [800.0, 600.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "25px");
+    let [found] = &p.engine.animations(Some(ids[3]))[..] else { panic!("one animation") };
+    let drive = found.scroll.clone().unwrap();
+    let timeline = drive.timeline.clone().unwrap();
+    assert_eq!((timeline.node, timeline.view, timeline.axis.as_str()), (ids[0], false, "y"));
+    assert_eq!((drive.range.join(" | ").as_str(), drive.aligned, drive.auto_duration), ("10% | 90%", true, true));
+    let progress = p.engine.scroll_progress(&p.dom, &timeline, ["10%", "90%"], Some(ids[3])).unwrap();
+    assert_eq!((progress.at, progress.start, progress.end, progress.range.map(f64::round)), (300.0, 0.0, 1000.0, [10.0, 90.0]));
+    assert!(p.engine.set_playback(found.id, (ids[3], None), Playback { start: None, hold: Some(40.0), rate: 1.0 }, true));
+    assert_eq!(sampled(&mut p, ids[3], "width"), "50px");
+    assert!(p.engine.align_playback(found.id, (ids[3], None), 1.0, true));
+    assert_eq!(sampled(&mut p, ids[3], "width"), "25px");
+}
+
+#[test]
+fn keyframes_at_named_ranges_are_placed_along_the_subject() {
+    let css = "@keyframes named { entry 0% { width: 0px } exit 100% { width: 100px } cover 200% { height: 5px } } #scroller { overflow: scroll }
+        #target { width: 7px; animation: named auto linear both; animation-timeline: view(); animation-range: contain }";
+    let (mut p, ids) = document(css);
+    geometry(&mut p, ids[2], [0.0, 250.0], [0.0, 900.0], [100.0, 100.0]);
+    p.dom.boxes.insert((ids[3].as_u64(), ids[2].as_u64()), [0.0, 250.0, 50.0, 50.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "66.6667px", "the subject leaves at the top");
+    scroll_to(&mut p, ids[2], [0.0, 200.0]);
+    assert_eq!(sampled(&mut p, ids[3], "width"), "33.3333px", "and has just come in here");
+    p.sheet("#target { animation-timeline: auto; animation-duration: 1s }");
+    assert_eq!(sampled(&mut p, ids[3], "width"), "7px", "the clock has no such ranges");
+}

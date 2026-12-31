@@ -302,19 +302,22 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
 
 ### 脚本的动画
 
-`element.animate()`、`getAnimations()` 和动画对象上的操作用这些 (怎么算见 [incremental.md](incremental.md)「脚本的动画」). 时间都是毫秒, 和 `set_time` 同一个时钟;
+`element.animate()`、`getAnimations()` 和动画对象上的操作用这些 (怎么算见 [incremental.md](incremental.md)「脚本的动画」). 时间都是毫秒, 和 `set_time` 同一个时钟 (按滚动走的动画是百分比);
 元素一律写成 (节点, `Option<伪元素>`). 改了的元素自己标上重算, 宿主照常 `restyle`.
 
 | 调用 | 作用 |
 | --- | --- |
 | `create_animation() -> AnimationId` | 要一个 id. CSS 动画和过渡的 id 也从这里出, 大小就是先后 |
-| `set_animation(id, 元素, (关键帧, 合成), &TimingChange, Playback) -> bool` | 放上或整个换掉脚本的动画. 元素不在表里、时间不合法或到了 `ANIMATIONS_PER_ELEMENT` 时是假 |
+| `set_animation(id, 元素, (关键帧, 合成), &TimingChange, Playback, Option<&ScrollDrive>) -> bool` | 放上或整个换掉脚本的动画, 有 `ScrollDrive` 的按滚动走. 元素不在表里、时间不合法、时间线或范围写得不对或到了 `ANIMATIONS_PER_ELEMENT` 时是假 |
 | `remove_animation(id, 元素) -> bool` | 拿掉脚本的动画 |
 | `set_playback(id, 元素, Playback, own_play_state) -> bool` | 播放、暂停、跳转、改速度; 三种动画都行. CSS 动画给 idle 的是取消 (出 cancel 事件), 过渡给 idle 的删掉 |
+| `align_playback(id, 元素, rate, own_play_state) -> bool` | 按滚动走的动画从范围的起点 (或终点) 开始, 以后跟着范围走 |
+| `scroll_progress(&host, &ScrollTimeline, [起, 止], 目标) -> Option<ScrollProgress>` | 时间线现在的位置和两端 (像素)、动画那段的百分比、视图时间线各个有名字的范围 (百分比, 顺序同 `RANGE_NAMES`). 不活跃时是 `None` |
+| `timeline_source(&ScrollTimeline) -> Option<节点>` | 视图时间线的滚动容器 |
 | `change_timing` / `change_keyframes(id, 元素, …) -> bool` | 改 CSS 动画的时间 / 关键帧, 从此盖住样式表里的 |
 | `release_transition(id, 元素) -> bool` | 过渡归了脚本 (改了效果或目标): 从元素上拿掉, 不出事件, 宿主自己接着放 |
-| `animation(id, 元素)` / `animations(Option<节点>) -> AnimationInfo` | CSS 动画和过渡现在的样子; `generation` 是 `animation-name` 上一次变的那次重算, 排先后用 |
-| `animation_keyframes(&host, id, 元素) -> Vec<KeyframeValues>` | CSS 动画或过渡的关键帧: 位置、缓动、合成, 和声明在这个元素上的计算值 |
+| `animation(id, 元素)` / `animations(Option<节点>) -> AnimationInfo` | CSS 动画和过渡现在的样子; `generation` 是 `animation-name` 上一次变的那次重算, 排先后用; 按滚动走的带 `scroll`: 时间线是谁、范围、是不是还跟着范围走 |
+| `animation_keyframes(&host, id, 元素) -> Vec<KeyframeValues>` | CSS 动画或过渡的关键帧: 位置 (在有名字的范围里时带 `range`)、缓动、合成, 和声明在这个元素上的计算值 |
 | `animated_properties` / `animated_values(…)` | 见 [incremental.md](incremental.md)「脚本的动画」; 伪元素上的值是 `None` |
 | `parse_easing(文字) -> Option<String>`、`ease(文字, 进度, before) -> Option<f64>` | `acss::` 下的函数: `easing` 的规范写法 (不合法是 `None`), 和它在某个进度的值 |
 

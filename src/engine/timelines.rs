@@ -2,13 +2,18 @@ use std::collections::HashMap;
 
 use super::running::Key;
 use super::{Engine, Host};
+use crate::animation::{ScrollProgress, ScrollTimeline};
+use crate::limits;
 use crate::properties::keywords::{Overflow, Position};
 use crate::style::ComputedStyle;
 use crate::tree::{NodeId, RESTYLE_ANIMATIONS};
 use crate::values::anchor::NameScope;
-use crate::values::animation::{ComputedTimeline, RangeEdgeOf, TimelineInset, TimelineOf};
+use crate::values::animation::{
+    ComputedTimeline, RANGE_NAMES, RangeEdgeOf, RangeEnd, RangeStart, TimelineInset, TimelineOf, compute_inset, inset_pair_css, timeline_inset,
+};
 use crate::values::calc::ComputedLp;
 use crate::values::scroll::{AutoOrOf, TimelineAxis};
+use crate::values::{PResult, Parse, ToComputed, ToCss};
 
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct ScrollGeometry {
@@ -20,9 +25,37 @@ pub struct ScrollGeometry {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Progress {
     pub(crate) at: f64,
-    pub(crate) start: f64,
-    pub(crate) end: f64,
-    pub(crate) at_end: bool,
+    pub(crate) from: f64,
+    pub(crate) to: f64,
+    pub(crate) at_edge: bool,
+    pub(crate) named: Option<[[f64; 2]; 7]>,
+}
+
+impl Progress {
+    pub(super) fn same_ranges(&self, other: &Progress) -> bool {
+        (self.from, self.to, self.named) == (other.from, other.to, other.named)
+    }
+
+    pub(super) fn place(&self, range: &str, at: f64) -> Option<f64> {
+        let index = RANGE_NAMES.iter().position(|name| *name == range)?;
+        let [from, to] = *self.named?.get(index)?;
+        Some((from + (to - from) * at - self.from) / (self.to - self.from)).filter(|v| v.is_finite())
+    }
+}
+
+type Edges = (RangeEdgeOf<ComputedLp, false>, RangeEdgeOf<ComputedLp, true>);
+
+#[derive(Clone, PartialEq, Debug)]
+pub(super) enum Driver {
+    Css(ComputedTimeline, usize),
+    Script(Box<Scripted>),
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub(super) struct Scripted {
+    pub(super) timeline: ScrollTimeline,
+    source: Source,
+    edges: Edges,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -44,6 +77,7 @@ struct View {
     contain: (f64, f64),
     crossing: (f64, f64),
     size: f64,
+    max: f64,
 }
 
 impl Ranges {
@@ -55,8 +89,27 @@ impl Ranges {
             "exit" => (v.contain.1, v.cover.1),
             "entry-crossing" => (v.cover.0, v.cover.0 + v.size),
             "exit-crossing" => v.crossing,
+            "scroll" => (0.0, v.max),
             _ => v.cover,
         }
+    }
+
+    fn progress(&self, (start, end): &Edges) -> Option<Progress> {
+        let (from, to) = self.whole;
+        let part = |v: f64| (v - from) / (to - from) * 100.0;
+        let p = Progress {
+            at: part(self.at),
+            from: part(self.edge(start)),
+            to: part(self.edge(end)),
+            at_edge: self.at <= from || self.at >= to,
+            named: self.view.map(|_| {
+                RANGE_NAMES.map(|name| {
+                    let (a, b) = self.named(name);
+                    [part(a), part(b)]
+                })
+            }),
+        };
+        [p.at, p.from, p.to].iter().all(|v| v.is_finite()).then_some(p)
     }
 
     fn edge<const END: bool>(&self, edge: &RangeEdgeOf<ComputedLp, END>) -> f64 {
@@ -93,16 +146,31 @@ fn scrolls(o: Overflow) -> bool {
 impl Engine {
     pub fn timelines_changed(&mut self, host: &impl Host) -> bool {
         let keys: Vec<Key> = self.running.iter().filter(|(_, r)| r.has_scroll_driven()).map(|(k, _)| *k).collect();
-        if keys.is_empty() {
+        let scripted: Vec<Key> = self.scripted.iter().filter(|(_, list)| list.iter().any(|a| a.scroll.is_some())).map(|(k, _)| *k).collect();
+        if keys.is_empty() && scripted.is_empty() {
             return false;
         }
         let mut lookups = Lookups::default();
         let mut changed = Vec::new();
+        for key in scripted {
+            let Some(list) = self.scripted.get(&key) else { continue };
+            let drivers = list.iter().map(|a| a.scroll.as_ref().map(|s| &s.driver));
+            let wanted: Vec<Option<Progress>> = drivers.map(|d| d.and_then(|d| self.progress(host, key, None, d, &mut lookups))).collect();
+            let list = self.scripted.get_mut(&key).into_iter().flatten().filter_map(|a| a.scroll.as_mut());
+            let mut moved = false;
+            for (scroll, wanted) in list.zip(wanted) {
+                moved |= scroll.progress != wanted;
+                scroll.progress = wanted;
+            }
+            if moved {
+                changed.push(key.node);
+            }
+        }
         for key in keys {
             let Some(running) = self.running.get(&key) else { continue };
             let Some(base) = running.base_style() else { continue };
             let wanted: Vec<(usize, Option<Progress>)> =
-                running.scroll_driven().map(|(slot, timeline, index)| (slot, self.progress(host, key, &base, (timeline, index), &mut lookups))).collect();
+                running.scroll_driven().map(|(slot, driver)| (slot, self.progress(host, key, Some(&base), driver, &mut lookups))).collect();
             let Some(running) = self.running.get_mut(&key) else { continue };
             if running.set_progress(&wanted) {
                 changed.push(key.node);
@@ -114,20 +182,78 @@ impl Engine {
         !changed.is_empty()
     }
 
-    fn progress(
-        &self,
-        host: &impl Host,
-        key: Key,
-        base: &ComputedStyle,
-        (timeline, index): (&ComputedTimeline, usize),
-        lookups: &mut Lookups,
-    ) -> Option<Progress> {
-        let source = self.source(key, timeline, lookups)?;
-        let ranges = self.ranges(host, &source, lookups)?;
-        let g = &base.groups;
-        let start = cycle(&g.animation_range_start().0, index).map_or(ranges.whole.0, |e| ranges.edge(&e));
-        let end = cycle(&g.animation_range_end().0, index).map_or(ranges.whole.1, |e| ranges.edge(&e));
-        [ranges.at, start, end].iter().all(|v| v.is_finite()).then_some(Progress { at: ranges.at, start, end, at_end: ranges.at >= ranges.whole.1 })
+    fn progress(&self, host: &impl Host, key: Key, base: Option<&ComputedStyle>, driver: &Driver, lookups: &mut Lookups) -> Option<Progress> {
+        match driver {
+            Driver::Css(timeline, index) => {
+                let source = self.source(key, timeline, lookups)?;
+                self.ranges(host, &source, lookups)?.progress(&css_edges(base?, *index))
+            }
+            Driver::Script(scripted) => self.ranges(host, &scripted.source, lookups)?.progress(&scripted.edges),
+        }
+    }
+
+    fn em_context<T>(&self, node: Option<NodeId>, f: impl FnOnce(&crate::values::Context) -> T) -> T {
+        let size = |node: Option<NodeId>| node.and_then(|n| self.style_of(n)).map(|s| s.font_size());
+        let mut cx = crate::style::root_context(&self.device);
+        cx.root_font_size = size(self.tree.document_element).unwrap_or(cx.root_font_size);
+        cx.rem = cx.root_font_size;
+        cx.font_size = size(node).unwrap_or(cx.font_size);
+        cx.em = cx.font_size;
+        f(&cx)
+    }
+
+    pub(super) fn scripted_driver(&self, target: Option<NodeId>, timeline: &ScrollTimeline, [start, end]: [&str; 2]) -> Option<Driver> {
+        let axis = axis_of(&timeline.axis);
+        let source = if timeline.view {
+            let inset = parsed(&timeline.inset, |i| {
+                let start = timeline_inset(i).unwrap_or(TimelineInset::Auto);
+                Ok([start.clone(), timeline_inset(i).unwrap_or(start)])
+            })?;
+            let inset = self.em_context(Some(timeline.node), |cx| inset.map(|i| compute_inset(&i, cx)));
+            Source::View { subject: timeline.node, axis, inset }
+        } else {
+            Source::Scroll { scroller: timeline.node, axis }
+        };
+        let (start, end) = (parsed(start, RangeStart::parse)?, parsed(end, RangeEnd::parse)?);
+        let edges = self.em_context(target, |cx| (start.to_computed(cx), end.to_computed(cx)));
+        Some(Driver::Script(Box::new(Scripted { timeline: timeline.clone(), source, edges })))
+    }
+
+    pub fn timeline_source(&self, timeline: &ScrollTimeline) -> Option<NodeId> {
+        if !timeline.view {
+            return Some(timeline.node);
+        }
+        self.style_of(timeline.node)?;
+        self.nearest_scroller(timeline.node, self.tree.flat_parent(timeline.node))
+    }
+
+    pub fn scroll_progress(&self, host: &impl Host, timeline: &ScrollTimeline, range: [&str; 2], target: Option<NodeId>) -> Option<ScrollProgress> {
+        let Driver::Script(driver) = self.scripted_driver(target, timeline, range)? else { return None };
+        let ranges = self.ranges(host, &driver.source, &mut Lookups::default())?;
+        let progress = ranges.progress(&driver.edges)?;
+        Some(ScrollProgress { at: ranges.at, start: ranges.whole.0, end: ranges.whole.1, range: [progress.from, progress.to], named: progress.named })
+    }
+
+    pub(super) fn drive_of(&self, key: Key, base: Option<&ComputedStyle>, driver: &Driver) -> (Option<ScrollTimeline>, [String; 2]) {
+        match driver {
+            Driver::Script(scripted) => (Some(scripted.timeline.clone()), [scripted.edges.0.css(), scripted.edges.1.css()]),
+            Driver::Css(timeline, index) => {
+                let found = self.source(key, timeline, &mut Lookups::default()).map(|source| match source {
+                    Source::Scroll { scroller, axis } => ScrollTimeline { node: scroller, view: false, axis: axis.keyword().to_owned(), inset: String::new() },
+                    Source::View { subject, axis, inset } => {
+                        ScrollTimeline { node: subject, view: true, axis: axis.keyword().to_owned(), inset: inset_pair_css(&inset) }
+                    }
+                });
+                let range = base.map_or_else(
+                    || ["normal"; 2].map(str::to_owned),
+                    |base| {
+                        let (start, end) = css_edges(base, *index);
+                        [start.css(), end.css()]
+                    },
+                );
+                (found, range)
+            }
+        }
     }
 
     fn style_of(&self, node: NodeId) -> Option<&ComputedStyle> {
@@ -347,7 +473,7 @@ impl Engine {
                 if cover.1 - cover.0 <= 0.0 || ![at, cover.0, cover.1, contain.0, contain.1].iter().all(|v| v.is_finite()) {
                     return None;
                 }
-                Some(Ranges { at, whole: cover, view: Some(View { cover, contain, crossing, size }) })
+                Some(Ranges { at, whole: cover, view: Some(View { cover, contain, crossing, size, max }) })
             }
         }
     }
@@ -396,4 +522,17 @@ fn axis_of(word: &str) -> TimelineAxis {
         "y" => TimelineAxis::Y,
         _ => TimelineAxis::Block,
     }
+}
+
+fn css_edges(base: &ComputedStyle, index: usize) -> Edges {
+    let g = &base.groups;
+    let start = cycle(&g.animation_range_start().0, index).unwrap_or(RangeEdgeOf::Normal);
+    let end = cycle(&g.animation_range_end().0, index).unwrap_or(RangeEdgeOf::Normal);
+    (start, end)
+}
+
+fn parsed<T>(text: &str, parse: impl FnOnce(&mut cssparser::Parser) -> PResult<T>) -> Option<T> {
+    let mut parser = cssparser::Parser::new(text);
+    parser.set_nested_block_limit(limits::PARSE_NESTING);
+    parser.parse_entirely(parse).ok()
 }

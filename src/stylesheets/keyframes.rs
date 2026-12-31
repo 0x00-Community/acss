@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -8,13 +9,30 @@ use crate::properties::block::{BlockBuilder, parse_declaration};
 use crate::properties::{Animation, CssWide, Declaration, DeclarationBlock, LonghandId, ParseMode, PropertyId};
 use crate::selectors::Namespaces;
 use crate::style::Animates;
-use crate::values::animation::{Composition, Easing};
+use crate::values::animation::{Composition, Easing, RANGE_NAMES};
 use crate::values::calc::{Accept, Unit, is_math_function, parse_math_function};
 use crate::values::{PResult, invalid};
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct KeyframeOffset {
+    pub range: Option<&'static str>,
+    pub at: f64,
+}
+
+impl KeyframeOffset {
+    pub(crate) fn new(range: Option<&str>, at: f64) -> Option<KeyframeOffset> {
+        let known = |name: &str| RANGE_NAMES.iter().copied().find(|known| *known == name);
+        let range = match range {
+            Some(name) => Some(known(name)?),
+            None => None,
+        };
+        at.is_finite().then_some(KeyframeOffset { range, at })
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct KeyframeBlock {
-    pub offsets: Box<[f64]>,
+    pub offsets: Box<[KeyframeOffset]>,
     pub block: Arc<DeclarationBlock>,
     pub timing: Option<Easing>,
     pub composition: Option<Composition>,
@@ -23,6 +41,7 @@ pub struct KeyframeBlock {
 #[derive(Clone, PartialEq, Debug)]
 pub struct Frame {
     pub offset: f64,
+    pub range: Option<&'static str>,
     pub timing: Option<Easing>,
     pub composition: Option<Composition>,
     pub block: Arc<DeclarationBlock>,
@@ -33,6 +52,7 @@ pub struct KeyframesRule {
     pub name: Box<str>,
     pub blocks: Vec<KeyframeBlock>,
     frames: Vec<Frame>,
+    ranged: bool,
     pub(crate) animates: Animates,
 }
 
@@ -41,13 +61,28 @@ impl KeyframesRule {
         &self.frames
     }
 
+    pub(crate) fn ranged(&self) -> bool {
+        self.ranged
+    }
+
+    pub(crate) fn placed(&self, place: impl Fn(&'static str, f64) -> Option<f64>) -> KeyframesRule {
+        let frames = self.frames.iter().filter_map(|frame| {
+            let offset = match frame.range {
+                Some(range) => place(range, frame.offset)?,
+                None => frame.offset,
+            };
+            Some(Frame { offset, range: None, ..frame.clone() })
+        });
+        KeyframesRule::sorted(self.name.clone(), Vec::new(), frames.collect())
+    }
+
     pub(crate) fn new(name: Box<str>, blocks: Vec<KeyframeBlock>) -> KeyframesRule {
         let mut frames: Vec<Frame> = Vec::new();
-        let mut at: HashMap<u64, Vec<usize>> = HashMap::new();
+        let mut at: HashMap<(Option<&str>, u64), Vec<usize>> = HashMap::new();
         for b in &blocks {
-            for offset in b.offsets.iter().copied() {
+            for KeyframeOffset { range, at: offset } in b.offsets.iter().copied() {
                 let same = at
-                    .get(&offset.to_bits())
+                    .get(&(range, offset.to_bits()))
                     .and_then(|list| list.iter().copied().find(|i| frames.get(*i).is_some_and(|f| f.timing == b.timing && f.composition == b.composition)));
                 match same.and_then(|i| frames.get_mut(i)) {
                     Some(frame) => {
@@ -58,8 +93,8 @@ impl KeyframesRule {
                         frame.block = Arc::new(merged.finish());
                     }
                     None => {
-                        at.entry(offset.to_bits()).or_default().push(frames.len());
-                        frames.push(Frame { offset, timing: b.timing.clone(), composition: b.composition, block: b.block.clone() });
+                        at.entry((range, offset.to_bits())).or_default().push(frames.len());
+                        frames.push(Frame { offset, range, timing: b.timing.clone(), composition: b.composition, block: b.block.clone() });
                     }
                 }
             }
@@ -69,17 +104,24 @@ impl KeyframesRule {
 
     pub(crate) fn apart(blocks: Vec<KeyframeBlock>) -> KeyframesRule {
         let frames = blocks.iter().flat_map(|b| {
-            b.offsets.iter().map(|offset| Frame { offset: *offset, timing: b.timing.clone(), composition: b.composition, block: b.block.clone() })
+            b.offsets.iter().map(|offset| Frame {
+                offset: offset.at,
+                range: offset.range,
+                timing: b.timing.clone(),
+                composition: b.composition,
+                block: b.block.clone(),
+            })
         });
         let frames = frames.collect();
         KeyframesRule::sorted(Box::from(""), blocks, frames)
     }
 
     fn sorted(name: Box<str>, blocks: Vec<KeyframeBlock>, mut frames: Vec<Frame>) -> KeyframesRule {
-        frames.sort_by(|a, b| a.offset.total_cmp(&b.offset));
+        frames.sort_by(|a, b| a.range.is_some().cmp(&b.range.is_some()).then(if a.range.is_some() { Ordering::Equal } else { a.offset.total_cmp(&b.offset) }));
+        let ranged = frames.last().is_some_and(|f| f.range.is_some());
         let mut animates = Animates::default();
         frames.iter().flat_map(|f| f.block.longhands().iter()).for_each(|id| animates.note(id));
-        KeyframesRule { name, blocks, frames, animates }
+        KeyframesRule { name, blocks, frames, ranged, animates }
     }
 }
 
@@ -95,11 +137,14 @@ pub(super) fn parse_name(input: &mut Parser) -> PResult<Box<str>> {
     Ok(name)
 }
 
-fn offset(input: &mut Parser) -> PResult<f64> {
+fn offset(input: &mut Parser) -> PResult<KeyframeOffset> {
+    let range = input
+        .try_parse(|i| i.expect_ident().map_err(drop).and_then(|word| RANGE_NAMES.iter().copied().find(|name| word.eq_ignore_ascii_case(name)).ok_or(())))
+        .ok();
     let start = input.position();
     let percent = match input.next()?.clone() {
-        Token::Ident(word) if word.eq_ignore_ascii_case("from") => 0.0,
-        Token::Ident(word) if word.eq_ignore_ascii_case("to") => 100.0,
+        Token::Ident(word) if range.is_none() && word.eq_ignore_ascii_case("from") => 0.0,
+        Token::Ident(word) if range.is_none() && word.eq_ignore_ascii_case("to") => 100.0,
         Token::Percentage { unit_value, .. } => {
             let written = input.slice_from(start).trim().strip_suffix('%').and_then(|n| n.parse::<f64>().ok());
             written.unwrap_or(f64::from(unit_value) * 100.0)
@@ -116,10 +161,10 @@ fn offset(input: &mut Parser) -> PResult<f64> {
         }
         _ => return invalid(),
     };
-    if (0.0..=100.0).contains(&percent) { Ok(percent / 100.0) } else { invalid() }
+    if range.is_some() || (0.0..=100.0).contains(&percent) { Ok(KeyframeOffset { range, at: percent / 100.0 }) } else { invalid() }
 }
 
-fn offsets(input: &mut Parser) -> PResult<Box<[f64]>> {
+fn offsets(input: &mut Parser) -> PResult<Box<[KeyframeOffset]>> {
     let mut count = 0usize;
     let list = input.parse_comma_separated(|i| {
         count = count.saturating_add(1);
@@ -209,15 +254,15 @@ struct Blocks<'a> {
 }
 
 impl<'i> QualifiedRuleParser<'i> for Blocks<'_> {
-    type Prelude = Box<[f64]>;
+    type Prelude = Box<[KeyframeOffset]>;
     type QualifiedRule = ();
     type Error = ();
 
-    fn parse_prelude(&mut self, input: &mut Parser<'i>) -> PResult<Box<[f64]>> {
+    fn parse_prelude(&mut self, input: &mut Parser<'i>) -> PResult<Box<[KeyframeOffset]>> {
         offsets(input)
     }
 
-    fn parse_block(&mut self, offsets: Box<[f64]>, _start: &ParserState, input: &mut Parser<'i>) -> PResult<()> {
+    fn parse_block(&mut self, offsets: Box<[KeyframeOffset]>, _start: &ParserState, input: &mut Parser<'i>) -> PResult<()> {
         let mut declarations = Declarations { block: BlockBuilder::default(), timing: None, composition: None, mode: self.mode };
         RuleBodyParser::new(input, &mut declarations).for_each(drop);
         let frames = self.frames.saturating_add(offsets.len());
@@ -290,7 +335,7 @@ pub(crate) fn parse_keyframe_declarations(
     (block, declarations.timing, declarations.composition)
 }
 
-pub(crate) fn parse_key_text(text: &str) -> Option<Box<[f64]>> {
+pub(crate) fn parse_key_text(text: &str) -> Option<Box<[KeyframeOffset]>> {
     let mut parser = Parser::new(text);
     parser.parse_entirely(offsets).ok()
 }
@@ -322,10 +367,10 @@ mod tests {
     #[test]
     fn selectors_and_bad_blocks() {
         let (rule, bad) = parse(
-            "from, 50% { opacity: 0 } to { opacity: 1 } 120% { opacity: .5 } -1% { color: red } entry 10% { color: red } calc(25%) { color: blue } 75% { }",
+            "from, 50% { opacity: 0 } to { opacity: 1 } 120% { opacity: .5 } -1% { color: red } nowhere 10% { color: red } calc(25%) { color: blue } 75% { }",
         );
         assert_eq!(bad, 3);
-        let offsets: Vec<Vec<f64>> = rule.blocks.iter().map(|b| b.offsets.to_vec()).collect();
+        let offsets: Vec<Vec<f64>> = rule.blocks.iter().map(|b| b.offsets.iter().map(|o| o.at).collect()).collect();
         assert_eq!(offsets, [vec![0.0, 0.5], vec![1.0], vec![0.25], vec![0.75]]);
         let frames: Vec<f64> = rule.frames().iter().map(|f| f.offset).collect();
         assert_eq!(frames, [0.0, 0.25, 0.5, 0.75, 1.0]);

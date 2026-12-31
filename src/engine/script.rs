@@ -1,15 +1,15 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::running::{CssAnimation, Key, Running, Transition};
+use super::running::{CssAnimation, Key, Placed, Running, ScrollDriven, Transition};
 use super::timing::{Overrides, Timing};
 use super::{Engine, Host};
-use crate::animation::{AnimationId, AnimationInfo, AnimationKind, Composite, EffectTiming, KeyframeValues, Playback, TimingChange};
+use crate::animation::{AnimationId, AnimationInfo, AnimationKind, Composite, EffectTiming, KeyframeValues, Playback, ScrollDrive, TimingChange};
 use crate::limits;
 use crate::properties::{Declaration, DeclarationBlock, LonghandId, LonghandSet, PropertyId};
 use crate::selectors::Pseudo;
 use crate::style::ComputedStyle;
-use crate::stylesheets::keyframes::{KeyframeBlock, KeyframesRule};
+use crate::stylesheets::keyframes::{KeyframeBlock, KeyframeOffset, KeyframesRule};
 use crate::tree::{NodeId, RESTYLE_ANIMATIONS};
 use crate::values::animation::{Composition, ComputedEasing, Easing};
 use crate::values::{Parse, ToComputed, ToCss};
@@ -19,6 +19,8 @@ pub(super) struct Scripted {
     pub(super) rule: Arc<KeyframesRule>,
     pub(super) timing: Timing,
     pub(super) playback: Playback,
+    pub(super) scroll: Option<ScrollDriven>,
+    pub(super) placed: Option<Placed>,
     pub(super) ticking: bool,
     pub(super) applied: bool,
     pub(super) applies: bool,
@@ -27,7 +29,7 @@ pub(super) struct Scripted {
 
 impl Scripted {
     pub(super) fn advances(&self) -> bool {
-        self.ticking && self.playback.advances()
+        self.scroll.is_none() && self.ticking && self.playback.advances()
     }
 }
 
@@ -71,24 +73,24 @@ fn keyframes(frames: &[KeyframeValues]) -> Arc<KeyframesRule> {
         Some(PropertyId::Longhand(id)) => (1, id.logical().is_none(), 0),
         _ => (1, true, 0),
     };
-    let blocks = frames.iter().take(limits::KEYFRAMES).map(|frame| {
+    let blocks = frames.iter().take(limits::KEYFRAMES).filter_map(|frame| {
         let mut values: Vec<&(String, String)> = frame.values.iter().collect();
         values.sort_by_key(|(name, _)| weight(name));
         let mut block = DeclarationBlock::default();
         for (name, value) in values {
             block.set_property(name, value, "");
         }
-        KeyframeBlock {
-            offsets: Box::new([frame.offset]),
+        Some(KeyframeBlock {
+            offsets: Box::new([KeyframeOffset::new(frame.range.as_deref(), frame.offset)?]),
             block: Arc::new(block),
             timing: frame.easing.as_deref().and_then(easing),
             composition: frame.composite.map(composition),
-        }
+        })
     });
     Arc::new(KeyframesRule::apart(blocks.collect()))
 }
 
-fn info_of_animation(key: Key, a: &CssAnimation) -> AnimationInfo {
+fn info_of_animation(key: Key, a: &CssAnimation, scroll: Option<ScrollDrive>) -> AnimationInfo {
     AnimationInfo {
         id: a.id,
         generation: a.generation,
@@ -97,6 +99,7 @@ fn info_of_animation(key: Key, a: &CssAnimation) -> AnimationInfo {
         kind: AnimationKind::Animation { name: a.name.clone(), composite: composite(a.timing.composition) },
         playback: a.playback,
         timing: a.timing.public(),
+        scroll,
     }
 }
 
@@ -118,6 +121,7 @@ fn info_of_transition(key: Key, t: &Transition) -> AnimationInfo {
             fill: "backwards",
             easing: t.easing.css(),
         },
+        scroll: None,
     }
 }
 
@@ -142,7 +146,16 @@ impl Engine {
         (frames, composite): (&[KeyframeValues], Composite),
         timing: &TimingChange,
         playback: Playback,
+        scroll: Option<&ScrollDrive>,
     ) -> bool {
+        let scroll = match scroll {
+            None => None,
+            Some(drive) => {
+                let [start, end] = &drive.range;
+                let Some(driver) = drive.timeline.as_ref().and_then(|t| self.scripted_driver(Some(node), t, [start, end])) else { return false };
+                Some(ScrollDriven::new(driver, drive.aligned, drive.auto_duration))
+            }
+        };
         let mut overrides = Overrides::default();
         if self.tree.get(node).is_none() || !overrides.add(timing, |text| self.computed_easing(text)) {
             return false;
@@ -157,7 +170,18 @@ impl Engine {
             log::warn!("acss: an element has {} animations of scripts; one more is not applied", list.len());
             return false;
         }
-        let fresh = Scripted { id, rule: keyframes(frames), timing, playback, ticking: true, applied: false, applies: true, keyframe_styles: HashMap::new() };
+        let fresh = Scripted {
+            id,
+            rule: keyframes(frames),
+            timing,
+            playback,
+            scroll,
+            placed: None,
+            ticking: true,
+            applied: false,
+            applies: true,
+            keyframe_styles: HashMap::new(),
+        };
         match list.get_mut(place).filter(|_| present) {
             Some(slot) => *slot = fresh,
             None => list.insert(place, fresh),
@@ -187,12 +211,23 @@ impl Engine {
         }
     }
 
-    pub fn set_playback(&mut self, id: AnimationId, (node, pseudo): (NodeId, Option<Pseudo>), playback: Playback, own_play_state: bool) -> bool {
+    pub fn set_playback(&mut self, id: AnimationId, target: (NodeId, Option<Pseudo>), playback: Playback, own_play_state: bool) -> bool {
+        self.play(id, target, playback, (own_play_state, false))
+    }
+
+    pub fn align_playback(&mut self, id: AnimationId, target: (NodeId, Option<Pseudo>), rate: f64, own_play_state: bool) -> bool {
+        self.play(id, target, Playback { start: None, hold: None, rate }, (own_play_state, true))
+    }
+
+    fn play(&mut self, id: AnimationId, (node, pseudo): (NodeId, Option<Pseudo>), playback: Playback, (own_play_state, aligned): (bool, bool)) -> bool {
         let key = Key { node, pseudo };
         let now = self.now;
         if let Some(a) = self.scripted.get_mut(&key).and_then(|list| list.iter_mut().find(|a| a.id == id)) {
             a.playback = playback;
             a.ticking = true;
+            if let Some(scroll) = &mut a.scroll {
+                scroll.aligned = aligned;
+            }
             self.mark(node, RESTYLE_ANIMATIONS);
             return true;
         }
@@ -200,13 +235,15 @@ impl Engine {
         let mut found = false;
         if let Some(a) = running.css.iter_mut().find(|a| a.id == id) {
             found = true;
-            if a.scroll.is_none() {
-                if playback.local(now).is_none() {
-                    self.cancel_animation(key, a);
-                    a.seen = None;
-                }
-                a.playback = playback;
-                a.own_play_state |= own_play_state;
+            let idle = if a.scroll.is_some() { !aligned && playback.start.is_none() && playback.hold.is_none() } else { playback.local(now).is_none() };
+            if idle {
+                self.cancel_animation(key, a);
+                a.seen = None;
+            }
+            a.playback = playback;
+            a.own_play_state |= own_play_state;
+            if let Some(scroll) = &mut a.scroll {
+                scroll.aligned = aligned;
             }
         } else if let Some(at) = running.transitions.iter().position(|t| t.animation == id) {
             found = true;
@@ -263,15 +300,23 @@ impl Engine {
     pub fn animation(&self, id: AnimationId, (node, pseudo): (NodeId, Option<Pseudo>)) -> Option<AnimationInfo> {
         let key = Key { node, pseudo };
         let running = self.running.get(&key)?;
-        let css = running.css.iter().find(|a| a.id == id).map(|a| info_of_animation(key, a));
+        let css = running.css.iter().find(|a| a.id == id).map(|a| self.info_of_css(key, running, a));
         css.or_else(|| running.transitions.iter().find(|t| t.animation == id).map(|t| info_of_transition(key, t)))
+    }
+
+    fn info_of_css(&self, key: Key, running: &Running, a: &CssAnimation) -> AnimationInfo {
+        let scroll = a.scroll.as_ref().map(|scroll| {
+            let (timeline, range) = self.drive_of(key, running.base_style().as_deref(), &scroll.driver);
+            ScrollDrive { timeline, range, auto_duration: scroll.auto_duration, aligned: scroll.aligned }
+        });
+        info_of_animation(key, a, scroll)
     }
 
     pub fn animations(&self, node: Option<NodeId>) -> Vec<AnimationInfo> {
         let mut out = Vec::new();
         let mut add = |key: Key, running: &Running| {
             out.extend(running.transitions.iter().map(|t| info_of_transition(key, t)));
-            out.extend(running.css.iter().filter(|a| a.scroll.is_none()).map(|a| info_of_animation(key, a)));
+            out.extend(running.css.iter().map(|a| self.info_of_css(key, running, a)));
         };
         match node {
             None => self.running.iter().for_each(|(key, running)| add(*key, running)),
@@ -294,6 +339,7 @@ impl Engine {
             return [(0.0, &t.from), (1.0, &t.to)]
                 .map(|(offset, style)| KeyframeValues {
                     offset,
+                    range: None,
                     easing: Some("linear".to_owned()),
                     composite: None,
                     values: vec![(t.of.name().to_owned(), t.of.value(style))],
@@ -331,6 +377,7 @@ impl Engine {
             room = left;
             out.push(KeyframeValues {
                 offset: frame.offset,
+                range: frame.range.map(str::to_owned),
                 easing: Some(frame.timing.as_ref().map_or_else(|| easing.clone(), ToCss::css)),
                 composite: frame.composition.map(composite),
                 values,
@@ -338,18 +385,21 @@ impl Engine {
         }
         let replaces = |frame: &KeyframeValues| frame.composite.map_or(composition == Composition::Replace, |composite| composite == Composite::Replace);
         for (offset, first) in [(0.0, true), (1.0, false)] {
-            let missing: Vec<LonghandId> =
-                all.iter().copied().filter(|id| !out.iter().any(|f| f.offset == offset && f.values.iter().any(|(name, _)| name == id.name()))).collect();
+            let missing: Vec<LonghandId> = all
+                .iter()
+                .copied()
+                .filter(|id| !out.iter().any(|f| f.range.is_none() && f.offset == offset && f.values.iter().any(|(name, _)| name == id.name())))
+                .collect();
             if missing.is_empty() {
                 continue;
             }
             let values: Vec<(String, String)> = missing.iter().map(|id| (id.name().to_owned(), base.longhand_css(*id))).collect();
-            let place = out.iter().position(|f| f.offset == offset && replaces(f) && f.easing.as_deref() == Some(easing.as_str()));
+            let place = out.iter().position(|f| f.range.is_none() && f.offset == offset && replaces(f) && f.easing.as_deref() == Some(easing.as_str()));
             match place.and_then(|at| out.get_mut(at)) {
                 Some(frame) => frame.values.extend(values),
                 None => {
-                    let frame = KeyframeValues { offset, easing: Some(easing.clone()), composite: Some(Composite::Replace), values };
-                    let at = if first { out.iter().take_while(|f| f.offset <= 0.0).count() } else { out.len() };
+                    let frame = KeyframeValues { offset, range: None, easing: Some(easing.clone()), composite: Some(Composite::Replace), values };
+                    let at = if first { out.iter().take_while(|f| f.range.is_none() && f.offset <= 0.0).count() } else { out.len() };
                     out.insert(at, frame);
                 }
             }

@@ -257,7 +257,7 @@ pub enum TimelineAxis {
 }
 
 impl TimelineAxis {
-    fn keyword(self) -> &'static str {
+    pub(crate) fn keyword(self) -> &'static str {
         match self {
             TimelineAxis::Block => "block",
             TimelineAxis::Inline => "inline",

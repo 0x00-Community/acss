@@ -1,4 +1,5 @@
-use crate::animation::{EffectTiming, EventKind, TimingChange};
+use super::timelines::Progress;
+use crate::animation::{EffectTiming, EventKind, Playback, TimingChange};
 use crate::style::ComputedStyle;
 use crate::values::ToCss;
 use crate::values::animation::{Composition, ComputedEasing, ComputedIterationCount, Direction, FillMode, PlayState};
@@ -104,6 +105,10 @@ impl Overrides {
         true
     }
 
+    pub(super) fn set_duration(&self) -> bool {
+        self.duration.is_some()
+    }
+
     pub(super) fn apply(&self, t: &mut Timing) {
         t.delay = self.delay.unwrap_or(t.delay);
         t.end_delay = self.end_delay.unwrap_or(t.end_delay);
@@ -161,14 +166,14 @@ impl Timing {
         }
     }
 
-    pub(super) fn position(&self, local: f64, rate: f64, end_inclusive: bool) -> Observed {
+    pub(super) fn position(&self, local: f64, rate: f64, at_edge: bool) -> Observed {
         let active_duration = self.active_duration();
         let end = (self.delay + active_duration + self.end_delay).max(0.0);
         let active_from = self.delay.min(end).max(0.0);
         let active_to = (self.delay + active_duration).min(end).max(0.0);
-        let phase = if local < active_from || (rate < 0.0 && local == active_from) {
+        let phase = if local < active_from || (rate < 0.0 && local == active_from && !at_edge) {
             Phase::Before
-        } else if local > active_to || (local == active_to && rate >= 0.0 && !end_inclusive) {
+        } else if local > active_to || (local == active_to && rate >= 0.0 && !at_edge) {
             Phase::After
         } else {
             Phase::Active
@@ -220,21 +225,32 @@ pub(super) struct Converted {
     pub(super) local: Option<f64>,
     pub(super) rate: f64,
     pub(super) per_ms: Option<f64>,
-    pub(super) end_inclusive: bool,
+    pub(super) at_edge: bool,
 }
 
-pub(super) fn scroll_timing(t: &Timing, auto: bool, local: f64, length: f64, end_inclusive: bool) -> Converted {
-    let length = length.max(0.0);
-    let (duration, delay, per_ms) = if auto {
-        let duration = if t.iterations.is_finite() && t.iterations > 0.0 { length / t.iterations } else { 0.0 };
-        (duration, 0.0, None)
-    } else {
-        let total = t.delay + t.active_duration();
-        let per_ms = length / total;
-        if total.is_finite() && total > 0.0 && per_ms.is_finite() { (t.duration * per_ms, t.delay * per_ms, Some(per_ms)) } else { (0.0, 0.0, None) }
+pub(super) fn by_scroll(t: &Timing, auto: bool, progress: Option<Progress>, playback: Playback, aligned: bool) -> Converted {
+    let rate = playback.rate;
+    let start = match progress {
+        Some(p) if aligned => Some(if rate < 0.0 { p.to } else { p.from }),
+        _ => playback.start,
     };
-    let timing = Timing { duration, delay, ..t.clone() };
-    Converted { timing, local: Some(local), rate: 1.0, per_ms, end_inclusive }
+    let moving = progress.zip(start).map(|(p, start)| (p.at - start) * rate);
+    let length = progress.map_or(100.0, |p| p.to - p.from).max(0.0);
+    let zeroed = Timing { duration: 0.0, delay: 0.0, end_delay: 0.0, ..t.clone() };
+    let (timing, per_ms) = if auto {
+        let duration = if t.iterations.is_finite() && t.iterations > 0.0 { length / t.iterations } else { 0.0 };
+        (Timing { duration, ..zeroed }, None)
+    } else {
+        let total = t.delay + t.active_duration() + t.end_delay;
+        let per_ms = length / total;
+        if total.is_finite() && total > 0.0 && per_ms.is_finite() {
+            (Timing { duration: t.duration * per_ms, delay: t.delay * per_ms, end_delay: t.end_delay * per_ms, ..zeroed }, Some(per_ms))
+        } else {
+            (zeroed, None)
+        }
+    };
+    let at_edge = playback.hold.is_none() && progress.is_some_and(|p| p.at_edge);
+    Converted { timing, local: playback.hold.or(moving), rate, per_ms, at_edge }
 }
 
 pub(super) fn animation_events(previous: Option<Seen>, now: &Observed, t: &Timing) -> Vec<(EventKind, f64)> {

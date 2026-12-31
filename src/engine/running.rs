@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use super::animate::{after_iterations, blend, composite_with, repeated};
 use super::script::Scripted;
-use super::timelines::Progress;
-use super::timing::{Converted, Overrides, Phase, Position, Seen, Timing, animation_events, cycle, scroll_timing};
+use super::timelines::{Driver as Driven, Progress};
+use super::timing::{Converted, Overrides, Phase, Position, Seen, Timing, animation_events, by_scroll, cycle};
 use super::{AnimationLayer, Around, Eagerness, Engine, Host};
 use crate::animation::{AnimationEvent, AnimationId, Driver, EventKind, Playback};
 use crate::cascade::Animated;
@@ -17,8 +17,7 @@ use crate::stylesheets::keyframes::KeyframesRule;
 use crate::tree::{NodeId, RESTYLE_ANIMATIONS};
 use crate::values::animate::{AnimateContext, Procedure, custom};
 use crate::values::animation::{
-    AnimationName, Composition, ComputedAnimationDuration, ComputedEasing, ComputedTimeline, TimelineOf, TransitionBehavior, TransitionProperties,
-    TransitionProperty,
+    AnimationName, Composition, ComputedAnimationDuration, ComputedEasing, TimelineOf, TransitionBehavior, TransitionProperties, TransitionProperty,
 };
 use crate::values::{ToComputed, Uses};
 
@@ -107,8 +106,8 @@ impl Running {
         self.base.clone()
     }
 
-    pub(super) fn scroll_driven(&self) -> impl Iterator<Item = (usize, &ComputedTimeline, usize)> {
-        self.css.iter().enumerate().filter_map(|(slot, a)| a.scroll.as_ref().map(|s| (slot, &s.timeline, s.index)))
+    pub(super) fn scroll_driven(&self) -> impl Iterator<Item = (usize, &Driven)> {
+        self.css.iter().enumerate().filter_map(|(slot, a)| a.scroll.as_ref().map(|s| (slot, &s.driver)))
     }
 
     pub(super) fn set_progress(&mut self, wanted: &[(usize, Option<Progress>)]) -> bool {
@@ -338,14 +337,48 @@ pub(super) struct CssAnimation {
     active_span: (f64, f64),
     pub(super) keyframe_styles: HashMap<usize, Arc<ComputedStyle>>,
     pub(super) scroll: Option<ScrollDriven>,
+    placed: Option<Placed>,
+}
+
+pub(super) struct Placed {
+    of: Arc<KeyframesRule>,
+    by: Option<Progress>,
+    rule: Arc<KeyframesRule>,
+}
+
+fn placed(rule: &Arc<KeyframesRule>, by: Option<Progress>, kept: &mut Option<Placed>, styles: &mut HashMap<usize, Arc<ComputedStyle>>) -> Arc<KeyframesRule> {
+    if !rule.ranged() {
+        return rule.clone();
+    }
+    let same = |old: Option<Progress>| match (&old, &by) {
+        (Some(old), Some(now)) => old.same_ranges(now),
+        (old, now) => old.is_none() && now.is_none(),
+    };
+    if let Some(kept) = kept.as_ref().filter(|kept| Arc::ptr_eq(&kept.of, rule) && same(kept.by)) {
+        return kept.rule.clone();
+    }
+    styles.clear();
+    let now = Arc::new(rule.placed(|range, at| by?.place(range, at)));
+    *kept = Some(Placed { of: rule.clone(), by, rule: now.clone() });
+    now
 }
 
 pub(super) struct ScrollDriven {
-    timeline: ComputedTimeline,
-    index: usize,
-    progress: Option<Progress>,
-    held: Option<f64>,
+    pub(super) driver: Driven,
+    pub(super) progress: Option<Progress>,
+    pub(super) aligned: bool,
+    pub(super) auto_duration: bool,
     elapsed: f64,
+}
+
+impl ScrollDriven {
+    pub(super) fn new(driver: Driven, aligned: bool, auto_duration: bool) -> ScrollDriven {
+        ScrollDriven { driver, progress: None, aligned, auto_duration, elapsed: 0.0 }
+    }
+
+    pub(super) fn converted(&self, t: &Timing, playback: Playback) -> Converted {
+        by_scroll(t, self.auto_duration, self.progress, playback, self.aligned)
+    }
 }
 
 struct Target<'a> {
@@ -848,6 +881,7 @@ impl Engine {
                     active_span: (0.0, 0.0),
                     keyframe_styles: HashMap::new(),
                     scroll: None,
+                    placed: None,
                 },
             };
             let rule = match &animation.own_keyframes {
@@ -881,31 +915,33 @@ impl Engine {
                         }
                     }
                 }
-                Converted { local: animation.playback.local(now), rate: animation.playback.rate, timing: t, per_ms: None, end_inclusive: false }
+                Converted { local: animation.playback.local(now), rate: animation.playback.rate, timing: t, per_ms: None, at_edge: false }
             } else {
-                let scroll =
-                    animation.scroll.get_or_insert_with(|| ScrollDriven { timeline: timeline.clone(), index, progress: None, held: None, elapsed: 0.0 });
-                if scroll.timeline != timeline || scroll.index != index {
-                    *scroll = ScrollDriven { timeline, index, progress: None, held: None, elapsed: 0.0 };
-                }
-                let auto = cycle(&base.groups.animation_duration().0, index) == Some(ComputedAnimationDuration::Auto);
-                match scroll.progress {
-                    Some(p) => {
-                        let fraction = if p.end > p.start { (p.at - p.start) / (p.end - p.start) } else { 0.0 };
-                        let held = match (t.paused, scroll.held) {
-                            (true, None) => *scroll.held.insert(fraction),
-                            (true, Some(held)) => held,
-                            (false, _) => {
-                                scroll.held = None;
-                                fraction
-                            }
-                        };
-                        let length = p.end - p.start;
-                        let local = if length > 0.0 { held * length } else { p.at - p.start };
-                        scroll_timing(&t, auto, local, length, p.at_end && !t.paused)
+                let auto = cycle(&base.groups.animation_duration().0, index) == Some(ComputedAnimationDuration::Auto) && !animation.overrides.set_duration();
+                let driver = Driven::Css(timeline, index);
+                let rate = animation.playback.rate;
+                let scroll = match &mut animation.scroll {
+                    Some(scroll) => scroll,
+                    none => {
+                        animation.playback = Playback { start: None, hold: None, rate };
+                        animation.paused = false;
+                        none.insert(ScrollDriven::new(driver.clone(), true, auto))
                     }
-                    None => Converted { local: None, rate: 1.0, timing: t, per_ms: None, end_inclusive: false },
+                };
+                scroll.auto_duration = auto;
+                if scroll.driver != driver {
+                    scroll.driver = driver;
+                    scroll.progress = None;
                 }
+                if t.paused != animation.paused && !animation.own_play_state {
+                    let local = scroll.converted(&t, animation.playback).local;
+                    if !t.paused || local.is_some() {
+                        animation.paused = t.paused;
+                        animation.playback = Playback { start: None, hold: local.filter(|_| t.paused), rate };
+                        scroll.aligned = !t.paused;
+                    }
+                }
+                scroll.converted(&t, animation.playback)
             };
             running.push(animation);
             timings.push(converted);
@@ -947,7 +983,7 @@ impl Engine {
                 animation.keyframe_styles.clear();
                 continue;
             }
-            let observed = t.position(local, converted.rate, converted.end_inclusive);
+            let observed = t.position(local, converted.rate, converted.at_edge);
             let scroll_driven = animation.scroll.is_some();
             animation.ticking = observed.ticking && !scroll_driven;
             for (kind, elapsed) in animation_events(animation.seen, &observed, t) {
@@ -978,7 +1014,9 @@ impl Engine {
                 continue;
             };
             let target = Target { key, around, base: &base };
-            let mut effect = Effect { rule: &animation.rule, timing: t, at, styles: &mut animation.keyframe_styles };
+            let progress = animation.scroll.as_ref().and_then(|s| s.progress);
+            let rule = placed(&animation.rule, progress, &mut animation.placed, &mut animation.keyframe_styles);
+            let mut effect = Effect { rule: &rule, timing: t, at, styles: &mut animation.keyframe_styles };
             stopped = !self.apply_keyframes(host, &target, &mut effect, &cx, &mut stack);
             if stopped {
                 log::warn!("acss: animations on one element ran out of their work budget; the rest of them are not applied this frame");
@@ -987,16 +1025,23 @@ impl Engine {
         }
         stack.below = std::mem::take(stack.set);
         for animation in scripted.iter_mut() {
-            let observed = animation.playback.local(now).map(|local| animation.timing.position(local, animation.playback.rate, false));
+            let converted = animation.scroll.as_ref().map(|scroll| scroll.converted(&animation.timing, animation.playback));
+            let (timing, local, at_edge) = match &converted {
+                Some(c) => (&c.timing, c.local, c.at_edge),
+                None => (&animation.timing, animation.playback.local(now), false),
+            };
+            let observed = local.map(|local| timing.position(local, animation.playback.rate, at_edge));
             animation.applied = true;
-            animation.ticking = observed.as_ref().is_some_and(|o| o.ticking);
+            animation.ticking = converted.is_none() && observed.as_ref().is_some_and(|o| o.ticking);
             animation.applies = observed.as_ref().is_some_and(|o| o.at.is_some() || is_current(o.seen.phase, animation.playback.rate));
             let Some(at) = observed.and_then(|o| o.at).filter(|_| !stopped) else {
                 animation.keyframe_styles.clear();
                 continue;
             };
             let target = Target { key, around, base: &base };
-            let mut effect = Effect { rule: &animation.rule, timing: &animation.timing, at, styles: &mut animation.keyframe_styles };
+            let progress = animation.scroll.as_ref().and_then(|s| s.progress);
+            let rule = placed(&animation.rule, progress, &mut animation.placed, &mut animation.keyframe_styles);
+            let mut effect = Effect { rule: &rule, timing, at, styles: &mut animation.keyframe_styles };
             stopped = !self.apply_keyframes(host, &target, &mut effect, &cx, &mut stack);
             if stopped {
                 log::warn!("acss: animations on one element ran out of their work budget; the rest of them are not applied this frame");
@@ -1253,13 +1298,7 @@ impl Engine {
                 points.push((None, 1.0));
             }
             let p = at.progress;
-            let pick = if p < 0.0 {
-                0
-            } else if p >= 1.0 {
-                points.len().saturating_sub(2)
-            } else {
-                points.iter().rposition(|q| q.1 <= p).unwrap_or(0).min(points.len().saturating_sub(2))
-            };
+            let pick = points.iter().rposition(|q| q.1 <= p).unwrap_or(0).min(points.len().saturating_sub(2));
             let (Some(a), Some(b)) = (points.get(pick), points.get(pick + 1)) else { continue };
             let segment = segments.entry((a.0, b.0, points.last().and_then(|p| p.0).filter(|_| times > 0))).or_default();
             match property {

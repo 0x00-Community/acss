@@ -126,6 +126,7 @@ pub struct EffectTiming {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct KeyframeValues {
     pub offset: f64,
+    pub range: Option<String>,
     pub easing: Option<String>,
     pub composite: Option<Composite>,
     pub values: Vec<(String, String)>,
@@ -138,6 +139,31 @@ pub enum AnimationKind {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct ScrollTimeline {
+    pub node: crate::tree::NodeId,
+    pub view: bool,
+    pub axis: String,
+    pub inset: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ScrollDrive {
+    pub timeline: Option<ScrollTimeline>,
+    pub range: [String; 2],
+    pub auto_duration: bool,
+    pub aligned: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScrollProgress {
+    pub at: f64,
+    pub start: f64,
+    pub end: f64,
+    pub range: [f64; 2],
+    pub named: Option<[[f64; 2]; 7]>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct AnimationInfo {
     pub id: AnimationId,
     pub generation: u64,
@@ -146,4 +172,5 @@ pub struct AnimationInfo {
     pub kind: AnimationKind,
     pub playback: Playback,
     pub timing: EffectTiming,
+    pub scroll: Option<ScrollDrive>,
 }

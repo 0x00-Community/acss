@@ -878,7 +878,7 @@ impl ToComputed for Timeline {
     }
 }
 
-pub const RANGE_NAMES: &[&str] = &["cover", "contain", "entry", "exit", "entry-crossing", "exit-crossing"];
+pub const RANGE_NAMES: [&str; 7] = ["cover", "contain", "entry", "exit", "entry-crossing", "exit-crossing", "scroll"];
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum RangeEdgeOf<L, const END: bool> {
@@ -891,7 +891,7 @@ pub type RangeStart = RangeEdgeOf<LengthPercentage, false>;
 pub type RangeEnd = RangeEdgeOf<LengthPercentage, true>;
 
 fn range_name(input: &mut Parser) -> Option<&'static str> {
-    timeline_keyword(input, RANGE_NAMES)
+    timeline_keyword(input, &RANGE_NAMES)
 }
 
 impl<const END: bool> Parse for RangeEdgeOf<LengthPercentage, END> {

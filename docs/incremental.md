@@ -445,10 +445,12 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
   - 进度: 轴按滚动容器的书写方向换成横竖 (`block` 在竖排里是横的, `vertical-rl` 从右起; `inline` 在 `direction: rtl` 里从右起), 从起点那一边量.
     滚动时间线的范围是 0 到最大滚动位置, 最大是 0 时不活跃. 视图时间线按主体在滚动容器里的位置: inset 缩小滚动视口 (`auto` 取滚动容器那一边的
     `scroll-padding`, 百分比按滚动视口), `cover` 从主体刚露头到刚完全出去, `contain` 是完全在里面的那段 (主体比视口大时是盖满视口的那段),
-    `entry` / `exit` 是两头, `entry-crossing` / `exit-crossing` 是主体越过视口尾 / 头的那段; 时间线的整段是 `cover`. `animation-range-start` / `-end`
+    `entry` / `exit` 是两头, `entry-crossing` / `exit-crossing` 是主体越过视口尾 / 头的那段, `scroll` 是滚动容器从头到尾; 时间线的整段是 `cover`. `animation-range-start` / `-end`
     在这上面定出动画的那段: `normal` 是整段, 长度百分比从整段的起点量 (百分比按整段长), 范围名带偏移的按那个范围量 (滚动时间线没有范围名, 一律当整段).
-  - 时间换成比例: 时长是 `auto` 时一次迭代占那段的 1/迭代次数 (`infinite` 时是 0), 延迟当 0; 时长是时间时把「延迟 + 时长 × 次数」缩放成那段的长度
-    (总长不是正的有限数时都当 0). 本地时间是滚动位置减去那段的起点, 之后照下面「时间到进度」. 时间线在整段的终点时 (滚到底) 阶段的终点算进行中
+  - 关键帧能写在有名字的范围里 (`entry 0%`、`exit -5%`, 偏移可以在 0% 到 100% 外): 按视图时间线把它换成动画那一段里的位置再排序, 结果记在动画上,
+    范围变了才重算; 不按视图时间线走的动画没有这些帧 (`KeyframesRule::placed`).
+  - 时间换成比例: 时长是 `auto` 时一次迭代占那段的 1/迭代次数 (`infinite` 时是 0), 延迟当 0; 时长是时间时把「延迟 + 时长 × 次数 + 结束延迟」缩放成那段的长度
+    (总长不是正的有限数时都当 0). 本地时间是滚动位置减去那段的起点, 之后照下面「时间到进度」. 时间线在整段的起点或终点时阶段的边界算进行中
     (Web Animations 2 的 progress timeline boundary), 没有 `fill` 的动画也停在最后一个关键帧. `animation-play-state: paused` 时留住暂停那一刻在那段里的比例.
     事件照常出, 经过的秒数按缩放换回动画自己的时间 (`auto` 时长时是 0).
   - 时间线换了 (例如从 `scroll()` 换成 `auto`) 动画重新开始. 按滚动跑的动画不要下一帧 (`needs_tick` 不算它们), `set_time` 也不标只有这种动画的元素.
@@ -573,6 +575,9 @@ acss 的关键帧值相对于当时的基础样式算 (`em`、`var()`、`inherit
 Web Animations 的 JS 接口 (`Animation`、`KeyframeEffect`、时间线、promise 和事件) 归宿主, acss 只管「这一刻这个元素是什么样」
 (`src/engine/script.rs`, 调用见 [host-interface.md](host-interface.md)「脚本的动画」). 时间模型是同一份 (`src/engine/timing.rs`), CSS 动画、过渡和脚本的动画都用.
 
+- **按滚动走的** (`set_animation` 的 `ScrollDrive`): 时间线是写明的滚动容器或主体 (`ScrollTimeline`), 时间都是整段的百分比 (`start` 和 `hold` 也是), 上面「时间换成比例」同样管它.
+  `aligned` 是开始时间还没定: 跟着范围的起点走 (速度是负的时跟终点), 给过 `start` 或 `hold` 就不再跟, `align_playback` 再让它跟. 滚动只动引擎这一边, 不等页面线程;
+  脚本要看位置时用 `scroll_progress` 自己量, 和引擎用的是同一份几何.
 - **播放状态** `Playback { start, hold, rate }` 就是 Web Animations 的 start time、hold time 和 playback rate: 有 `hold` 时停在那里, 否则本地时间 =
   (现在 − `start`) × `rate`, 两个都没有是 idle (没有效果). CSS 动画和过渡的开始、`animation-play-state` 的暂停和恢复也写在这里面.
 - **脚本建的动画**在 `Engine.scripted`, 键同样是 (元素, 伪元素), 按 id 排 (id 只涨, 就是合成顺序里的「建立的先后」). 每帧由 acss 自己按时钟采样,
