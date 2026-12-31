@@ -207,6 +207,9 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     {
         Arc::make_mut(&mut groups.flow).display = Display::Pair { outside, inside: Inside::Flow, list_item };
     }
+    if inputs.mathml && specified == Display::Contents {
+        Arc::make_mut(&mut groups.flow).display = Display::None;
+    }
     fixup_control_display(groups, inputs);
     fixup_overlay(groups, inputs);
     if *groups.overlay() == Overlay::Auto || inputs.pseudo == Some(crate::selectors::Pseudo::Backdrop) {
@@ -219,7 +222,8 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     if out_of_flow && float != Float::None {
         Arc::make_mut(&mut groups.flow).r#float = Float::None;
     }
-    let item = matches!(inputs.parent_box.map(|b| b.display), Some(Display::Pair { inside: Inside::Flex | Inside::Grid | Inside::GridLanes, .. }));
+    let item =
+        matches!(inputs.parent_box.map(|b| b.display), Some(Display::Pair { inside: Inside::Flex | Inside::Grid | Inside::GridLanes | Inside::Math, .. }));
     let group = inputs.pseudo == Some(crate::selectors::Pseudo::ScrollMarkerGroup);
     let blockify = inputs.is_root || inputs.legend || group || out_of_flow || (float != Float::None && !out_of_flow) || item;
     if blockify {

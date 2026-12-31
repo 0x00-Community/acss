@@ -7576,7 +7576,7 @@ fn webkit_box_with_a_vertical_line_clamp_computes_to_a_block_container() {
 #[test]
 fn display_math_computes_to_flow_outside_mathml_elements() {
     let mut page = Page::new();
-    page.sheet(".m { display: math } .b { display: block math } p::before { content: ''; display: inline math }");
+    page.sheet(".m { display: math } .b { display: block math } .c { display: contents } p::before { content: ''; display: inline math }");
     let body = page.element("body");
     page.set_root(Some(body));
     let div = page.element("div");
@@ -7584,17 +7584,21 @@ fn display_math_computes_to_flow_outside_mathml_elements() {
     let svg = page.element_ns(SVG, "svg");
     let math = page.element_ns(crate::engine::MATHML_NAMESPACE, "math");
     let mrow = page.element_ns(crate::engine::MATHML_NAMESPACE, "mrow");
+    let bold = page.element("b");
+    let gone = page.element_ns(crate::engine::MATHML_NAMESPACE, "mrow");
     let p = page.element("p");
-    for (id, class) in [(div, "m"), (block, "b"), (svg, "m"), (math, "b"), (mrow, "m")] {
+    for (id, class) in [(div, "m"), (block, "b"), (svg, "m"), (math, "b"), (mrow, "m"), (gone, "c")] {
         page.set_attr(id, "class", Some(class));
     }
     for id in [div, block, svg, math, p] {
         page.append(body, id);
     }
     page.append(math, mrow);
+    page.append(mrow, bold);
+    page.append(math, gone);
     page.engine.restyle(&page.dom);
-    let got: Vec<String> = [div, block, svg, math, mrow].iter().map(|id| page.value(*id, "display")).collect();
-    assert_eq!(got, ["inline", "block", "inline", "block math", "math"]);
+    let got: Vec<String> = [div, block, svg, math, mrow, bold, gone].iter().map(|id| page.value(*id, "display")).collect();
+    assert_eq!(got, ["inline", "block", "inline", "block math", "block math", "block", "none"]);
     assert_eq!(page.engine.pseudo_computed_value(&page.dom, p, crate::Pseudo::Before, "display").as_deref(), Some("inline"));
 }
 
