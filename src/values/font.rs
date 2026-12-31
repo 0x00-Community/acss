@@ -92,6 +92,7 @@ pub struct FontMetrics {
     pub ic_width: Option<f32>,
     pub zero_height: Option<f32>,
     pub ic_height: Option<f32>,
+    pub script_scales: Option<[f32; 2]>,
 }
 
 impl FontMetrics {
@@ -276,7 +277,11 @@ impl ToComputed for FontSize {
             FontSize::Absolute(a) => (a.px_with(fonts, cx.font.monospace, cx.font.quirks), Some(*a), true),
             FontSize::Larger => (parent * LARGER, None, inherited),
             FontSize::Smaller => (parent / LARGER, None, inherited),
-            FontSize::Math => (parent * math_scale(cx.font.parent_math_depth, cx.font.math_depth), None, inherited),
+            FontSize::Math => {
+                let depths = (cx.font.parent_math_depth, cx.font.math_depth);
+                let of_font = (depths.0 != depths.1).then(|| cx.parent_font_metrics().script_scales);
+                (parent * math_scale(depths, of_font.flatten()), None, inherited)
+            }
             FontSize::Lp(lp) => {
                 cx.note(super::Uses::FONT);
                 let relative = matches!(lp, LengthPercentage::Percentage(_) | LengthPercentage::Length(_, Unit::Em)) && inherited;
@@ -858,8 +863,16 @@ impl ToComputed for MathDepth {
     }
 }
 
-pub fn math_scale(parent_depth: i32, depth: i32) -> f32 {
-    let steps = i64::from(depth) - i64::from(parent_depth);
-    let exponent = steps.clamp(-i64::from(i16::MAX), i64::from(i16::MAX)) as i32;
-    super::finite(MATH_SCALE_DOWN.powi(exponent))
+pub fn math_scale((parent_depth, depth): (i32, i32), of_font: Option<[f32; 2]>) -> f32 {
+    let [script, script_script] = of_font.unwrap_or([MATH_SCALE_DOWN, MATH_SCALE_DOWN * MATH_SCALE_DOWN]);
+    let (low, high) = (parent_depth.min(depth), parent_depth.max(depth));
+    let (of_font, steps) = match (low, high) {
+        (..=0, 2..) => (script_script, 2),
+        (1, 2..) => (script_script / script, 1),
+        (..=0, 1) => (script, 1),
+        _ => (1.0, 0),
+    };
+    let rest = (i64::from(high) - i64::from(low) - steps).min(i64::from(i16::MAX)) as i32;
+    let smaller = of_font * MATH_SCALE_DOWN.powi(rest);
+    super::finite(if depth < parent_depth { 1.0 / smaller } else { smaller })
 }

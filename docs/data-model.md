@@ -159,8 +159,8 @@
 - **标准字体族**: `font-family` 的初始值是用户设置里的标准字体, 和 `serif` 是两回事. 默认算成 `serif`; 宿主用 `Engine::set_standard_family` 给了名字时初始值就是它
   (Chrome 159 读出 `Times` 这样的名字), 给空串时是空的列表 (`FontFamily` 里一个也没有, 序列化成空串, `font` 也是空串). 它在初始样式里, 所以 `initial`、没有声明的根、继承它的后代都是它.
 - **MathML** 的 `math-style`、`math-depth` 排在 `font-size` 前: `math-depth` 的 `auto-add` 在继承来的 `math-style` 是 `compact` 时加 1, `add(n)` 加 n,
-  整数直接用; `font-size: math` 是父字号 × 0.71^(自己的 math-depth − 父的 math-depth) (MathML Core 在字体没有 MATH 表时的默认比例; 有 MATH 表的字体要
-  `scriptPercentScaleDown` 这些量, 宿主不给, 没做).
+  整数直接用; `font-size: math` 按 MathML Core §2.1 从父字号缩放: 从 0 级到 1 级、2 级是父的字体说的两个比例 (`FontMetrics::script_scales`, 就是 MATH 表的
+  `scriptPercentScaleDown` 和 `scriptScriptPercentScaleDown`), 再往下每级 × 0.71, 往回走是倒数; 宿主没给时每级都 × 0.71.
 - **简写 `font`** 含系统字体 (`caption` …), 系统字体展开成 13.3333px 的 `system-ui` (照 Chrome). 它也重置设不了的长写 (`font-variant-*`、
   `font-size-adjust`、`font-kerning`、`font-optical-sizing`、`font-feature-settings`、`font-variation-settings`、`font-language-override`, 表的 `resets`),
   哪个不是初始值 `font` 就读不出. `font-width` 的别名是 `font-stretch`.

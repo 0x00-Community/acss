@@ -305,6 +305,11 @@ impl Context<'_> {
         };
         self.metrics.map(|get| get(which)).unwrap_or_default()
     }
+
+    pub(crate) fn parent_font_metrics(&self) -> font::FontMetrics {
+        self.note(Uses::METRICS.union(Uses::FONT));
+        self.metrics.map(|get| get(font::MetricsOf::Parent)).unwrap_or_default()
+    }
 }
 
 pub struct ResolveContext<'a> {

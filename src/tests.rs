@@ -91,6 +91,7 @@ impl Host for Dom {
             ic_width: Some(size * if face.weight >= 700.0 { 1.25 } else { 1.0 }),
             zero_height: Some(size * 1.5),
             ic_height: Some(size * 2.0),
+            script_scales: None,
         })
     }
 
@@ -3753,6 +3754,27 @@ mod cascade {
         assert_eq!(depth, ["0", "11", "0", "11", "11", "11", "12", "21", "11", "11", "18"]);
         assert_eq!(p.value(ids[12], "font-size"), "142px");
         assert_eq!(p.value(ids[13], "font-size"), "281.69px");
+    }
+
+    #[test]
+    fn math_font_size_shrinks_as_the_font_of_the_parent_says() {
+        let (mut p, ids) = page(
+            "html { font-size: 100px } .one { math-depth: 1 } .two { math-depth: 2 } .four { math-depth: 4 }",
+            &[("html", None, &[]), ("i", Some(0), &[("class", "one")]), ("i", Some(0), &[("class", "two")]), ("i", Some(0), &[("class", "four")])],
+        );
+        p.engine.restyle(&p.dom);
+        let parents: Vec<_> = ids.iter().map(|id| p.engine.style(*id).expect("styled")).collect();
+        let metrics = |_: &crate::FontFace, _: f32| Some(crate::FontMetrics { script_scales: Some([0.7, 0.55]), ..Default::default() });
+        let mut size = |parent: &crate::ComputedStyle, depth: i32| {
+            let css = format!("math-depth: {depth}; font-size: math");
+            let block = std::sync::Arc::new(crate::properties::DeclarationBlock::parse(&css));
+            p.engine.detached_style(&block, Some(parent), &metrics).and_then(|s| s.value("font-size")).expect("computed")
+        };
+        let mut sizes = |parent: &crate::ComputedStyle| [0, 1, 2, 3].map(|depth| size(parent, depth));
+        assert_eq!(sizes(&parents[0]), ["100px", "70px", "55px", "39.05px"]);
+        assert_eq!(sizes(&parents[1]), ["142.857px", "100px", "78.5714px", "55.7857px"]);
+        assert_eq!(sizes(&parents[2]), ["181.818px", "127.273px", "100px", "71px"]);
+        assert_eq!(sizes(&parents[3]), ["360.679px", "252.475px", "198.373px", "140.845px"]);
     }
 
     #[test]
