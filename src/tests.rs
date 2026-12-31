@@ -7576,7 +7576,7 @@ fn webkit_box_with_a_vertical_line_clamp_computes_to_a_block_container() {
 #[test]
 fn display_math_computes_to_flow_outside_mathml_elements() {
     let mut page = Page::new();
-    page.sheet(".m { display: math } .b { display: block math } .c { display: contents } p::before { content: ''; display: inline math }");
+    page.sheet(".m { display: math } .b { display: block math } .c { display: contents } b { float: left } p::before { content: ''; display: inline math }");
     let body = page.element("body");
     page.set_root(Some(body));
     let div = page.element("div");
@@ -7599,6 +7599,7 @@ fn display_math_computes_to_flow_outside_mathml_elements() {
     page.engine.restyle(&page.dom);
     let got: Vec<String> = [div, block, svg, math, mrow, bold, gone].iter().map(|id| page.value(*id, "display")).collect();
     assert_eq!(got, ["inline", "block", "inline", "block math", "block math", "block", "none"]);
+    assert_eq!(page.value(bold, "float"), "none");
     assert_eq!(page.engine.pseudo_computed_value(&page.dom, p, crate::Pseudo::Before, "display").as_deref(), Some("inline"));
 }
 

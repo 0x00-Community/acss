@@ -222,8 +222,12 @@ pub(super) fn fixup(groups: &mut Groups, inputs: &Inputs) -> Display {
     if out_of_flow && float != Float::None {
         Arc::make_mut(&mut groups.flow).r#float = Float::None;
     }
+    let in_formula = matches!(inputs.parent_box.map(|b| b.display), Some(Display::Pair { inside: Inside::Math, .. }));
+    if in_formula && float != Float::None {
+        Arc::make_mut(&mut groups.flow).r#float = Float::None;
+    }
     let item =
-        matches!(inputs.parent_box.map(|b| b.display), Some(Display::Pair { inside: Inside::Flex | Inside::Grid | Inside::GridLanes | Inside::Math, .. }));
+        in_formula || matches!(inputs.parent_box.map(|b| b.display), Some(Display::Pair { inside: Inside::Flex | Inside::Grid | Inside::GridLanes, .. }));
     let group = inputs.pseudo == Some(crate::selectors::Pseudo::ScrollMarkerGroup);
     let blockify = inputs.is_root || inputs.legend || group || out_of_flow || (float != Float::None && !out_of_flow) || item;
     if blockify {
