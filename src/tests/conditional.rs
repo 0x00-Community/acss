@@ -267,3 +267,37 @@ fn a_transition_turned_around_midway_stays_tainted_by_attributes() {
     p.engine.set_time(200_000.0);
     assert!(p.value(ids[2], "background-image").contains("z.png"), "the taint goes with the value");
 }
+
+#[test]
+fn values_read_again_with_computed_lengths_stay_tainted_by_attributes() {
+    let (mut p, ids) = page(
+        "@property --len { syntax: '<length>'; inherits: true; initial-value: 0px }
+         div { font-size: 11px; --len: 10em; --any: var(--len); --into: if(style(--any: 110px): attr(data-a type(*)); else: url(a.png));
+               --out: if(style(--any: 110px): url(a.png); else: attr(data-a type(*))); --over: var(--into);
+               background-image: image-set(var(--into)); border-image-source: image-set(var(--out)); list-style-image: image-set(var(--over)) }
+         p { background-image: image-set(var(--into)); border-image-source: image-set(var(--out)) }",
+    );
+    p.set_attr(ids[1], "data-a", Some("url(b.png)"));
+    let got = [ids[1], ids[2]].map(|id| ["background-image", "border-image-source", "list-style-image"].map(|name| p.value(id, name) == "none"));
+    assert_eq!(got, [[true, false, true], [true, false, true]]);
+}
+
+#[test]
+fn an_invalid_value_that_falls_back_to_the_inherited_one_stays_tainted_by_attributes() {
+    let property = "@property --s { syntax: '<string>'; inherits: true; initial-value: 'none.png' } @property --n { syntax: '<number>'; inherits: true; initial-value: 1 }";
+    for invalid in ["var(--none)", "var(--n)", "1px", "var(--s)", "inherit", "unset", "var(--none, inherit)", "var(--none, unset)"] {
+        let (mut p, ids) = page(&format!("{property} div {{ --s: attr(data-s) }} p {{ --s: {invalid}; background-image: image-set(var(--s) 1x) }}"));
+        p.set_attr(ids[1], "data-s", Some("b.png"));
+        assert_eq!((p.value(ids[2], "--s").as_str(), p.value(ids[2], "background-image").as_str()), ("\"b.png\"", "none"), "{invalid}");
+    }
+}
+
+#[test]
+fn a_value_inherited_by_a_property_that_does_not_inherit_stays_tainted_by_attributes() {
+    let property = "@property --s { syntax: '*'; inherits: false }";
+    for (value, tainted) in [("inherit", true), ("var(--none, inherit)", true), ("'a.png'", false), ("unset", false)] {
+        let (mut p, ids) = page(&format!("{property} div {{ --s: attr(data-s) }} p {{ --s: {value}; background-image: image-set(var(--s, 'c.png') 1x) }}"));
+        p.set_attr(ids[1], "data-s", Some("b.png"));
+        assert_eq!(p.value(ids[2], "background-image") == "none", tainted, "{value}");
+    }
+}

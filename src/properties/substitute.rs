@@ -62,19 +62,26 @@ impl Scope<'_> {
         registration.syntax.matches(value)
     }
 
-    pub fn invalid_at_computed_value_time(&self, map: &mut CustomMap, name: &Name) {
+    pub fn invalid_at_computed_value_time(&self, map: &mut CustomMap, taint: &mut Taint, name: &Name) {
         match self.registration(name) {
             None => {
                 map.remove(name);
+                taint.remove(name);
             }
             Some(r) if r.syntax.is_universal() => {
                 map.insert(name.clone(), None);
+                taint.remove(name);
             }
-            Some(_) => self.unset(map, name),
+            Some(_) => self.unset(map, taint, name),
         }
     }
 
-    pub fn inherit(&self, map: &mut CustomMap, name: &Name) {
+    pub fn inherit(&self, map: &mut CustomMap, taint: &mut Taint, name: &Name) {
+        if self.parent_taint.is_some_and(|t| t.contains(name)) {
+            taint.insert(name.clone());
+        } else {
+            taint.remove(name);
+        }
         match self.parent_value(name) {
             Some(v) => {
                 map.insert(name.clone(), Some(v));
@@ -88,11 +95,12 @@ impl Scope<'_> {
         }
     }
 
-    pub fn unset(&self, map: &mut CustomMap, name: &Name) {
+    pub fn unset(&self, map: &mut CustomMap, taint: &mut Taint, name: &Name) {
         if self.registration(name).is_none_or(|r| r.inherits) {
-            self.inherit(map, name);
+            self.inherit(map, taint, name);
         } else {
             map.remove(name);
+            taint.remove(name);
         }
     }
 }

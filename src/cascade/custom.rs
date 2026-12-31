@@ -112,11 +112,19 @@ pub(super) fn read_computed(custom: &mut Customs, inputs: &Inputs, measure: Meas
     for (name, value) in custom.own.iter().flat_map(|own| own.to_map()) {
         map.insert(name, value);
     }
-    let mut taint = custom.taint.as_deref().cloned().unwrap_or_default();
+    let before = custom.taint.take();
+    let mut taint = before.as_deref().cloned().unwrap_or_default();
+    for name in &names {
+        taint.remove(name);
+    }
     let mut budget = limits::VAR_ELEMENT;
     let reverted = resolve_customs(&mut map, &scope, readers, &mut budget, &mut taint, Some(measure));
     for name in names {
         if reverted.iter().any(|(reverted, _)| *reverted == name) {
+            taint.remove(&name);
+            if before.as_ref().is_some_and(|t| t.contains(&name)) {
+                taint.insert(name);
+            }
             continue;
         }
         let target = match custom.own.as_mut() {
@@ -132,6 +140,11 @@ pub(super) fn read_computed(custom: &mut Customs, inputs: &Inputs, measure: Meas
             None => _ = Arc::make_mut(target).remove(&name),
         }
     }
+    custom.taint = match before {
+        Some(before) if *before == taint => Some(before),
+        _ if taint.is_empty() => None,
+        _ => Some(Arc::new(taint)),
+    };
 }
 
 type TreeOf<'a> = dyn Fn(AppliedSource) -> Option<NodeId> + 'a;
@@ -311,7 +324,11 @@ pub(super) fn compute_typed<'s: 'c, 'c>(
                 *budget -= computed.len();
                 Arc::make_mut(map).insert(name, Some(Arc::from(computed)));
             }
-            None => scope.invalid_at_computed_value_time(Arc::make_mut(map), &name),
+            None => {
+                let mut taint = custom.taint.take().map(Arc::unwrap_or_clone).unwrap_or_default();
+                scope.invalid_at_computed_value_time(Arc::make_mut(map), &mut taint, &name);
+                custom.taint = Some(taint).filter(|t| !t.is_empty()).map(Arc::new);
+            }
         }
     }
     cx.base.set(None);
@@ -370,16 +387,9 @@ pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut u
         };
         for name in &order {
             let Some(pick) = picks.get(name) else { continue };
-            let keeps_parent = match pick.get() {
-                Some(Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Inherit))) => true,
-                Some(Declaration::Custom(_, CustomDeclaration::Value(_) | CustomDeclaration::Wide(CssWide::Initial))) => false,
-                _ => scope.registration(name).is_none_or(|r| r.inherits),
-            };
-            if !keeps_parent {
-                taint.remove(*name);
-            }
+            taint.remove(*name);
             if forced.contains(*name) {
-                scope.invalid_at_computed_value_time(&mut map, name);
+                scope.invalid_at_computed_value_time(&mut map, &mut taint, name);
                 continue;
             }
             match pick.get() {
@@ -393,14 +403,14 @@ pub(super) fn customs<'s>(seq: &'s Sequence<'s>, inputs: &Inputs, budget: &mut u
                             taint.insert((*name).clone());
                         }
                     } else {
-                        scope.invalid_at_computed_value_time(&mut map, name);
+                        scope.invalid_at_computed_value_time(&mut map, &mut taint, name);
                     }
                 }
                 Some(Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Initial))) => {
                     map.remove(name);
                 }
-                Some(Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Inherit))) => scope.inherit(&mut map, name),
-                _ => scope.unset(&mut map, name),
+                Some(Declaration::Custom(_, CustomDeclaration::Wide(CssWide::Inherit))) => scope.inherit(&mut map, &mut taint, name),
+                _ => scope.unset(&mut map, &mut taint, name),
             }
         }
         let reverted = resolve_customs(&mut map, &scope, pending, budget, &mut taint, Some(measure));

@@ -93,7 +93,7 @@ pub(crate) fn resolve_customs(
                         if let Some(s) = state.get_mut(v) {
                             *s = Resolution::Done;
                         }
-                        scope.invalid_at_computed_value_time(map, name);
+                        scope.invalid_at_computed_value_time(map, taint, name);
                     }
                 }
                 continue;
@@ -103,14 +103,9 @@ pub(crate) fn resolve_customs(
                 *s = Resolution::Done;
             }
             if cyclic.get(v) == Some(&true) {
-                scope.invalid_at_computed_value_time(map, name);
+                scope.invalid_at_computed_value_time(map, taint, name);
                 continue;
             }
-            let from_parent = |taint: &mut Taint| {
-                if scope.parent_taint.is_some_and(|t| t.contains(name)) && scope.registration(name).is_none_or(|r| r.inherits) {
-                    taint.insert(name.clone());
-                }
-            };
             match result.as_deref().map(|text| (text, lone_wide_keyword(text))) {
                 Some((text, None)) => {
                     let text = trim_css(text);
@@ -122,16 +117,14 @@ pub(crate) fn resolve_customs(
                             taint.insert(name.clone());
                         }
                     } else {
-                        scope.invalid_at_computed_value_time(map, name);
+                        scope.invalid_at_computed_value_time(map, taint, name);
                     }
                 }
                 Some((_, Some(CssWide::Inherit))) => {
-                    scope.inherit(map, name);
-                    from_parent(taint);
+                    scope.inherit(map, taint, name);
                 }
                 Some((_, Some(CssWide::Unset))) => {
-                    scope.unset(map, name);
-                    from_parent(taint);
+                    scope.unset(map, taint, name);
                 }
                 Some((_, Some(wide @ (CssWide::Revert | CssWide::RevertLayer | CssWide::RevertRule)))) => {
                     map.remove(name);
@@ -140,7 +133,7 @@ pub(crate) fn resolve_customs(
                 Some((_, Some(CssWide::Initial))) => {
                     map.remove(name);
                 }
-                None => scope.invalid_at_computed_value_time(map, name),
+                None => scope.invalid_at_computed_value_time(map, taint, name),
             }
         }
     }
