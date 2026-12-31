@@ -287,8 +287,9 @@ impl Engine {
         out
     }
 
-    pub fn animation_keyframes(&self, id: AnimationId, (node, pseudo): (NodeId, Option<Pseudo>)) -> Vec<KeyframeValues> {
-        let Some(running) = self.running.get(&Key { node, pseudo }) else { return Vec::new() };
+    pub fn animation_keyframes(&mut self, host: &impl Host, id: AnimationId, (node, pseudo): (NodeId, Option<Pseudo>)) -> Vec<KeyframeValues> {
+        let key = Key { node, pseudo };
+        let Some(running) = self.running.get(&key) else { return Vec::new() };
         if let Some(t) = running.transitions.iter().find(|t| t.animation == id) {
             return [(0.0, &t.from), (1.0, &t.to)]
                 .map(|(offset, style)| KeyframeValues {
@@ -299,29 +300,34 @@ impl Engine {
                 })
                 .to_vec();
         }
-        let (Some(a), Some(base)) = (running.css.iter().find(|a| a.id == id), running.base_style()) else { return Vec::new() };
-        let physical = |id: LonghandId| base.axes.to_physical(id);
+        let Some(a) = running.css.iter().find(|a| a.id == id) else { return Vec::new() };
+        let (rule, easing, composition) = (a.rule.clone(), a.timing.easing.css(), a.timing.composition);
+        let (Some(base), Some(around)) = (running.base_style(), self.around_animated(key)) else { return Vec::new() };
         let mut out: Vec<KeyframeValues> = Vec::new();
         let mut all: Vec<LonghandId> = Vec::new();
-        for frame in a.rule.frames() {
-            let mut values = Vec::new();
+        for frame in rule.frames() {
+            let layer = super::AnimationLayer::Declarations(&frame.block);
+            let Some(style) = self.compute_with(host, node, around.borrow(), key.subject(), None, Some(layer)) else { return Vec::new() };
+            let mut values: Vec<(String, String)> = Vec::new();
             for entry in frame.block.entries() {
                 let (name, value) = match (&entry.decl, entry.decl.longhand()) {
-                    (Declaration::Custom(name, _), _) => (name.as_str().to_owned(), frame.block.property_value(name.as_str())),
+                    (Declaration::Custom(name, _), _) => (name.as_str(), style.value(name.as_str()).unwrap_or_default()),
                     (_, Some(id)) => {
-                        let id = physical(id);
+                        let id = base.axes.to_physical(id);
                         if !all.contains(&id) {
                             all.push(id);
                         }
-                        (id.name().to_owned(), frame.block.property_value(entry.decl.longhand().map_or("", LonghandId::name)))
+                        (id.name(), style.longhand_css(id))
                     }
                     _ => continue,
                 };
-                values.push((name, value));
+                if !values.iter().any(|(known, _)| known == name) {
+                    values.push((name.to_owned(), value));
+                }
             }
             out.push(KeyframeValues {
                 offset: frame.offset,
-                easing: Some(frame.timing.as_ref().map_or_else(|| a.timing.easing.css(), ToCss::css)),
+                easing: Some(frame.timing.as_ref().map_or_else(|| easing.clone(), ToCss::css)),
                 composite: frame.composition.map(composite),
                 values,
             });
@@ -329,6 +335,7 @@ impl Engine {
         if out.iter().all(|frame| frame.values.is_empty()) {
             return Vec::new();
         }
+        let replaces = |frame: &KeyframeValues| frame.composite.map_or(composition == Composition::Replace, |composite| composite == Composite::Replace);
         for (offset, first) in [(0.0, true), (1.0, false)] {
             let missing: Vec<LonghandId> =
                 all.iter().copied().filter(|id| !out.iter().any(|f| f.offset == offset && f.values.iter().any(|(name, _)| name == id.name()))).collect();
@@ -336,18 +343,25 @@ impl Engine {
                 continue;
             }
             let values: Vec<(String, String)> = missing.iter().map(|id| (id.name().to_owned(), base.longhand_css(*id))).collect();
-            let own = a.timing.easing.css();
-            let place = out.iter().position(|f| f.offset == offset && f.composite == Some(Composite::Replace) && f.easing.as_deref() == Some(own.as_str()));
+            let place = out.iter().position(|f| f.offset == offset && replaces(f) && f.easing.as_deref() == Some(easing.as_str()));
             match place.and_then(|at| out.get_mut(at)) {
                 Some(frame) => frame.values.extend(values),
                 None => {
-                    let frame = KeyframeValues { offset, easing: Some(own), composite: Some(Composite::Replace), values };
+                    let frame = KeyframeValues { offset, easing: Some(easing.clone()), composite: Some(Composite::Replace), values };
                     let at = if first { out.iter().take_while(|f| f.offset <= 0.0).count() } else { out.len() };
                     out.insert(at, frame);
                 }
             }
         }
         out
+    }
+
+    fn around_animated(&self, key: Key) -> Option<super::animate::OwnedAround> {
+        let around = self.around(key.node)?;
+        let Some(pseudo) = key.pseudo else { return Some(around) };
+        let own = self.tree.get(key.node)?.style.clone()?;
+        let parent_box = self.box_around(key.node, &own, pseudo);
+        Some(super::animate::OwnedAround { parent: Some(own), parent_box, ..around })
     }
 
     pub fn animated_properties(&self, id: AnimationId, (node, pseudo): (NodeId, Option<Pseudo>)) -> Vec<String> {

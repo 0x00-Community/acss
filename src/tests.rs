@@ -8557,7 +8557,7 @@ mod script_animations {
         assert_eq!(info.kind, AnimationKind::Transition { property: "width".into() });
         assert_eq!((info.timing.delay, info.timing.duration, info.timing.fill, &*info.timing.easing), (-100.0, 1000.0, "backwards", "linear"));
         let (id, target) = (info.id, (div, None));
-        let frames = p.engine.animation_keyframes(id, target);
+        let frames = p.engine.animation_keyframes(&p.dom, id, target);
         assert_eq!(frames.iter().map(|f| (f.offset, f.values[0].1.as_str())).collect::<Vec<_>>(), [(0.0, "0px"), (1.0, "100px")]);
         assert_eq!(kinds(&mut p), [(TransitionRun, 0.1), (TransitionStart, 0.1)]);
         assert!(p.engine.set_playback(id, target, Playback { start: None, hold: Some(400.0), rate: 1.0 }, false));
@@ -8588,7 +8588,7 @@ mod script_animations {
         let id = p.engine.animations(Some(div))[0].id;
         let frames: Vec<String> = p
             .engine
-            .animation_keyframes(id, (div, None))
+            .animation_keyframes(&p.dom, id, (div, None))
             .into_iter()
             .map(|f| format!("{} {} {}", f.offset, f.easing.unwrap(), f.values.iter().map(|(n, v)| format!("{n}: {v}")).collect::<Vec<_>>().join("; ")))
             .collect();
@@ -8597,10 +8597,43 @@ mod script_animations {
             [
                 "0 steps(2) margin-top: 3px; margin-right: 3px; margin-bottom: 3px; margin-left: 3px; color: rgb(0, 0, 255)",
                 "0.5 linear margin-top: 1px; margin-right: 2px; margin-bottom: 1px; margin-left: 2px",
-                "1 steps(2) color: red; --x: 1",
-                "1 steps(2) margin-top: 3px; margin-right: 3px; margin-bottom: 3px; margin-left: 3px",
+                "1 steps(2) color: rgb(255, 0, 0); --x: 1; margin-top: 3px; margin-right: 3px; margin-bottom: 3px; margin-left: 3px",
             ]
         );
+    }
+
+    #[test]
+    fn keyframes_of_a_css_animation_are_computed() {
+        let (mut p, div) = page(
+            "@keyframes k { from { color: inherit; font-size: 2em; width: 1em; --y: calc(var(--w) * 2) } 0% { animation-timing-function: linear; height: 1em } 40% { width: var(--w); height: var(--none) } to { animation-composition: add; width: 5px !important; left: 1em } } \
+             :root { color: red } div { --w: 4em; font-size: 10px; width: 7px; animation: k 1s steps(2) } div.on { --w: 2px } div::before { content: 'x'; font-size: 3em; animation: k 1s }",
+        );
+        p.value(div, "width");
+        let read = |p: &mut Page, pseudo| {
+            let id = p.engine.animations(Some(div)).into_iter().find(|a| a.pseudo == pseudo).unwrap().id;
+            let told = |f: KeyframeValues| {
+                let composite = f.composite.map_or_else(|| "auto".to_owned(), |c| format!("{c:?}").to_lowercase());
+                let easing = f.easing.unwrap();
+                format!("{} {easing} {composite} {}", f.offset, f.values.iter().map(|(n, v)| format!("{n}: {v}")).collect::<Vec<_>>().join("; "))
+            };
+            p.engine.animation_keyframes(&p.dom, id, (div, pseudo)).into_iter().map(told).collect::<Vec<_>>()
+        };
+        let own = read(&mut p, None);
+        assert_eq!(
+            own,
+            [
+                "0 steps(2) auto color: rgb(255, 0, 0); font-size: 32px; width: 32px; --y: calc(4em * 2); left: auto",
+                "0 linear auto height: 10px",
+                "0.4 steps(2) auto width: 40px; height: auto",
+                "1 steps(2) add left: 10px",
+                "1 steps(2) replace color: rgb(255, 0, 0); font-size: 10px; width: 7px; height: auto",
+            ]
+        );
+        p.set_attr(div, "class", Some("on"));
+        p.value(div, "width");
+        assert_eq!(read(&mut p, None)[2], "0.4 steps(2) auto width: 2px; height: auto");
+        let pseudo = read(&mut p, Some(crate::Pseudo::Before));
+        assert_eq!(pseudo[0], "0 ease auto color: rgb(255, 0, 0); font-size: 64px; width: 64px; --y: calc(2px * 2); left: auto");
     }
 
     #[test]

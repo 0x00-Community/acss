@@ -582,7 +582,10 @@ Web Animations 的 JS 接口 (`Animation`、`KeyframeEffect`、时间线、promi
 - **脚本接管 CSS 动画**: `set_playback` 的 `own_play_state` 为真以后不再跟 `animation-play-state`; `change_timing` 改过的项 (`Overrides`) 盖住对应的 `animation-*`;
   `change_keyframes` 给过关键帧以后不再跟 `@keyframes`. 名字从 `animation-name` 里没了照旧取消.
 - **关键帧**: 脚本的关键帧照原样排, 同一个位置的几帧不合并 (0.5 处的前后两帧是跳变); `@keyframes` 里同一位置、同一缓动、同一合成的合成一帧.
-  读 CSS 动画的关键帧 (`animation_keyframes`) 时照 css-animations-2 补 0% 和 100% (合成是 `replace`).
+  读 CSS 动画的关键帧 (`animation_keyframes`) 时照 css-animations-2 补 0% 和 100%.
+  值是把这一帧的声明当动画层算一遍样式得来的计算值 (`em` 按这一帧自己的 `font-size`, `inherit` 看父元素此刻的样式, 伪元素看宿主的), 所以每次读都重算, 跟着样式变.
+  缺的属性用没有动画时的值, 并进同一位置上缓动和动画自己的一样、合成是 `replace` 的那一帧; 没有这样的帧才另加一帧, 合成写明 `replace` (Chrome 159 同).
+  自定义属性也列出来 (Chrome 不列).
 - **读值**: `animated_values` 给「这个动画和它下面的各层」在元素上的计算值, `commitStyles()` 用; 不动任何状态. `animated_properties` 是它的关键帧设了哪些长写
   (逻辑的换成物理的) 和自定义属性, 判断「被后面的动画完全盖住」(自动移除) 用.
 - 颜色的 `add` 按预乘相加, 中间不夹到 [0, 1]. 给进来的时间是有限的任意数, 比较和截断都写成遇到 NaN 也不 panic 的样子 (测试 `extreme_numbers_are_taken`).

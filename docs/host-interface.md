@@ -314,7 +314,7 @@ cssText 不把 `width` / `height` 合成 css-sizing-4 的 `size` 简写 (`min-si
 | `change_timing` / `change_keyframes(id, 元素, …) -> bool` | 改 CSS 动画的时间 / 关键帧, 从此盖住样式表里的 |
 | `release_transition(id, 元素) -> bool` | 过渡归了脚本 (改了效果或目标): 从元素上拿掉, 不出事件, 宿主自己接着放 |
 | `animation(id, 元素)` / `animations(Option<节点>) -> AnimationInfo` | CSS 动画和过渡现在的样子; `generation` 是 `animation-name` 上一次变的那次重算, 排先后用 |
-| `animation_keyframes(id, 元素) -> Vec<KeyframeValues>` | CSS 动画或过渡的关键帧, 位置、缓动、合成和声明 |
+| `animation_keyframes(&host, id, 元素) -> Vec<KeyframeValues>` | CSS 动画或过渡的关键帧: 位置、缓动、合成, 和声明在这个元素上的计算值 |
 | `animated_properties` / `animated_values(…)` | 见 [incremental.md](incremental.md)「脚本的动画」; 伪元素上的值是 `None` |
 | `parse_easing(文字) -> Option<String>`、`ease(文字, 进度, before) -> Option<f64>` | `acss::` 下的函数: `easing` 的规范写法 (不合法是 `None`), 和它在某个进度的值 |
 

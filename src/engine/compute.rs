@@ -1117,7 +1117,7 @@ impl Engine {
         }
     }
 
-    fn box_around(&self, node: NodeId, style: &ComputedStyle, pseudo: Pseudo) -> Option<ParentBox> {
+    pub(super) fn box_around(&self, node: NodeId, style: &ComputedStyle, pseudo: Pseudo) -> Option<ParentBox> {
         let beside = pseudo.is_beside_element() && self.tree.document_element != Some(node);
         match pseudo {
             Pseudo::ScrollMarker | Pseudo::ColumnMarker => None,
