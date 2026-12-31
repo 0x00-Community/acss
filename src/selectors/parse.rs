@@ -614,7 +614,8 @@ fn compound<'i>(ctx: &mut ParseContext<'_>, p: &mut Parser<'i>, flags: Flags) ->
 fn in_default_namespace(ctx: &ParseContext<'_>, simples: &mut Vec<Simple>) {
     let typed = matches!(simples.first(), Some(Simple::Type(..) | Simple::Universal(_)));
     let nesting = simples.iter().any(|s| matches!(s, Simple::Structural(Structural::Nesting)));
-    let host = simples.iter().all(|s| matches!(s, Simple::Host(_) | Simple::HostContext(_) | Simple::PseudoElement(_)));
+    let is_host = |s: &Simple| matches!(s, Simple::Host(_) | Simple::HostContext(_));
+    let host = simples.iter().any(is_host) && simples.iter().all(|s| is_host(s) || matches!(s, Simple::PseudoElement(_)));
     if !typed
         && !nesting
         && !host

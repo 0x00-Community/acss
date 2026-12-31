@@ -1,5 +1,5 @@
 use super::{Page, Spec};
-use crate::{NodeId, State};
+use crate::{NodeId, Pseudo, State};
 
 const GREEN: &str = "rgb(0, 128, 0)";
 
@@ -222,6 +222,19 @@ fn a_default_namespace_leaves_the_subject_of_a_nested_selector_free() {
     ] {
         let (mut p, ids) = page(&format!("@namespace url(http://example.org/ns); {selector} {{ color: green }}"), spec);
         assert_eq!(!greens(&mut p, &ids[2..]).is_empty(), matched, "{selector}");
+    }
+}
+
+#[test]
+fn a_pseudo_element_alone_is_of_the_default_namespace() {
+    for (rule, content) in [("::before", None), ("*|*::before", Some("\"x\"")), ("@namespace url(http://www.w3.org/1999/xhtml); ::before", Some("\"x\""))] {
+        let sheet = match rule.starts_with('@') {
+            true => format!("{rule} {{ content: 'x' }}"),
+            false => format!("@namespace url(http://example.org/ns); {rule} {{ content: 'x' }}"),
+        };
+        let (mut p, ids) = page(&sheet, &[("html", None, &[])]);
+        let found = p.engine.pseudo_computed_value(&p.dom, ids[0], Pseudo::Before, "content");
+        assert_eq!(found.as_deref(), content, "{rule}");
     }
 }
 
