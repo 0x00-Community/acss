@@ -924,3 +924,38 @@ fn keyframes_of_the_trees_around_are_the_last_choice() {
     assert_eq!(s.value(leaf, "width"), "3px");
     s.page.assert_clean();
 }
+
+#[test]
+fn a_property_of_a_shadow_sheet_is_registered_for_the_whole_page() {
+    let mut s = Shadow::new("x-icon { --y: calc(1px + 1px) } #one { --y: calc(2px + 1px); width: var(--z) }");
+    let outside = s.child(s.body, "div", &[("id", "one")]);
+    assert_eq!(s.value(outside, "--y"), "calc(2px + 1px)");
+    let host = s.host;
+    let rules = "@property --y { syntax: '<length>'; inherits: false; initial-value: 0px }
+        @property --z { syntax: '<length>'; inherits: false; initial-value: 7px }";
+    let sheet = s.shadow_sheet(host, rules);
+    assert_eq!([s.value(outside, "--y"), s.value(host, "--y"), s.value(outside, "width")], ["3px", "2px", "7px"]);
+    let whole = s.page.engine.restyle_stats().full;
+    let again = s.shadow_sheet(host, rules);
+    assert_eq!(s.value(outside, "--y"), "3px");
+    s.page.engine.remove_sheet(sheet);
+    assert_eq!(s.value(outside, "--y"), "3px");
+    assert_eq!(s.page.engine.restyle_stats().full, whole, "the same registrations change nothing");
+    s.page.engine.remove_sheet(again);
+    assert_eq!([s.value(outside, "--y"), s.value(outside, "width")], ["calc(2px + 1px)", "auto"]);
+}
+
+#[test]
+fn a_sheet_with_nothing_but_registrations_restyles_once() {
+    let mut p = Page::new();
+    let ids = p.tree(&[("html", None, &[]), ("div", Some(0), &[("id", "a")])]);
+    p.sheet("#a { --n: calc(1px + 1px) }");
+    assert_eq!(p.value(ids[1], "--n"), "calc(1px + 1px)");
+    let rules = "@property --n { syntax: '<length>'; inherits: false; initial-value: 0px }";
+    p.sheet(rules);
+    assert_eq!(p.value(ids[1], "--n"), "2px");
+    let whole = p.engine.restyle_stats().full;
+    p.sheet(rules);
+    assert_eq!(p.value(ids[1], "--n"), "2px");
+    assert_eq!(p.engine.restyle_stats().full, whole);
+}

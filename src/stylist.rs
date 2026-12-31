@@ -2322,9 +2322,9 @@ impl Targets {
                 self.keyframes.insert(rule.name.clone());
                 true
             }
-            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Property { .. } | Rule::Function { .. } | Rule::FunctionDeclarations(_) => false,
+            Rule::LayerBlock { .. } | Rule::LayerStatement(_) | Rule::Function { .. } | Rule::FunctionDeclarations(_) => false,
             Rule::Import(import) => import.loaded().is_none_or(|loaded| self.add_rules(&loaded.sheet.rules, depth + 1)),
-            Rule::Namespace { .. } | Rule::FontFace(_) | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) => true,
+            Rule::Namespace { .. } | Rule::FontFace(_) | Rule::Property { .. } | Rule::PositionTry { .. } | Rule::Margin { .. } | Rule::Other(_) => true,
         })
     }
 

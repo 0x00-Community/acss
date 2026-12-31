@@ -138,6 +138,7 @@ pub struct Engine {
     selectors: SelectorCache,
     broken: bool,
     dirty: bool,
+    registry: Option<Arc<crate::properties::registry::Registry>>,
     pending: bool,
     pending_sheets: Vec<crate::stylist::Targets>,
     marked: Vec<NodeId>,
@@ -208,6 +209,7 @@ impl Engine {
             selectors: SelectorCache::default(),
             broken: false,
             dirty: true,
+            registry: None,
             pending: false,
             pending_sheets: Vec::new(),
             marked: Vec::new(),
@@ -664,6 +666,7 @@ impl Engine {
         };
         let keyframes = targets.take_keyframes();
         self.restyle_keyframes_users(&keyframes);
+        self.pending = true;
         if targets.is_empty() {
             return;
         }
@@ -696,7 +699,6 @@ impl Engine {
             return;
         }
         self.pending_sheets.push(targets);
-        self.pending = true;
     }
 
     pub(crate) fn restyle_keyframes_users(&mut self, names: &crate::hash::FastSet<Box<str>>) {

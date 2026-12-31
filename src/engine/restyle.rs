@@ -135,6 +135,11 @@ impl Engine {
         if !self.settling {
             self.fresh.clear();
         }
+        if self.dirty || self.pending {
+            let registry = self.stylist.registry(&self.device);
+            self.dirty |= !crate::style::same_shared(&registry, &self.registry);
+            self.registry = registry;
+        }
         if self.dirty {
             self.recompute(host);
             self.dirty = false;

@@ -135,7 +135,7 @@ CSSOM 看得见的规则都在 `Rule` 里, 层叠的遍历跳过不管的那些;
 作者的 `@keyframes` 按表所在的树分开放. `animation-name` 赢的那条声明写在哪棵树 (`ComputedStyle::animation_tree`; 内联样式是元素自己的树, `inherit` 连树一起继承),
 先查那棵树的, 没有就查宿主所在的树, 一层层到文档, 最后才是用户和 UA 的 (css-scoping「tree-scoped names」; Chrome 159 不往外层找, Firefox 和 Safari 找). 所以两个组件里同名的动画互不相干, `::part()`、`:host`、`::slotted()` 的规则用它自己那张表那边的.
 加、删、改、换媒体、启停一张含 `@keyframes` 的表 (在条件块里也算) 只重算 `animation-name` 用到这些名字的元素 ([incremental.md](incremental.md)「规则变了」);
-`@property` 还是整页重算 (`Targets::add_rules` 遇到它返回假).
+`@property` 的表只在注册表真变了时整页重算 (`Engine::restyle` 开头比), 每个组件各带一份同样的注册时不重算.
 
 ### `@font-face`
 
