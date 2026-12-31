@@ -8597,7 +8597,7 @@ mod script_animations {
             [
                 "0 steps(2) margin-top: 3px; margin-right: 3px; margin-bottom: 3px; margin-left: 3px; color: rgb(0, 0, 255)",
                 "0.5 linear margin-top: 1px; margin-right: 2px; margin-bottom: 1px; margin-left: 2px",
-                "1 steps(2) color: rgb(255, 0, 0); --x: 1; margin-top: 3px; margin-right: 3px; margin-bottom: 3px; margin-left: 3px",
+                "1 steps(2) color: rgb(255, 0, 0); margin-top: 3px; margin-right: 3px; margin-bottom: 3px; margin-left: 3px",
             ]
         );
     }
@@ -8622,7 +8622,7 @@ mod script_animations {
         assert_eq!(
             own,
             [
-                "0 steps(2) auto color: rgb(255, 0, 0); font-size: 32px; width: 32px; --y: calc(4em * 2); left: auto",
+                "0 steps(2) auto color: rgb(255, 0, 0); font-size: 32px; width: 32px; left: auto",
                 "0 linear auto height: 10px",
                 "0.4 steps(2) auto width: 40px; height: auto",
                 "1 steps(2) add left: 10px",
@@ -8633,7 +8633,25 @@ mod script_animations {
         p.value(div, "width");
         assert_eq!(read(&mut p, None)[2], "0.4 steps(2) auto width: 2px; height: auto");
         let pseudo = read(&mut p, Some(crate::Pseudo::Before));
-        assert_eq!(pseudo[0], "0 ease auto color: rgb(255, 0, 0); font-size: 64px; width: 64px; --y: calc(2px * 2); left: auto");
+        assert_eq!(pseudo[0], "0 ease auto color: rgb(255, 0, 0); font-size: 64px; width: 64px; left: auto");
+    }
+
+    #[test]
+    fn keyframes_told_are_bounded() {
+        let long = "x".repeat(20_000);
+        let offsets: Vec<String> = (0..1000).map(|i| format!("{}%", f64::from(i) / 10.0)).collect();
+        let css = |selector: &str| format!("@keyframes k {{ {selector} {{ font-family: {long} }} }} div {{ animation: k 1s }}");
+        for (selector, count) in [("from, to".to_owned(), 2), (offsets.join(","), 0)] {
+            let (mut p, div) = page(&css(&selector));
+            p.value(div, "width");
+            let id = p.engine.animations(Some(div))[0].id;
+            assert_eq!(p.engine.animation_keyframes(&p.dom, id, (div, None)).len(), count);
+        }
+        let (mut p, div) = page("@keyframes k { 50% { --x: 1 } to { } } div { animation: k 1s }");
+        p.value(div, "width");
+        let id = p.engine.animations(Some(div))[0].id;
+        let frames = p.engine.animation_keyframes(&p.dom, id, (div, None));
+        assert_eq!(frames.iter().map(|f| (f.offset, f.values.len())).collect::<Vec<_>>(), [(0.5, 0), (1.0, 0)]);
     }
 
     #[test]

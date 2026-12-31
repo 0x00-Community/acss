@@ -92,6 +92,7 @@ pub const ELEMENT_MATCH_STEPS: u32 = 20_000_000;
 pub const MATCH_BYTES_PER_STEP: usize = 64;
 pub const ANIMATED_LIST_ITEMS: usize = 10_000;
 pub const KEYFRAMES: usize = 4096;
+pub const KEYFRAMES_TEXT: usize = 16 * 1024 * 1024;
 pub const KEYFRAME_SELECTORS: usize = 1024;
 pub const ANIMATIONS_PER_ELEMENT: usize = 256;
 pub const COLOR_INTERPOLATIONS: usize = 64;

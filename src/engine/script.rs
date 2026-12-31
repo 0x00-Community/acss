@@ -305,35 +305,36 @@ impl Engine {
         let (Some(base), Some(around)) = (running.base_style(), self.around_animated(key)) else { return Vec::new() };
         let mut out: Vec<KeyframeValues> = Vec::new();
         let mut all: Vec<LonghandId> = Vec::new();
-        for frame in rule.frames() {
-            let layer = super::AnimationLayer::Declarations(&frame.block);
-            let Some(style) = self.compute_with(host, node, around.borrow(), key.subject(), None, Some(layer)) else { return Vec::new() };
-            let mut values: Vec<(String, String)> = Vec::new();
-            for entry in frame.block.entries() {
-                let (name, value) = match (&entry.decl, entry.decl.longhand()) {
-                    (Declaration::Custom(name, _), _) => (name.as_str(), style.value(name.as_str()).unwrap_or_default()),
-                    (_, Some(id)) => {
+        let mut known: HashMap<*const DeclarationBlock, usize> = HashMap::new();
+        let mut room = limits::KEYFRAMES_TEXT;
+        for (index, frame) in rule.frames().iter().enumerate() {
+            let first = *known.entry(Arc::as_ptr(&frame.block)).or_insert(index);
+            let values = match out.get(first) {
+                Some(same) => same.values.clone(),
+                None => {
+                    let layer = super::AnimationLayer::Declarations(&frame.block);
+                    let Some(style) = self.compute_with(host, node, around.borrow(), key.subject(), None, Some(layer)) else { return Vec::new() };
+                    let mut set: Vec<LonghandId> = Vec::new();
+                    for id in frame.block.entries().iter().filter_map(|entry| entry.decl.longhand()) {
                         let id = base.axes.to_physical(id);
+                        if !set.contains(&id) {
+                            set.push(id);
+                        }
                         if !all.contains(&id) {
                             all.push(id);
                         }
-                        (id.name(), style.longhand_css(id))
                     }
-                    _ => continue,
-                };
-                if !values.iter().any(|(known, _)| known == name) {
-                    values.push((name.to_owned(), value));
+                    set.into_iter().map(|id| (id.name().to_owned(), style.longhand_css(id))).collect()
                 }
-            }
+            };
+            let Some(left) = room.checked_sub(values.iter().map(|(name, value)| name.len() + value.len()).sum()) else { return Vec::new() };
+            room = left;
             out.push(KeyframeValues {
                 offset: frame.offset,
                 easing: Some(frame.timing.as_ref().map_or_else(|| easing.clone(), ToCss::css)),
                 composite: frame.composition.map(composite),
                 values,
             });
-        }
-        if out.iter().all(|frame| frame.values.is_empty()) {
-            return Vec::new();
         }
         let replaces = |frame: &KeyframeValues| frame.composite.map_or(composition == Composition::Replace, |composite| composite == Composite::Replace);
         for (offset, first) in [(0.0, true), (1.0, false)] {

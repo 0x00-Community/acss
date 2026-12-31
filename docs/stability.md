@@ -91,6 +91,7 @@
 | `@counter-style` 的 `extends` 和 `fallback` 链 (`COUNTER_STYLE_CHAIN`) | 256 | 到头用 `decimal` |
 | 整数值 (`z-index`、`order`…; `i32`, 没有常量) | `i32` 的范围 | 饱和 |
 | 一条 `@keyframes` 的关键帧数 (`KEYFRAMES`, 每个关键帧块的每个偏移算一个) | 4096 | 放不下的关键帧块忽略 (整块不要); CSSOM `appendRule` 返回 `CssomError::Limit` |
+| `animation_keyframes` 一次给出的文字 (`KEYFRAMES_TEXT`) | 16 MB | 一帧都不给 |
 | 一个关键帧块的选择器数 (`KEYFRAME_SELECTORS`) | 1024 | 这个关键帧块当无效 |
 | `var()` 替换后一个值的长度 (`VAR_VALUE`) | 2 MiB | 这个值在计算时无效 |
 | `attr()` 取到的属性值长度 (`VAR_VALUE`) | 2 MiB | 当属性不存在 (用后备或无效) |
