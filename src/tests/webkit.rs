@@ -314,6 +314,33 @@ fn computed_shorthands_name_every_part_like_chrome_s() {
 }
 
 #[test]
+fn lists_of_different_lengths_repeat_in_a_computed_shorthand() {
+    for (declarations, name, value) in [
+        ("transition-property: width, height; transition-duration: .2s", "transition", "width 0.2s, height 0.2s"),
+        ("transition-property: width; transition-duration: .2s, 1s", "transition", "width 0.2s"),
+        ("transition-property: none; transition-duration: .2s, 1s", "transition", "none 0.2s"),
+        (
+            "transition-property: width, height, top; transition-duration: 1s, 2s; transition-timing-function: linear, ease, ease-in, ease-out",
+            "transition",
+            "width 1s linear, height 2s, top 1s ease-in",
+        ),
+        ("animation-name: a, b, c; animation-duration: 1s, 2s", "animation", "1s a, 2s b, 1s c"),
+        ("animation-name: none, a; animation-delay: 1s", "animation", "0s 1s, 0s 1s a"),
+        ("mask-image: none, none; mask-size: 1px, 2px, 3px", "mask", "0% 0% / 1px auto, 0% 0% / 2px auto"),
+        (
+            "background-image: none; background-position: 1px 2px, 3px 4px",
+            "background",
+            "none repeat scroll 1px 2px / auto padding-box border-box, \
+             rgba(0, 0, 0, 0) none repeat scroll 3px 4px / auto padding-box border-box",
+        ),
+    ] {
+        assert_eq!(computed(declarations, name), value, "{declarations} {name}");
+    }
+    let block = crate::properties::DeclarationBlock::parse("transition-property: width, height; transition-duration: 1s");
+    assert_eq!(block.property_value("transition"), "");
+}
+
+#[test]
 fn only_the_user_agent_asks_for_list_boxes() {
     let mut p = Page::new();
     let ua = "select { width: 1px } select:-acss-list-box { width: 2px }";

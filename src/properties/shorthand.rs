@@ -856,6 +856,18 @@ pub fn join(id: ShorthandId, texts: &[String]) -> String {
 
 pub fn join_computed(id: ShorthandId, texts: &[String], current_color: &str) -> String {
     let Some(texts) = set_texts(id, texts) else { return String::new() };
+    let even;
+    let texts = match (id.form(), texts) {
+        (Form::Animation | Form::Background, [lists @ .., last]) => {
+            even = lists_of_one_length(lists, id.form() == Form::Background).into_iter().chain([last.clone()]).collect::<Vec<_>>();
+            even.as_slice()
+        }
+        (Form::Transition | Form::Mask, lists) => {
+            even = lists_of_one_length(lists, false);
+            even.as_slice()
+        }
+        _ => texts,
+    };
     match id.form() {
         Form::TextDecoration => super::decoration::join_text_decoration(texts, Some(current_color)),
         Form::Animation => super::animation::join_animation(texts, true),
@@ -869,6 +881,17 @@ pub fn join_computed(id: ShorthandId, texts: &[String], current_color: &str) -> 
         Form::LineRepeat if texts.chunks(3).all(|side| Some(side) == texts.get(0..3)) => texts.get(0..3).unwrap_or_default().join(" "),
         _ => join_sets(id, texts),
     }
+}
+
+fn lists_of_one_length(lists: &[String], longest: bool) -> Vec<String> {
+    let split: Vec<Vec<String>> = lists.iter().map(|list| crate::values::background::split_top_level(list)).collect();
+    let mut lengths = split.iter().map(Vec::len);
+    let first = lengths.next().unwrap_or(0);
+    let length = if longest { lengths.fold(first, usize::max) } else { first };
+    if split.iter().all(|list| list.len() == length) {
+        return lists.to_vec();
+    }
+    split.iter().map(|list| list.iter().map(String::as_str).cycle().take(length).collect::<Vec<_>>().join(", ")).collect()
 }
 
 fn set_texts(id: ShorthandId, texts: &[String]) -> Option<&[String]> {
