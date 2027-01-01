@@ -90,3 +90,4 @@
 | 0.41.0 | 2026-12-31 | `v0.41.0` | 自定义函数 (`@function` 和 `--f(…)`), CSSOM 里是 `CSSFunctionRule` / `CSSFunctionDeclarations`; `@keyframes` 从声明 `animation-name` 的那棵树开始往外层找, 不同组件里同名的动画互不相干; `animation_keyframes` 给计算值 | 是: `animation_keyframes` 多收 `host` |
 | 0.42.0 | 2026-12-31 | `v0.42.0` | `var()` 引用注册过的自定义属性时拿到算出来的值 (`10em` 变成像素); 从父元素取来的值留着 `attr()` 的标记; `ComputedStyle::computed_text` 和 `Engine::registered_syntax` | 否 (要给脚本 CSS Typed OM 时接后两个) |
 | 0.43.0 | 2027-01-01 | `v0.43.0` | 脚本的动画能按滚动走 (`ScrollDrive`, `ScrollTimeline`), 按滚动走的 CSS 动画也在 `animations()` 里; 时间线来源、名字、范围照新规范和 Chrome: 找滚动容器时认书写方向和 `overflow` 起不起作用, 名字全文档可见, `position: sticky` 的主体进度不抖, 换时间线保住进度; 有名字的范围里的关键帧; 位置一帧量一次; 组件样式表里的 `@property` 对整页生效; 合并的关键帧按 Chrome 的次序 | 是: `set_animation` 多收 `ScrollDrive`, 帧开头调 `placed_timelines_changed`, 答 `sticky_in_scroller` |
+| 0.44.0 | 2027-01-01 | `v0.44.0` | 计算出来的简写 (`transition`, `animation`, `background`, `mask`) 各列表长短不一时, 短的按规范重复到一样长 | 否 |
