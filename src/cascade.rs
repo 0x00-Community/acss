@@ -3,7 +3,7 @@ mod fixups;
 
 use custom::{Customs, compute_typed, customs, font_referenced, read_computed, scope};
 pub(crate) use fixups::control_resets;
-use fixups::{fixup, fixup_control_line};
+use fixups::{fixup, fixup_control_line, fixup_line_widths};
 
 use crate::anchoring::Anchoring;
 use crate::engine::Highlight;
@@ -67,6 +67,7 @@ pub(crate) struct Inputs<'a> {
     pub container: Option<&'a dyn Fn(bool) -> Option<f32>>,
     pub anchored: Option<(&'a Anchoring<'a>, Option<&'a Arc<DeclarationBlock>>)>,
     pub highlight: Option<Option<&'a Highlight>>,
+    pub keyframe: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -1029,10 +1030,14 @@ fn cascade_applied(mut inputs: Inputs) -> ComputedStyle {
     }
     let original_display = fixup(&mut groups, &inputs);
     fixup_control_line(&mut groups, inputs.control, author);
+    let parent_zoom = inputs.parent.map_or(1.0, ComputedStyle::effective_zoom);
+    if !inputs.keyframe {
+        let zoom = crate::style::effective_zoom(parent_zoom, &groups);
+        fixup_line_widths(&mut groups, zoom, inputs.device.dppx);
+    }
     let dark = inputs.device.is_dark(groups.color_scheme());
     let base_select = inputs.select_part.is_base(inputs.parent, &groups);
     let in_ruby = groups.display().goes_on_with_ruby(inputs.parent_box.is_some_and(|b| b.in_ruby));
-    let parent_zoom = inputs.parent.map_or(1.0, ComputedStyle::effective_zoom);
     ComputedStyle {
         groups,
         custom: custom.inherited,

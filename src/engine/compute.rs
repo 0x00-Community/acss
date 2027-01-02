@@ -729,6 +729,7 @@ impl Engine {
             container: Some(&container),
             anchored,
             highlight: highlighting.map(|h| h.above),
+            keyframe: matches!(layer, Some(AnimationLayer::Declarations(_))),
         });
         if attr_read.get() {
             style.uses = style.uses.union(Uses::ATTR);
@@ -996,6 +997,7 @@ impl Engine {
             container: None,
             anchored: None,
             highlight: None,
+            keyframe: false,
         });
         Some(Arc::new(style))
     }

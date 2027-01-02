@@ -3722,6 +3722,39 @@ mod cascade {
     }
 
     #[test]
+    fn line_widths_are_whole_device_pixels_once_zoomed() {
+        for (zoom, css, name, value) in [
+            ("0.5", "border: 1px solid", "border-top-width", "2px"),
+            ("0.5", "border: 3px solid", "border-top-width", "2px"),
+            ("0.5", "border-style: solid", "border-top-width", "2px"),
+            ("0.8", "border: 2px solid", "border-left-width", "1.25px"),
+            ("0.8", "border: 2.6px solid", "border-left-width", "2.5px"),
+            ("0.8", "outline: 1.9px solid; outline-offset: -0.4px", "outline-offset", "-1.25px"),
+            ("1.25", "border: 2.6px solid", "border-right-width", "2.4px"),
+            ("1.25", "column-rule: 3px solid", "column-rule-width", "2.4px"),
+            ("1.25", "column-rule-style: solid; column-rule-width: repeat(2, 3px, 1px)", "column-rule-width", "repeat(2, 2.4px, 0.8px)"),
+            ("1.25", "outline: 2px solid", "outline-width", "1.6px"),
+            ("1.5", "border: 1px solid", "border-bottom-width", "0.666667px"),
+            ("1.5", "border: 2px solid", "border-bottom-width", "2px"),
+            ("2", "border: 2.6px solid", "border-bottom-width", "2.5px"),
+            ("2", "border: 0 solid", "border-bottom-width", "0px"),
+            ("2", "-webkit-text-stroke: 1.3px", "-webkit-text-stroke-width", "1.3px"),
+        ] {
+            let (mut p, ids) = page(&format!("div {{ zoom: {zoom}; {css} }}"), &[("div", None, &[])]);
+            assert_eq!(p.value(ids[0], name), value, "{css} at {zoom}");
+        }
+    }
+
+    #[test]
+    fn inherited_line_widths_are_whole_device_pixels_at_the_zoom_of_the_heir() {
+        for (outer, inner, value) in [("0.8", "1.25", "2px"), ("1.25", "1.25", "1.92px"), ("1.5", "1.5", "1.77778px"), ("0.8", "2", "2.5px")] {
+            let css = format!("div {{ zoom: {outer}; border: 2.6px solid }} p {{ zoom: {inner}; border: inherit }}");
+            let (mut p, ids) = page(&css, &[("div", None, &[]), ("p", Some(0), &[])]);
+            assert_eq!(p.value(ids[1], "border-top-width"), value, "{inner} in {outer}");
+        }
+    }
+
+    #[test]
     fn match_parent_on_the_root_is_start() {
         let (mut p, ids) = page(
             "html { text-align: match-parent; direction: rtl } p { text-align: match-parent } q { text-align: start }",
@@ -4319,6 +4352,17 @@ mod animate_cascade {
         assert_eq!(at(&mut p, ("0px", "10px"), 0.0), "0px");
         assert_eq!(at(&mut p, ("inset", "10px"), 0.25), "inset");
         assert_eq!(at(&mut p, ("inset", "10px"), 0.75), "10px");
+    }
+
+    #[test]
+    fn line_widths_are_blended_before_they_are_made_whole() {
+        let (mut p, div) = page("div { border-style: solid; zoom: 1.5 }");
+        for (progress, value) in [(0.0, "0.666667px"), (0.13, "2px"), (0.25, "3.33333px"), (0.5, "6px"), (0.77, "8.66667px")] {
+            for driver in [Driver::WebAnimation, Driver::CssAnimation] {
+                let at = sample(&mut p, div, "border-top-width", ("1px", "11px"), (driver, progress), "border-top-width");
+                assert_eq!(at, value, "at {progress}");
+            }
+        }
     }
 
     #[test]

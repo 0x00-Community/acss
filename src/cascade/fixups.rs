@@ -6,10 +6,12 @@ use crate::properties::keywords::{Appearance, Float, Overlay, Position};
 use crate::properties::{Groups, LonghandId, LonghandSet, copy, same};
 use crate::style::AuthorBox;
 use crate::values::Display;
+use crate::values::border::{ComputedLineWidth, snap};
 use crate::values::calc::ComputedLp;
 use crate::values::decoration::ComputedCorner;
 use crate::values::display::{Inside, Outside};
 use crate::values::font::ComputedLineHeight;
+use crate::values::outline::ComputedOutlineOffset;
 
 fn fixup_overflow(groups: &mut Groups) {
     use crate::properties::keywords::Overflow;
@@ -101,6 +103,29 @@ fn fixup_outline(groups: &mut Groups) {
     }
     let outline = Arc::make_mut(&mut groups.outline);
     outline.outline_color = AutoOr::Color(crate::values::ComputedColor::CurrentColor);
+}
+
+pub(super) fn fixup_line_widths(groups: &mut Groups, zoom: f32, dppx: f32) {
+    let snapped = |width: &ComputedLineWidth| ComputedLineWidth(snap(width.0, zoom, dppx));
+    let borders = [*groups.border_top_width(), *groups.border_right_width(), *groups.border_bottom_width(), *groups.border_left_width()];
+    let [top, right, bottom, left] = borders.each_ref().map(snapped);
+    if [top, right, bottom, left] != borders {
+        let border = Arc::make_mut(&mut groups.border);
+        (border.border_top_width, border.border_right_width, border.border_bottom_width, border.border_left_width) = (top, right, bottom, left);
+    }
+    let width = snapped(groups.outline_width());
+    let offset = match *groups.outline_offset() {
+        ComputedOutlineOffset::Px(px) => ComputedOutlineOffset::Px(px.signum() * snap(px.abs(), zoom, dppx)),
+        ComputedOutlineOffset::Inset => ComputedOutlineOffset::Inset,
+    };
+    if (width, offset) != (*groups.outline_width(), *groups.outline_offset()) {
+        let outline = Arc::make_mut(&mut groups.outline);
+        (outline.outline_width, outline.outline_offset) = (width, offset);
+    }
+    if groups.column_rule_width().values().chain(groups.row_rule_width().values()).any(|w| snapped(w) != *w) {
+        let rules = Arc::make_mut(&mut groups.r#box);
+        rules.column_rule_width.values_mut().chain(rules.row_rule_width.values_mut()).for_each(|w| *w = snapped(w));
+    }
 }
 
 const CONTROL_RESETS: [LonghandId; 25] = [

@@ -2216,7 +2216,7 @@ mod tests {
         assert_eq!(parse("calc(1e9px)").saturated(1.0), ComputedLp::Px(33_554_428.0));
         assert_eq!(parse("calc(12.5px)").saturated(3.0), ComputedLp::Px(12.5));
         assert_eq!(parse("calc(infinity * 1px)").saturated(0.0), ComputedLp::Px(33_554_428.0));
-        assert_eq!(super::super::border::snap(33_554_428.0, 1.0), 33_554_428.0);
+        assert_eq!(super::super::border::snap(33_554_428.0, 1.0, 1.0), 33_554_428.0);
     }
 
     #[test]

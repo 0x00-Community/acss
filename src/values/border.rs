@@ -46,32 +46,36 @@ impl ToCss for LineWidth {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct ComputedLineWidth(pub f32);
 
-pub fn snap(px: f32, dppx: f32) -> f32 {
+pub fn snap(px: f32, zoom: f32, dppx: f32) -> f32 {
     let dppx = if dppx > 0.0 { dppx } else { 1.0 };
-    let device = px * dppx;
+    let device = px * zoom * dppx;
     if device <= 0.0 {
-        0.0
-    } else if device < 1.0 {
-        1.0 / dppx
-    } else {
-        let whole = device.round();
-        let noise = 8.0 * f32::EPSILON * device;
-        let kept = if (device - whole).abs() <= noise { whole } else { device.floor() };
-        kept / dppx
+        return 0.0;
     }
+    let whole = device.round();
+    let noise = 8.0 * f32::EPSILON * device;
+    let used = if device < 1.0 {
+        1.0 / dppx
+    } else if (device - whole).abs() <= noise {
+        whole / dppx
+    } else {
+        device.floor() / dppx
+    };
+    let unzoomed = used / zoom;
+    if unzoomed * zoom < used { unzoomed.next_up() } else { unzoomed }
 }
 
 impl ToComputed for LineWidth {
     type Computed = ComputedLineWidth;
     fn to_computed(&self, cx: &Context) -> ComputedLineWidth {
         let px = match self {
-            LineWidth::Hairline => 1.0 / if cx.device.dppx > 0.0 { cx.device.dppx } else { 1.0 },
+            LineWidth::Hairline => f32::MIN_POSITIVE,
             LineWidth::Thin => THIN,
             LineWidth::Medium => MEDIUM,
             LineWidth::Thick => THICK,
             LineWidth::Length(l) => l.compute(cx, Range::NonNegative).resolve(0.0),
         };
-        ComputedLineWidth(snap(super::finite(px).max(0.0), cx.device.dppx))
+        ComputedLineWidth(super::finite(px).max(0.0))
     }
 }
 

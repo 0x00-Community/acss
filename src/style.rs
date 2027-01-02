@@ -344,6 +344,10 @@ impl PartialEq for ComputedStyle {
     }
 }
 
+pub(crate) fn effective_zoom(parent_zoom: f32, groups: &Groups) -> f32 {
+    (parent_zoom * groups.zoom().0).clamp(crate::limits::ZOOM_LEAST, crate::limits::ZOOM_MOST)
+}
+
 pub(crate) fn root_context(device: &Device) -> Context<'_> {
     let font = crate::values::font::FontContext::initial(&device.fonts);
     let medium = font.parent_size.px;
@@ -555,7 +559,7 @@ impl ComputedStyle {
     }
 
     pub fn effective_zoom(&self) -> f32 {
-        (self.parent_zoom * self.groups.zoom().0).clamp(crate::limits::ZOOM_LEAST, crate::limits::ZOOM_MOST)
+        effective_zoom(self.parent_zoom, &self.groups)
     }
 
     pub fn containment(&self) -> crate::values::effects::ContainFlags {

@@ -49,6 +49,20 @@ impl<T, N> GapList<T, N> {
         }
     }
 
+    pub fn values(&self) -> impl Iterator<Item = &T> {
+        self.0.iter().flat_map(|item| match item {
+            GapItem::Value(value) => std::slice::from_ref(value),
+            GapItem::Repeat(_, values) => values.as_slice(),
+        })
+    }
+
+    pub fn values_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.0.iter_mut().flat_map(|item| match item {
+            GapItem::Value(value) => std::slice::from_mut(value),
+            GapItem::Repeat(_, values) => values.as_mut_slice(),
+        })
+    }
+
     pub fn shape(&self) -> Vec<(Option<&RepeatCount<N>>, usize)> {
         self.0
             .iter()

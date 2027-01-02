@@ -1,4 +1,4 @@
-use super::border::{ComputedLineWidth, snap};
+use super::border::ComputedLineWidth;
 use super::calc::{ComputedLp, Leaf, Node, simplify};
 use super::calc_size::within_limits;
 use super::color::{AbsoluteColor, ComputedColor};
@@ -331,10 +331,7 @@ impl Lerp for ComputedLineHeight {
 impl Lerp for ComputedOutlineOffset {
     fn lerp(&self, other: &Self, procedure: Procedure, cx: &AnimateContext) -> Animation<Self> {
         match (self, other) {
-            (ComputedOutlineOffset::Px(a), ComputedOutlineOffset::Px(b)) => {
-                let px = number(*a, *b, procedure, cx)?;
-                Ok(ComputedOutlineOffset::Px(px.signum() * snap(px.abs(), cx.device.dppx)))
-            }
+            (ComputedOutlineOffset::Px(a), ComputedOutlineOffset::Px(b)) => Ok(ComputedOutlineOffset::Px(number(*a, *b, procedure, cx)?)),
             (ComputedOutlineOffset::Inset, ComputedOutlineOffset::Inset) => Ok(ComputedOutlineOffset::Inset),
             _ => Err(NotAnimatable),
         }
@@ -429,8 +426,7 @@ impl Animated for super::Integer {
 
 impl Animated for super::LineWidth {
     fn animate(a: &ComputedLineWidth, b: &ComputedLineWidth, procedure: Procedure, cx: &AnimateContext) -> Animation<ComputedLineWidth> {
-        let px = number(a.0, b.0, procedure, &cx.with(Bound::NonNegative))?;
-        Ok(ComputedLineWidth(snap(px, cx.device.dppx)))
+        Ok(ComputedLineWidth(number(a.0, b.0, procedure, &cx.with(Bound::NonNegative))?))
     }
 }
 
