@@ -2,7 +2,7 @@ use cssparser::Parser;
 
 use super::color::{AbsoluteColor, Color, ComputedColor, Space};
 use super::length::{LengthPercentage, Range};
-use super::{Context, PResult, Parse, ResolveContext, ToComputed, ToCss, ToResolved, invalid, write_number};
+use super::{Context, PResult, Parse, ResolveContext, ToComputed, ToCss, ToResolved, Uses, invalid, write_number};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum AutoOr<C> {
@@ -58,6 +58,7 @@ pub enum OutlineColor {
 
 const FOCUS_RING: &str = "-webkit-focus-ring-color";
 const FOCUS_RING_COLOR: AbsoluteColor = AbsoluteColor { space: Space::Legacy, c0: 0.0, c1: 95.0 / 255.0, c2: 204.0 / 255.0, alpha: 1.0, missing: 0 };
+const DARK_FOCUS_RING_COLOR: AbsoluteColor = AbsoluteColor { space: Space::Legacy, c0: 153.0 / 255.0, c1: 200.0 / 255.0, c2: 1.0, alpha: 1.0, missing: 0 };
 
 impl Parse for OutlineColor {
     fn parse(input: &mut Parser) -> PResult<Self> {
@@ -81,7 +82,10 @@ impl ToComputed for OutlineColor {
     type Computed = ComputedAutoColor;
     fn to_computed(&self, cx: &Context) -> ComputedAutoColor {
         match self {
-            OutlineColor::FocusRing => AutoOr::Color(ComputedColor::Absolute(FOCUS_RING_COLOR)),
+            OutlineColor::FocusRing => {
+                cx.note(Uses::COLOR_SCHEME);
+                AutoOr::Color(ComputedColor::Absolute(if cx.dark { DARK_FOCUS_RING_COLOR } else { FOCUS_RING_COLOR }))
+            }
             OutlineColor::Of(color) => color.to_computed(cx),
         }
     }

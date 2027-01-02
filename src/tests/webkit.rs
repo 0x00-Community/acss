@@ -59,6 +59,7 @@ fn old_keywords_are_the_new_ones() {
         ("color", "-webkit-link", "rgb(0, 0, 238)"),
         ("text-align", "-webkit-auto", "start"),
         ("outline", "-webkit-focus-ring-color auto 5px", "5px auto rgb(0, 95, 204)"),
+        ("outline", "-webkit-focus-ring-color auto 5px; color-scheme: dark", "5px auto rgb(153, 200, 255)"),
     ] {
         assert_eq!(computed(&format!("{name}: {old}"), name), value, "{name}: {old}");
     }
